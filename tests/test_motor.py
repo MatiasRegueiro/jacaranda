@@ -4,9 +4,10 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
-from jacaranda import perfiles, publicar
+from jacaranda import perfiles, programa, publicar
 
 
 class FichaBucketTest(unittest.TestCase):
@@ -63,6 +64,47 @@ class MarcasTest(unittest.TestCase):
             self.assertEqual(data["estado"], {"sort": "price"})
             self.assertEqual(data["marcas"]["zo:1"]["note"], "ver")
             self.assertEqual(perfiles.marks_by_profile(tmp)["Matías"]["zo:1"]["fav"], 1)
+
+
+class ProgramaTest(unittest.TestCase):
+    """Búsqueda automática."""
+
+    def test_hora_elegida(self):
+        """La hora de los ajustes (las 9 si falta o está mal)."""
+        self.assertEqual(programa.schedule({}), (True, 9, 0))
+        ajustes = {"programa": {"activo": False, "hora": "21:30"}}
+        self.assertEqual(programa.schedule(ajustes), (False, 21, 30))
+        self.assertEqual(programa.schedule({"programa": {"hora": "25:00"}}), (True, 9, 0))
+
+    def test_ultima_hora_programada(self):
+        """Antes de la hora de hoy, la última fue la de ayer."""
+        antes = datetime(2026, 12, 3, 8, 59)
+        despues = datetime(2026, 12, 3, 9, 1)
+        self.assertEqual(programa.last_slot(antes, 9, 0), datetime(2026, 12, 2, 9, 0))
+        self.assertEqual(programa.last_slot(despues, 9, 0), datetime(2026, 12, 3, 9, 0))
+
+    def test_lanza_solo_si_no_hubo_busqueda(self):
+        """Si ya hubo una búsqueda desde esa hora, no lanza otra."""
+
+        class Fake:
+            def __init__(self, runs):
+                self.runs, self.dispatched = runs, False
+
+            def call(self, method, _path, _body=None):
+                if method == "POST":
+                    self.dispatched = True
+                    return None
+                return {"workflow_runs": self.runs}
+
+        ahora = programa.now()
+        reciente = (ahora.replace(microsecond=0) + programa.timedelta(hours=3)).isoformat() + "Z"
+        hace_dias = "2020-01-01T12:00:00Z"
+        ajustes = {"programa": {"activo": True, "hora": f"{ahora:%H}:00"}}
+        f = Fake([{"created_at": reciente}])
+        self.assertFalse(programa.run(f, ajustes, log=lambda *_: None))
+        f = Fake([{"created_at": hace_dias}])
+        self.assertTrue(programa.run(f, ajustes, log=lambda *_: None))
+        self.assertTrue(f.dispatched)
 
 
 if __name__ == "__main__":

@@ -28,7 +28,7 @@ function mostrarPantalla(formulario) {
   for (const f of document.querySelectorAll("#puerta form")) f.hidden = f !== formulario;
 }
 
-export function ocultarPuerta() {
+function ocultarPuerta() {
   $("#puerta").hidden = true;
 }
 

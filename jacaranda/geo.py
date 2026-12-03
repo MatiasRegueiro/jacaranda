@@ -114,7 +114,7 @@ def pretty_barrio(name):
     f = fold(name)
     if f in PRETTY:
         return PRETTY[f]
-    if f == "monserrat" or f == "montserrat":
+    if f in {"monserrat", "montserrat"}:
         return "Monserrat"
     words = str(name).lower().split()
     return " ".join(
@@ -429,84 +429,6 @@ def georef_many(qs):
     return (out + ["error"] * len(qs))[: len(qs)]
 
 
-def geocode(q):
-    """Busca una dirección o un lugar para el filtro de cercanía.
-
-    Para "Cerca de una dirección o lugar": la Ciudad (USIG), si no el
-    servicio nacional (Georef) y, para lugares con nombre (plazas,
-    estaciones), OpenStreetMap.
-    """
-    q = (q or "").strip()
-    if not q:
-        return []
-    out = []
-    if usig_ok():
-        try:
-            out = [{"label": lbl, "lat": la, "lng": lo} for lbl, la, lo in _usig(q, 8)]
-        except Exception as e:
-            _usig_failed(e)
-    if not out and re.search(r"\d", q):
-        # la Ciudad y, después, los partidos que se buscan
-        for prov, dep in [("02", None)] + [("06", c) for c in PARTIDOS.values()]:
-            params = {"direccion": q, "provincia": prov, "max": "5"}
-            if dep:
-                params["departamento"] = dep
-            try:
-                url = GEOREF + "?" + urllib.parse.urlencode(params)
-                for d in json.loads(_download(url, timeout=12)).get("direcciones") or []:
-                    u = d.get("ubicacion") or {}
-                    if u.get("lat") is not None:
-                        lbl = (d.get("nomenclatura") or q).split(", Comuna")[0]
-                        lbl = lbl.replace(", Buenos Aires", "").title()
-                        out.append({"label": lbl, "lat": float(u["lat"]), "lng": float(u["lon"])})
-            except Exception as e:
-                LAST_ERROR["georef"] = f"{type(e).__name__}: {e}"[:300]
-                break
-            if out:
-                break
-    if not out:
-        # lugares con nombre: primero en la Ciudad y, si no aparece, en
-        # la zona norte (Vicente López y San Isidro)
-        for suffix, box in (
-            (", Ciudad Autónoma de Buenos Aires", "-58.535,-34.525,-58.33,-34.71"),
-            (", Buenos Aires", "-58.61,-34.43,-58.45,-34.58"),
-        ):
-            try:
-                url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
-                    {
-                        "q": q + suffix,
-                        "format": "json",
-                        "limit": "6",
-                        "viewbox": box,
-                        "bounded": "1",
-                        "accept-language": "es",
-                    }
-                )
-                for d in json.loads(_download(url, timeout=12)):
-                    out.append(
-                        {
-                            "label": ", ".join(d.get("display_name", q).split(", ")[:3]),
-                            "lat": float(d["lat"]),
-                            "lng": float(d["lon"]),
-                        }
-                    )
-            except Exception:
-                break
-            if out:
-                break
-    seen, uniq = set(), []
-    for o in out:
-        k = (round(o["lat"], 4), round(o["lng"], 4))
-        if k not in seen:
-            seen.add(k)
-            uniq.append(o)
-    return uniq[:8]
-
-
-# ----------------------------------------------------------------------
-# Avisos sin coordenadas: se ubican por la dirección (calle y altura)
-# con el normalizador de la Ciudad o, en los partidos, con Georef
-# ----------------------------------------------------------------------
 def addr_query(addr, said=None):
     """La dirección a buscar de un aviso: "Santa Fe 3000".
 
@@ -527,18 +449,22 @@ def street_and_number(addr):
     if not addr:
         return None
     part = re.split(r"[,(]", str(addr))[0]
-    part = re.sub(r"\b(piso|dto|depto|departamento|uf|unidad|pb)\b.*$", "", part, flags=re.I)
+    part = re.sub(
+        r"\b(piso|dto|depto|departamento|uf|unidad|pb)\b.*$", "", part, flags=re.IGNORECASE
+    )
     m = re.search(
         r"^(.*?[A-Za-zÁÉÍÓÚÑáéíóúñü.]{3,}.*?)\s+(?:al\s+|n[°º]?\s*)?(\d{1,5})\b",
         part.strip(),
-        flags=re.I,
+        flags=re.IGNORECASE,
     )
     if not m:  # esquina: "Thames y Honduras"
         corner = re.match(
-            r"^\s*([^\d]{3,}?)\s+(?:y|esq\.?|esquina)\s+([^\d]{3,})$", part.strip(), flags=re.I
+            r"^\s*([^\d]{3,}?)\s+(?:y|esq\.?|esquina)\s+([^\d]{3,})$",
+            part.strip(),
+            flags=re.IGNORECASE,
         )
         return f"{corner.group(1).strip()} y {corner.group(2).strip()}" if corner else None
-    street = re.sub(r"^(av|avda|avenida)\.?\s+", "", m.group(1).strip(), flags=re.I)
+    street = re.sub(r"^(av|avda|avenida)\.?\s+", "", m.group(1).strip(), flags=re.IGNORECASE)
     num = int(m.group(2))
     if num < 1 or num > 20000 or len(street) < 3:
         return None
@@ -689,7 +615,7 @@ def fill_geocache(con, log=print, limit=3000, workers=4, budget=None, progress=N
                 for q, res in zip(chunk, results, strict=False):
                     if res == "error":
                         continue
-                    lat, lng = res if res else (None, None)
+                    lat, lng = res or (None, None)
                     found += 1 if res else 0
                     con.execute(
                         "INSERT OR REPLACE INTO geocache(q, lat, lng, at) "

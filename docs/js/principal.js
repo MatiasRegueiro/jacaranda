@@ -24,8 +24,6 @@ function entrar(sesion) {
     sesion,
     datos,
     cuenta: new Cuenta({ sesion, github, datos }),
-    /** Nombre del perfil de quien entró (entre los perfiles guardados). */
-    perfilPropio: (perfiles) => perfiles.find((p) => p.clave === sesion.perfil)?.name,
   });
   // Si quien administra cambia el token, se sigue con el nuevo sin volver a entrar.
   addEventListener("jacaranda:token", (e) => {

@@ -7,6 +7,7 @@ Cada característica queda marcada según de dónde salió:
 """
 
 import html
+import math
 import re
 import unicodedata
 from functools import lru_cache
@@ -239,8 +240,10 @@ FEATURES = [
         [r"pileta", r"piscina"],
         [
             r"piscina",
-            r"pileta(?! (de |para )?(lavar|la cocina|cocina|lavadero|acero|bano|colgar)|s? "
-            r"(doble|simple|colgante))",
+            (
+                r"pileta(?! (de |para )?(lavar|la cocina|cocina|lavadero|acero|bano|colgar)|s? "
+                r"(doble|simple|colgante))"
+            ),
         ],
         [],
     ),
@@ -338,7 +341,7 @@ def _any_of(pats):
 
     Es mucho más rápido que probarlas de a una.
     """
-    return re.compile("|".join(f"(?:{p})" for p in pats), re.M) if pats else None
+    return re.compile("|".join(f"(?:{p})" for p in pats), re.MULTILINE) if pats else None
 
 
 _COMPILED = [(k, _any_of(lp), _any_of(dp), _any_of(np)) for k, _, _, lp, dp, np in FEATURES]
@@ -476,7 +479,7 @@ def num(v):
     if isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
-        return float(v) if v == v else None
+        return None if math.isnan(v) else float(v)
     m = re.search(r"-?\d[\d.,]*", str(v))  # el primer número ("41 m2" -> 41, no 412)
     if not m:
         return None
@@ -494,7 +497,7 @@ def num(v):
 def intval(v):
     """Número entero de un texto o valor (o None)."""
     n = num(v)
-    return int(round(n)) if n is not None else None
+    return round(n) if n is not None else None
 
 
 OFFICIAL_RULES = [
@@ -586,8 +589,7 @@ def partido_locality(name):
     partido que se busca.
     """
     f = fold(name).strip()
-    if f.startswith("partido de "):
-        f = f[len("partido de ") :]
+    f = f.removeprefix("partido de ")
     if not f:
         return None, None
     for partido, locs in PARTIDOS.items():
@@ -979,12 +981,14 @@ def _from_mercadolibre(lst, det):
     addr = det.get("address") or lst.get("address") or ""
     if gba:
         # "Maipú 200, Florida": la localidad ya va en la zona
-        street = re.compile(r"\d|\sy\s", re.I)  # calle y altura, o una esquina
+        street = re.compile(r"\d|\sy\s", re.IGNORECASE)  # calle y altura, o una esquina
         addr = addr.split(",")[0] if street.search(addr.split(",")[0]) else ""
         if not addr and len(parts) >= 3 and street.search(parts[0]):
             addr = parts[0]
     r["address"] = (
-        re.sub(r",\s*(capital federal|caba|ciudad autonoma.*)$", "", addr, flags=re.I).strip()
+        re.sub(
+            r",\s*(capital federal|caba|ciudad autonoma.*)$", "", addr, flags=re.IGNORECASE
+        ).strip()
         or None
     )
     if r["address"]:
@@ -1275,7 +1279,7 @@ def detect_estado_venta(title_f, desc_f, reserved=False):
     'Vendido' o 'Reservado' si el aviso lo dice en el título o al
     empezar la descripción.
     """
-    # "80 % vendido", "frente al Senado"
+    # no cuentan, por ejemplo, «80 % vendido» ni «frente al Senado»
     found = [
         m.group(1)
         for m in _ESTADO_VENTA.finditer(title_f)

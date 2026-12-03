@@ -15,9 +15,10 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                                    ▼
                      repositorio privado «jacaranda-datos»
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
-                       ├─ datos/ajustes.json      tope de precio
+                       ├─ datos/ajustes.json      tope de precio y hora de la búsqueda automática
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
-                       └─ GitHub Actions          la búsqueda (buscar.yml), que GitHub le pasa a…
+                       └─ GitHub Actions          la búsqueda (buscar.yml) y, cada hora, si toca
+                                                  la automática (programa.yml); GitHub se las pasa a…
                                    │
                                    ▼
                      la PC de casa (runner de GitHub): abre Chrome, recorre los portales,
@@ -64,7 +65,6 @@ apunta a `matiasregueiro.github.io` (pasos 2 y 3, por si hay que repetirlos).
    - **Permissions** → **Repository permissions**:
      - **Actions**: `Read and write` (lanzar y detener búsquedas)
      - **Contents**: `Read and write` (leer y guardar los datos)
-     - **Workflows**: `Read and write` (cambiar la hora de la búsqueda automática)
      - **Metadata**: `Read-only` (se marca solo)
 3. **Generate token** y copiá el token (empieza con `github_pat_`). GitHub no
    lo vuelve a mostrar: no lo compartas.
@@ -140,14 +140,25 @@ token. Las demás solo pueden cambiar su contraseña.
 ## Seguridad
 
 - Los datos están en un repositorio privado; el token solo tiene acceso a los
-  dos repositorios de Jacarandá y solo los permisos necesarios.
+  dos repositorios de Jacarandá y solo los permisos necesarios. A propósito
+  **no** tiene permiso para cambiar los flujos de GitHub Actions: lo que corre
+  en la PC de casa no se puede cambiar desde la página.
+- La PC corre una versión fija del programa: los flujos de `jacaranda-datos`
+  bajan este repositorio en un commit determinado (`ref:` en `buscar.yml` y
+  `programa.yml`). Un cambio en el código no llega a la PC hasta que se
+  actualiza ese commit (ver «Para programar»).
+- Las búsquedas solo se pueden lanzar a mano o a la hora programada (nunca
+  desde pedidos de cambios de otras personas), en un repositorio privado, y
+  las opciones llegan como variables, no como código.
 - El token se guarda cifrado con cada contraseña; las contraseñas no se
   guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
   pero no los datos.
-- La página no carga nada de otros sitios (fuentes y mapas base incluidos en
+- La página no carga código de otros sitios (fuentes y Leaflet incluidos en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
   GitHub y con los buscadores de direcciones de la Ciudad, de la Nación y de
-  OpenStreetMap. No se puede abrir dentro de otra página.
+  OpenStreetMap. Todo lo que viene de los portales se muestra como texto (y
+  los enlaces, solo si son http o https). No se puede abrir dentro de otra
+  página.
 - La búsqueda usa versiones fijas de sus dependencias (con su hash,
   `requirements.txt`) y de las acciones de GitHub (por su commit).
 - «Administrar» ordena quién ve qué opciones, pero no es una barrera: todas
@@ -167,3 +178,9 @@ El flujo `revisar.yml` corre todo eso en cada cambio. El buscador también se
 puede probar a mano: `python -m jacaranda buscar` (en Linux, dentro de
 `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver los archivos que
 lee la página.
+
+**Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
+`requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`
+reemplazá el commit de `ref:` (en `.github/workflows/buscar.yml` y
+`programa.yml`) por el del cambio. Los cambios de la página (`docs/`) se
+publican solos.

@@ -71,8 +71,6 @@ const helpLista = () => `
     <p>Arrastrá los bordes entre los filtros, la lista y el mapa para cambiar su ancho; con doble clic sobre un borde vuelve al ancho original. La flecha junto a “Filtros” oculta ese panel: para volver a verlo, tocá “Filtros” arriba de la lista (o arriba del mapa, si estás viendo solo el mapa). En la vista de solo mapa, los botones de arriba del mapa te devuelven a la lista.</p>`;
 
 function helpMarcas() {
-  const names = (S.meta.profiles || []).map(p => p.name);
-  const ejemplo = names.length > 1 ? ` (por ejemplo, ${names.slice(0, 2).map(esc).join(' y ')})` : '';
   return `
     <h3>Favoritos</h3>
     <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
@@ -80,9 +78,9 @@ function helpMarcas() {
     <p>En el detalle de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>
-    <p>Los departamentos que abrís quedan marcados como “Ya lo viste”. Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en el detalle. En <b>Ajustes</b> podés desmarcarlos todos.</p>
-    <h3>Perfiles</h3>
-    <p>Cada persona entra con su nombre y su contraseña y tiene su perfil${ejemplo}, con sus propios filtros, favoritos, notas y marcas. Con la lista de arriba podés mirar el perfil de otra persona. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular.</p>
+    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en el detalle. En <b>Ajustes</b> podés desmarcarlos todos.</p>
+    <h3>Personas</h3>
+    <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
     <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en <b>Ajustes → Personas</b>. Para cambiar tu contraseña o salir: <b>Ajustes → Tu cuenta</b>.</p>`;
 }
 
@@ -207,7 +205,7 @@ function helpM2() {
       ${S.meta.partidos?.length ? `<li>El informe es de la Ciudad: de ${esc(listY(S.meta.partidos))} solo está lo de tu búsqueda.</li>` : ''}
       <li>Si un departamento está muy por debajo del m² de su barrio, vale la pena preguntar por qué: estado, piso, ruido, contrafrente interno, deudas o algún problema legal.</li>
     </ul>
-    <p class="src">Fuente: <a href="${esc(R.url)}" target="_blank" rel="noopener">${esc(R.fuente)}, ${esc(R.titulo)}</a>.</p>`;
+    <p class="src">Fuente: <a href="${esc(safeUrl(R.url))}" target="_blank" rel="noopener">${esc(R.fuente)}, ${esc(R.titulo)}</a>.</p>`;
 }
 
 function helpComunas() {

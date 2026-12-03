@@ -976,7 +976,7 @@ class Shared:
             if time.monotonic() - self.last < min_gap:
                 return
             try:
-                await rebuild_bg(lambda *a: None)
+                await rebuild_bg(lambda *_: None)
             except Exception as e:
                 log(f"  (no pude agrupar duplicados: {e})")
             self.last = time.monotonic()

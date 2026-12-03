@@ -18,34 +18,34 @@
 
 import { ErrorDeValidacion, LARGO, claveDeArchivo, limpiar, sinTildes, validarTexto } from "./texto.js";
 
-export const ITERACIONES = 600_000;
+const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;
 const ITERACIONES_MAXIMAS = 5_000_000;
-export const LARGO_MINIMO_CONTRASENIA = 10;
+const LARGO_MINIMO_CONTRASENIA = 10;
 const LARGO_MAXIMO_CONTRASENIA = 200;
 // Los tokens de GitHub son letras, números y guiones bajos ("github_pat_...").
 const TOKEN = /^[A-Za-z0-9_]{30,255}$/;
 const NOMBRE_USUARIO = /^[\p{L}\p{N}][\p{L}\p{N} ._-]*$/u;
 
-export class ErrorDeAcceso extends Error {
+class ErrorDeAcceso extends Error {
   name = "ErrorDeAcceso";
 }
 
 const codificador = new TextEncoder();
 const decodificador = new TextDecoder();
 
-export function aBase64(bytes) {
+function aBase64(bytes) {
   let binario = "";
   for (const byte of bytes) binario += String.fromCharCode(byte);
   return btoa(binario);
 }
 
-export function deBase64(texto) {
+function deBase64(texto) {
   return Uint8Array.from(atob(String(texto)), (caracter) => caracter.charCodeAt(0));
 }
 
 /** Clave con la que se identifica a una persona: "Matías" → "matias". */
-export function claveUsuario(nombre) {
+function claveUsuario(nombre) {
   return sinTildes(nombre);
 }
 
@@ -252,7 +252,7 @@ export function usuariosDe(acceso) {
 const PERFIL = /^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/;
 
 /** Nombre de archivo de un perfil (solo minúsculas, números y guiones). */
-export function validarPerfil(perfil) {
+function validarPerfil(perfil) {
   if (!PERFIL.test(String(perfil ?? ""))) throw new ErrorDeValidacion("Ese perfil no es válido.");
   return perfil;
 }

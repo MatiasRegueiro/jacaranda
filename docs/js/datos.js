@@ -4,8 +4,8 @@
 //                      índice para buscar, las capas del mapa (solo lectura)
 //   rama «progreso»    el avance de la búsqueda en curso
 //   rama main          datos/perfiles/*.json (filtros y marcas de cada
-//                      perfil, los escribe la página), datos/ajustes.json
-//                      y el flujo de GitHub Actions que busca
+//                      perfil, los escribe la página) y datos/ajustes.json
+//                      (tope de precio y hora de la búsqueda automática)
 //
 // La lista y las fichas se guardan en esta compu por su sha: solo se baja
 // lo que cambió desde la última vez.
@@ -14,11 +14,9 @@ import { claveDeArchivo } from "./texto.js";
 import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "./github.js";
 
 const RAMA_PUBLICADA = "publicado";
-const ARCHIVO_FLUJO = ".github/workflows/buscar.yml";
 const AJUSTES = "datos/ajustes.json";
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
-const ZONA = -3; // Buenos Aires respecto de Greenwich (sin horario de verano)
 const MARCAS = ["fav", "discard", "visited", "contacted"];
 
 /** Archivo de fichas de un departamento: igual que ficha_bucket en publicar.py. */
@@ -49,25 +47,13 @@ export function combinarMarcas(propias, ajenas) {
   return res;
 }
 
-/** Hora del flujo (en hora de Greenwich) ↔ hora de acá. */
-export function leerPrograma(texto) {
-  const m = /^(\s*)(#\s*)?schedule:\s*\n\s*(?:#\s*)?- cron: "(\d{1,2}) (\d{1,2}) \* \* \*"/m.exec(texto || "");
-  if (!m) return { supported: true, enabled: false, hora: "09:00" };
-  const h = (Number(m[4]) + ZONA + 24) % 24;
-  return { supported: true, enabled: !m[2], hora: `${String(h).padStart(2, "0")}:${m[3].padStart(2, "0")}` };
-}
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export function escribirPrograma(texto, enabled, hora) {
-  const [hh, mm] = String(hora).split(":").map(Number);
-  if (!(hh >= 0 && hh < 24 && mm >= 0 && mm < 60)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00");
-  const utc = (hh - ZONA + 24) % 24;
-  const marca = enabled ? "" : "# ";
-  const nuevo = texto.replace(
-    /^(\s*)(?:#\s*)?schedule:\s*\n(\s*)(?:#\s*)?- cron: "[^"]*"/m,
-    (_, a, b) => `${a}${marca}schedule:\n${b}${marca}- cron: "${mm} ${utc} * * *"`,
-  );
-  if (nuevo === texto && !/schedule:/.test(texto)) throw new ErrorDeGitHub("No encontré la búsqueda automática en el flujo.");
-  return nuevo;
+/** Búsqueda automática guardada en los ajustes: { supported, enabled, hora }. */
+export function leerPrograma(ajustes) {
+  const p = ajustes?.programa;
+  const hora = HORA.test(p?.hora) ? p.hora : "09:00";
+  return { supported: true, enabled: p?.activo !== false, hora };
 }
 
 export class Datos {
@@ -133,13 +119,9 @@ export class Datos {
     return gz ? deGzip(bytes) : JSON.parse(new TextDecoder().decode(bytes));
   }
 
-  /** Datos generales, con los perfiles y los ajustes al día. */
+  /** Datos generales, con el tope de precio al día. */
   async meta() {
-    const [meta, perfiles, ajustes] = await Promise.all([
-      this.#archivo("meta.json", { opcional: true }),
-      this.perfiles(),
-      this.#ajustes(),
-    ]);
+    const [meta, ajustes] = await Promise.all([this.#archivo("meta.json", { opcional: true }), this.#ajustes()]);
     const base = meta || {
       features: [],
       nombre: "Jacarandá",
@@ -152,11 +134,7 @@ export class Datos {
       completa: { ultima: null, cada: 3 },
       vacio: true,
     };
-    return {
-      ...base,
-      profiles: perfiles.map(({ nombre, orden, clave }) => ({ name: nombre, ord: orden, clave })),
-      precio_max: ajustes.contenido.precio_max_usd ?? base.precio_max ?? null,
-    };
+    return { ...base, precio_max: ajustes.contenido.precio_max_usd ?? base.precio_max ?? null };
   }
 
   async lista() {
@@ -245,13 +223,21 @@ export class Datos {
     return perfil;
   }
 
-  /** Filtros y marcas de un perfil (los lee de nuevo de GitHub). */
-  async cargarPerfil(nombre) {
-    const viejo = this.#perfiles.get(nombre);
-    const clave = viejo?.clave || claveDeArchivo(nombre);
-    const perfil = await this.#leerPerfil(clave);
+  /**
+   * Nombre, filtros y marcas de un perfil. Si el archivo no existe (por
+   * ejemplo, se borró), se crea vacío con el nombre de la persona.
+   */
+  async cargarPerfil(clave, nombre) {
+    let perfil;
+    try {
+      perfil = await this.#leerPerfil(clave);
+    } catch (error) {
+      if (!(error instanceof NoEncontrado)) throw error;
+      await this.crearPerfil(nombre, 99, clave);
+      perfil = await this.#leerPerfil(clave);
+    }
     const marcas = Object.fromEntries(Object.entries(perfil.datos.marcas || {}).filter(([, m]) => !marcaVacia(m)));
-    return { estado: perfil.datos.estado || {}, marcas };
+    return { nombre: perfil.datos.nombre, estado: perfil.datos.estado || {}, marcas };
   }
 
   /** Crea un perfil vacío (si no existe ya ese archivo). Devuelve su clave. */
@@ -362,16 +348,19 @@ export class Datos {
 
   /** Búsqueda automática: { supported, enabled, hora } (hora de Buenos Aires). */
   async programa() {
-    const { texto } = await this.#gh.leerTexto(this.#repo, ARCHIVO_FLUJO);
-    return leerPrograma(texto);
+    return leerPrograma((await this.#ajustes()).contenido);
   }
 
+  /**
+   * Cambia la búsqueda automática. Se guarda en los ajustes (y no en el
+   * flujo de GitHub): así el token no necesita permiso para cambiar lo que
+   * corre en la PC. Cada hora, la PC se fija si toca buscar.
+   */
   async guardarPrograma(enabled, hora) {
-    const { texto, sha } = await this.#gh.leerTexto(this.#repo, ARCHIVO_FLUJO);
-    const nuevo = escribirPrograma(texto, enabled, hora);
-    if (nuevo !== texto) {
-      await this.#gh.guardarTexto(this.#repo, ARCHIVO_FLUJO, nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
-    }
+    if (!HORA.test(hora)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00.");
+    const { contenido, sha } = await this.#ajustes();
+    const nuevo = { ...contenido, programa: { activo: !!enabled, hora } };
+    await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
     return leerPrograma(nuevo);
   }
 
@@ -382,9 +371,11 @@ export class Datos {
   async estado() {
     const [[run], version] = await Promise.all([this.#gh.corridas(this.#repo, 1), this.version()]);
     if (version !== this.#commit) this.#revisado = 0; // hay datos nuevos: el próximo pedido los lee
-    const running = !!run && run.estado !== "completed";
+    const enCurso = !!run && run.estado !== "completed";
     let progress = null;
-    if (run && (running || run.id !== this.#ultimaCorrida?.id || !this.#ultimaCorrida?.progress)) {
+    if (run && run.id === this.#ultimaCorrida?.id) {
+      progress = this.#ultimaCorrida.progress; // ya terminó: no hace falta volver a leerlo
+    } else if (run) {
       try {
         progress = (await this.#gh.leer(this.#repo, "progreso.json", { rama: "progreso" })).contenido;
       } catch {
@@ -392,22 +383,15 @@ export class Datos {
       }
       // El avance es de otra corrida (por ejemplo, recién empieza esta).
       if (progress && String(progress.corrida || "") !== String(run.id)) progress = null;
-      // Sin avance publicado: solo se avisa si la búsqueda no terminó bien.
-      if (!running && !progress && run.resultado !== "success") {
-        const detenida = run.resultado === "cancelled";
-        progress = {
-          state: "terminado",
-          status: detenida ? "detenida" : "error",
-          mensaje: detenida ? "Búsqueda detenida" : "La búsqueda terminó con un error",
-          error: detenida ? "" : "El detalle está en GitHub: repositorio de datos → Actions.",
-          portals: {},
-        };
+      // Terminó sin avisarlo (la detuvieron o falló): solo se avisa si no terminó bien.
+      if (!enCurso && progress?.state !== "terminado") {
+        progress = run.resultado === "success" ? null : resumenDeFalla(run.resultado);
       }
-      if (!running) this.#ultimaCorrida = { id: run.id, progress };
-    } else if (run) {
-      progress = this.#ultimaCorrida.progress;
+      // Ya terminó (aunque GitHub todavía esté guardando la copia de la base).
+      if (!enCurso || progress?.state === "terminado") this.#ultimaCorrida = { id: run.id, progress };
     }
-    // Todavía sin avance: en cola (la PC que busca está apagada o no la tomó) o arrancando.
+    const running = enCurso && progress?.state !== "terminado";
+    // Todavía sin avance: en cola (la PC de casa está apagada o no la tomó) o arrancando.
     if (running && !progress) {
       progress = {
         state: "corriendo",
@@ -422,13 +406,15 @@ export class Datos {
     return { running, progress, run, version };
   }
 
+
   /** Lanza una búsqueda (completa, o borrando antes "fichas" o "todo"). */
   async buscarNovedades({ completa = false, borrar = "nada" } = {}) {
-    const [run] = await this.#gh.corridas(this.#repo, 1);
-    if (run && run.estado !== "completed") return { ok: false, running: true };
+    if ((await this.estado()).running) return { ok: false, running: true };
     await this.#gh.lanzar(this.#repo, { completa: String(!!completa), borrar });
+    this.#ultimaCorrida = null;
     return { ok: true, running: true };
   }
+
 
   /** Direcciones o lugares para "Cerca de…": [{ label, lat, lng }]. */
   geocode(texto) {
@@ -440,6 +426,18 @@ export class Datos {
     const [run] = await this.#gh.corridas(this.#repo, 1);
     if (run && run.estado !== "completed") await this.#gh.cancelar(this.#repo, run.id);
   }
+}
+
+/** Aviso para una búsqueda que terminó sin publicar su resumen. */
+function resumenDeFalla(resultado) {
+  const detenida = resultado === "cancelled";
+  return {
+    state: "terminado",
+    status: detenida ? "detenida" : "error",
+    mensaje: detenida ? "Búsqueda detenida" : "La búsqueda terminó con un error",
+    error: detenida ? "" : "El detalle está en GitHub: repositorio de datos → Actions.",
+    portals: {},
+  };
 }
 
 // -- Direcciones y lugares ---------------------------------------------------
@@ -457,7 +455,7 @@ async function pedirJSON(url) {
 
 const titulo = (s) => s.toLowerCase().replace(/(^|[\s(])([a-záéíóúñü])/g, (_, a, b) => a + b.toUpperCase());
 
-export async function buscarLugar(texto) {
+async function buscarLugar(texto) {
   const q = String(texto || "").trim().slice(0, 120);
   if (!q) return [];
   let res = [];

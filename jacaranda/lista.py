@@ -16,6 +16,7 @@ from datetime import date
 
 from . import db as dbm
 from .common import SOURCES
+from .geo import COMUNA_DE, PARTIDOS
 from .normalize import FEATURES, fold
 
 SRC_ORDER = {"zonaprop": 0, "argenprop": 1, "cabaprop": 2, "mercadolibre": 3}
@@ -224,8 +225,6 @@ def canonical_zones(items):
     Entre las formas de una misma zona queda la que tiene tildes y, si
     empatan, la más usada.
     """
-    from .geo import COMUNA_DE, PARTIDOS
-
     official = {zone_words(b): b for b in (*COMUNA_DE, *PARTIDOS)}
     variants, where = defaultdict(Counter), defaultdict(Counter)
     for it in items:

@@ -194,7 +194,7 @@ def _download(key):
         m = re.search(r'href="(https://[^"]+/' + fname + r'\.xlsx)"', html)
         if m:
             url = m.group(1)
-    except Exception:  # noqa: S110 (sin la página se prueba la dirección conocida)
+    except Exception:
         pass
     data = parse_series(read_url(url, timeout=60, max_bytes=5_000_000))
     data.update(titulo=SEG_LABEL[key], pagina=page, archivo=url)

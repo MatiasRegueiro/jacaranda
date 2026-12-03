@@ -25,7 +25,7 @@ if WINDOWS:  # pragma: no cover (solo se usa en Windows)
     from ctypes import wintypes
 
     class _Entry(ctypes.Structure):
-        _fields_ = [  # noqa: RUF012 (estructura de Windows)
+        _fields_ = [
             ("dwSize", wintypes.DWORD),
             ("cntUsage", wintypes.DWORD),
             ("th32ProcessID", wintypes.DWORD),
@@ -139,7 +139,7 @@ class Hider:
                 if user32.IsWindow(hwnd):
                     user32.ShowWindow(hwnd, SW_SHOWNORMAL)
                     user32.SetForegroundWindow(hwnd)
-        except Exception:  # noqa: S110 (si no se puede, el navegador la muestra igual)
+        except Exception:
             pass
 
     def done(self):

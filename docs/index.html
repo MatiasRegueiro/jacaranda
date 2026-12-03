@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Seguridad: solo corre el código de esta página; solo se conecta con GitHub (los datos) y con los
      buscadores de direcciones de la Ciudad, de la Nación y de OpenStreetMap. Fotos y mapas, de cualquier sitio https. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
@@ -85,10 +85,7 @@
     <h1 id="appName">Jacarandá</h1>
   </div>
 
-  <div class="profile">
-    <label for="profileSel" class="sr">Perfil</label>
-    <select id="profileSel" title="Cada perfil guarda sus filtros, favoritos y notas"></select>
-  </div>
+  <button class="who" id="whoBtn" type="button" title="Tu cuenta: contraseña y salir"></button>
 
   <div class="search">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>

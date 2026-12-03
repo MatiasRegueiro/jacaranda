@@ -152,8 +152,8 @@ button.chip:hover { border-color: var(--ink-3); }
 .brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .brand h1 { font: 400 20px/1 var(--serif); margin: 0; letter-spacing: .2px; }
 .brand-icon { width: 30px; height: 30px; border-radius: 8px; display: block; }
-.profile { display: flex; align-items: center; gap: 6px; }
-.profile select { background: #2b3a33; color: #fff; border-color: #43534b; font-weight: 600; }
+.who { background: #2b3a33; color: #fff; border: 1px solid #43534b; border-radius: 8px; padding: 6px 12px; font: 600 14px var(--sans); cursor: pointer; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who:hover { border-color: #6c7d74; }
 .menu { position: relative; }
 .menu > summary { list-style: none; cursor: pointer; color: #cfd8d3; font-size: 18px; line-height: 1; padding: 5px 9px 9px; border-radius: 8px; border: 1px solid #43534b; }
 .menu > summary::-webkit-details-marker { display: none; }

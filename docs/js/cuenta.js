@@ -227,7 +227,6 @@ export class Cuenta {
       soloAdmin: true,
     });
     await this.#cargarPersonas();
-    dispatchEvent(new CustomEvent("jacaranda:perfiles"));
     return `Listo: ${nombre} ya puede entrar (puede tardar un par de minutos en funcionar).`;
   }
 
@@ -250,7 +249,6 @@ export class Cuenta {
     const perfil = perfilDe(usuario);
     if (perfil && !usuariosDe(acceso).some((u) => perfilDe(u) === perfil)) await this.#datos.borrarPerfil(perfil);
     await this.#cargarPersonas();
-    dispatchEvent(new CustomEvent("jacaranda:perfiles"));
     return `Listo: se borró a ${nombre}. Para cortarle el acceso del todo, cambiá también el token.`;
   }
 
@@ -258,7 +256,6 @@ export class Cuenta {
     if (!confirm(`¿Borrar el perfil «${nombre}», con sus filtros, favoritos y notas?`)) return "";
     await this.#datos.borrarPerfil(perfil);
     await this.#cargarPersonas();
-    dispatchEvent(new CustomEvent("jacaranda:perfiles"));
     return `Listo: se borró el perfil «${nombre}».`;
   }
 

@@ -2,11 +2,13 @@
 
     python -m jacaranda buscar [--completa] [--borrar {fichas,todo}]
     python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
+    python -m jacaranda programa
     python -m jacaranda publicar CARPETA
     python -m jacaranda importar CARPETA_DEL_REPO_DE_DATOS
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
-la base en GitHub y publica los archivos de la página; «publicar» solo
+la base en GitHub y publica los archivos de la página; «programa» lanza
+la búsqueda automática si toca; «publicar» solo
 los arma en una carpeta; «importar» pasa los perfiles y las marcas de
 la versión de escritorio a archivos del repositorio de datos.
 
@@ -18,7 +20,19 @@ import argparse
 import os
 import sys
 
-from . import capas, estado, geo, gh, historia, indices, perfiles, progreso, publicar, scrape
+from . import (
+    capas,
+    estado,
+    geo,
+    gh,
+    historia,
+    indices,
+    perfiles,
+    programa,
+    progreso,
+    publicar,
+    scrape,
+)
 from . import common as cm
 from . import db as dbm
 from .dolar import update_dolar
@@ -26,7 +40,7 @@ from .rebuild import needs_rebuild, rebuild
 
 
 def _after(log):
-    """Lo que antes hacía la página al abrirse.
+    """Completa los datos después de recorrer los portales.
 
     Ubica más direcciones, renueva el dólar, la UVA, el m² oficial y las
     capas del entorno. Cada cosa por separado: si una falla, sigue.
@@ -40,7 +54,7 @@ def _after(log):
         except Exception as e:
             log(f"  (no pude actualizar el dólar: {e})")
         try:
-            changed |= bool(geo.Index() and geo.fill_geocache(con, log, limit=1500, budget=240))
+            changed |= bool(geo.Index() and geo.fill_geocache(con, log, limit=1500, budget=120))
         except Exception as e:
             log(f"  (no pude ubicar más direcciones: {e})")
         for task in (lambda: indices.update(con, log), lambda: historia.ensure(log)):
@@ -59,11 +73,27 @@ def _after(log):
 
 
 def cmd_buscar(args):
-    """Busca en los portales y deja la base lista para publicar."""
+    """Busca en los portales y publica los datos para la página.
+
+    El aviso de "terminado" sale recién cuando los datos nuevos ya están
+    publicados: así todas las páginas abiertas (de cualquier persona) se
+    actualizan apenas lo ven.
+    """
     log = cm.Log()
     client = gh.from_env()
     pub = progreso.Publisher(client, log) if client else None
-    cm.progress_hook = pub
+    final = {}
+
+    def hook(d):
+        # al detenerla se avisa enseguida (quizá no llega a publicar)
+        if d.get("state") == "terminado" and d.get("status") != "detenida":
+            final.clear()
+            final.update(d)
+            d = {**d, "state": "corriendo", "mensaje": "Preparando los datos para la página…"}
+        if pub:
+            pub(d)
+
+    cm.progress_hook = hook
     con = dbm.connect()
     try:
         dbm.sync_marks(con, perfiles.marks_by_profile())
@@ -80,9 +110,20 @@ def cmd_buscar(args):
         status = scrape.main(args)
     finally:
         try:
-            _after(log)
+            if status != "detenida":
+                _after(log)
+            if client:
+                estado.publish(client, log)
+        except Exception as e:
+            log(f"No pude publicar los datos para la página: {e}")
+            if final:
+                final["error"] = (
+                    "No se pudieron publicar los datos nuevos; van con la próxima búsqueda."
+                )
         finally:
             if pub:
+                if final:
+                    pub(final)
                 pub.flush()
     return 0 if status in ("ok", "parcial", "detenida") else 1
 
@@ -100,6 +141,17 @@ def cmd_estado(args):
         estado.guardar(client, log, every_days=args.cada_dias)
     else:
         estado.publish(client, log)
+    return 0
+
+
+def cmd_programa(_args):
+    """Lanza la búsqueda automática si toca (corre cada hora)."""
+    log = cm.Log("programa")
+    client = gh.from_env()
+    if not client:
+        log("Falta GITHUB_TOKEN y GITHUB_REPOSITORY (corre dentro de GitHub Actions).")
+        return 2
+    programa.run(client, cm.settings(), log)
     return 0
 
 
@@ -143,6 +195,9 @@ def main(argv=None):
     e.add_argument("accion", choices=("traer", "guardar", "publicar"))
     e.add_argument("--cada-dias", type=float, default=0, help="guardar solo si pasaron N días")
     e.set_defaults(fn=cmd_estado)
+    sub.add_parser("programa", help="lanzar la búsqueda automática si toca").set_defaults(
+        fn=cmd_programa
+    )
     p = sub.add_parser("publicar", help="armar los archivos de la página")
     p.add_argument("carpeta")
     p.set_defaults(fn=cmd_publicar)

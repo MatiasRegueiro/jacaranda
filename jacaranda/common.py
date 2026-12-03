@@ -97,7 +97,7 @@ def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, path)
+    tmp.replace(path)
 
 
 def settings():
@@ -108,8 +108,7 @@ def settings():
 
 def load_config():
     """config.json, con los ajustes de la página encima."""
-    with open(CONFIG, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     extra = settings()
     cap = extra.get("precio_max_usd")
     lo, hi = PRICE_CAP_RANGE
@@ -157,7 +156,7 @@ class Log:
         line = f"[{now().strftime('%H:%M:%S')}] {msg}"
         print(line, flush=True)
         try:
-            with open(self.path, "a", encoding="utf-8") as f:
+            with self.path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
         except OSError:
             pass  # el registro en pantalla alcanza
@@ -208,7 +207,7 @@ class Progress:
             },
         }
         self._last = 0.0
-        self.flush(True)
+        self.flush(force=True)
 
     def portal(self, src, **kw):
         """Actualiza el bloque de un portal."""
@@ -218,15 +217,10 @@ class Progress:
     def set(self, **kw):
         """Actualiza datos generales de la corrida."""
         self.d.update(kw)
-        self.flush(True)
+        self.flush(force=True)
 
     def flush(self, force=False):
         """Guarda el estado (como mucho una vez por segundo)."""
         if force or time.time() - self._last > 0.8:
             self._last = time.time()
             write_progress(self.d)
-
-
-def read_progress():
-    """Lee el estado de la búsqueda."""
-    return read_json(PROGRESS)

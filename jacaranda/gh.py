@@ -10,6 +10,7 @@ import shutil
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
@@ -27,7 +28,7 @@ class GitHubError(Exception):
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Sin redirecciones: la descarga va a otro sitio, sin el token."""
 
-    def redirect_request(self, *args, **kwargs):  # noqa: D102
+    def redirect_request(self, *_args, **_kwargs):
         return None
 
 
@@ -80,9 +81,9 @@ class GitHub:
         """Sube un archivo a una versión (Releases)."""
         q = urllib.parse.urlencode({"name": name})
         url = f"{UPLOADS}/repos/{self.repo}/releases/{int(release_id)}/assets?{q}"
-        size = os.path.getsize(path)
+        size = Path(path).stat().st_size
         headers = {"Content-Type": "application/gzip", "Content-Length": str(size)}
-        with open(path, "rb") as f, self._open(url, "POST", f, headers, timeout=1800) as r:
+        with Path(path).open("rb") as f, self._open(url, "POST", f, headers, timeout=1800) as r:
             return json.loads(r.read())
 
     def download_asset(self, asset_id, dest):
@@ -95,7 +96,7 @@ class GitHub:
             raise GitHubError(0, "GitHub no dio la dirección de descarga")
         # la dirección firmada ya autoriza: el token no va a otro sitio
         req = urllib.request.Request(location, headers={"User-Agent": "Jacaranda"})  # noqa: S310  # nosec B310
-        with urllib.request.urlopen(req, timeout=1800) as src, open(dest, "wb") as out:  # noqa: S310  # nosec B310
+        with urllib.request.urlopen(req, timeout=1800) as src, Path(dest).open("wb") as out:  # noqa: S310  # nosec B310
             shutil.copyfileobj(src, out, 1 << 20)
 
 

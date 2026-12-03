@@ -22,6 +22,8 @@ import re
 import struct
 import time
 import zlib
+from itertools import pairwise
+from pathlib import Path
 
 from . import geo
 from .common import now, now_iso, open_url
@@ -53,8 +55,8 @@ VECTOR_FILE = "capas.json"
 # = norte)
 LON0, LON1, LAT0, LAT1 = -58.535, -58.330, -34.708, -34.525
 DLON, DLAT = 0.00022, 0.00018
-W = int(round((LON1 - LON0) / DLON))
-H = int(round((LAT1 - LAT0) / DLAT))
+W = round((LON1 - LON0) / DLON)
+H = round((LAT1 - LAT0) / DLAT)
 
 BOLICHE_RADIO = 300  # m: "boliches cerca"
 ARROYO_RADIO = 200  # m: se menciona el arroyo entubado más cercano
@@ -236,7 +238,7 @@ def _download_file(url, dest, timeout=300, max_bytes=600_000_000):
     size = 0
     with (
         open_url(url, headers={"User-Agent": geo.UA}, timeout=timeout) as r,
-        open(dest, "wb") as f,
+        Path(dest).open("wb") as f,
     ):
         while chunk := r.read(1 << 20):
             size += len(chunk)
@@ -332,7 +334,7 @@ def boliches_activos(text, year=None):
             continue
         num = re.match(r"\d+", r[i_num].strip())
         street = re.sub(r"\s+", " ", r[i_dom]).strip()
-        street = re.sub(r"^(av|avda|avenida)\.?\s+", "", street, flags=re.I)
+        street = re.sub(r"^(av|avda|avenida)\.?\s+", "", street, flags=re.IGNORECASE)
         if not num or not street:
             continue
         cap = re.match(r"\d+", (r[i_cap] if i_cap is not None and i_cap < len(r) else "").strip())
@@ -359,7 +361,7 @@ def locate_boliches(items, con, log=print):
             res = geo.geocode_one(q)
             if res == "error":
                 raise ConnectionError("sin conexión con el mapa de la Ciudad")
-            lat, lng = res if res else (None, None)
+            lat, lng = res or (None, None)
             with con:
                 con.execute(
                     "INSERT OR REPLACE INTO geocache(q, lat, lng, at) "
@@ -480,7 +482,7 @@ def png(grid, colors, alpha=150):
     )
 
 
-def build_noise(kind, log=print):
+def build_noise(kind):
     """Baja el mapa de ruido y arma la grilla y el PNG."""
     # siempre el mismo: si se corta, la próxima vez se pisa (no se
     # acumulan restos)
@@ -590,7 +592,7 @@ def ensure(con, log=print):
         try:
             log(f"  Bajando el {names[kind]} (unos 100 MB, una sola vez)…")
             t0 = time.time()
-            data.setdefault("ruido_colores", {})[kind] = build_noise(kind, log)
+            data.setdefault("ruido_colores", {})[kind] = build_noise(kind)
             fechas[kind] = now_iso()
             errores.pop(kind, None)
             changed = True
@@ -639,7 +641,6 @@ class Layers:
         """Lee las capas guardadas en disco."""
         data = _load_vectors()
         capas = data.get("capas") or {}
-        self.stamp = data.get("fechas")
         self.riesgo = capas.get("riesgo") or []
         self.aneg = capas.get("anegamiento") or []
         self.boliches = capas.get("boliches") or []
@@ -658,7 +659,7 @@ class Layers:
             if geo.fold(a.get("t")) != "arroyo":
                 continue
             for line in a["l"]:
-                for (ax, ay), (bx, by) in zip(line, line[1:], strict=False):
+                for (ax, ay), (bx, by) in pairwise(line):
                     for cx in range(
                         int(min(ax, bx) // self.cell) - 1, int(max(ax, bx) // self.cell) + 2
                     ):

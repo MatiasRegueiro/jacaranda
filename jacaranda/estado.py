@@ -85,7 +85,7 @@ def guardar(gh, log=print, every_days=0):
     release = _release(gh, create=True)
     copies = _copies(release)
     if copies and every_days:
-        last = datetime.fromisoformat(copies[0]["created_at"].replace("Z", "+00:00"))
+        last = datetime.fromisoformat(copies[0]["created_at"])
         days = (datetime.now(last.tzinfo) - last).total_seconds() / 86400
         if days < every_days:
             log(f"Copia de la base: la última es de hace {days:.1f} días, no hace falta otra.")

@@ -1,7 +1,7 @@
 // Pruebas de la página (node --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { combinarMarcas, escribirPrograma, grupoDeFicha, leerPrograma } from "../docs/js/datos.js";
+import { combinarMarcas, grupoDeFicha, leerPrograma } from "../docs/js/datos.js";
 import { claveDeArchivo } from "../docs/js/texto.js";
 
 test("el archivo de fichas coincide con publicar.py", () => {
@@ -14,14 +14,10 @@ test("la clave de un perfil es como slugify en Python", () => {
   assert.equal(claveDeArchivo("  Ñandú Pérez "), "nandu-perez");
 });
 
-test("la búsqueda automática se lee y se cambia en el flujo", () => {
-  const flujo = 'on:\n  schedule:\n    - cron: "0 12 * * *"\n  workflow_dispatch:\n';
-  assert.deepEqual(leerPrograma(flujo), { supported: true, enabled: true, hora: "09:00" });
-  const apagado = escribirPrograma(flujo, false, "07:30");
-  assert.deepEqual(leerPrograma(apagado), { supported: true, enabled: false, hora: "07:30" });
-  assert.match(apagado, /# - cron: "30 10 \* \* \*"/);
-  assert.deepEqual(leerPrograma(escribirPrograma(apagado, true, "23:05")), { supported: true, enabled: true, hora: "23:05" });
-  assert.throws(() => escribirPrograma(flujo, true, "25:00"));
+test("la búsqueda automática se lee de los ajustes", () => {
+  assert.deepEqual(leerPrograma({}), { supported: true, enabled: true, hora: "09:00" });
+  assert.deepEqual(leerPrograma({ programa: { activo: false, hora: "21:30" } }), { supported: true, enabled: false, hora: "21:30" });
+  assert.deepEqual(leerPrograma({ programa: { hora: "25:00" } }), { supported: true, enabled: true, hora: "09:00" });
 });
 
 test("al combinar marcas gana la cambiada más tarde", () => {

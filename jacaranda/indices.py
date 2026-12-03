@@ -49,7 +49,7 @@ def fetch():
         inf = _bcra(INFLACION_ID, 120)
         if inf:
             out["inflacion_fecha"], out["inflacion"] = inf[0]
-    except Exception:  # noqa: S110 (sin este dato se usa la suba de la UVA)
+    except Exception:
         pass
     return out
 

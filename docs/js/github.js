@@ -10,11 +10,10 @@ const RUTAS = [
   /^docs\/acceso\.json$/,
   /^datos\/ajustes\.json$/,
   /^datos\/perfiles(?:\/[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?\.json)?$/,
-  /^\.github\/workflows\/buscar\.yml$/,
   /^progreso\.json$/,
 ];
 const RAMA = /^[a-z]{1,30}$/;
-export const FLUJO = "buscar.yml";
+const FLUJO = "buscar.yml";
 
 export class ErrorDeGitHub extends Error {
   name = "ErrorDeGitHub";
@@ -35,7 +34,7 @@ export class ErrorDeToken extends ErrorDeGitHub {
   name = "ErrorDeToken";
 }
 
-export class ErrorDeRed extends ErrorDeGitHub {
+class ErrorDeRed extends ErrorDeGitHub {
   name = "ErrorDeRed";
 }
 
@@ -61,7 +60,7 @@ function validarRama(rama) {
 const codificador = new TextEncoder();
 const decodificador = new TextDecoder();
 
-export function textoABase64(texto) {
+function textoABase64(texto) {
   const bytes = codificador.encode(texto);
   let binario = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -70,7 +69,7 @@ export function textoABase64(texto) {
   return btoa(binario);
 }
 
-export function base64ATexto(base64) {
+function base64ATexto(base64) {
   const binario = atob(String(base64).replace(/\s/g, ""));
   return decodificador.decode(Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0)));
 }

@@ -15,7 +15,7 @@ export function limpiar(valor) {
   return String(valor ?? "").normalize("NFC").replace(ESPACIOS, " ").trim();
 }
 
-export function mayuscula(texto) {
+function mayuscula(texto) {
   return texto ? texto[0].toUpperCase() + texto.slice(1) : texto;
 }
 

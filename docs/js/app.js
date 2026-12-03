@@ -8,6 +8,8 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Enlaces y fotos que vienen de los portales: solo direcciones web comunes (nunca "javascript:" u otros esquemas)
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
+// Fotos: solo direcciones web, siempre por https (lo demás queda sin imagen)
+const safeImg = u => (/^https?:\/\//i.test(u || '') ? u.replace(/^http:/i, 'https:') : '');
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });  // uno solo: crearlo en cada número es lento
 const fmt = n => (n == null || isNaN(n) ? '' : NUM.format(Math.round(n)));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -145,26 +147,16 @@ async function boot() {
   }
   document.title = S.meta.nombre;
   $('#appName').textContent = S.meta.nombre;
-  fillProfiles();
-  // Cada persona entra en su perfil (puede mirar el de otra con la lista de arriba)
-  const wanted = window.Jacaranda.perfilPropio(S.meta.profiles);
-  S.profile = S.meta.profiles.some(p => p.name === wanted) ? wanted : S.meta.profiles[0]?.name;
-  if (!S.profile) {
-    $('#list').innerHTML = '<div class="empty"><h3>Falta tu perfil</h3><p>Pedile a quien administra Jacarandá que lo cree en Ajustes → Personas.</p></div>';
-    return;
-  }
-  $('#profileSel').value = S.profile;
-  await loadProfile(S.profile);
+  // Cada persona tiene su perfil: sus filtros, favoritos y notas
+  const yo = window.Jacaranda.sesion;
+  $('#whoBtn').textContent = yo.nombre;
+  if (!(await loadProfile(yo.perfil, yo.nombre))) return;
   setFiltersHidden(!!store('filtrosOcultos'));
   initMap();
   initGutters();
   wireUI();
   wireExtras();
   wireHelp();
-  // Ajustes → Personas sumó o borró un perfil
-  addEventListener('jacaranda:perfiles', async () => {
-    try { S.meta = await J().meta(); fillProfiles(); $('#profileSel').value = S.profile; } catch (e) { /* queda la lista anterior */ }
-  });
   // Al volver a la pestaña se fija si hay novedades
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollStatus(); });
   try {
@@ -178,23 +170,23 @@ async function boot() {
   setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
 }
 
-function fillProfiles() {
-  $('#profileSel').innerHTML = S.meta.profiles.map(p => `<option>${esc(p.name)}</option>`).join('');
-}
-
-async function loadProfile(name) {
-  let saved = {}, marks = {};
-  try { ({ estado: saved, marcas: marks } = await J().cargarPerfil(name)); } catch (e) { toast(`No se pudo leer el perfil: ${e.message}`, 5000); }
-  const st = normalizeState(saved);
+// Lee el perfil de quien entró (si todavía no existe, lo crea vacío). Devuelve false si no se pudo.
+async function loadProfile(clave, nombre) {
+  let perfil;
+  try {
+    perfil = await J().cargarPerfil(clave, nombre);
+  } catch (e) {
+    $('#list').innerHTML = `<div class="empty"><h3>No se pudo leer tu perfil</h3><p>${esc(e.message)}</p></div>`;
+    return false;
+  }
+  S.profile = perfil.nombre;
+  const st = normalizeState(perfil.estado);
   S.state = st;
-  try { S.seen = new Set(JSON.parse(store('vistos:' + name) || '[]')); } catch (e) { S.seen = new Set(); }
-  S.marks = marks;
-  S.favN = null;
-  S.favView = false;
-  S.searchIds = null;
-  store('perfil', name);
+  try { S.seen = new Set(JSON.parse(store('vistos:' + S.profile) || '[]')); } catch (e) { S.seen = new Set(); }
+  S.marks = perfil.marcas;
   $('#q').value = st.q || '';
   if (st.q) await runSearch(st.q);
+  return true;
 }
 
 function normalizeState(saved) {
@@ -1101,7 +1093,7 @@ function card(x) {
   const srcs = x.s.map(s => `<a href="${esc(safeUrl(s[1]))}" target="_blank" rel="noopener" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(S.meta.sources[s[0]] || s[0])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
   return `<article class="card${S.selected === x.id ? ' sel' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
     <div class="ph" data-i="0">
-      ${ph.length ? `<img src="${esc(ph[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
+      ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
       ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       <div class="flags">${flags.join('')}</div>
       ${saleBand(x)}
@@ -1519,7 +1511,7 @@ function openPointPopup(x) {
 }
 
 function popupHTML(x) {
-  return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : ''}
+  return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}
     <div class="price">${priceHTML(x)}</div>
     <div>${esc(placeName(x))}${x.a ? ', ' + esc(x.a) : ''}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
     <div class="specs">${specsHTML(x)}</div>
@@ -1662,7 +1654,7 @@ function detailHTML(x, det) {
   const hist = [...histMap.values()];
   const pubDate = det.map(d => d.published_at).filter(Boolean).sort()[0];
   return `${CLOSE_BTN}
-    ${photos.length ? `<div class="d-gallery n${Math.min(photos.length, 3)}">${photos.slice(0, 3).map((p, i) => `<img src="${esc(p)}" alt="Foto ${i + 1}" data-lb="${i}" referrerpolicy="no-referrer">`).join('')}
+    ${photos.length ? `<div class="d-gallery n${Math.min(photos.length, 3)}">${photos.slice(0, 3).map((p, i) => `<img src="${esc(safeImg(p))}" alt="Foto ${i + 1}" data-lb="${i}" referrerpolicy="no-referrer">`).join('')}
       ${photos.length > 1 ? `<button class="d-allph" data-lb="0">Ver las ${photos.length} fotos</button>` : ''}</div>` : ''}
     <div class="d-body">
       <div class="d-head">
@@ -1717,7 +1709,7 @@ function lightbox(i) {
   let k = i;
   const el = document.createElement('div');
   el.className = 'lightbox';
-  const draw = () => { el.innerHTML = `<img src="${esc(photos[k])}" alt="" referrerpolicy="no-referrer"><button class="lb-prev" aria-label="Anterior">‹</button><button class="lb-next" aria-label="Siguiente">›</button><button class="lb-close">Cerrar</button>`; };
+  const draw = () => { el.innerHTML = `<img src="${esc(safeImg(photos[k]))}" alt="" referrerpolicy="no-referrer"><button class="lb-prev" aria-label="Anterior">‹</button><button class="lb-next" aria-label="Siguiente">›</button><button class="lb-close">Cerrar</button>`; };
   draw();
   el.addEventListener('click', e => {
     if (e.target.matches('.lb-prev')) { k = (k - 1 + photos.length) % photos.length; draw(); }
@@ -1844,8 +1836,9 @@ async function pollStatus() {
     }
     updateStatus();
   } catch (e) { /* GitHub no respondió: se reintenta en el próximo turno */ }
-  // Mientras busca, cada 10 segundos; si no, cada 2 minutos (y al volver a la pestaña)
-  pollStatus.t = setTimeout(pollStatus, st.running ? 10000 : 120000);
+  // Mientras busca, cada 10 segundos; si no, cada minuto (y al volver a la pestaña): así, cuando
+  // cualquier persona busca novedades, la lista se actualiza sola en todas las páginas abiertas
+  pollStatus.t = setTimeout(pollStatus, st.running ? 10000 : 60000);
 }
 
 async function startUpdate(full = false, borrar = 'nada') {
@@ -2125,16 +2118,6 @@ function wireUI() {
     setMark(x, 'note', e.target.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
   }, 900));
 
-  $('#profileSel').addEventListener('change', async e => {
-    S.profile = e.target.value;
-    await loadProfile(S.profile);
-    resetMarkers();
-    renderFilters();
-    applyView();
-    refresh();
-    toast(`Perfil: ${S.profile}`);
-    maybeStartWizard();
-  });
   $('#updateBtn').addEventListener('click', () => {
     if (S.running) { S.runHidden = !S.runHidden; renderRun(S.progress); updateStatus(); return; }
     startUpdate();
@@ -2294,7 +2277,7 @@ function renderCompareBar() {
   document.body.classList.toggle('has-compare', xs.length > 0);
   if (!xs.length) return;
   bar.innerHTML = `<div class="cmp-items">${xs.map(x => `<div class="cmp-item" title="${esc(x.t)}">
-      ${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
+      ${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
       <span><b>${priceHTML(x)}</b><br>${esc(x.b || '')}</span>
       <button data-uncmp="${esc(x.id)}" aria-label="Sacar de la comparación">×</button></div>`).join('')}
       ${xs.length === 1 ? '<span class="cmp-hint">Agregá otro con “Comparar”</span>' : ''}</div>
@@ -2337,7 +2320,7 @@ function compareHTML() {
   return `<h2 class="m-title">Comparar</h2>
     <p class="m-lead">En verde, el mejor valor de cada fila.</p>
     <div class="cmp-wrap"><table class="cmp-table">
-      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver detalle</button></th>`).join('')}</tr></thead>
+      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver detalle</button></th>`).join('')}</tr></thead>
       <tbody>
       ${rows.map(([label, val, show, low]) => {
         const b = val ? best(xs.map(val), low) : null;
@@ -2366,9 +2349,12 @@ function schedHTML(sc) {
   if (!sc.supported) return '<p class="hint">No se pudo leer la búsqueda automática.</p>';
   return `<div class="sch-time">
       <label class="toggle"><input type="checkbox" id="schOn"${sc.enabled ? ' checked' : ''}> Buscar sola todos los días a las</label>
-      <input type="time" id="schTime" value="${esc(sc.hora || '09:00')}" aria-label="Hora de la búsqueda automática">
+      <select id="schTime" aria-label="Hora de la búsqueda automática">${Array.from({ length: 24 }, (_, h) => {
+        const v = `${String(h).padStart(2, '0')}:00`;
+        return `<option value="${v}"${v === (sc.hora || '09:00').slice(0, 2) + ':00' ? ' selected' : ''}>${v}</option>`;
+      }).join('')}</select>
     </div>
-    <p class="hint">Busca la PC de casa (tiene que estar prendida; si no, arranca sola cuando se prende). No hace falta tener esta página abierta. Puede empezar unos minutos después de esa hora.</p>`;
+    <p class="hint">Busca la PC de casa: tiene que estar prendida (si a esa hora estaba apagada, busca apenas se prende). No hace falta tener esta página abierta. Empieza unos minutos después de esa hora.</p>`;
 }
 
 async function loadSched() {
@@ -2377,10 +2363,11 @@ async function loadSched() {
   if (box && !box.contains(document.activeElement)) box.innerHTML = schedHTML(S.sched);
 }
 
-function openSettings() {
+function openSettings(seccion) {
   openModal(`<h2 class="m-title">Ajustes</h2><div class="settings" id="settingsBody">${settingsHTML()}</div>`);
   loadSched();
   window.Jacaranda.cuenta.mostrar($('#cuentaBox'));
+  if (seccion === 'cuenta') $('#cuentaBox').scrollIntoView({ block: 'start' });
 }
 
 // "hoy", "ayer", "hace 3 días"
@@ -2404,9 +2391,8 @@ function settingsHTML() {
       </details>
     </section>
     <section>
-      <h3>Perfil “${esc(S.profile)}”</h3>
-      <p class="hint">Cada perfil tiene sus propios filtros, favoritos y notas. Con la lista de arriba, al lado de “Jacarandá”, podés mirar el de otra persona.</p>
-      <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste” (en esta compu): ${seen === 1 ? 'hay 1' : `hay ${fmt(seen)}`}.</p>
+      <h3>Ya los viste</h3>
+      <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en este navegador): ${seen === 1 ? 'hay 1' : `hay ${fmt(seen)}`}.</p>
       <button class="ghost small" id="clearSeen"${seen ? '' : ' disabled'}>Marcar todos como no vistos</button>
     </section>
     <section id="cuentaBox"></section>
@@ -2488,7 +2474,8 @@ function wireExtras() {
     if (e.target.closest('#cmpClear')) { const ids = [...S.state.compare]; S.state.compare = []; saveState(); ids.forEach(rerenderCard); renderCompareBar(); return; }
     if (e.target.closest('#cmpOpen')) openModal(compareHTML(), 'wide');
   });
-  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#settingsBtn').addEventListener('click', () => openSettings());
+  $('#whoBtn').addEventListener('click', () => openSettings('cuenta'));
   $('#modalClose').addEventListener('click', closeModal);
   $('#modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
   $('#modalBody').addEventListener('click', async e => {
