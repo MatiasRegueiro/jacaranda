@@ -407,11 +407,14 @@ export class Datos {
     } else if (run) {
       progress = this.#ultimaCorrida.progress;
     }
-    // En cola: la PC que busca está apagada o todavía no la tomó.
-    if (running && run.estado !== "in_progress" && !progress) {
+    // Todavía sin avance: en cola (la PC que busca está apagada o no la tomó) o arrancando.
+    if (running && !progress) {
       progress = {
         state: "corriendo",
-        mensaje: "Esperando a la PC que busca: arranca sola cuando esté prendida (hasta 24 horas).",
+        mensaje:
+          run.estado === "in_progress"
+            ? "La PC de casa está preparando la búsqueda…"
+            : "Esperando a la PC de casa: la búsqueda arranca sola cuando esté prendida (hasta 24 horas).",
         portals: {},
       };
     }

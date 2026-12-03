@@ -71,7 +71,7 @@ export class Cuenta {
           </form>
         </details>
         <h3>Token de GitHub</h3>
-        <p class="hint">Si GitHub avisa que el token venció, creá uno nuevo (paso 3 de la guía) y pegalo acá. Las contraseñas de todos siguen igual.</p>
+        <p class="hint">Si GitHub avisa que el token venció, creá uno nuevo (paso 1 de la guía del repositorio jacaranda) y pegalo acá. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
           <summary>Cambiar el token</summary>
           <form class="cuenta-form" id="ctaFormToken" novalidate>

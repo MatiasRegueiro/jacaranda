@@ -566,6 +566,8 @@ body.has-compare .results { padding-bottom: 110px; }
 .personas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
 .personas li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .danger-link { color: var(--ladrillo); text-decoration-color: var(--ladrillo-line); }
+#ctaAdmin:not([hidden]) { display: grid; gap: 8px; justify-items: start; margin-top: 6px; }
+#ctaAdmin h3 { margin-top: 8px; }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ---------- Calculadora de gastos ---------- */
