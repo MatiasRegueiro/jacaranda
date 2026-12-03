@@ -58,6 +58,7 @@ from .common import (
 from .dolar import dolar_due, fetch_dolar, save_dolar
 from .lista import is_new_dept
 from .rebuild import rebuild
+from .ventana import WINDOWS, Hider
 
 EXTRACTORS = (PKG / "extractors.js").read_text(encoding="utf-8")
 CODES = {"zonaprop": "zp", "argenprop": "ap", "cabaprop": "cp", "mercadolibre": "ml"}
@@ -70,8 +71,10 @@ START = {
 # MercadoLibre sirve las fichas desde otro dominio: se bajan desde una
 # ficha (la portada de ese dominio pide iniciar sesión)
 DETAIL_ON_ITEM = {"mercadolibre"}
-# Segundos que se espera a que el portal deje pasar su verificación
+# Segundos que se espera a que el portal deje pasar su verificación:
+# sola o, en Windows, con alguien que tilde la casilla en la ventana.
 VERIFY_WAIT = 90
+VERIFY_WAIT_SHOWN = 300
 READY_JS = """() =>
   !/just a moment|un momento|attention required|verificando|checking your browser/i
     .test(document.title)
@@ -161,30 +164,36 @@ async def sleep_stoppable(sec):
 class Browser:
     """El navegador que recorre los portales.
 
-    Chrome con ventana (en GitHub Actions, dentro de una pantalla
-    virtual: xvfb-run), porque así los portales lo tratan como a una
-    persona.
+    Chrome (o Edge) con ventana, porque así los portales lo tratan como
+    a una persona. En Windows la ventana se oculta mientras busca y
+    aparece solo si un portal pide una verificación; en Linux corre
+    dentro de una pantalla virtual (xvfb-run).
     """
 
     def __init__(self, cfg, log):
         """Prepara el navegador (todavía no lo abre)."""
         self.cfg = cfg.get("navegador", {})
         self.log = log
+        self.hider = Hider() if WINDOWS and self.cfg.get("oculto", True) else None
+        self._hiding = None
 
     async def __aenter__(self):
         """Abre el navegador."""
         self.pw = await async_playwright().start()
         self.engine = ENGINE
         canal = (self.cfg.get("canal") or "auto").lower()
-        channels = (
-            ["chrome", None] if canal == "auto" else [None if canal == "chromium" else canal]
-        )
-        # que las pestañas en segundo plano no se frenen
+        if canal != "auto":
+            channels = [None if canal == "chromium" else canal]
+        else:
+            channels = ["chrome", "msedge", None] if WINDOWS else ["chrome", None]
+        # que las pestañas de atrás (o la ventana oculta) no se frenen
         args = [
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
         ]
+        if self.hider:
+            args.append("--start-minimized")
         last = None
         for ch in channels:
             try:
@@ -198,20 +207,72 @@ class Browser:
                     kw["channel"] = ch
                 self.ctx = await self.pw.chromium.launch_persistent_context(**kw)
                 self.channel = ch or "chromium"
-                self.log(f"Navegador: {self.channel} ({self.engine})")
+                hidden = await self._hide_now()
+                self.log(
+                    f"Navegador: {self.channel} ({self.engine})"
+                    + (", con la ventana oculta" if hidden else "")
+                )
+                if hidden:
+                    self._hiding = asyncio.create_task(self._keep_hidden())
                 return self
             except Exception as e:
                 last = e
         await self.pw.stop()
-        raise BrowserError(f"No pude abrir el navegador: {last}")
+        raise BrowserError(f"No pude abrir Chrome ni Edge: {last}")
+
+    async def _hide_now(self):
+        """Oculta la ventana recién abierta (espera hasta 5 s)."""
+        if not self.hider or not self.hider.ok:
+            return False
+        for _ in range(20):
+            if self.hider.tick(refresh_pids=True):
+                return True
+            if not self.hider.ok:
+                return False
+            await asyncio.sleep(0.25)
+        return False
+
+    async def _keep_hidden(self):
+        """Oculta las ventanas que abra el navegador mientras busca."""
+        n = 0
+        while True:
+            await asyncio.sleep(1.0)
+            n += 1
+            self.hider.tick(refresh_pids=n % 15 == 0)
 
     async def __aexit__(self, *a):
         """Cierra el navegador."""
+        if self._hiding:
+            self._hiding.cancel()
         for close in (self.ctx.close, self.pw.stop):
             try:
                 await close()
             except Exception:
                 pass  # ya estaba cerrado
+
+    async def window(self, page, state):
+        """Muestra u oculta la ventana del navegador (solo Windows).
+
+        Estados: 'normal' (para tildar una verificación) o 'minimized'.
+        """
+        if not self.hider:
+            return
+        if state == "normal":
+            self.hider.show()
+        else:
+            self.hider.done()
+        try:
+            cdp = await self.ctx.new_cdp_session(page)
+            w = await cdp.send("Browser.getWindowForTarget")
+            await cdp.send(
+                "Browser.setWindowBounds",
+                {"windowId": w["windowId"], "bounds": {"windowState": state}},
+            )
+            await cdp.detach()
+            if state == "normal":
+                await page.bring_to_front()
+        except Exception:
+            pass  # la ventana se cerró: sigue sin mostrarla
 
     async def fetch_text(self, url):
         """Abre una página y devuelve su contenido."""
@@ -294,11 +355,13 @@ class Portal:
                 await sleep_stoppable(5)
                 continue
             t0, shown = time.monotonic(), False
-            while time.monotonic() - t0 < VERIFY_WAIT:
+            wait = VERIFY_WAIT_SHOWN if self.br.hider else VERIFY_WAIT
+            while time.monotonic() - t0 < wait:
                 check_stop()
                 try:
                     if await self.page.evaluate(READY_JS):
                         if shown:
+                            await self.br.window(self.page, "minimized")
                             self.log(f"  {self.label}: verificación superada")
                             self.prog.portal(
                                 self.src, fase="listados", mensaje="Verificación superada, sigo…"
@@ -309,12 +372,18 @@ class Portal:
                     pass  # la página todavía está cargando
                 if not shown and time.monotonic() - t0 > 10:
                     shown = True
-                    self.log(f"  {self.label} pide una verificación anti-robots; espero…")
+                    self.log(f"  {self.label} pide una verificación anti-robots")
                     self.prog.portal(
                         self.src,
                         fase="verificacion",
-                        mensaje="El portal pide una verificación anti-robots; espero un poco",
+                        mensaje=(
+                            "Pide confirmar que no sos un robot: en la PC que busca se abrió "
+                            "Chrome para tildar la casilla"
+                            if self.br.hider
+                            else "Pide una verificación anti-robots; espero un poco"
+                        ),
                     )
+                    await self.br.window(self.page, "normal")
                 await asyncio.sleep(2)
             raise BrowserError(f"{self.label} no dejó pasar la verificación")
         raise BrowserError(f"No pude abrir {self.label}: revisá la conexión a internet")

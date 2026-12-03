@@ -22,10 +22,9 @@ import re
 import struct
 import time
 import zlib
-from datetime import date
 
 from . import geo
-from .common import now_iso, open_url
+from .common import now, now_iso, open_url
 
 CDN = "https://cdn.buenosaires.gob.ar/datosabiertos/datasets/"
 URLS = {
@@ -305,7 +304,7 @@ def boliches_activos(text, year=None):
 
     Los que renovaron o se inscribieron este año o el anterior.
     """
-    year = year or date.today().year
+    year = year or now().year
     rows = list(csv.reader(io.StringIO(text), delimiter=";"))
     head = [geo.fold(h) for h in rows[0]] if rows else []
 

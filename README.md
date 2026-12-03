@@ -4,8 +4,8 @@ Buscador de departamentos en venta en la Ciudad de Buenos Aires, Vicente López
 y San Isidro, en **https://jacaranda.dev.ar**. Junta los avisos de Zonaprop,
 Argenprop, Cabaprop y MercadoLibre, une los repetidos y permite filtrar,
 ordenar, marcar favoritos y comparar. Se abre desde cualquier compu o celular
-(aunque la tuya esté apagada) y solo entran las personas que tienen usuario y
-contraseña.
+(aunque la PC de casa esté apagada) y solo entran las personas que tienen
+usuario y contraseña.
 
 ## Cómo funciona
 
@@ -17,13 +17,21 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
                        ├─ datos/ajustes.json      tope de precio
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
-                       └─ GitHub Actions          la búsqueda: abre Chrome, recorre los portales
-                                                  y guarda la base en Releases → «estado»
+                       └─ GitHub Actions          la búsqueda (buscar.yml), que GitHub le pasa a…
+                                   │
+                                   ▼
+                     la PC de casa (runner de GitHub): abre Chrome, recorre los portales,
+                     guarda la base en %LOCALAPPDATA%\Jacaranda y publica para la página
 ```
 
-- **Sin servidor propio y gratis**: GitHub guarda la página y los datos y corre
-  la búsqueda (todos los días a la hora elegida, o cuando tocás «Buscar
-  novedades»).
+- **Sin servidor propio y gratis**: GitHub guarda la página y los datos y
+  organiza las búsquedas (todos los días a la hora elegida, o cuando tocás
+  «Buscar novedades»).
+- **La búsqueda corre en la PC de casa**: Zonaprop, Argenprop y MercadoLibre
+  no dejan buscar desde los servidores de GitHub (se probó: solo anda
+  Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y
+  arranca sola cuando se prende. Una vez por semana se guarda una copia de la
+  base en GitHub (Releases → «estado»).
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
@@ -34,13 +42,13 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 |---|---|
 | `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas) |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
-| `acciones/` | guardar y publicar la base entre una búsqueda y otra |
 | `tests/` | pruebas del buscador y de la página |
 
 ## Instalación (una sola vez)
 
 Los repositorios `jacaranda` (público) y `jacaranda-datos` (privado) ya están
-creados, con sus archivos. Falta:
+creados, con sus archivos; GitHub Pages está activado y `jacaranda.dev.ar`
+apunta a `matiasregueiro.github.io` (pasos 2 y 3, por si hay que repetirlos).
 
 ### 1. Crear el token
 
@@ -74,7 +82,17 @@ directo**: `matiasregueiro.github.io` (sin `https://` ni barras) →
 **Actualizar DNS**. Cuando GitHub diga que el DNS está bien (puede tardar de
 minutos a 48 horas), en **Settings → Pages** marcá **Enforce HTTPS**.
 
-### 4. Configuración inicial
+### 4. Que la PC de casa busque
+
+En la PC (Windows, con Python y Chrome o Edge), abrí **Pasar a la web.bat**
+(está en la carpeta `instalar`; va junto a la carpeta `data` de la versión vieja)
+con doble clic. Copia la base de avisos a `%LOCALAPPDATA%\Jacaranda`, pasa los
+perfiles a archivos, saca el ícono y la búsqueda diaria de la versión vieja e
+instala el *runner* de GitHub: en un momento abre una página de GitHub y pide
+pegar el código que aparece después de `--token`. Desde ahí arranca solo al
+prender la compu, sin ventana.
+
+### 5. Configuración inicial
 
 Abrí https://jacaranda.dev.ar. Como todavía no hay personas cargadas, aparece
 **Configurar Jacarandá**: tu usuario de GitHub (`MatiasRegueiro`), el token del
@@ -88,8 +106,8 @@ token. Las demás solo pueden cambiar su contraseña.
 
 ## Uso
 
-- **Buscar novedades** (arriba a la derecha): la búsqueda corre en GitHub y
-  tarda unos minutos (un par en arrancar). Se puede cerrar la página.
+- **Buscar novedades** (arriba a la derecha): la hace la PC de casa y tarda
+  unos minutos. Se puede cerrar la página.
 - **Búsqueda automática**: en **Ajustes**, la hora de todos los días.
 - **Perfiles**: cada persona entra en el suyo; con la lista de arriba puede
   mirar el de otra. Filtros, favoritos y notas se guardan solos en unos
@@ -102,13 +120,19 @@ token. Las demás solo pueden cambiar su contraseña.
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 1) y lo carga en **Ajustes → Token de GitHub**.
 - **La búsqueda terminó con un error**: en `jacaranda-datos` → **Actions** se
-  ve el detalle de cada búsqueda. Si un portal pide una verificación
-  anti-robots y no la pasa, ese portal queda para la próxima.
+  ve el detalle de cada búsqueda. Si un portal pide confirmar que no sos un
+  robot, en la PC aparece la ventana de Chrome para tildar la casilla; si
+  nadie la tilda, ese portal queda para la próxima.
+- **La búsqueda queda «esperando a la PC»**: la PC está apagada o el runner no
+  arrancó. En `jacaranda-datos` → **Settings → Actions → Runners** se ve si
+  está conectado; para arrancarlo a mano, abrí
+  `%LOCALAPPDATA%\Jacaranda\runner\run.cmd` (o volvé a abrir
+  **Pasar a la web.bat**).
 - **Alguien se olvidó la contraseña**: quien administra la borra en
   **Ajustes → Personas** y la vuelve a sumar (eligiendo su mismo perfil para
   no perder sus favoritos). Si se la olvidó quien administra: en GitHub editá
   `docs/acceso.json` para que quede `{"version": 1, "usuarios": []}` y repetí
-  el paso 4.
+  el paso 5.
 - **Borrar a alguien** también le corta el acceso la próxima vez que abra la
   página; como todos usan el mismo token, para cortarlo del todo cambiá
   también el token.
@@ -133,12 +157,13 @@ token. Las demás solo pueden cambiar su contraseña.
 
 ```sh
 pip install --require-hashes -r requirements.txt
-ruff format jacaranda tests && ruff check jacaranda tests   # PEP 8 y PEP 257
+ruff format jacaranda tests instalar && ruff check jacaranda tests instalar  # PEP 8 y 257
 bandit -c pyproject.toml -r jacaranda && pip-audit -r requirements.txt
 python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
 
-El flujo `revisar.yml` corre todo eso en cada cambio. El buscador también
-corre en una compu (Linux, con Chrome): `xvfb-run python -m jacaranda buscar`
-y `python -m jacaranda publicar CARPETA`.
+El flujo `revisar.yml` corre todo eso en cada cambio. El buscador también se
+puede probar a mano: `python -m jacaranda buscar` (en Linux, dentro de
+`xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver los archivos que
+lee la página.

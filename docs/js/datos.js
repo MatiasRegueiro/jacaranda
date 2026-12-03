@@ -28,7 +28,7 @@ export function grupoDeFicha(id) {
     h ^= byte;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
-  return (h % 256).toString(16).padStart(2, "0");
+  return (h % 64).toString(16).padStart(2, "0");
 }
 
 const ahoraISO = () => {
@@ -406,6 +406,14 @@ export class Datos {
       if (!running) this.#ultimaCorrida = { id: run.id, progress };
     } else if (run) {
       progress = this.#ultimaCorrida.progress;
+    }
+    // En cola: la PC que busca está apagada o todavía no la tomó.
+    if (running && run.estado !== "in_progress" && !progress) {
+      progress = {
+        state: "corriendo",
+        mensaje: "Esperando a la PC que busca: arranca sola cuando esté prendida (hasta 24 horas).",
+        portals: {},
+      };
     }
     if (progress) progress.run = run.id;
     return { running, progress, run, version };

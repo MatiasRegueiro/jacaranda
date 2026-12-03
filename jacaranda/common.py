@@ -14,7 +14,7 @@ import time
 import unicodedata
 import urllib.parse
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parent
@@ -121,14 +121,24 @@ def load_config():
     return cfg
 
 
+# Hora de Buenos Aires (sin horario de verano desde 2009): así las
+# fechas son las mismas corra donde corra la búsqueda.
+BUENOS_AIRES = timezone(timedelta(hours=-3), "ART")
+
+
+def now():
+    """Fecha y hora de Buenos Aires (sin zona, como en la base)."""
+    return datetime.now(BUENOS_AIRES).replace(tzinfo=None)
+
+
 def now_iso():
-    """Fecha y hora de ahora, en hora local."""
-    return datetime.now().replace(microsecond=0).isoformat()
+    """Fecha y hora de ahora, en hora de Buenos Aires."""
+    return now().replace(microsecond=0).isoformat()
 
 
 def today():
-    """Fecha de hoy (AAAA-MM-DD), en hora local."""
-    return datetime.now().strftime("%Y-%m-%d")
+    """Fecha de hoy (AAAA-MM-DD), en hora de Buenos Aires."""
+    return now().strftime("%Y-%m-%d")
 
 
 class Log:
@@ -144,7 +154,7 @@ class Log:
     def __call__(self, *parts):
         """Escribe una línea con la hora."""
         msg = " ".join(str(p) for p in parts)
-        line = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
+        line = f"[{now().strftime('%H:%M:%S')}] {msg}"
         print(line, flush=True)
         try:
             with open(self.path, "a", encoding="utf-8") as f:

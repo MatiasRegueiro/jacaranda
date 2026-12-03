@@ -1,0 +1,163 @@
+"""La base de Jacarandá y lo publicado, guardados en GitHub.
+
+- traer: si en esta compu no hay base, baja la última copia guardada.
+- guardar: sube una copia comprimida de la base a la versión «estado»
+  (Releases) y deja solo las 3 más nuevas.
+- publicar: arma los archivos de la página y los deja en la rama
+  «publicado», en un solo commit sin historia (así el repositorio no
+  crece con cada búsqueda).
+
+Todo con la API de GitHub: anda igual en Windows y en Linux, sin git.
+"""
+
+import gzip
+import hashlib
+import sqlite3
+import tarfile
+import tempfile
+import time
+from base64 import b64encode
+from datetime import datetime
+from pathlib import Path
+
+from . import publicar
+from .common import DATA, DB_PATH, now
+from .gh import GitHubError
+
+TAG = "estado"
+PREFIX = "estado-"
+KEEP = 3
+BRANCH = "publicado"
+# GitHub limita los pedidos que crean contenido (unos 80 por minuto)
+BLOB_PAUSE = 0.8
+
+
+def _release(gh, create=False):
+    try:
+        return gh.call("GET", f"/releases/tags/{TAG}")
+    except GitHubError as e:
+        if e.status != 404 or not create:
+            if e.status == 404:
+                return None
+            raise
+    return gh.call(
+        "POST",
+        "/releases",
+        {
+            "tag_name": TAG,
+            "target_commitish": "main",
+            "name": "Estado de Jacarandá",
+            "body": "Copias de la base de avisos (las 3 más nuevas). No borrar.",
+            "make_latest": "false",
+        },
+    )
+
+
+def _copies(release):
+    """Copias guardadas, de la más nueva a la más vieja."""
+    assets = [a for a in (release or {}).get("assets", []) if a["name"].startswith(PREFIX)]
+    return sorted(assets, key=lambda a: a["created_at"], reverse=True)
+
+
+def traer(gh, log=print, force=False):
+    """Baja la última copia si no hay base (o si force)."""
+    if DB_PATH.exists() and not force:
+        return False
+    copies = _copies(_release(gh))
+    if not copies:
+        log("No hay copias guardadas: la búsqueda empieza de cero.")
+        return False
+    last = copies[0]
+    log(f"Bajando la base guardada ({last['name']}, {last['size'] / 1e6:.0f} MB)…")
+    with tempfile.TemporaryDirectory() as tmp:
+        f = Path(tmp) / last["name"]
+        gh.download_asset(last["id"], f)
+        with tarfile.open(f, "r:gz") as tar:
+            tar.extractall(DATA, filter="data")  # nada fuera de la carpeta
+    return True
+
+
+def guardar(gh, log=print, every_days=0):
+    """Sube una copia de la base (si pasaron every_days o más)."""
+    if not DB_PATH.exists():
+        log("No hay base para guardar.")
+        return False
+    release = _release(gh, create=True)
+    copies = _copies(release)
+    if copies and every_days:
+        last = datetime.fromisoformat(copies[0]["created_at"].replace("Z", "+00:00"))
+        days = (datetime.now(last.tzinfo) - last).total_seconds() / 86400
+        if days < every_days:
+            log(f"Copia de la base: la última es de hace {days:.1f} días, no hace falta otra.")
+            return False
+    name = f"{PREFIX}{now():%Y%m%d-%H%M}.tar.gz"
+    with tempfile.TemporaryDirectory() as tmp:
+        snap = Path(tmp) / "buscador.db"
+        src = sqlite3.connect(DB_PATH)
+        dst = sqlite3.connect(snap)
+        with dst:
+            src.backup(dst)  # copia coherente aunque la base esté abierta
+        src.close()
+        dst.close()
+        pack = Path(tmp) / name
+        with (
+            gzip.open(pack, "wb", compresslevel=3) as gz,
+            tarfile.open(fileobj=gz, mode="w") as tar,
+        ):
+            tar.add(snap, arcname="buscador.db")
+            if (DATA / "geo").is_dir():
+                tar.add(DATA / "geo", arcname="geo")
+        size = pack.stat().st_size / 1e6
+        log(f"Subiendo una copia de la base ({size:.0f} MB)…")
+        gh.upload_asset(release["id"], name, pack)
+    for old in _copies(gh.call("GET", f"/releases/{release['id']}"))[KEEP:]:
+        gh.call("DELETE", f"/releases/assets/{old['id']}")
+    log("Copia de la base guardada.")
+    return True
+
+
+def _blob_sha(data):
+    """El sha de git de un archivo (para no subir lo que ya está)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def publish(gh, log=print):
+    """Arma los archivos de la página y los sube a «publicado»."""
+    if not DB_PATH.exists():
+        log("No hay base: no hay nada para publicar.")
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        out = publicar.publish(Path(tmp) / "publicado", log)
+        try:
+            tree = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")["tree"]
+            have = {x["sha"] for x in tree if x.get("type") == "blob"}
+        except GitHubError as e:
+            if e.status not in (404, 409):
+                raise
+            have = set()
+        entries, sent = [], 0
+        for f in sorted(p for p in out.rglob("*") if p.is_file()):
+            data = f.read_bytes()
+            sha = _blob_sha(data)
+            if sha not in have:
+                res = gh.call(
+                    "POST",
+                    "/git/blobs",
+                    {"content": b64encode(data).decode(), "encoding": "base64"},
+                )
+                sha, sent = res["sha"], sent + 1
+                time.sleep(BLOB_PAUSE)
+            path = f.relative_to(out).as_posix()
+            entries.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+    tree_sha = gh.call("POST", "/git/trees", {"tree": entries})["sha"]
+    commit = gh.call(
+        "POST", "/git/commits", {"message": "Datos publicados", "tree": tree_sha, "parents": []}
+    )["sha"]
+    try:
+        gh.call("PATCH", f"/git/refs/heads/{BRANCH}", {"sha": commit, "force": True})
+    except GitHubError as e:
+        if e.status not in (404, 422):
+            raise
+        gh.call("POST", "/git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": commit})
+    log(f"Publicado para la página ({len(entries)} archivos, {sent} nuevos).")
+    return True

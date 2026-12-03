@@ -10,7 +10,7 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 
-from .common import DB_PATH, now_iso
+from .common import DB_PATH, now, now_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings(
@@ -299,7 +299,7 @@ def drop_stale_details(con, uids):
 def days_since(iso):
     """Días que pasaron desde una fecha."""
     try:
-        return (datetime.now() - datetime.fromisoformat(str(iso)[:19])).total_seconds() / 86400
+        return (now() - datetime.fromisoformat(str(iso)[:19])).total_seconds() / 86400
     except Exception:
         return 9999
 

@@ -5,7 +5,7 @@ import { combinarMarcas, escribirPrograma, grupoDeFicha, leerPrograma } from "..
 import { claveDeArchivo } from "../docs/js/texto.js";
 
 test("el archivo de fichas coincide con publicar.py", () => {
-  const casos = { a: "2c", b: "e5", "zo:1": "7f", "ar:123": "90", "me:MLA1": "cc" };
+  const casos = { a: "2c", b: "25", "zo:1": "3f", "ar:123": "10", "me:MLA1": "0c" };
   for (const [id, esperado] of Object.entries(casos)) assert.equal(grupoDeFicha(id), esperado);
 });
 

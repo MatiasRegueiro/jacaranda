@@ -1,18 +1,24 @@
-"""Jacarandá desde la terminal (lo usa GitHub Actions).
+"""Jacarandá desde la terminal (lo usa el flujo de GitHub Actions).
 
     python -m jacaranda buscar [--completa] [--borrar {fichas,todo}]
+    python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
     python -m jacaranda publicar CARPETA
     python -m jacaranda importar CARPETA_DEL_REPO_DE_DATOS
 
-«buscar» recorre los portales y deja todo listo; «publicar» arma los
-archivos de la página; «importar» pasa los perfiles y las marcas de la
-versión de escritorio a archivos del repositorio de datos (una vez).
+«buscar» recorre los portales y deja todo listo; «estado» trae o guarda
+la base en GitHub y publica los archivos de la página; «publicar» solo
+los arma en una carpeta; «importar» pasa los perfiles y las marcas de
+la versión de escritorio a archivos del repositorio de datos.
+
+En el flujo, las opciones de «buscar» llegan también por variables de
+entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo.
 """
 
 import argparse
+import os
 import sys
 
-from . import capas, geo, historia, indices, perfiles, progreso, publicar, scrape
+from . import capas, estado, geo, gh, historia, indices, perfiles, progreso, publicar, scrape
 from . import common as cm
 from . import db as dbm
 from .dolar import update_dolar
@@ -55,7 +61,8 @@ def _after(log):
 def cmd_buscar(args):
     """Busca en los portales y deja la base lista para publicar."""
     log = cm.Log()
-    pub = progreso.from_env(log)
+    client = gh.from_env()
+    pub = progreso.Publisher(client, log) if client else None
     cm.progress_hook = pub
     con = dbm.connect()
     try:
@@ -80,6 +87,22 @@ def cmd_buscar(args):
     return 0 if status in ("ok", "parcial", "detenida") else 1
 
 
+def cmd_estado(args):
+    """Trae o guarda la base en GitHub, o publica para la página."""
+    log = cm.Log()
+    client = gh.from_env()
+    if not client:
+        log("Falta GITHUB_TOKEN y GITHUB_REPOSITORY (corre dentro de GitHub Actions).")
+        return 2
+    if args.accion == "traer":
+        estado.traer(client, log)
+    elif args.accion == "guardar":
+        estado.guardar(client, log, every_days=args.cada_dias)
+    else:
+        estado.publish(client, log)
+    return 0
+
+
 def cmd_publicar(args):
     """Arma los archivos de la página en una carpeta."""
     publicar.publish(args.carpeta, cm.Log())
@@ -98,12 +121,28 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="python -m jacaranda")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("buscar", help="buscar avisos nuevos en los portales")
-    b.add_argument("--completa", action="store_true", help="recorrer todo, no solo lo nuevo")
-    b.add_argument("--borrar", choices=("fichas", "todo"), help="volver a bajar antes de buscar")
+    b.add_argument(
+        "--completa",
+        action="store_true",
+        default=os.environ.get("JACARANDA_COMPLETA") == "true",
+        help="recorrer todo, no solo lo nuevo",
+    )
+    b.add_argument(
+        "--borrar",
+        choices=("fichas", "todo"),
+        default=os.environ.get("JACARANDA_BORRAR")
+        if os.environ.get("JACARANDA_BORRAR") in ("fichas", "todo")
+        else None,
+        help="volver a bajar antes de buscar",
+    )
     b.add_argument("--solo-listados", action="store_true", help=argparse.SUPPRESS)
     b.add_argument("--portal", choices=cm.SOURCES, help=argparse.SUPPRESS)
     b.add_argument("--max-fichas", type=int, default=0, help=argparse.SUPPRESS)
     b.set_defaults(fn=cmd_buscar)
+    e = sub.add_parser("estado", help="la base y lo publicado, en GitHub")
+    e.add_argument("accion", choices=("traer", "guardar", "publicar"))
+    e.add_argument("--cada-dias", type=float, default=0, help="guardar solo si pasaron N días")
+    e.set_defaults(fn=cmd_estado)
     p = sub.add_parser("publicar", help="armar los archivos de la página")
     p.add_argument("carpeta")
     p.set_defaults(fn=cmd_publicar)

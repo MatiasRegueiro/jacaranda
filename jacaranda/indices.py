@@ -9,7 +9,7 @@ import json
 from datetime import date, timedelta
 
 from . import db as dbm
-from .common import now_iso, read_url
+from .common import now, now_iso, read_url
 
 BCRA = "https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/{id}?desde={desde}&hasta={hasta}"
 ARGENTINADATOS = "https://api.argentinadatos.com/v1/finanzas/indices/uva"
@@ -19,7 +19,7 @@ INFLACION_ID = 28  # inflación interanual, en %
 
 def _bcra(var_id, days_back):
     """Valores de una variable del BCRA, la fecha más nueva primero."""
-    today = date.today()
+    today = now().date()
     url = BCRA.format(id=var_id, desde=today - timedelta(days=days_back), hasta=today)
     data = json.loads(read_url(url, headers={"Accept": "application/json"}, max_bytes=2_000_000))
     rows = (data.get("results") or [{}])[0].get("detalle") or []
@@ -34,7 +34,7 @@ def fetch():
         out["fuente"] = "BCRA"
     except Exception:
         hist = json.loads(read_url(ARGENTINADATOS, max_bytes=5_000_000))
-        today = date.today().isoformat()
+        today = now().date().isoformat()
         rows = ((r["fecha"], float(r["valor"])) for r in hist if r["fecha"] <= today)
         uva = sorted(rows, reverse=True)[:400]
         out["fuente"] = "ArgentinaDatos (datos del BCRA)"

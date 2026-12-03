@@ -88,7 +88,8 @@ function helpMarcas() {
 
 const helpNovedades = () => `
     <h3>Cómo busca</h3>
-    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y MercadoLibre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, hasta el precio que elegiste en <b>Ajustes</b>. La búsqueda corre en GitHub, con Chrome: mientras busca, podés seguir usando la página, cerrarla o apagar la compu. Tarda un par de minutos en arrancar.</p>
+    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y MercadoLibre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, hasta el precio que elegiste en <b>Ajustes</b>. Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
+    <p>Si un portal pide confirmar que no sos un robot, en la PC de casa aparece la ventana de Chrome para tildar la casilla; si nadie la tilda, ese portal queda para la próxima búsqueda.</p>
     <p>Para ir rápido y que los portales no frenen las consultas, en Zonaprop y Argenprop lee cada listado solo hasta donde empiezan los avisos que ya conoce. Y si un departamento está en varios portales, baja la ficha de uno solo.</p>
     <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales.</p>
     <h3>Qué cuenta como nuevo</h3>
@@ -98,7 +99,7 @@ const helpNovedades = () => `
     <h3>En Ajustes</h3>
     <ul class="steps">
       <li>El precio máximo de lo que se busca.</li>
-      <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin la página abierta ni la compu prendida.</li>
+      <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin tener la página abierta (la PC de casa tiene que estar prendida).</li>
       <li>Hacer una búsqueda completa cuando quieras.</li>
       <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos, o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, las notas y los perfiles se mantienen.</li>
     </ul>`;

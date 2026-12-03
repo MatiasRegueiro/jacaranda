@@ -14,7 +14,7 @@ class FichaBucketTest(unittest.TestCase):
 
     def test_valores_conocidos(self):
         """Los mismos valores que grupoDeFicha (datos.test.js)."""
-        casos = {"a": "2c", "b": "e5", "zo:1": "7f", "ar:123": "90", "me:MLA1": "cc"}
+        casos = {"a": "2c", "b": "25", "zo:1": "3f", "ar:123": "10", "me:MLA1": "0c"}
         for cid, esperado in casos.items():
             self.assertEqual(publicar.ficha_bucket(cid), esperado)
 

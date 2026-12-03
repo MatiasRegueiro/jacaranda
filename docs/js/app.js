@@ -1760,7 +1760,7 @@ function updateStatus() {
   b.classList.toggle('running', S.running);
 }
 
-const FASE = { esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Verificación', listo: 'Listo', error: 'No se pudo', detenido: 'Detenido' };
+const FASE = { esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Pide verificación', listo: 'Listo', error: 'No se pudo', detenido: 'Detenido' };
 const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
 
 function renderRun(p) {
@@ -1812,7 +1812,7 @@ function _renderRun(p) {
         : `Buscando novedades <span class="run-eta">${fin ? `termina aprox. a las ${fin}` : 'calculando cuánto falta…'}</span>`}</div>
       <div class="run-actions"><button class="ghost small" id="runStop">Detener</button><button class="ghost small" id="runHide">Ocultar</button></div>
     </div>
-    ${help ? `<div class="run-help"><b>${esc(S.meta.sources[help[0]])} pide una verificación anti-robots.</b> Si no la pasa sola en un minuto, ese portal queda para la próxima búsqueda.</div>` : ''}
+    ${help ? `<div class="run-help"><b>${esc(S.meta.sources[help[0]])} pide una verificación anti-robots.</b> Si alguien está en la PC de casa, puede tildar la casilla en la ventana de Chrome que apareció; si no, ese portal queda para la próxima búsqueda.</div>` : ''}
     <div class="run-rows">${portals.length ? portals.map(([s, x]) => {
       const pct = x.fase === 'listo' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
       const extra = x.fase === 'fichas' && x.eta != null && x.hechas < x.total ? ` · faltan ${minsTxt(x.eta)}` : '';
@@ -1823,7 +1823,7 @@ function _renderRun(p) {
         <span class="run-msg">${esc(x.mensaje || '')}${extra}</span>
       </div>`;
     }).join('') : `<div class="run-row"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`}</div>
-    <p class="run-note">La búsqueda corre en GitHub: podés seguir usando la página, cerrarla o apagar la compu. La lista se actualiza cuando termina.</p>`;
+    <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza cuando termina.</p>`;
 }
 
 async function pollStatus() {
@@ -1854,7 +1854,7 @@ async function startUpdate(full = false, borrar = 'nada') {
     S.running = true;
     S.runHidden = false;
     if (!r.ok) toast('Ya hay una búsqueda en curso.');
-    renderRun({ state: 'corriendo', mensaje: 'Preparando la búsqueda en GitHub (tarda un par de minutos en arrancar)…', portals: {} });
+    renderRun({ state: 'corriendo', mensaje: 'Pidiéndole la búsqueda a la PC de casa…', portals: {} });
     updateStatus();
     clearTimeout(pollStatus.t);
     pollStatus.t = setTimeout(pollStatus, 8000);
@@ -2368,7 +2368,7 @@ function schedHTML(sc) {
       <label class="toggle"><input type="checkbox" id="schOn"${sc.enabled ? ' checked' : ''}> Buscar sola todos los días a las</label>
       <input type="time" id="schTime" value="${esc(sc.hora || '09:00')}" aria-label="Hora de la búsqueda automática">
     </div>
-    <p class="hint">Busca GitHub: no hace falta tener la página abierta ni la compu prendida. Puede arrancar hasta media hora después de esa hora.</p>`;
+    <p class="hint">Busca la PC de casa (tiene que estar prendida; si no, arranca sola cuando se prende). No hace falta tener esta página abierta. Puede empezar unos minutos después de esa hora.</p>`;
 }
 
 async function loadSched() {

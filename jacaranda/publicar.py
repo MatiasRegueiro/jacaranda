@@ -7,7 +7,7 @@ los lee con el token de GitHub de cada persona:
 - lista.json.gz: un renglón por departamento.
 - buscar.json.gz: las palabras de cada departamento, para buscar.
 - fichas/XX.json.gz: el detalle de cada departamento, repartido en
-  256 archivos según su número (ver ficha_bucket).
+  64 archivos según su número (ver ficha_bucket).
 - evolucion.json.gz: el m² por barrio a lo largo del tiempo.
 - capas.json y capas/*.png: riesgo hídrico, ruido y boliches.
 - geo/*.json: límites de barrios, comunas y partidos.
@@ -30,11 +30,11 @@ from .common import (
 )
 from .normalize import FEATURES, fold
 
-BUCKETS = 256
+BUCKETS = 64
 
 
 def ficha_bucket(cid):
-    """Archivo de fichas de un departamento ("00" a "ff").
+    """Archivo de fichas de un departamento ("00" a "3f").
 
     FNV-1a de 32 bits sobre el texto en UTF-8: la página hace la misma
     cuenta (datos.js) para saber qué archivo pedir.

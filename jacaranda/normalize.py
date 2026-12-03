@@ -9,9 +9,9 @@ Cada característica queda marcada según de dónde salió:
 import html
 import re
 import unicodedata
-from datetime import datetime
 from functools import lru_cache
 
+from .common import now as now_local
 from .geo import COMUNA_DE
 
 # ----------------------------------------------------------------------
@@ -676,7 +676,7 @@ def parse_antiguedad(raw):
     if n is None:
         return None, None
     n = int(n)
-    year = datetime.now().year
+    year = now_local().year
     if 1850 <= n <= year:
         return year - n, None
     if 0 <= n <= 200:
@@ -1128,7 +1128,7 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
     entrega futura. Devuelve el pedazo de texto que lo dice (para
     mostrarlo) o None.
     """
-    now = now or datetime.now()
+    now = now or now_local()
     t = title_f + " \n " + desc_f
     found = None
     for m in _OBRA_FECHA.finditer(t):
