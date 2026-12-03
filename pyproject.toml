@@ -1,0 +1,51 @@
+# Jacarandá: el buscador (paquete jacaranda/, corre en GitHub Actions).
+# Normas de estilo del código Python (PEP 8 y PEP 257), revisadas con ruff:
+#   ruff format jacaranda tests && ruff check jacaranda tests
+# Seguridad: bandit -r jacaranda (y pip-audit -r requirements.txt para las dependencias).
+[project]
+name = "jacaranda"
+version = "23.0.0"
+description = "Buscador de departamentos en venta en la Ciudad de Buenos Aires y zona norte"
+requires-python = ">=3.12"
+dependencies = ["patchright==1.64.4"]
+
+# Largo de línea: 99 para el código (PEP 8 lo permite si se acuerda) y 72 para comentarios y docstrings.
+[tool.ruff]
+line-length = 99
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle (PEP 8)
+    "F",        # pyflakes: nombres sin usar o sin definir
+    "N",        # pep8-naming
+    "D",        # pydocstyle (PEP 257)
+    "I",        # orden de los imports (PEP 8)
+    "UP",       # sintaxis de las versiones actuales de Python
+    "B",        # errores comunes (bugbear)
+    "S",        # seguridad (bandit)
+    "SIM", "C4", "RET", "PIE", "PERF",
+]
+ignore = [
+    "D401",     # "imperative mood": la regla piensa en inglés; las docstrings están en castellano
+    "D203", "D213",  # se usan D211 y D212 (las dos variantes de PEP 257 son excluyentes)
+    "S110",     # try/except/pass: usado a propósito donde fallar no importa (y está comentado)
+    "S603",     # subprocess sin shell: los comandos son fijos, con ruta completa
+    "S608",     # SQL armado con f-string: solo con nombres de columna fijos, los datos van como parámetros
+    "SIM105",   # contextlib.suppress: se prefiere try/except explícito
+    "PERF203",  # try/except dentro de un ciclo: son ciclos cortos (reintentos, codificaciones)
+    "RET504", "RET505",
+]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 72
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.bandit]
+# try/except/pass: usado a propósito donde fallar no importa (y está comentado), como S110 en ruff
+skips = ["B110"]

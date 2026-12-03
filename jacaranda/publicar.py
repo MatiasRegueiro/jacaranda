@@ -1,0 +1,189 @@
+"""Arma los archivos que lee la página.
+
+Van a la rama «publicado» del repositorio de datos (privado). La página
+los lee con el token de GitHub de cada persona:
+
+- meta.json: datos generales (barrios, características, dólar…).
+- lista.json.gz: un renglón por departamento.
+- buscar.json.gz: las palabras de cada departamento, para buscar.
+- fichas/XX.json.gz: el detalle de cada departamento, repartido en
+  256 archivos según su número (ver ficha_bucket).
+- evolucion.json.gz: el m² por barrio a lo largo del tiempo.
+- capas.json y capas/*.png: riesgo hídrico, ruido y boliches.
+- geo/*.json: límites de barrios, comunas y partidos.
+"""
+
+import gzip
+import json
+import shutil
+from pathlib import Path
+
+from . import capas, geo, historia, lista
+from . import db as dbm
+from .common import (
+    FULL_EVERY_DAYS,
+    QUICK_OK,
+    SOURCE_LABEL,
+    SOURCES,
+    load_config,
+    now_iso,
+)
+from .normalize import FEATURES, fold
+
+BUCKETS = 256
+
+
+def ficha_bucket(cid):
+    """Archivo de fichas de un departamento ("00" a "ff").
+
+    FNV-1a de 32 bits sobre el texto en UTF-8: la página hace la misma
+    cuenta (datos.js) para saber qué archivo pedir.
+    """
+    h = 0x811C9DC5
+    for b in str(cid).encode("utf-8"):
+        h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
+    return f"{h % BUCKETS:02x}"
+
+
+def _dump(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _write(path, data, gz=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = _dump(data)
+    path.write_bytes(gzip.compress(body, 6, mtime=0) if gz else body)
+
+
+def search_words(text):
+    """Palabras distintas de un texto, sin mayúsculas ni tildes.
+
+    La página busca cada palabra escrita dentro de estas (así «balc»
+    encuentra «balcón»), así que alcanza con cada palabra una vez.
+    """
+    return " ".join(sorted(set(fold(text).split())))
+
+
+def listing_detail(con, cid):
+    """Los avisos de un departamento, con su historial de precios."""
+    rows = con.execute("SELECT * FROM listings WHERE cluster=? OR uid=?", (cid, cid)).fetchall()
+    res = []
+    for r in rows:
+        n = json.loads(r["norm_json"] or "{}")
+        hist = [
+            {"day": x["day"], "price": x["price"], "currency": x["currency"]}
+            for x in con.execute(
+                "SELECT day, price, currency FROM prices WHERE uid=? ORDER BY day", (r["uid"],)
+            )
+        ]
+        res.append(
+            {
+                "uid": r["uid"],
+                "source": r["source"],
+                "label": SOURCE_LABEL.get(r["source"]),
+                "url": r["url"],
+                "active": r["active"],
+                "first_seen": r["first_seen"],
+                "last_seen": r["last_seen"],
+                "description": n.get("description"),
+                "title": n.get("title"),
+                "raw_features": n.get("raw_features"),
+                "photos": n.get("photos"),
+                "publisher": n.get("publisher"),
+                "published_at": n.get("published_at"),
+                "price": n.get("price"),
+                "currency": n.get("currency"),
+                "history": hist,
+                "norm": n,
+            }
+        )
+    return res
+
+
+def meta(con, cfg):
+    """Datos generales para la página."""
+    last_ok = con.execute(
+        "SELECT * FROM runs WHERE status IN ('ok','parcial') ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    # la búsqueda completa más vieja de los portales con búsqueda rápida
+    # (None: la próxima es completa)
+    fulls = [
+        dbm.meta_get(con, f"completa_{s}")
+        for s in QUICK_OK
+        if (cfg.get("portales") or {}).get(s, True)
+    ]
+    barrios = cfg.get("barrios") or []
+    return {
+        "features": [{"key": k, "label": lbl, "group": g} for k, lbl, g, *_ in FEATURES],
+        "nombre": cfg.get("nombre") or "Jacarandá",
+        "comunas": geo.COMUNA_DE,
+        "barrios": [b["nombre"] for b in barrios if not b.get("resto") and not b.get("partido")],
+        "barrios_resto": [b["nombre"] for b in barrios if b.get("resto")],
+        # partidos del Gran Buenos Aires (sus límites, en geo.py)
+        "partidos": [
+            b["nombre"] for b in barrios if b.get("partido") and geo.is_partido(b["nombre"])
+        ],
+        "carto_key": (cfg.get("mapa") or {}).get("carto_api_key") or "",
+        "sources": {s: SOURCE_LABEL[s] for s in SOURCES},
+        "portales": {s: (cfg.get("portales") or {}).get(s, True) for s in SOURCES},
+        "last_ok": dict(last_ok) if last_ok else None,
+        "completa": {
+            "ultima": None if None in fulls else min(fulls, default=None),
+            "cada": FULL_EVERY_DAYS,
+        },
+        "precio_max": cfg.get("precio_max_usd"),
+        "version": dbm.meta_get(con, "data_version"),
+        "publicado": now_iso(),
+        "dolar": dbm.meta_get(con, "dolar") or None,
+        "uva": dbm.meta_get(con, "uva") or None,
+    }
+
+
+def publish(out, log=print):
+    """Escribe todo en la carpeta out (se borra antes)."""
+    out = Path(out)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    cfg = load_config()
+    con = dbm.connect()
+    try:
+        items, texts = lista.build(con, capas.Layers())
+        version = dbm.meta_get(con, "data_version")
+        _write(out / "lista.json.gz", {"version": version, "items": items}, gz=True)
+        _write(
+            out / "buscar.json.gz",
+            {"version": version, "palabras": {c: search_words(t) for c, t in texts.items()}},
+            gz=True,
+        )
+        buckets = {}
+        for x in items:
+            buckets.setdefault(ficha_bucket(x["id"]), {})[x["id"]] = listing_detail(con, x["id"])
+        for name, data in buckets.items():
+            _write(out / "fichas" / f"{name}.json.gz", data, gz=True)
+        try:
+            historia.snapshot(con, items)  # el m² de hoy por barrio, para la evolución
+        except Exception as e:
+            log(f"  (no pude guardar el m² de hoy: {e})")
+        _write(
+            out / "evolucion.json.gz",
+            {"oficial": historia.load(), "propio": historia.own_history(con)},
+            gz=True,
+        )
+        _write(out / "meta.json", meta(con, cfg))
+    finally:
+        con.close()
+    _write(out / "capas.json", capas.for_page())
+    for kind in capas.NOISE:
+        png = capas._file(kind + ".png")
+        if png.exists():
+            (out / "capas").mkdir(exist_ok=True)
+            shutil.copyfile(png, out / "capas" / png.name)
+    for kind in geo.URLS:
+        gj = geo.simplified(kind)
+        if gj is not None:
+            _write(out / "geo" / f"{kind}.json", gj)
+    size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
+    n = f"{len(items):,}".replace(",", ".")
+    mb = f"{size:.1f}".replace(".", ",")
+    log(f"  Publicado: {n} departamentos, {mb} MB")
+    return out

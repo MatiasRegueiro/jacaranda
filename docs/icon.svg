@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="15" fill="#f1ecfb"/>
+  <!-- suelo y flores caídas -->
+  <path d="M8 55.5h48" stroke="#cdbdf0" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="12" cy="52.6" r="1.4" fill="#9a7fe2"/>
+  <circle cx="51" cy="52.4" r="1.6" fill="#8a6bd6"/>
+  <circle cx="47" cy="53.4" r="1.1" fill="#b39cf0"/>
+  <!-- tronco y ramas -->
+  <path d="M32 44V29M32 34l-7-6M32 31.5l6.5-5.5" stroke="#3a2f2b" stroke-width="3.2" stroke-linecap="round" fill="none"/>
+  <!-- copa del jacarandá -->
+  <g>
+    <circle cx="19" cy="23" r="9" fill="#8a6bd6"/>
+    <circle cx="45" cy="23" r="9" fill="#9a7fe2"/>
+    <circle cx="25.5" cy="15.5" r="9.5" fill="#7656c8"/>
+    <circle cx="38.5" cy="15" r="9.5" fill="#8466d4"/>
+    <circle cx="32" cy="22" r="9.5" fill="#6a4bbd"/>
+    <circle cx="23.5" cy="27" r="6.5" fill="#7d5fcf"/>
+    <circle cx="40.5" cy="27" r="6.5" fill="#6f51c2"/>
+    <circle cx="22" cy="13.5" r="2.2" fill="#b9a4f2"/>
+    <circle cx="41" cy="12.5" r="2" fill="#c4b2f5"/>
+    <circle cx="47" cy="21" r="1.8" fill="#c4b2f5"/>
+    <circle cx="16.5" cy="22.5" r="1.6" fill="#b9a4f2"/>
+    <circle cx="33" cy="18" r="1.7" fill="#a98ff0"/>
+  </g>
+  <!-- casita -->
+  <path d="M22.5 55.5V45.2L32 37.8l9.5 7.4v10.3z" fill="#1e2b25"/>
+  <path d="M20.6 46.6L32 37.6l11.4 9" stroke="#1e2b25" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <rect x="29.3" y="48" width="5.4" height="7.5" rx="1" fill="#f3c11b"/>
+  <rect x="24.8" y="47.2" width="3.2" height="3.2" rx=".6" fill="#efeafb"/>
+  <rect x="36" y="47.2" width="3.2" height="3.2" rx=".6" fill="#efeafb"/>
+</svg>

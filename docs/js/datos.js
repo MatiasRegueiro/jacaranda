@@ -1,0 +1,505 @@
+// Los datos de Jacarandá, guardados en el repositorio privado de GitHub.
+//
+//   rama «publicado»   lo que arma cada búsqueda: la lista, las fichas, el
+//                      índice para buscar, las capas del mapa (solo lectura)
+//   rama «progreso»    el avance de la búsqueda en curso
+//   rama main          datos/perfiles/*.json (filtros y marcas de cada
+//                      perfil, los escribe la página), datos/ajustes.json
+//                      y el flujo de GitHub Actions que busca
+//
+// La lista y las fichas se guardan en esta compu por su sha: solo se baja
+// lo que cambió desde la última vez.
+
+import { claveDeArchivo } from "./texto.js";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "./github.js";
+
+const RAMA_PUBLICADA = "publicado";
+const ARCHIVO_FLUJO = ".github/workflows/buscar.yml";
+const AJUSTES = "datos/ajustes.json";
+const CARPETA_PERFILES = "datos/perfiles";
+const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
+const ZONA = -3; // Buenos Aires respecto de Greenwich (sin horario de verano)
+const MARCAS = ["fav", "discard", "visited", "contacted"];
+
+/** Archivo de fichas de un departamento: igual que ficha_bucket en publicar.py. */
+export function grupoDeFicha(id) {
+  let h = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(String(id))) {
+    h ^= byte;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h % 256).toString(16).padStart(2, "0");
+}
+
+const ahoraISO = () => {
+  const d = new Date();
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 19);
+};
+
+/** Una marca vacía (sin nada tildado ni nota) no cuenta. */
+const marcaVacia = (m) => !m || (!MARCAS.some((k) => m[k]) && !m.note);
+
+/** Combina las marcas de dos copias: gana la cambiada más tarde. */
+export function combinarMarcas(propias, ajenas) {
+  const res = { ...(ajenas || {}) };
+  for (const [uid, m] of Object.entries(propias || {})) {
+    if (!res[uid] || String(m?.updated || "") >= String(res[uid]?.updated || "")) res[uid] = m;
+  }
+  return res;
+}
+
+/** Hora del flujo (en hora de Greenwich) ↔ hora de acá. */
+export function leerPrograma(texto) {
+  const m = /^(\s*)(#\s*)?schedule:\s*\n\s*(?:#\s*)?- cron: "(\d{1,2}) (\d{1,2}) \* \* \*"/m.exec(texto || "");
+  if (!m) return { supported: true, enabled: false, hora: "09:00" };
+  const h = (Number(m[4]) + ZONA + 24) % 24;
+  return { supported: true, enabled: !m[2], hora: `${String(h).padStart(2, "0")}:${m[3].padStart(2, "0")}` };
+}
+
+export function escribirPrograma(texto, enabled, hora) {
+  const [hh, mm] = String(hora).split(":").map(Number);
+  if (!(hh >= 0 && hh < 24 && mm >= 0 && mm < 60)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00");
+  const utc = (hh - ZONA + 24) % 24;
+  const marca = enabled ? "" : "# ";
+  const nuevo = texto.replace(
+    /^(\s*)(?:#\s*)?schedule:\s*\n(\s*)(?:#\s*)?- cron: "[^"]*"/m,
+    (_, a, b) => `${a}${marca}schedule:\n${b}${marca}- cron: "${mm} ${utc} * * *"`,
+  );
+  if (nuevo === texto && !/schedule:/.test(texto)) throw new ErrorDeGitHub("No encontré la búsqueda automática en el flujo.");
+  return nuevo;
+}
+
+export class Datos {
+  #gh;
+  #repo;
+  #commit = null; // última versión publicada que se leyó
+  #archivos = null; // { ruta: sha } de esa versión
+  #leyendo = null; // la lectura de la versión publicada, en curso o terminada
+  #revisado = 0; // cuándo se revisó por última vez si hay una versión nueva
+  #fichas = new Map(); // grupo → { id: ficha }
+  #palabras = null; // { id: palabras } para buscar
+  #perfiles = new Map(); // nombre → { clave, sha, datos }
+  #pendientes = new Map(); // nombre → temporizador de guardado
+  #guardando = Promise.resolve();
+  #ultimaCorrida = null;
+
+  constructor({ github, repoDatos }) {
+    this.#gh = github;
+    this.#repo = repoDatos;
+    // Antes de cerrar la pestaña se guarda lo pendiente.
+    addEventListener("pagehide", () => this.guardarPendientes());
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") this.guardarPendientes();
+    });
+  }
+
+  // -- Datos publicados ------------------------------------------------
+
+  /** Versión publicada (sha del último commit de la rama), o null si todavía no hay. */
+  async version() {
+    return this.#gh.ultimoCommit(this.#repo, RAMA_PUBLICADA);
+  }
+
+  /** { ruta: sha } de la última versión publicada (se revisa como mucho una vez por minuto). */
+  #publicados() {
+    if (this.#leyendo && Date.now() - this.#revisado < 60_000) return this.#leyendo;
+    this.#revisado = Date.now();
+    this.#leyendo = (async () => {
+      const commit = await this.version();
+      if (commit && commit !== this.#commit) {
+        this.#archivos = await this.#gh.arbol(this.#repo, commit);
+        this.#commit = commit;
+        this.#fichas.clear();
+        this.#palabras = null;
+        this.#gh.limpiarCache(Object.values(this.#archivos)).catch(() => {});
+      }
+      return commit ? this.#archivos : null;
+    })();
+    this.#leyendo.catch(() => {
+      this.#revisado = 0; // si falló, se reintenta en el próximo pedido
+    });
+    return this.#leyendo;
+  }
+
+  async #archivo(ruta, { gz = ruta.endsWith(".gz"), opcional = false } = {}) {
+    const archivos = await this.#publicados();
+    const sha = archivos?.[ruta];
+    if (!sha) {
+      if (opcional) return null;
+      throw new NoEncontrado(archivos ? `Falta ${ruta} en los datos publicados.` : "Todavía no hay datos: falta la primera búsqueda.");
+    }
+    const bytes = await this.#gh.blob(this.#repo, sha);
+    return gz ? deGzip(bytes) : JSON.parse(new TextDecoder().decode(bytes));
+  }
+
+  /** Datos generales, con los perfiles y los ajustes al día. */
+  async meta() {
+    const [meta, perfiles, ajustes] = await Promise.all([
+      this.#archivo("meta.json", { opcional: true }),
+      this.perfiles(),
+      this.#ajustes(),
+    ]);
+    const base = meta || {
+      features: [],
+      nombre: "Jacarandá",
+      comunas: {},
+      barrios: [],
+      barrios_resto: [],
+      partidos: [],
+      sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", cabaprop: "Cabaprop", mercadolibre: "MercadoLibre" },
+      last_ok: null,
+      completa: { ultima: null, cada: 3 },
+      vacio: true,
+    };
+    return {
+      ...base,
+      profiles: perfiles.map(({ nombre, orden, clave }) => ({ name: nombre, ord: orden, clave })),
+      precio_max: ajustes.contenido.precio_max_usd ?? base.precio_max ?? null,
+    };
+  }
+
+  async lista() {
+    const datos = await this.#archivo("lista.json.gz", { opcional: true });
+    return { version: this.#commit, items: datos?.items ?? [] };
+  }
+
+  /** Todos los avisos de un departamento, con su historial de precios. */
+  async ficha(id) {
+    const grupo = grupoDeFicha(id);
+    if (!this.#fichas.has(grupo)) {
+      this.#fichas.set(grupo, this.#archivo(`fichas/${grupo}.json.gz`, { opcional: true }).catch((error) => {
+        this.#fichas.delete(grupo);
+        throw error;
+      }));
+    }
+    return (await this.#fichas.get(grupo))?.[id] ?? [];
+  }
+
+  /** Ids de los departamentos con todas las palabras (y ninguna de las que van con "-"). */
+  async buscar(texto, fold) {
+    this.#palabras ||= this.#archivo("buscar.json.gz").then((d) => d.palabras || {}).catch((error) => {
+      this.#palabras = null;
+      throw error;
+    });
+    const palabras = await this.#palabras;
+    const terminos = fold(texto).split(/\s+/).filter(Boolean);
+    const incluir = terminos.filter((t) => !t.startsWith("-"));
+    const excluir = terminos.filter((t) => t.startsWith("-") && t.length > 1).map((t) => t.slice(1));
+    return Object.keys(palabras).filter((id) => {
+      const p = palabras[id];
+      return incluir.every((t) => p.includes(t)) && !excluir.some((t) => p.includes(t));
+    });
+  }
+
+  evolucion() {
+    return this.#archivo("evolucion.json.gz", { opcional: true }).then((d) => d || { oficial: {}, propio: {} });
+  }
+
+  async capas() {
+    return (await this.#archivo("capas.json", { opcional: true })) || {};
+  }
+
+  /** Imagen de una capa de ruido, como dirección para el mapa (blob:). */
+  async capaImagen(tipo) {
+    const archivos = await this.#publicados();
+    const sha = archivos?.[`capas/${tipo}.png`];
+    if (!sha) return null;
+    const bytes = await this.#gh.blob(this.#repo, sha);
+    return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+  }
+
+  /** Límites de barrios, comunas o partidos (GeoJSON), o null. */
+  geo(tipo) {
+    return this.#archivo(`geo/${tipo}.json`, { opcional: true });
+  }
+
+  // -- Perfiles ----------------------------------------------------------
+
+  /** Perfiles guardados: [{ nombre, clave, orden }]. */
+  async perfiles() {
+    const archivos = await this.#gh.listar(this.#repo, CARPETA_PERFILES);
+    const lista = await Promise.all(
+      archivos
+        .filter((a) => a.nombre.endsWith(".json"))
+        .map(async (a) => {
+          const clave = a.nombre.slice(0, -5);
+          const perfil = await this.#leerPerfil(clave).catch(() => null);
+          return perfil ? { nombre: perfil.datos.nombre, clave, orden: Number(perfil.datos.orden) || 0 } : null;
+        }),
+    );
+    return lista.filter(Boolean).sort((a, b) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es"));
+  }
+
+  async #leerPerfil(clave) {
+    const { contenido, sha } = await this.#gh.leer(this.#repo, `${CARPETA_PERFILES}/${clave}.json`);
+    if (typeof contenido?.nombre !== "string") throw new ErrorDeGitHub("Perfil dañado.");
+    const perfil = { clave, sha, datos: contenido };
+    this.#perfiles.set(contenido.nombre, perfil);
+    return perfil;
+  }
+
+  #perfil(nombre) {
+    const perfil = this.#perfiles.get(nombre);
+    if (!perfil) throw new ErrorDeGitHub(`No encontré el perfil «${nombre}».`);
+    return perfil;
+  }
+
+  /** Filtros y marcas de un perfil (los lee de nuevo de GitHub). */
+  async cargarPerfil(nombre) {
+    const viejo = this.#perfiles.get(nombre);
+    const clave = viejo?.clave || claveDeArchivo(nombre);
+    const perfil = await this.#leerPerfil(clave);
+    const marcas = Object.fromEntries(Object.entries(perfil.datos.marcas || {}).filter(([, m]) => !marcaVacia(m)));
+    return { estado: perfil.datos.estado || {}, marcas };
+  }
+
+  /** Crea un perfil vacío (si no existe ya ese archivo). Devuelve su clave. */
+  async crearPerfil(nombre, orden = 99, clave = claveDeArchivo(nombre)) {
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$/.test(clave)) throw new ErrorDeGitHub("Ese nombre no sirve para un perfil.");
+    const ruta = `${CARPETA_PERFILES}/${clave}.json`;
+    try {
+      await this.#gh.leer(this.#repo, ruta);
+      return clave; // ya existía: se usa ese
+    } catch (error) {
+      if (!(error instanceof NoEncontrado)) throw error;
+    }
+    const datos = { version: 1, nombre, orden, estado: {}, marcas: {}, actualizado: ahoraISO() };
+    await this.#gh.guardar(this.#repo, ruta, datos, null, `Perfil nuevo: ${nombre}`);
+    return clave;
+  }
+
+  /** Borra el archivo de un perfil (con sus filtros, favoritos y notas). */
+  async borrarPerfil(clave) {
+    const ruta = `${CARPETA_PERFILES}/${clave}.json`;
+    try {
+      const { sha, contenido } = await this.#gh.leer(this.#repo, ruta);
+      await this.#gh.borrar(this.#repo, ruta, sha, `Perfil borrado: ${contenido?.nombre || clave}`);
+      if (contenido?.nombre) this.#perfiles.delete(contenido.nombre);
+    } catch (error) {
+      if (!(error instanceof NoEncontrado)) throw error;
+    }
+  }
+
+  guardarEstado(nombre, estado) {
+    this.#perfil(nombre).datos.estado = estado;
+    this.#programarGuardado(nombre);
+  }
+
+  /** Cambia las marcas de un aviso (favorito, descartado, visitado, contactado, nota). */
+  marcar(nombre, uid, cambios) {
+    const perfil = this.#perfil(nombre);
+    const marcas = (perfil.datos.marcas ||= {});
+    const m = { ...(marcas[uid] || {}) };
+    for (const k of MARCAS) if (k in cambios) m[k] = cambios[k] ? 1 : 0;
+    if ("note" in cambios) m.note = String(cambios.note || "").trim().slice(0, 2000) || null;
+    for (const k of Object.keys(m)) if (!m[k]) delete m[k];
+    m.updated = ahoraISO();
+    marcas[uid] = m;
+    this.#programarGuardado(nombre);
+    return m;
+  }
+
+  #programarGuardado(nombre) {
+    clearTimeout(this.#pendientes.get(nombre));
+    this.#pendientes.set(nombre, setTimeout(() => this.#guardar(nombre), ESPERA_GUARDADO));
+  }
+
+  /** Guarda ya lo que esté esperando. */
+  guardarPendientes() {
+    for (const [nombre, t] of this.#pendientes) {
+      clearTimeout(t);
+      this.#guardar(nombre);
+    }
+    return this.#guardando;
+  }
+
+  #guardar(nombre) {
+    this.#pendientes.delete(nombre);
+    // De a uno por vez: dos guardados del mismo archivo chocarían entre sí.
+    this.#guardando = this.#guardando.then(() => this.#subir(nombre)).catch((error) => {
+      dispatchEvent(new CustomEvent("jacaranda:error-guardado", { detail: error }));
+    });
+    return this.#guardando;
+  }
+
+  async #subir(nombre) {
+    const perfil = this.#perfil(nombre);
+    const ruta = `${CARPETA_PERFILES}/${perfil.clave}.json`;
+    for (let intento = 0; intento < 4; intento += 1) {
+      perfil.datos.actualizado = ahoraISO();
+      try {
+        perfil.sha = await this.#gh.guardar(this.#repo, ruta, perfil.datos, perfil.sha, `Cambios de ${nombre}`);
+        return;
+      } catch (error) {
+        if (!(error instanceof ErrorDeConflicto)) throw error;
+        // Se guardó desde otra compu: se combinan las marcas y se reintenta.
+        const { contenido, sha } = await this.#gh.leer(this.#repo, ruta);
+        perfil.datos.marcas = combinarMarcas(perfil.datos.marcas, contenido?.marcas);
+        perfil.sha = sha;
+        await esperar(500 * (intento + 1));
+      }
+    }
+    throw new ErrorDeConflicto("No se pudo guardar: el perfil cambió varias veces seguidas.");
+  }
+
+  // -- Ajustes y búsquedas ---------------------------------------------------
+
+  async #ajustes() {
+    try {
+      return await this.#gh.leer(this.#repo, AJUSTES);
+    } catch (error) {
+      if (error instanceof NoEncontrado) return { contenido: {}, sha: null };
+      throw error;
+    }
+  }
+
+  /** Cambia el tope de precio de "Buscar novedades". */
+  async guardarTope(tope) {
+    const { contenido, sha } = await this.#ajustes();
+    await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, precio_max_usd: tope }, sha, "Tope de precio");
+  }
+
+  /** Búsqueda automática: { supported, enabled, hora } (hora de Buenos Aires). */
+  async programa() {
+    const { texto } = await this.#gh.leerTexto(this.#repo, ARCHIVO_FLUJO);
+    return leerPrograma(texto);
+  }
+
+  async guardarPrograma(enabled, hora) {
+    const { texto, sha } = await this.#gh.leerTexto(this.#repo, ARCHIVO_FLUJO);
+    const nuevo = escribirPrograma(texto, enabled, hora);
+    if (nuevo !== texto) {
+      await this.#gh.guardarTexto(this.#repo, ARCHIVO_FLUJO, nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
+    }
+    return leerPrograma(nuevo);
+  }
+
+  /**
+   * Estado de la búsqueda: { running, progress, run, version }.
+   * progress es el avance que publica la búsqueda (o el resumen de la última).
+   */
+  async estado() {
+    const [[run], version] = await Promise.all([this.#gh.corridas(this.#repo, 1), this.version()]);
+    if (version !== this.#commit) this.#revisado = 0; // hay datos nuevos: el próximo pedido los lee
+    const running = !!run && run.estado !== "completed";
+    let progress = null;
+    if (run && (running || run.id !== this.#ultimaCorrida?.id || !this.#ultimaCorrida?.progress)) {
+      try {
+        progress = (await this.#gh.leer(this.#repo, "progreso.json", { rama: "progreso" })).contenido;
+      } catch {
+        progress = null; // todavía no publicó nada
+      }
+      // El avance es de otra corrida (por ejemplo, recién empieza esta).
+      if (progress && String(progress.corrida || "") !== String(run.id)) progress = null;
+      // Sin avance publicado: solo se avisa si la búsqueda no terminó bien.
+      if (!running && !progress && run.resultado !== "success") {
+        const detenida = run.resultado === "cancelled";
+        progress = {
+          state: "terminado",
+          status: detenida ? "detenida" : "error",
+          mensaje: detenida ? "Búsqueda detenida" : "La búsqueda terminó con un error",
+          error: detenida ? "" : "El detalle está en GitHub: repositorio de datos → Actions.",
+          portals: {},
+        };
+      }
+      if (!running) this.#ultimaCorrida = { id: run.id, progress };
+    } else if (run) {
+      progress = this.#ultimaCorrida.progress;
+    }
+    if (progress) progress.run = run.id;
+    return { running, progress, run, version };
+  }
+
+  /** Lanza una búsqueda (completa, o borrando antes "fichas" o "todo"). */
+  async buscarNovedades({ completa = false, borrar = "nada" } = {}) {
+    const [run] = await this.#gh.corridas(this.#repo, 1);
+    if (run && run.estado !== "completed") return { ok: false, running: true };
+    await this.#gh.lanzar(this.#repo, { completa: String(!!completa), borrar });
+    return { ok: true, running: true };
+  }
+
+  /** Direcciones o lugares para "Cerca de…": [{ label, lat, lng }]. */
+  geocode(texto) {
+    return buscarLugar(texto);
+  }
+
+  /** Detiene la búsqueda en curso (lo bajado queda guardado). */
+  async detener() {
+    const [run] = await this.#gh.corridas(this.#repo, 1);
+    if (run && run.estado !== "completed") await this.#gh.cancelar(this.#repo, run.id);
+  }
+}
+
+// -- Direcciones y lugares ---------------------------------------------------
+// La Ciudad (USIG); si no, el servicio nacional (Georef) en la Ciudad y en
+// los partidos que se buscan; para lugares con nombre (plazas, estaciones),
+// OpenStreetMap. Los tres permiten consultas desde la página.
+
+const PARTIDOS = { "Vicente López": "06861", "San Isidro": "06756" };
+
+async function pedirJSON(url) {
+  const respuesta = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
+  if (!respuesta.ok) throw new Error(`Error ${respuesta.status}`);
+  return respuesta.json();
+}
+
+const titulo = (s) => s.toLowerCase().replace(/(^|[\s(])([a-záéíóúñü])/g, (_, a, b) => a + b.toUpperCase());
+
+export async function buscarLugar(texto) {
+  const q = String(texto || "").trim().slice(0, 120);
+  if (!q) return [];
+  let res = [];
+  try {
+    const p = new URLSearchParams({ direccion: q, geocodificar: "true", srid: "4326", maxOptions: "8" });
+    const d = await pedirJSON(`https://servicios.usig.buenosaires.gob.ar/normalizar/?${p}`);
+    for (const x of d.direccionesNormalizadas || []) {
+      const c = x.coordenadas || {};
+      if (x.cod_partido === "caba" && Number.isFinite(+c.y) && Number.isFinite(+c.x)) {
+        res.push({ label: String(x.direccion || q).replace(", CABA", ""), lat: +c.y, lng: +c.x });
+      }
+    }
+  } catch {
+    // La Ciudad no respondió: siguen los otros servicios.
+  }
+  if (!res.length && /\d/.test(q)) {
+    for (const [provincia, departamento] of [["02", null], ...Object.values(PARTIDOS).map((c) => ["06", c])]) {
+      try {
+        const p = new URLSearchParams({ direccion: q, provincia, max: "5", ...(departamento ? { departamento } : {}) });
+        const d = await pedirJSON(`https://apis.datos.gob.ar/georef/api/direcciones?${p}`);
+        for (const x of d.direcciones || []) {
+          const u = x.ubicacion || {};
+          if (u.lat != null) {
+            const label = titulo(String(x.nomenclatura || q).split(", Comuna")[0].replace(", Buenos Aires", ""));
+            res.push({ label, lat: +u.lat, lng: +u.lon });
+          }
+        }
+      } catch {
+        break;
+      }
+      if (res.length) break;
+    }
+  }
+  if (!res.length) {
+    for (const [sufijo, caja] of [
+      [", Ciudad Autónoma de Buenos Aires", "-58.535,-34.525,-58.33,-34.71"],
+      [", Buenos Aires", "-58.61,-34.43,-58.45,-34.58"],
+    ]) {
+      try {
+        const p = new URLSearchParams({ q: q + sufijo, format: "json", limit: "6", viewbox: caja, bounded: "1", "accept-language": "es" });
+        for (const x of await pedirJSON(`https://nominatim.openstreetmap.org/search?${p}`)) {
+          res.push({ label: String(x.display_name || q).split(", ").slice(0, 3).join(", "), lat: +x.lat, lng: +x.lon });
+        }
+      } catch {
+        break;
+      }
+      if (res.length) break;
+    }
+  }
+  const vistos = new Set();
+  res = res.filter((x) => {
+    const k = `${x.lat.toFixed(4)},${x.lng.toFixed(4)}`;
+    return Number.isFinite(x.lat) && Number.isFinite(x.lng) && !vistos.has(k) && vistos.add(k);
+  });
+  return res.slice(0, 8);
+}

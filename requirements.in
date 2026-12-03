@@ -1,0 +1,4 @@
+# Dependencias del buscador. Para actualizarlas:
+#   uv pip compile requirements.in --generate-hashes --python-version 3.12 -o requirements.txt
+#   pip-audit -r requirements.txt
+patchright==1.64.4

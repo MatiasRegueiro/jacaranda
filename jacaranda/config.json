@@ -1,0 +1,696 @@
+{
+  "nombre": "Jacarandá",
+  "precio_max_usd": 110000,
+  "barrios": [
+    {
+      "nombre": "Palermo",
+      "zonaprop": "1003694",
+      "argenprop": "palermo",
+      "cabaprop": [
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56
+      ],
+      "mercadolibre": [
+        "palermo",
+        [
+          "palermo-soho",
+          "Palermo Soho"
+        ],
+        [
+          "palermo-hollywood",
+          "Palermo Hollywood"
+        ],
+        [
+          "palermo-viejo",
+          "Palermo Viejo"
+        ],
+        [
+          "palermo-chico",
+          "Palermo Chico"
+        ],
+        [
+          "palermo-nuevo",
+          "Palermo Nuevo"
+        ],
+        [
+          "las-canitas",
+          "Las Cañitas"
+        ],
+        [
+          "botanico",
+          "Botánico"
+        ]
+      ]
+    },
+    {
+      "nombre": "Belgrano",
+      "zonaprop": "1003652",
+      "argenprop": "belgrano",
+      "cabaprop": [
+        14,
+        15,
+        16,
+        17,
+        18
+      ],
+      "mercadolibre": [
+        "belgrano",
+        [
+          "belgrano-r",
+          "Belgrano R"
+        ],
+        [
+          "belgrano-c",
+          "Belgrano C"
+        ],
+        [
+          "belgrano-chico",
+          "Belgrano Chico"
+        ],
+        [
+          "belgrano-barrancas",
+          "Barrancas de Belgrano"
+        ]
+      ]
+    },
+    {
+      "nombre": "Colegiales",
+      "zonaprop": "1003678",
+      "argenprop": "colegiales",
+      "cabaprop": [
+        29
+      ],
+      "mercadolibre": "colegiales"
+    },
+    {
+      "nombre": "Barrio Norte",
+      "zonaprop": "1003659",
+      "argenprop": "barrio-norte",
+      "cabaprop": [
+        10,
+        11,
+        12,
+        13
+      ],
+      "mercadolibre": "barrio-norte"
+    },
+    {
+      "nombre": "Recoleta",
+      "zonaprop": "1003675",
+      "argenprop": "recoleta",
+      "cabaprop": [
+        88
+      ],
+      "mercadolibre": "recoleta"
+    },
+    {
+      "nombre": "Almagro",
+      "zonaprop": "1003667",
+      "argenprop": "almagro",
+      "cabaprop": [
+        3,
+        4,
+        5
+      ],
+      "mercadolibre": "almagro"
+    },
+    {
+      "nombre": "Coghlan",
+      "zonaprop": "1003651",
+      "argenprop": "coghlan",
+      "cabaprop": [
+        28
+      ],
+      "mercadolibre": "coghlan"
+    },
+    {
+      "nombre": "Núñez",
+      "zonaprop": "1003697",
+      "argenprop": "nunez",
+      "cabaprop": [
+        44,
+        45,
+        46
+      ],
+      "mercadolibre": "nunez"
+    },
+    {
+      "nombre": "Caballito",
+      "zonaprop": [
+        "1003693",
+        [
+          "1003662",
+          "Parque Centenario"
+        ]
+      ],
+      "argenprop": [
+        "caballito",
+        [
+          "parque-centenario",
+          "Parque Centenario"
+        ]
+      ],
+      "cabaprop": [
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        58,
+        63
+      ],
+      "mercadolibre": [
+        "caballito",
+        [
+          "parque-centenario",
+          "Parque Centenario"
+        ]
+      ]
+    },
+    {
+      "nombre": "Villa Crespo",
+      "zonaprop": "1003701",
+      "argenprop": "villa-crespo",
+      "cabaprop": [
+        75
+      ],
+      "mercadolibre": "villa-crespo"
+    },
+    {
+      "nombre": "Balvanera",
+      "zonaprop": [
+        "1003683",
+        [
+          "1003653",
+          "Congreso"
+        ],
+        [
+          "1003674",
+          "Once"
+        ],
+        [
+          "1003661",
+          "Abasto"
+        ]
+      ],
+      "argenprop": [
+        "balvanera",
+        [
+          "congreso",
+          "Congreso"
+        ],
+        [
+          "once",
+          "Once"
+        ],
+        [
+          "abasto",
+          "Abasto"
+        ]
+      ],
+      "cabaprop": [
+        1,
+        6,
+        7,
+        8
+      ],
+      "mercadolibre": [
+        "balvanera",
+        [
+          "congreso",
+          "Congreso"
+        ],
+        [
+          "once",
+          "Once"
+        ]
+      ]
+    },
+    {
+      "nombre": "San Nicolás",
+      "zonaprop": [
+        "1003646",
+        [
+          "1003671",
+          "Centro / Microcentro"
+        ],
+        [
+          "1003696",
+          "Tribunales"
+        ]
+      ],
+      "argenprop": [
+        "san-nicolas",
+        [
+          "centro",
+          "Centro"
+        ]
+      ],
+      "cabaprop": [
+        41,
+        70,
+        71
+      ],
+      "mercadolibre": "san-nicolas"
+    },
+    {
+      "nombre": "Monserrat",
+      "zonaprop": "1003699",
+      "argenprop": "monserrat",
+      "cabaprop": [
+        42
+      ],
+      "mercadolibre": "monserrat"
+    },
+    {
+      "nombre": "Villa Urquiza",
+      "zonaprop": "1003657",
+      "argenprop": "villa-urquiza",
+      "cabaprop": [
+        87
+      ],
+      "mercadolibre": "villa-urquiza",
+      "resto": true
+    },
+    {
+      "nombre": "Saavedra",
+      "zonaprop": "1003698",
+      "argenprop": "saavedra",
+      "cabaprop": [
+        68
+      ],
+      "mercadolibre": "saavedra",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Pueyrredón",
+      "zonaprop": "1003647",
+      "argenprop": "villa-pueyrredon",
+      "cabaprop": [
+        82
+      ],
+      "mercadolibre": "villa-pueyrredon",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Ortúzar",
+      "zonaprop": "1003660",
+      "argenprop": "villa-ortuzar",
+      "cabaprop": [
+        81
+      ],
+      "mercadolibre": "villa-ortuzar",
+      "resto": true
+    },
+    {
+      "nombre": "Chacarita",
+      "zonaprop": "1003665",
+      "argenprop": "chacarita",
+      "cabaprop": [
+        27
+      ],
+      "mercadolibre": "chacarita",
+      "resto": true
+    },
+    {
+      "nombre": "Parque Chas",
+      "zonaprop": "1003649",
+      "argenprop": "parque-chas",
+      "cabaprop": [
+        60
+      ],
+      "mercadolibre": "parque-chas",
+      "resto": true
+    },
+    {
+      "nombre": "Agronomía",
+      "zonaprop": "1003700",
+      "argenprop": "agronomia",
+      "cabaprop": [
+        2
+      ],
+      "mercadolibre": "agronomia",
+      "resto": true
+    },
+    {
+      "nombre": "La Paternal",
+      "zonaprop": "1003670",
+      "argenprop": "paternal",
+      "cabaprop": [
+        38
+      ],
+      "mercadolibre": "paternal",
+      "resto": true
+    },
+    {
+      "nombre": "Villa del Parque",
+      "zonaprop": "1003645",
+      "argenprop": "villa-del-parque",
+      "cabaprop": [
+        76
+      ],
+      "mercadolibre": "villa-del-parque",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Devoto",
+      "zonaprop": "1003658",
+      "argenprop": "villa-devoto",
+      "cabaprop": [
+        77
+      ],
+      "mercadolibre": "villa-devoto",
+      "resto": true
+    },
+    {
+      "nombre": "Villa General Mitre",
+      "zonaprop": "1003666",
+      "argenprop": "villa-general-mitre",
+      "cabaprop": [
+        78
+      ],
+      "mercadolibre": "villa-gral-mitre",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Santa Rita",
+      "zonaprop": "1003664",
+      "cabaprop": [
+        85
+      ],
+      "mercadolibre": "santa-rita",
+      "resto": true
+    },
+    {
+      "nombre": "Flores",
+      "zonaprop": "1003687",
+      "argenprop": "flores",
+      "cabaprop": [
+        31,
+        32,
+        33
+      ],
+      "mercadolibre": "flores",
+      "resto": true
+    },
+    {
+      "nombre": "Floresta",
+      "zonaprop": "1003654",
+      "argenprop": "floresta",
+      "cabaprop": [
+        34,
+        35,
+        36
+      ],
+      "mercadolibre": "floresta",
+      "resto": true
+    },
+    {
+      "nombre": "Parque Chacabuco",
+      "zonaprop": "1003644",
+      "argenprop": "parque-chacabuco",
+      "cabaprop": [
+        59
+      ],
+      "mercadolibre": "parque-chacabuco",
+      "resto": true
+    },
+    {
+      "nombre": "Boedo",
+      "zonaprop": "1003703",
+      "argenprop": "boedo",
+      "cabaprop": [
+        19
+      ],
+      "mercadolibre": "boedo",
+      "resto": true
+    },
+    {
+      "nombre": "San Cristóbal",
+      "zonaprop": "1003679",
+      "argenprop": "san-cristobal",
+      "cabaprop": [
+        69
+      ],
+      "mercadolibre": "san-cristobal",
+      "resto": true
+    },
+    {
+      "nombre": "Retiro",
+      "zonaprop": "1003656",
+      "argenprop": "retiro",
+      "cabaprop": [
+        65,
+        66,
+        67
+      ],
+      "mercadolibre": "retiro",
+      "resto": true
+    },
+    {
+      "nombre": "Puerto Madero",
+      "zonaprop": "1003655",
+      "argenprop": "puerto-madero",
+      "cabaprop": [
+        64
+      ],
+      "mercadolibre": "puerto-madero",
+      "resto": true
+    },
+    {
+      "nombre": "San Telmo",
+      "zonaprop": "1003689",
+      "argenprop": "san-telmo",
+      "cabaprop": [
+        72
+      ],
+      "mercadolibre": "san-telmo",
+      "resto": true
+    },
+    {
+      "nombre": "Constitución",
+      "zonaprop": "1003691",
+      "argenprop": "constitucion",
+      "cabaprop": [
+        30
+      ],
+      "mercadolibre": "constitucion",
+      "resto": true
+    },
+    {
+      "nombre": "Barracas",
+      "zonaprop": "1003686",
+      "argenprop": "barracas",
+      "cabaprop": [
+        9
+      ],
+      "mercadolibre": "barracas",
+      "resto": true
+    },
+    {
+      "nombre": "La Boca",
+      "zonaprop": "1003682",
+      "argenprop": "boca",
+      "cabaprop": [
+        37
+      ],
+      "mercadolibre": "la-boca",
+      "resto": true
+    },
+    {
+      "nombre": "Parque Patricios",
+      "zonaprop": "1003681",
+      "argenprop": "parque-patricios",
+      "cabaprop": [
+        61
+      ],
+      "mercadolibre": "parque-patricios",
+      "resto": true
+    },
+    {
+      "nombre": "Nueva Pompeya",
+      "zonaprop": "1003702",
+      "argenprop": "pompeya",
+      "cabaprop": [
+        62
+      ],
+      "mercadolibre": "nueva-pompeya",
+      "resto": true
+    },
+    {
+      "nombre": "Liniers",
+      "zonaprop": "1003676",
+      "argenprop": "liniers",
+      "cabaprop": [
+        39
+      ],
+      "mercadolibre": "liniers",
+      "resto": true
+    },
+    {
+      "nombre": "Mataderos",
+      "zonaprop": "1003704",
+      "argenprop": "mataderos",
+      "cabaprop": [
+        40
+      ],
+      "mercadolibre": "mataderos",
+      "resto": true
+    },
+    {
+      "nombre": "Parque Avellaneda",
+      "zonaprop": "1003688",
+      "argenprop": "parque-avellaneda",
+      "cabaprop": [
+        57
+      ],
+      "mercadolibre": "parque-avellaneda",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Luro",
+      "zonaprop": "1003672",
+      "argenprop": "villa-luro",
+      "cabaprop": [
+        80
+      ],
+      "mercadolibre": "villa-luro",
+      "resto": true
+    },
+    {
+      "nombre": "Vélez Sársfield",
+      "zonaprop": "1003690",
+      "argenprop": "velez-sarsfield",
+      "cabaprop": [
+        73
+      ],
+      "mercadolibre": "velez-sarsfield",
+      "resto": true
+    },
+    {
+      "nombre": "Versalles",
+      "zonaprop": "1003663",
+      "argenprop": "versalles",
+      "cabaprop": [
+        74
+      ],
+      "mercadolibre": "versalles",
+      "resto": true
+    },
+    {
+      "nombre": "Monte Castro",
+      "zonaprop": "1003695",
+      "argenprop": "monte-castro",
+      "cabaprop": [
+        43
+      ],
+      "mercadolibre": "monte-castro",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Real",
+      "zonaprop": "1003650",
+      "argenprop": "villa-real",
+      "cabaprop": [
+        83
+      ],
+      "mercadolibre": "villa-real",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Lugano",
+      "zonaprop": "1003669",
+      "argenprop": "villa-lugano",
+      "cabaprop": [
+        79
+      ],
+      "mercadolibre": "villa-lugano",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Soldati",
+      "zonaprop": "1003668",
+      "argenprop": "villa-soldati",
+      "cabaprop": [
+        86
+      ],
+      "mercadolibre": "villa-soldati",
+      "resto": true
+    },
+    {
+      "nombre": "Villa Riachuelo",
+      "zonaprop": "1003685",
+      "argenprop": "villa-riachuelo",
+      "cabaprop": [
+        84
+      ],
+      "mercadolibre": "villa-riachuelo",
+      "resto": true
+    },
+    {
+      "nombre": "Vicente López",
+      "partido": true,
+      "zonaprop": "1005064",
+      "argenprop": "partido-de-vicente-lopez",
+      "mercadolibre": "bsas-gba-norte/vicente-lopez"
+    },
+    {
+      "nombre": "San Isidro",
+      "partido": true,
+      "zonaprop": "1005056",
+      "argenprop": "partido-de-san-isidro",
+      "mercadolibre": "bsas-gba-norte/san-isidro"
+    }
+  ],
+  "portales": {
+    "zonaprop": true,
+    "argenprop": true,
+    "cabaprop": true,
+    "mercadolibre": true
+  },
+  "fichas": {
+    "bajar_sin_precio": false
+  },
+  "navegador": {
+    "canal": "auto",
+    "por_portal": {
+      "zonaprop": {
+        "ritmo": 14,
+        "ritmo_max": 22,
+        "simultaneos": 12,
+        "espera_si_frena_seg": 90
+      },
+      "argenprop": {
+        "ritmo": 4.5,
+        "ritmo_max": 4.8,
+        "simultaneos": 6,
+        "espera_si_frena_seg": 300
+      },
+      "cabaprop": {
+        "ritmo": 6,
+        "ritmo_max": 7.5,
+        "simultaneos": 8,
+        "espera_si_frena_seg": 120
+      },
+      "mercadolibre": {
+        "ritmo": 4,
+        "ritmo_max": 6,
+        "simultaneos": 8,
+        "espera_si_frena_seg": 120
+      }
+    }
+  },
+  "mapa": {
+    "carto_api_key": ""
+  }
+}

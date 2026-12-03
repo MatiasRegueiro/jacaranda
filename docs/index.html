@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Seguridad: solo corre el código de esta página; solo se conecta con GitHub (los datos) y con los
+     buscadores de direcciones de la Ciudad, de la Nación y de OpenStreetMap. Fotos y mapas, de cualquier sitio https. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Jacarandá</title>
+<link rel="preload" href="fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/estilos.css">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<script src="js/tema.js"></script>
+<script type="module" src="js/principal.js"></script>
+<script defer src="vendor/leaflet/leaflet.js"></script>
+<script defer src="js/ayuda.js"></script>
+<script defer src="js/asistente.js"></script>
+<script defer src="js/evolucion.js"></script>
+<script defer src="js/credito.js"></script>
+<script defer src="js/app.js"></script>
+</head>
+<body>
+<!-- Entrar y configuración inicial (antes de la sesión no se ve nada más) -->
+<main class="puerta" id="puerta" hidden>
+  <form class="puerta-panel" id="formAcceso" hidden novalidate>
+    <h1 class="puerta-marca"><img src="icon.svg" alt="" width="34" height="34"> Jacarandá</h1>
+    <p class="puerta-error" role="alert" hidden></p>
+    <label for="accesoUsuario">Nombre</label>
+    <input id="accesoUsuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required>
+    <label for="accesoClave">Contraseña</label>
+    <input id="accesoClave" type="password" autocomplete="current-password" maxlength="200" required>
+    <button class="primary" type="submit">Entrar</button>
+  </form>
+
+  <form class="puerta-panel ancho" id="formConfigurar" hidden novalidate>
+    <h1 class="puerta-marca"><img src="icon.svg" alt="" width="34" height="34"> Configurar Jacarandá</h1>
+    <p>Esto se hace una sola vez. Antes, seguí los pasos de la guía (README) para crear los repositorios y el token de GitHub.</p>
+    <p class="puerta-error" role="alert" hidden></p>
+    <fieldset>
+      <legend>GitHub</legend>
+      <label for="confGithub">Tu usuario de GitHub</label>
+      <input id="confGithub" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="39" required>
+      <label for="confToken">Token</label>
+      <input id="confToken" type="password" autocomplete="off" spellcheck="false" maxlength="255" required aria-describedby="confTokenAyuda">
+      <p class="hint" id="confTokenAyuda">Empieza con github_pat_. Se guarda cifrado: solo se abre con las contraseñas de abajo.</p>
+      <details class="more-b">
+        <summary>Nombres de los repositorios</summary>
+        <label for="confRepoSitio">Página (público)</label>
+        <input id="confRepoSitio" value="jacaranda" autocomplete="off" spellcheck="false" maxlength="100">
+        <label for="confRepoDatos">Datos (privado)</label>
+        <input id="confRepoDatos" value="jacaranda-datos" autocomplete="off" spellcheck="false" maxlength="100">
+      </details>
+    </fieldset>
+    <fieldset>
+      <legend>Quiénes usan Jacarandá</legend>
+      <p class="hint">Cada persona entra con su nombre y su contraseña (mínimo 10 caracteres: lo más fácil es una frase de tres o cuatro palabras). La primera administra: es la única que puede sumar o borrar personas y cambiar el token.</p>
+      <div class="puerta-persona" data-n="1">
+        <label for="confNombre1">Tu nombre</label><input id="confNombre1" autocomplete="off" maxlength="30" required>
+        <label for="confClave1">Contraseña</label><input id="confClave1" type="password" autocomplete="new-password" maxlength="200" required>
+        <label for="confRepetir1">Repetila</label><input id="confRepetir1" type="password" autocomplete="new-password" maxlength="200" required>
+        <label for="confPerfil1">Perfil</label><select id="confPerfil1"><option value="">Uno nuevo, con su nombre</option></select>
+      </div>
+      <div class="puerta-persona" data-n="2">
+        <label for="confNombre2">Otra persona <span class="dim">(opcional)</span></label><input id="confNombre2" autocomplete="off" maxlength="30">
+        <label for="confClave2">Contraseña</label><input id="confClave2" type="password" autocomplete="new-password" maxlength="200">
+        <label for="confRepetir2">Repetila</label><input id="confRepetir2" type="password" autocomplete="new-password" maxlength="200">
+        <label for="confPerfil2">Perfil</label><select id="confPerfil2"><option value="">Uno nuevo, con su nombre</option></select>
+      </div>
+      <p class="hint">Los perfiles que ya existen (con sus filtros, favoritos y notas) aparecen en la lista cuando el token está bien.</p>
+    </fieldset>
+    <button class="primary" type="submit">Guardar y entrar</button>
+    <p class="hint puerta-progreso" role="status"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+<header class="top">
+  <div class="brand">
+    <img class="brand-icon" src="icon.svg" alt="" width="30" height="30">
+    <h1 id="appName">Jacarandá</h1>
+  </div>
+
+  <div class="profile">
+    <label for="profileSel" class="sr">Perfil</label>
+    <select id="profileSel" title="Cada perfil guarda sus filtros, favoritos y notas"></select>
+  </div>
+
+  <div class="search">
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
+    <input id="q" type="search" placeholder="Buscar palabra o dirección (ej: terraza, Gurruchaga 1500)" autocomplete="off">
+  </div>
+
+  <div class="status" id="status">
+    <span id="statusText">Cargando…</span>
+    <button class="hdr-btn fav-btn" id="favBtn" aria-pressed="false" title="Ver solo tus favoritos, sin filtros"><span aria-hidden="true">♥</span> Favoritos <span class="n"></span></button>
+    <button class="hdr-btn theme-btn" id="themeBtn" title="Pasar a modo oscuro" aria-label="Pasar a modo oscuro"></button>
+    <button class="hdr-btn" id="helpBtn">Ayuda</button>
+    <button class="hdr-btn" id="settingsBtn">Ajustes</button>
+    <button id="updateBtn" class="primary small">Buscar novedades</button>
+  </div>
+</header>
+
+<section class="run" id="run" hidden aria-live="polite"></section>
+
+<main class="layout" id="layout" data-view="split">
+  <aside class="filters" id="filters" aria-label="Filtros">
+    <div class="filters-head">
+      <h2>Filtros</h2>
+      <button class="hide-filters" id="hideFilters" title="Ocultar los filtros" aria-label="Ocultar los filtros"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+    </div>
+    <div class="filters-tools">
+      <button class="ghost small wiz-btn" id="wizardBtn" title="Armar la búsqueda paso a paso"><span aria-hidden="true">✦</span> Asistente</button>
+      <details class="menu preset-menu" id="presetMenu">
+        <summary title="Guardar tus filtros o volver a ellos">Mis filtros</summary>
+        <div class="menu-pop"></div>
+      </details>
+      <button class="link" id="resetFilters" title="Sacar todos los filtros (se mantienen el precio máximo y Mis filtros)">Limpiar</button>
+    </div>
+    <p class="legend">Cada toque cambia la opción:
+      <span class="chip s2 demo">obligatoria</span> <span class="chip s1 demo">deseable</span> <span class="chip s-1 demo">excluida</span>
+      <button class="link" data-helpopen="uso">¿Cómo funciona?</button>
+    </p>
+    <div id="filterBody"></div>
+  </aside>
+  <div class="gutter" data-gutter="filters" role="separator" aria-orientation="vertical" aria-label="Ancho de los filtros (arrastrá o usá las flechas)" tabindex="0" title="Arrastrá para cambiar el ancho. Doble clic: volver al original"></div>
+
+  <section class="results" aria-label="Resultados">
+    <div class="results-bar">
+      <div class="count-wrap">
+        <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+        <div class="count"><strong id="count">0</strong> <span id="countLabel">departamentos</span></div>
+      </div>
+      <div class="results-tools">
+        <label class="sr" for="sort">Ordenar</label>
+        <select id="sort" title="Orden de la lista">
+          <option value="score">Más deseables primero</option>
+          <option value="new">Más nuevos</option>
+          <option value="price_asc">Menor precio</option>
+          <option value="price_desc">Mayor precio</option>
+          <option value="m2_asc">Menor precio por m²</option>
+          <option value="sup_desc">Más grandes</option>
+          <option value="drop">Mayor baja de precio</option>
+          <option value="deal">Más baratos que parecidos</option>
+          <option value="near">Más cerca de la dirección</option>
+        </select>
+        <button class="link qmark" data-helpopen="orden" title="¿Cómo se ordena?" aria-label="¿Cómo se ordena?">?</button>
+        <div class="seg" role="group" aria-label="Vista">
+          <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+          <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
+          <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="quick" id="quick" aria-label="Atajos"></div>
+    <div class="active-filters" id="activeFilters"></div>
+    <div id="list" class="list"></div>
+    <div id="more" class="more"></div>
+  </section>
+  <div class="gutter" data-gutter="map" role="separator" aria-orientation="vertical" aria-label="Ancho del mapa (arrastrá o usá las flechas)" tabindex="0" title="Arrastrá para cambiar el ancho. Doble clic: volver al original"></div>
+
+  <section class="mapwrap" aria-label="Mapa">
+    <div id="map"></div>
+    <div class="map-tools" aria-label="Vista">
+      <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+      <span class="map-count" id="mapCount"></span>
+      <div class="seg" role="group" aria-label="Vista">
+        <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+        <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
+        <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+      </div>
+    </div>
+    <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve en el mapa</label>
+    <div class="map-legend">
+      <span><i class="dot d-base"></i>Departamento</span>
+      <span><i class="dot d-new"></i>Nuevo</span>
+      <span><i class="dot d-drop"></i>Bajó de precio</span>
+      <span><i class="dot d-fav"></i>Favorito</span>
+      <span><i class="dot d-seen"></i>Ya lo viste</span>
+      <span><i class="dot d-hot"></i>El que estás mirando</span>
+    </div>
+  </section>
+</main>
+
+<div class="compare-bar" id="compareBar" hidden></div>
+
+<div class="drawer-bg" id="drawerBg" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Detalle del departamento">
+  <div id="drawerBody"></div>
+</aside>
+
+<div class="modal-bg" id="modalBg" hidden>
+  <div class="modal" id="modal" role="dialog" aria-modal="true">
+    <button class="modal-close" id="modalClose" aria-label="Cerrar">Cerrar</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

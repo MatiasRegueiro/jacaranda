@@ -1,0 +1,310 @@
+// Cliente mínimo de la API de GitHub: leer y guardar archivos, leer los
+// datos publicados y manejar las búsquedas (GitHub Actions).
+
+const API = "https://api.github.com";
+const VERSION_API = "2026-03-10";
+const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+const SHA = /^[0-9a-f]{40}$/;
+// Archivos que la página puede leer o escribir (cualquier otro se rechaza).
+const RUTAS = [
+  /^docs\/acceso\.json$/,
+  /^datos\/ajustes\.json$/,
+  /^datos\/perfiles(?:\/[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?\.json)?$/,
+  /^\.github\/workflows\/buscar\.yml$/,
+  /^progreso\.json$/,
+];
+const RAMA = /^[a-z]{1,30}$/;
+export const FLUJO = "buscar.yml";
+
+export class ErrorDeGitHub extends Error {
+  name = "ErrorDeGitHub";
+
+  constructor(mensaje, estado = 0) {
+    super(mensaje);
+    this.estado = estado;
+  }
+}
+
+/** Otra persona guardó el archivo antes: hay que releerlo y reintentar. */
+export class ErrorDeConflicto extends ErrorDeGitHub {
+  name = "ErrorDeConflicto";
+}
+
+/** El token venció, se borró o no tiene permiso. */
+export class ErrorDeToken extends ErrorDeGitHub {
+  name = "ErrorDeToken";
+}
+
+export class ErrorDeRed extends ErrorDeGitHub {
+  name = "ErrorDeRed";
+}
+
+export class NoEncontrado extends ErrorDeGitHub {
+  name = "NoEncontrado";
+}
+
+export function validarRepo(repo) {
+  if (!REPO.test(String(repo ?? ""))) throw new ErrorDeGitHub(`Repositorio inválido: ${repo}`);
+  return repo;
+}
+
+function validarRuta(ruta) {
+  if (!RUTAS.some((patron) => patron.test(ruta))) throw new ErrorDeGitHub(`Archivo no permitido: ${ruta}`);
+  return ruta;
+}
+
+function validarRama(rama) {
+  if (!RAMA.test(rama)) throw new ErrorDeGitHub(`Rama inválida: ${rama}`);
+  return rama;
+}
+
+const codificador = new TextEncoder();
+const decodificador = new TextDecoder();
+
+export function textoABase64(texto) {
+  const bytes = codificador.encode(texto);
+  let binario = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binario);
+}
+
+export function base64ATexto(base64) {
+  const binario = atob(String(base64).replace(/\s/g, ""));
+  return decodificador.decode(Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0)));
+}
+
+export function json(datos) {
+  return `${JSON.stringify(datos, null, 1)}\n`;
+}
+
+/** Descomprime un .gz y lo lee como JSON. */
+export async function deGzip(bytes) {
+  const flujo = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(flujo).text());
+}
+
+// Copias de los archivos publicados, guardadas por su sha (no cambian
+// nunca): así cada archivo se baja una sola vez.
+const CACHE = "jacaranda-datos";
+const claveDeCache = (sha) => `https://jacaranda.invalid/blob/${sha}`;
+
+export class GitHub {
+  #token;
+  #fetch;
+
+  constructor(token, { fetch = globalThis.fetch.bind(globalThis) } = {}) {
+    this.#token = token;
+    this.#fetch = fetch;
+  }
+
+  async #respuesta(metodo, ruta, { cuerpo, encabezados = {} } = {}) {
+    let respuesta;
+    try {
+      respuesta = await this.#fetch(`${API}${ruta}`, {
+        method: metodo,
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${this.#token}`,
+          "X-GitHub-Api-Version": VERSION_API,
+          ...(cuerpo === undefined ? {} : { "Content-Type": "application/json" }),
+          ...encabezados,
+        },
+        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        cache: "no-store",
+        credentials: "omit",
+        referrerPolicy: "no-referrer",
+      });
+    } catch {
+      throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
+    }
+    if (respuesta.ok || respuesta.status === 304) return respuesta;
+    throw await errorDeRespuesta(respuesta);
+  }
+
+  async #pedir(metodo, ruta, opciones) {
+    const respuesta = await this.#respuesta(metodo, ruta, opciones);
+    if (respuesta.status === 304) return { estado: 304, datos: null, etag: null };
+    const datos = respuesta.status === 204 ? null : await respuesta.json();
+    return { estado: respuesta.status, datos, etag: respuesta.headers.get("ETag") };
+  }
+
+  /** Lee un archivo de texto. Con `etag`, si no cambió devuelve { sinCambios: true }. */
+  async leerTexto(repo, ruta, { rama = "", etag = null } = {}) {
+    const ref = rama ? `?ref=${validarRama(rama)}` : "";
+    const { estado, datos, etag: nuevaEtag } = await this.#pedir(
+      "GET",
+      `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}${ref}`,
+      { encabezados: etag ? { "If-None-Match": etag } : {} },
+    );
+    if (estado === 304) return { sinCambios: true };
+    if (datos?.encoding !== "base64" || typeof datos.content !== "string") {
+      throw new ErrorDeGitHub(`No se pudo leer ${ruta}.`);
+    }
+    return { sinCambios: false, texto: base64ATexto(datos.content), sha: datos.sha, etag: nuevaEtag };
+  }
+
+  /** Lee un archivo JSON (lanza NoEncontrado si no existe). */
+  async leer(repo, ruta, opciones = {}) {
+    const leido = await this.leerTexto(repo, ruta, opciones);
+    if (leido.sinCambios) return leido;
+    try {
+      return { ...leido, contenido: JSON.parse(leido.texto) };
+    } catch {
+      throw new ErrorDeGitHub(`${ruta} está dañado (no es JSON válido).`);
+    }
+  }
+
+  /** Guarda un archivo de texto. `sha` es el de la versión que se leyó (null si es nuevo). */
+  async guardarTexto(repo, ruta, texto, sha, mensaje) {
+    const { datos } = await this.#pedir("PUT", `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}`, {
+      cuerpo: { message: mensaje, content: textoABase64(texto), ...(sha ? { sha } : {}) },
+    });
+    return datos?.content?.sha ?? null;
+  }
+
+  guardar(repo, ruta, contenido, sha, mensaje) {
+    return this.guardarTexto(repo, ruta, json(contenido), sha, mensaje);
+  }
+
+  async borrar(repo, ruta, sha, mensaje) {
+    await this.#pedir("DELETE", `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}`, {
+      cuerpo: { message: mensaje, sha },
+    });
+  }
+
+  /** Archivos de una carpeta: [{ nombre, ruta, sha }] (vacío si no existe). */
+  async listar(repo, carpeta) {
+    try {
+      const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/contents/${validarRuta(carpeta)}`);
+      return (Array.isArray(datos) ? datos : [])
+        .filter((x) => x?.type === "file")
+        .map((x) => ({ nombre: String(x.name), ruta: String(x.path), sha: String(x.sha) }));
+    } catch (error) {
+      if (error instanceof NoEncontrado) return [];
+      throw error;
+    }
+  }
+
+  /** Comprueba que el token puede usar el repositorio. */
+  async comprobarRepo(repo) {
+    const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}`);
+    return { privado: datos?.private === true, permisos: datos?.permissions ?? {} };
+  }
+
+  /** sha del último commit de una rama (null si la rama no existe). */
+  async ultimoCommit(repo, rama) {
+    try {
+      const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/git/ref/heads/${validarRama(rama)}`);
+      const sha = datos?.object?.sha;
+      return SHA.test(sha) ? sha : null;
+    } catch (error) {
+      if (error instanceof NoEncontrado) return null;
+      throw error;
+    }
+  }
+
+  /** { ruta: sha } de todos los archivos de un commit. */
+  async arbol(repo, commit) {
+    if (!SHA.test(commit)) throw new ErrorDeGitHub("Versión inválida.");
+    const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/git/trees/${commit}?recursive=1`);
+    const archivos = {};
+    for (const x of datos?.tree ?? []) if (x?.type === "blob" && SHA.test(x.sha)) archivos[x.path] = x.sha;
+    return archivos;
+  }
+
+  /** Contenido de un archivo publicado (bytes), por su sha; queda guardado en esta compu. */
+  async blob(repo, sha) {
+    if (!SHA.test(sha)) throw new ErrorDeGitHub("Archivo inválido.");
+    const cache = await abrirCache();
+    const guardada = await cache?.match(claveDeCache(sha));
+    if (guardada) return new Uint8Array(await guardada.arrayBuffer());
+    const respuesta = await this.#respuesta("GET", `/repos/${validarRepo(repo)}/git/blobs/${sha}`, {
+      encabezados: { Accept: "application/vnd.github.raw+json" },
+    });
+    const bytes = new Uint8Array(await respuesta.arrayBuffer());
+    try {
+      await cache?.put(claveDeCache(sha), new Response(bytes));
+    } catch {
+      // Sin lugar en el disco: se vuelve a bajar la próxima vez.
+    }
+    return bytes;
+  }
+
+  /** Borra de esta compu los archivos publicados que ya no se usan. */
+  async limpiarCache(shasVigentes) {
+    const cache = await abrirCache();
+    if (!cache) return;
+    const vigentes = new Set([...shasVigentes].map(claveDeCache));
+    for (const pedido of await cache.keys()) if (!vigentes.has(pedido.url)) await cache.delete(pedido);
+  }
+
+  /** Lanza una búsqueda. Devuelve el número de corrida (o null si GitHub no lo informa). */
+  async lanzar(repo, inputs = {}) {
+    const { datos } = await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO}/dispatches`, {
+      cuerpo: { ref: "main", inputs, return_run_details: true },
+    });
+    const id = Number(datos?.workflow_run_id);
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+  }
+
+  /** Últimas corridas de la búsqueda (la más nueva primero). */
+  async corridas(repo, cantidad = 1) {
+    const { datos } = await this.#pedir(
+      "GET",
+      `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO}/runs?per_page=${Number(cantidad) || 1}`,
+    );
+    return (datos?.workflow_runs ?? []).map((x) => ({
+      id: Number(x.id),
+      estado: String(x.status ?? ""), // queued, in_progress, completed…
+      resultado: x.conclusion ? String(x.conclusion) : null, // success, failure, cancelled…
+      evento: String(x.event ?? ""),
+      inicio: String(x.run_started_at ?? x.created_at ?? ""),
+      fin: x.status === "completed" ? String(x.updated_at ?? "") : null,
+      url: String(x.html_url ?? ""),
+    }));
+  }
+
+  async cancelar(repo, id) {
+    if (!Number.isSafeInteger(Number(id))) return;
+    await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/runs/${Number(id)}/cancel`);
+  }
+}
+
+async function abrirCache() {
+  try {
+    return await caches.open(CACHE);
+  } catch {
+    return null; // Sin almacenamiento: se baja cada vez.
+  }
+}
+
+async function errorDeRespuesta(respuesta) {
+  let mensaje = "";
+  try {
+    mensaje = String((await respuesta.json())?.message ?? "");
+  } catch {
+    // Sin cuerpo JSON.
+  }
+  const estado = respuesta.status;
+  if (estado === 401) {
+    return new ErrorDeToken("GitHub rechazó el token: venció o lo borraron.", estado);
+  }
+  if (estado === 403 || estado === 429) {
+    if (respuesta.headers.get("x-ratelimit-remaining") === "0" || estado === 429) {
+      return new ErrorDeGitHub("GitHub pide esperar un rato antes de seguir. Probá en unos minutos.", estado);
+    }
+    return new ErrorDeToken("El token no tiene permiso para esto (revisá sus permisos).", estado);
+  }
+  if (estado === 404) return new NoEncontrado("No se encontró en GitHub (o el token no tiene acceso).", estado);
+  if (estado === 409 || (estado === 422 && /sha/i.test(mensaje))) {
+    return new ErrorDeConflicto("El archivo cambió mientras se guardaba.", estado);
+  }
+  if (estado >= 500) return new ErrorDeGitHub("GitHub tuvo un problema. Probá de nuevo en un rato.", estado);
+  return new ErrorDeGitHub(`GitHub respondió un error (${estado})${mensaje ? `: ${mensaje}` : ""}.`, estado);
+}
+
+export function esperar(milisegundos) {
+  return new Promise((resolver) => setTimeout(resolver, milisegundos));
+}

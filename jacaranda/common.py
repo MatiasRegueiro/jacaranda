@@ -1,0 +1,222 @@
+"""Rutas, configuración y utilidades compartidas.
+
+Jacarandá corre en GitHub Actions: las carpetas se pueden cambiar con
+variables de entorno (JACARANDA_DATA para la base y los archivos de
+trabajo; JACARANDA_REPO_DATOS para la copia del repositorio privado,
+de donde se leen los ajustes y las marcas de cada perfil).
+"""
+
+import json
+import os
+import re
+import ssl
+import time
+import unicodedata
+import urllib.parse
+import urllib.request
+from datetime import datetime
+from pathlib import Path
+
+PKG = Path(__file__).resolve().parent
+ROOT = PKG.parent
+CONFIG = PKG / "config.json"
+DATA = Path(os.environ.get("JACARANDA_DATA") or ROOT / "data")
+REPO_DATOS = Path(os.environ.get("JACARANDA_REPO_DATOS") or ROOT / "datos")
+LOGS = DATA / "logs"
+DB_PATH = DATA / "buscador.db"
+PROGRESS = DATA / "progreso.json"
+BROWSER_PROFILE = DATA / "perfil-navegador"
+
+for d in (DATA, LOGS):
+    d.mkdir(parents=True, exist_ok=True)
+
+SOURCES = ("zonaprop", "argenprop", "cabaprop", "mercadolibre")
+SOURCE_LABEL = {
+    "zonaprop": "Zonaprop",
+    "argenprop": "Argenprop",
+    "cabaprop": "Cabaprop",
+    "mercadolibre": "MercadoLibre",
+}
+# Búsqueda rápida: en estos portales se lee cada listado (ordenado por
+# más nuevos) hasta donde empiezan los avisos conocidos. Cada tantos
+# días se recorre todo, para ver bajas y cambios de precio.
+QUICK_OK = {"zonaprop", "argenprop"}
+FULL_EVERY_DAYS = 3
+# Tope de precio de "Buscar novedades" (se cambia en Ajustes)
+PRICE_CAP_RANGE = (20_000, 5_000_000)
+
+
+def slugify(name):
+    """Texto en minúsculas, sin acentos y con guiones."""
+    s = unicodedata.normalize("NFD", str(name or "")).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+USER_AGENT = "Jacaranda/1.0 (buscador de departamentos, uso personal)"
+
+
+def open_url(url, data=None, headers=None, timeout=30):
+    """Abre una dirección web, solo https y verificando el certificado.
+
+    Así ningún dato de afuera puede hacer que se lea un archivo local
+    ("file:") u otro esquema raro. Devuelve la respuesta abierta (usar
+    con "with").
+    """
+    if urllib.parse.urlsplit(url).scheme != "https":
+        raise ValueError(f"Dirección no permitida: {url}")
+    headers = {"User-Agent": USER_AGENT, **(headers or {})}
+    # el esquema ya se verificó: los avisos de los analizadores sobran
+    req = urllib.request.Request(url, data=data, headers=headers)  # noqa: S310  # nosec B310
+    context = ssl.create_default_context()
+    return urllib.request.urlopen(req, timeout=timeout, context=context)  # noqa: S310  # nosec
+
+
+def read_url(url, data=None, headers=None, timeout=30, max_bytes=60_000_000):
+    """Baja una dirección entera, con un tope de tamaño.
+
+    El tope evita llenar la memoria si algo sale mal.
+    """
+    with open_url(url, data, headers, timeout) as r:
+        body = r.read(max_bytes + 1)
+    if len(body) > max_bytes:
+        raise ValueError(f"Respuesta demasiado grande: {url}")
+    return body
+
+
+def read_json(path, default=None):
+    """Lee un JSON; si no está o está dañado, devuelve default."""
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    """Guarda un JSON de una vez (nunca queda a medio escribir)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def settings():
+    """Ajustes que se cambian desde la página (datos/ajustes.json)."""
+    data = read_json(REPO_DATOS / "datos" / "ajustes.json", {})
+    return data if isinstance(data, dict) else {}
+
+
+def load_config():
+    """config.json, con los ajustes de la página encima."""
+    with open(CONFIG, encoding="utf-8") as f:
+        cfg = json.load(f)
+    extra = settings()
+    cap = extra.get("precio_max_usd")
+    lo, hi = PRICE_CAP_RANGE
+    if isinstance(cap, int) and lo <= cap <= hi:
+        cfg["precio_max_usd"] = cap
+    portals = extra.get("portales")
+    if isinstance(portals, dict):
+        cfg["portales"] = {s: bool(portals.get(s, True)) for s in SOURCES}
+    return cfg
+
+
+def now_iso():
+    """Fecha y hora de ahora, en hora local."""
+    return datetime.now().replace(microsecond=0).isoformat()
+
+
+def today():
+    """Fecha de hoy (AAAA-MM-DD), en hora local."""
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+class Log:
+    """Registro de una corrida, en pantalla y en archivo.
+
+    Escribe en pantalla y en data/logs/AAAA-MM-DD-<nombre>.log
+    """
+
+    def __init__(self, name="actualizacion"):
+        """Abre el registro con ese nombre."""
+        self.path = LOGS / f"{today()}-{name}.log"
+
+    def __call__(self, *parts):
+        """Escribe una línea con la hora."""
+        msg = " ".join(str(p) for p in parts)
+        line = f"[{datetime.now().strftime('%H:%M:%S')}] {msg}"
+        print(line, flush=True)
+        try:
+            with open(self.path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+        except OSError:
+            pass  # el registro en pantalla alcanza
+
+
+# Quién publica el progreso para la página (lo fija __main__; sin él,
+# el progreso queda solo en data/progreso.json).
+progress_hook = None
+
+
+def write_progress(d=None, **kw):
+    """Guarda el estado de la búsqueda para la página."""
+    d = dict(d or {}, **kw)
+    d["ts"] = now_iso()
+    try:
+        write_json(PROGRESS, d)
+    except OSError:
+        pass  # el progreso es solo informativo
+    if progress_hook:
+        progress_hook(d)
+
+
+class Progress:
+    """Estado de la búsqueda que muestra la página.
+
+    Un bloque por portal.
+    """
+
+    def __init__(self, run_id, sources):
+        """Arranca el estado de una corrida."""
+        self.d = {
+            "state": "corriendo",
+            "run": run_id,
+            "started": now_iso(),
+            "mensaje": "Abriendo el navegador…",
+            "portals": {
+                s: {
+                    "fase": "esperando",
+                    "mensaje": "En espera",
+                    "hechas": 0,
+                    "total": 0,
+                    "avisos": 0,
+                    "nuevos": 0,
+                    "bajas": 0,
+                    "eta": None,
+                }
+                for s in sources
+            },
+        }
+        self._last = 0.0
+        self.flush(True)
+
+    def portal(self, src, **kw):
+        """Actualiza el bloque de un portal."""
+        self.d["portals"][src].update(kw)
+        self.flush(kw.get("fase") in ("verificacion", "pausa", "listo", "error", "detenido"))
+
+    def set(self, **kw):
+        """Actualiza datos generales de la corrida."""
+        self.d.update(kw)
+        self.flush(True)
+
+    def flush(self, force=False):
+        """Guarda el estado (como mucho una vez por segundo)."""
+        if force or time.time() - self._last > 0.8:
+            self._last = time.time()
+            write_progress(self.d)
+
+
+def read_progress():
+    """Lee el estado de la búsqueda."""
+    return read_json(PROGRESS)

@@ -1,0 +1,2525 @@
+'use strict';
+
+// ----------------------------------------------------------------------------
+// Utilidades
+// ----------------------------------------------------------------------------
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Enlaces y fotos que vienen de los portales: solo direcciones web comunes (nunca "javascript:" u otros esquemas)
+const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
+const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });  // uno solo: crearlo en cada número es lento
+const fmt = n => (n == null || isNaN(n) ? '' : NUM.format(Math.round(n)));
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+// Fechas "AAAA-MM-DD" en la hora de acá (toISOString da la de Greenwich: después de las 21 h ya era mañana)
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayISO = () => isoDate(new Date());
+const daysAgoISO = n => { const d = new Date(); d.setDate(d.getDate() - n); return isoDate(d); };
+const dmy = iso => iso.slice(0, 10).split('-').reverse().join('/');
+// Días de calendario entre una fecha "AAAA-MM-DD" y hoy (ayer = 1, aunque hayan pasado menos de 24 horas).
+const daysSince = iso => {
+  if (!iso) return 9999;
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number), t = new Date();
+  return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 86400000);
+};
+
+// Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.
+const J = () => window.Jacaranda.datos;
+
+// Hace algo que puede fallar sin tirar error: devuelve { ok, error } (y lo que devuelva la tarea)
+async function attempt(task) {
+  try {
+    return { ...(await task()), ok: true };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'No hay conexión con GitHub' };
+  }
+}
+
+function toast(msg, ms = 3200) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+
+// ----------------------------------------------------------------------------
+// Modo claro / oscuro: "auto" sigue a la compu. Se guarda en este navegador (index.html lo aplica antes de pintar).
+// ----------------------------------------------------------------------------
+const THEMES = [['auto', 'Automático (como la compu)'], ['light', 'Claro'], ['dark', 'Oscuro']];
+const darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const themePref = () => store('tema') || 'auto';
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+const ICON_MOON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8z"/></svg>';
+const ICON_SUN = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/></svg>';
+function applyTheme(pref = themePref()) {
+  const dark = pref === 'dark' || (pref === 'auto' && !!darkMQ?.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  const b = document.getElementById('themeBtn');
+  if (b) {
+    b.innerHTML = dark ? ICON_SUN : ICON_MOON;
+    b.title = dark ? 'Pasar a modo claro' : 'Pasar a modo oscuro';
+    b.setAttribute('aria-label', b.title);
+  }
+  S.pal = null;
+  if (S.map) restyleMap();
+}
+function setTheme(pref) { store('tema', pref); applyTheme(pref); }
+darkMQ?.addEventListener?.('change', () => { if (themePref() === 'auto') applyTheme(); });
+
+// En modo oscuro el mapa de calles se oscurece con un filtro (la foto satelital no)
+const updateMapDim = () => $('#map').classList.toggle('map-dim', (S.state?.mapLayers?.base || 'Calles') !== 'Satélite');
+// Cambió el modo claro/oscuro: los puntos y los límites toman los colores nuevos
+function restyleMap() {
+  updateMapDim();
+  S.points?.restyle();
+  updateHot();
+  S.geoLayers?.comunas.eachLayer(l => l.setStyle?.({ color: pal().base }));
+}
+
+// ----------------------------------------------------------------------------
+// Estado
+// ----------------------------------------------------------------------------
+const S = {
+  meta: null, items: [], byId: new Map(), marks: {}, profile: null, state: null,
+  searchIds: null, filtered: [], evals: new Map(), shown: 0, selected: null,
+  map: null, points: null, hot: null, hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
+};
+
+function defaultState() {
+  return {
+    price: { min: null, max: null }, m2max: null, expmax: null,
+    supc: { min: null, max: null }, supt: { min: null, max: null }, antig: { min: null, max: null },
+    tri: {}, pub: 0, onlyNew: false, onlyDrop: false, marks: 'all', hideDiscarded: true,
+    unknown: false, useDesc: true, sort: 'score', view: 'split', q: '', inBounds: false,
+    rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
+    noPrice: 'show', near: null, nearR: 800, pubFrom: null, compare: [], v: 2,
+    onlyDeal: false, hideOdd: false, hideSold: false, avoidFlood: false, maxNoise: null, noBoliche: false,
+    open: {},
+  };
+}
+
+const ORIENT = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sudeste', S: 'Sur', SO: 'Sudoeste', O: 'Oeste', NO: 'Noroeste' };
+const ANT = ['En pozo o en construcción', 'A estrenar, pero parece pozo', 'A estrenar', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 a 50 años', 'Más de 50 años'];
+const ANT_TITLE = { 'A estrenar, pero parece pozo': 'El aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, construcción o una fecha de entrega futura' };
+const enObra = x => x.eo === 'En pozo' || x.eo === 'En construcción';
+const pozoDudoso = x => !!x.ob && !enObra(x) && x.an === 0;  // x.ob: lo que dice la descripción
+const antBucket = x => (enObra(x) ? ANT[0] : x.an == null ? null : x.an === 0 ? (x.ob ? ANT[1] : ANT[2])
+  : x.an <= 5 ? ANT[3] : x.an <= 10 ? ANT[4] : x.an <= 20 ? ANT[5] : x.an <= 50 ? ANT[6] : ANT[7]);
+
+const DIMS = {
+  cm: { label: 'Comuna', group: 'barrios', values: Array.from({ length: 15 }, (_, i) => String(i + 1)), get: x => (x.cm ? String(x.cm) : null), fmt: v => 'Comuna ' + v },
+  b: { label: 'Barrio', group: 'barrios', get: x => x.b },
+  zo: { label: 'Zona', group: 'barrios', get: x => x.zo },
+  su: { label: 'Tipo de departamento', group: 'caract', values: ['Estándar', 'Monoambiente', 'Semipiso', 'Piso', 'Dúplex', 'Tríplex', 'Loft', 'Penthouse', 'PH', 'Apartaestudio'], get: x => x.su },
+  an: { label: 'Antigüedad', group: 'antig', values: ANT, get: antBucket },
+  di: { label: 'Disposición', group: 'caract', values: ['Frente', 'Contrafrente', 'Interno', 'Lateral'], get: x => x.di },
+  or: { label: 'Orientación', group: 'caract', values: Object.keys(ORIENT), get: x => x.or, fmt: v => ORIENT[v] || v },
+  src: { label: 'Portal', group: 'pub', values: ['zonaprop', 'argenprop', 'cabaprop', 'mercadolibre'], multi: true, get: x => x.s.map(s => s[0]), fmt: v => (S.meta?.sources?.[v] || v) },
+};
+
+const cocheras = x => (x.co != null ? x.co : (x.f.cochera === 1 || (x.f.cochera === 2 && S.state.useDesc)) ? 1 : x.f.cochera === -1 ? 0 : null);
+const RANGES = {
+  am: { label: 'Ambientes', opts: [1, 2, 3, 4, 5, 6], fmt: v => (v === 1 ? '1 (mono)' : String(v)), get: x => x.am },
+  do: { label: 'Dormitorios', opts: [0, 1, 2, 3, 4, 5], get: x => x.do },
+  ba: { label: 'Baños', opts: [1, 2, 3, 4], get: x => x.ba },
+  co: { label: 'Cocheras', opts: [0, 1, 2, 3], get: cocheras },
+};
+const distM = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.hypot(x, y) * 6371000; };
+const fmtDist = m => (m >= 1000 ? `${String(+(m / 1000).toFixed(1)).replace('.', ',')} km` : `${Math.round(m)} m`);
+
+// ----------------------------------------------------------------------------
+// Carga de datos
+// ----------------------------------------------------------------------------
+let listingsAhead = null;  // la lista pedida de antemano, mientras se prepara el resto
+
+async function boot() {
+  listingsAhead = J().lista().catch(() => null);
+  try {
+    S.meta = await J().meta();
+  } catch (e) {
+    $('#list').innerHTML = `<div class="empty"><h3>No se pudieron leer los datos</h3><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  document.title = S.meta.nombre;
+  $('#appName').textContent = S.meta.nombre;
+  fillProfiles();
+  // Cada persona entra en su perfil (puede mirar el de otra con la lista de arriba)
+  const wanted = window.Jacaranda.perfilPropio(S.meta.profiles);
+  S.profile = S.meta.profiles.some(p => p.name === wanted) ? wanted : S.meta.profiles[0]?.name;
+  if (!S.profile) {
+    $('#list').innerHTML = '<div class="empty"><h3>Falta tu perfil</h3><p>Pedile a quien administra Jacarandá que lo cree en Ajustes → Personas.</p></div>';
+    return;
+  }
+  $('#profileSel').value = S.profile;
+  await loadProfile(S.profile);
+  setFiltersHidden(!!store('filtrosOcultos'));
+  initMap();
+  initGutters();
+  wireUI();
+  wireExtras();
+  wireHelp();
+  // Ajustes → Personas sumó o borró un perfil
+  addEventListener('jacaranda:perfiles', async () => {
+    try { S.meta = await J().meta(); fillProfiles(); $('#profileSel').value = S.profile; } catch (e) { /* queda la lista anterior */ }
+  });
+  // Al volver a la pestaña se fija si hay novedades
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollStatus(); });
+  try {
+    await loadData();
+  } catch (e) {
+    $('#list').innerHTML = `<div class="empty"><h3>No se pudo cargar la lista</h3><p>Se reintenta sola en unos segundos.</p></div>`;
+  }
+  updateStatus();
+  pollStatus();
+  if (!maybeStartWizard()) maybeStartTour();
+  setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
+}
+
+function fillProfiles() {
+  $('#profileSel').innerHTML = S.meta.profiles.map(p => `<option>${esc(p.name)}</option>`).join('');
+}
+
+async function loadProfile(name) {
+  let saved = {}, marks = {};
+  try { ({ estado: saved, marcas: marks } = await J().cargarPerfil(name)); } catch (e) { toast(`No se pudo leer el perfil: ${e.message}`, 5000); }
+  const st = normalizeState(saved);
+  S.state = st;
+  try { S.seen = new Set(JSON.parse(store('vistos:' + name) || '[]')); } catch (e) { S.seen = new Set(); }
+  S.marks = marks;
+  S.favN = null;
+  S.favView = false;
+  S.searchIds = null;
+  store('perfil', name);
+  $('#q').value = st.q || '';
+  if (st.q) await runSearch(st.q);
+}
+
+function normalizeState(saved) {
+  const st = defaultState();
+  Object.assign(st, saved || {});
+  st.price = Object.assign({ min: null, max: null }, saved?.price || {});
+  st.supc = Object.assign({ min: null, max: null }, saved?.supc || {});
+  st.supt = Object.assign({ min: null, max: null }, saved?.supt || {});
+  st.antig = Object.assign({ min: null, max: null }, saved?.antig || {});
+  st.tri = saved?.tri || {};
+  st.open = saved?.v >= 2 ? (saved.open || {}) : {};
+  st.rng = Object.assign(defaultState().rng, saved?.rng || {});
+  st.compare = Array.isArray(saved?.compare) ? saved.compare : [];
+  if (!(saved?.v >= 2)) {  // versión anterior: "sin dato" contaba como cumple (por eso aparecían falsos "A estrenar")
+    st.unknown = false;
+    st.v = 2;
+    const POZO = 'an:En pozo o en construcción';
+    for (const [k, v] of Object.entries(st.tri)) {
+      if (!k.startsWith('eo:')) continue;
+      if (k === 'eo:Terminado') { if (v === 2 && !st.tri[POZO]) st.tri[POZO] = -1; }
+      else if (v && !st.tri[POZO]) st.tri[POZO] = v;
+      delete st.tri[k];
+    }
+  }
+  // Migración desde la versión anterior: ambientes/dormitorios/baños como fichas -> rangos; barrios del portal -> zonas
+  for (const [k, v] of Object.entries(st.tri)) {
+    const [dim, val] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
+    if (['am', 'do', 'ba', 'co'].includes(dim)) {
+      const n = parseInt(val, 10);
+      if (v === 2 && !isNaN(n)) {
+        const r = st.rng[dim];
+        r.min = r.min == null ? n : Math.min(r.min, n);
+        r.max = /\+|más/.test(val) ? null : (r.max == null ? n : Math.max(r.max, n));
+      }
+      delete st.tri[k];
+    } else if (dim === 'b' && ['Barrio Norte'].includes(val)) {
+      st.tri['zo:' + val] = v;
+      delete st.tri[k];
+    }
+  }
+  if (st.marks === 'fav') st.marks = 'all';  // "Mostrar: favoritos" pasó al botón ♥ Favoritos de arriba
+  return st;
+}
+
+// ----------------------------------------------------------------------------
+// Mis filtros: un juego de filtros guardado para volver a él con un clic
+// ----------------------------------------------------------------------------
+const PRESET_SKIP = ['view', 'open', 'compare', 'mapLayers', 'preset', 'presetAt', 'v', 'q', 'inBounds', 'wiz'];
+const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v ?? null))]));
+// Comparación que no depende del orden de las claves ni de vacíos (null, 0, false): "sin filtro" de varias formas
+const stableStr = v => (v && typeof v === 'object' ? (Array.isArray(v) ? `[${v.map(stableStr)}]`
+  : `{${Object.keys(v).sort().filter(k => ![null, undefined, 0, false, ''].includes(v[k])).map(k => `${k}:${stableStr(v[k])}`)}}`) : JSON.stringify(v ?? null));
+const samePreset = () => !!S.state.preset && stableStr(presetOf(S.state)) === stableStr(presetOf(Object.assign(defaultState(), S.state.preset)));
+
+function savePreset() {
+  S.state.preset = presetOf(S.state);
+  S.state.presetAt = todayISO();
+  saveState();
+  renderPresetMenu();
+  toast('Listo: estos son tus filtros guardados. Para volver a ellos: “Mis filtros” → “Volver a mis filtros”', 5000);
+}
+
+function loadPreset() {
+  const st = S.state;
+  if (!st.preset) return;
+  const keep = Object.fromEntries(PRESET_SKIP.filter(k => k in st && k !== 'q' && k !== 'inBounds').map(k => [k, st[k]]));
+  S.state = normalizeState(Object.assign({}, JSON.parse(JSON.stringify(st.preset)), keep, { v: st.v }));
+  S.searchIds = null;
+  $('#q').value = '';
+  if ($('#inBounds')) $('#inBounds').checked = false;
+  S.favView = false;
+  $('#sort').value = S.state.sort;
+  renderFilters();
+  renderNear();
+  saveState();
+  refresh();
+  renderPresetMenu();
+  toast('Volviste a tus filtros guardados');
+}
+
+function renderPresetMenu() {
+  const st = S.state, has = !!st.preset, same = has && samePreset();
+  const when = st.presetAt ? ` (guardados el ${dmy(st.presetAt).slice(0, 5)})` : '';
+  $('#presetMenu .menu-pop').innerHTML = `
+    <button data-preset="load"${has && !same ? '' : ' disabled'}>${same ? 'Estás usando tus filtros guardados' : 'Volver a mis filtros' + when}</button>
+    <button data-preset="save">${has ? 'Reemplazar por los filtros de ahora' : 'Guardar estos filtros como míos'}</button>
+    ${has ? '<button data-preset="del">Borrar mis filtros guardados</button>' : ''}
+    <p class="hint">Cada perfil guarda los suyos. “Limpiar” no los borra.</p>`;
+  $('#presetMenu summary').classList.toggle('on', same);
+}
+
+// Se guarda el estado del perfil del momento (js/datos.js lo sube a GitHub unos segundos después del último cambio).
+const saveState = () => J().guardarEstado(S.profile, JSON.parse(JSON.stringify(S.state)));
+
+// La lista llega compacta (ver build_clusters en server.py): sin datos vacíos, las características por número y
+// sin "u" ni "fs" cuando se deducen. Se completa una sola vez al cargar.
+function expandItems(items) {
+  const keys = S.meta.features.map(f => f.key);
+  for (const x of items) {
+    x.u ||= [x.id];
+    x.fs = x.ft.slice(0, 10);
+    const ph = x.ph || [];  // fotos: si el primero termina en "/", es la parte común de las demás
+    x.ph = ph.length > 1 && ph[0].endsWith('/') ? ph.slice(1).map(p => ph[0] + p) : ph;
+    const f = x.f;
+    x.f = {};
+    if (f) for (const i in f) x.f[keys[i] ?? i] = f[i];
+  }
+  return items;
+}
+
+async function loadData(keepScroll = false) {
+  if (!keepScroll) $('#statusText').textContent = 'Cargando avisos…';
+  const ahead = listingsAhead;
+  listingsAhead = null;
+  const data = (ahead && await ahead) || await J().lista();
+  S.version = data.version;
+  const all = expandItems(data.items || []);
+  S.items = all.filter(x => !x.gn);
+  S.goneFavs = all.filter(x => x.gn);  // favoritos que ya no están publicados: solo en la vista de favoritos
+  for (const x of S.goneFavs) { x._q = []; x._sk = []; }
+  S.byId = new Map(all.map(x => [x.id, x]));
+  S.favN = null;
+  S.envData = S.envInfo = null;  // las capas del entorno pueden haberse actualizado
+  analyze();
+  resetMarkers();
+  computeCounts();
+  renderFilters();
+  applyView();
+  refresh(keepScroll);
+}
+
+function computeCounts() {
+  const c = {};
+  for (const k of Object.keys(DIMS)) c[k] = {};
+  c.f = {};
+  const dims = Object.entries(DIMS), desc = S.state.useDesc;
+  const inc = (o, v) => { if (v != null) o[v] = (o[v] || 0) + 1; };
+  for (const x of S.items) {
+    for (const [k, d] of dims) {
+      const v = d.get(x);
+      if (Array.isArray(v)) for (const vv of v) inc(c[k], vv); else inc(c[k], v);
+    }
+    for (const k in x.f) { const v = x.f[k]; if (v === 1 || (v === 2 && desc)) inc(c.f, k); }
+  }
+  S.counts = c;
+}
+
+// ----------------------------------------------------------------------------
+// Datos para revisar y comparación con departamentos parecidos
+// ----------------------------------------------------------------------------
+// median() está en ayuda.js
+const DEAL = -15;           // % por debajo de los parecidos para mostrar "más barato que parecidos"
+const MIN_PARECIDOS = 8;    // con menos, la comparación no dice mucho
+const ambGroup = x => (x.am == null ? null : Math.min(x.am, 4));
+const AMB_TXT = { 1: 'monoambientes', 2: 'de 2 ambientes', 3: 'de 3 ambientes', 4: 'de 4 ambientes o más' };
+const antGroup = x => (enObra(x) || x.an === 0 ? 'nuevo' : x.an == null ? null : x.an <= 20 ? 'reciente' : x.an <= 50 ? 'medio' : 'viejo');
+const ANT_TXT = { nuevo: 'a estrenar o en obra', reciente: 'de hasta 20 años', medio: 'de 21 a 50 años', viejo: 'de más de 50 años' };
+
+// Datos del aviso que conviene mirar dos veces antes de entusiasmarse.
+// ref: valor del medio del USD/m² de departamentos parecidos (ver analyze).
+function oddData(x, ref) {
+  const q = [], sup = x.sc || x.st;
+  if (x.mo === 'dudosa') q.push('El aviso dice que el precio está en pesos, pero el número parece en dólares (así lo tomamos).');
+  if (x.aq && !x.aq[1]) q.push('El precio publicado es solo el anticipo y el aviso no dice el total.');
+  if (x.alq) q.push('El título dice “alquiler”: puede ser un error del aviso o que se venda con inquilino.');
+  if (x.p && !x.aq && x.p < 20000) q.push(`Precio muy bajo para un departamento (USD ${fmt(x.p)}).`);
+  if (x.m2 && ref) {
+    if (x.m2 < ref.med * 0.45) q.push(`USD ${fmt(x.m2)} por m² es menos de la mitad de lo que piden otros parecidos en ${x.b} (USD ${fmt(ref.med)}): revisá el precio y la superficie.`);
+    else if (x.m2 > ref.med * 2.2) q.push(`USD ${fmt(x.m2)} por m² es más del doble de lo que piden otros parecidos en ${x.b} (USD ${fmt(ref.med)}): revisá el precio y la superficie.`);
+  }
+  if (sup && sup < 15) q.push(`Superficie muy chica (${fmt(sup)} m²).`);
+  else if (sup && x.am >= 2 && sup / x.am < 9) q.push(`${fmt(sup)} m² es poco para ${x.am} ambientes.`);
+  if (x.am && x.do != null && (x.do > x.am || (x.do === x.am && x.am >= 2)) && !/dependencia|dep\.? de serv/i.test(x.t)) {
+    q.push(`Dice ${x.do} dormitorios y ${x.am} ambientes; los ambientes cuentan también el living, así que tendrían que ser más.`);
+  }
+  if (x.am && x.ba && x.ba > x.am) q.push(`Tiene más baños (${x.ba}) que ambientes (${x.am}).`);
+  if (x.ex != null) {
+    if (x.ex < 10000) q.push(`Expensas demasiado bajas ($ ${fmt(x.ex)}): quizás estén mal cargadas.`);
+    else if (sup && x.ex / sup > 20000) q.push(`Expensas muy altas para ${fmt(sup)} m² ($ ${fmt(x.ex)}).`);
+  }
+  if (x.an != null && x.an > 130) q.push(`Antigüedad poco creíble (${x.an} años).`);
+  return q;
+}
+
+// Parecidos: mismo barrio, ambientes y antigüedad; si no alcanzan, mismo barrio y ambientes; si no, el barrio.
+const simKeys = x => { const a = ambGroup(x), g = antGroup(x); return [a != null && g ? `${x.b}|${a}|${g}` : null, a != null ? `${x.b}|${a}` : null, x.b]; };
+
+// Valor del medio de USD/m² entre los parecidos, o null si hay pocos (para contar si alcanzan no se cuenta a sí mismo;
+// el medio sí lo incluye: con 8 o más casi no cambia y así se calcula una sola vez por grupo).
+function similar(x, groups, meds, inside) {
+  const ks = x._sk || simKeys(x);
+  for (let lvl = 0; lvl < ks.length; lvl++) {
+    const arr = ks[lvl] && groups.get(ks[lvl]);
+    const n = arr ? arr.length - (inside ? 1 : 0) : 0;
+    if (n < MIN_PARECIDOS) continue;
+    let med = meds.get(ks[lvl]);
+    if (med == null) meds.set(ks[lvl], med = median(arr));
+    return { med: Math.round(med), n, lvl, am: ambGroup(x), ag: antGroup(x) };
+  }
+  return null;
+}
+
+function analyze() {
+  const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
+  const grouped = ok => {
+    const g = new Map();
+    for (const x of S.items) if (ok(x)) for (const k of x._sk) if (k) push(g, k, x.m2);
+    return g;
+  };
+  for (const x of S.items) x._sk = simKeys(x);  // grupos de "parecidos" (barrio, ambientes, antigüedad)
+  // 1) con todos los avisos con precio por m², para detectar valores fuera de escala
+  const base = x => x.m2 && x.b && !x.alq && !x.aq;
+  const all = grouped(base), allMeds = new Map();
+  for (const x of S.items) x._q = oddData(x, x.m2 && x.b ? similar(x, all, allMeds, base(x)) : null);
+  S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo);
+  // 2) sin los que tienen datos raros, para la comparación que se muestra
+  const usable = x => base(x) && !x._q.length;
+  const clean = grouped(usable), meds = new Map();
+  for (const x of S.items) {
+    const c = x.m2 && x.b && !x._q.length ? similar(x, clean, meds, usable(x)) : null;
+    x._c = c && Object.assign(c, { d: Math.round((x.m2 / c.med - 1) * 100) });
+  }
+}
+
+const isDeal = x => !!(x._c && x._c.d <= DEAL);
+const dealLabel = x => `${Math.abs(x._c.d)} % más barato que parecidos`;
+function dealText(x) {
+  const c = x._c;
+  if (!c) return '';
+  const who = c.lvl === 0 ? `departamentos ${AMB_TXT[c.am]} ${ANT_TXT[c.ag]}` : c.lvl === 1 ? `departamentos ${AMB_TXT[c.am]}` : 'departamentos';
+  const vs = c.d === 0 ? 'lo mismo que la mitad' : `${Math.abs(c.d)} % ${c.d < 0 ? 'menos' : 'más'}`;
+  return `En ${esc(x.b)} hay ${fmt(c.n)} ${who}: la mitad pide menos de USD ${fmt(c.med)} por m² y la otra mitad, más.
+    Este pide USD ${fmt(x.m2)} por m², ${vs}.`;
+}
+
+// El precio: "USD 55.000", "≈ USD 64.400" (total estimado) o lo que publica el aviso.
+function priceHTML(x) {
+  if (x.p) return `${x.aq && x.aq[1] === 'e' ? '≈ ' : ''}USD ${fmt(x.p)}`;
+  if (x.pc && x.pc[0]) return `${x.pc[1] === 'ARS' || x.pc[1] === '$' ? '$' : esc(x.pc[1])} ${fmt(x.pc[0])}`;
+  return 'Precio a consultar';
+}
+
+// Aclaración del precio: pozos que publican el anticipo, precios en pesos.
+function priceNote(x) {
+  if (x.aq) {
+    const a = `USD ${fmt(x.aq[0])}`;
+    if (!x.aq[1]) return `<div class="pnote warn">Es solo el anticipo de un pozo: el aviso no dice el precio total</div>`;
+    if (x.aq[1] === 'e') return `<div class="pnote">Total estimado con la forma de pago del aviso, que publica solo el anticipo (${a})</div>`;
+    return `<div class="pnote">Precio total según la descripción; el aviso publica solo el anticipo (${a})</div>`;
+  }
+  if (x.mo === 'pesos') return `<div class="pnote">Publicado en pesos ($ ${fmt(x.ars)}), pasado a dólares al MEP</div>`;
+  return '';
+}
+
+const saleBand = x => (x.ev ? `<div class="sale-band${x.ev === 'Vendido' ? ' sold' : ''}" title="El aviso lo dice, pero sigue publicado: preguntá si sigue disponible">Dice que está ${x.ev === 'Vendido' ? 'vendido' : 'reservado'}</div>` : '');
+
+// ----------------------------------------------------------------------------
+// Entorno: inundación, ruido y boliches (datos oficiales de la Ciudad, ver capas.py y Ayuda → Entorno)
+//   x.rh = área de prevención de riesgo hídrico · x.sa = sitio de anegamiento ('c' crítico, 'm' a monitorear)
+//   x.rd / x.rn = ruido de día / de noche (dBA, piso del rango) · x.ar = [arroyo, metros] · x.bo = [boliches a 300 m, metros al más cercano, nombre]
+// ----------------------------------------------------------------------------
+const noiseBand = v => (v >= 80 ? '80 dBA o más' : `${v}–${v + 5} dBA`);
+// El mapa oficial estima el ruido sobre la calzada, así que en Buenos Aires casi todo da alto: una calle con tránsito
+// tiene 70–75 dBA de día y una avenida, 75–80. Las palabras comparan con el resto de la Ciudad.
+const NOISE_DAY = [[80, 'de lo más ruidoso de la Ciudad'], [75, 'muy ruidoso, nivel de avenida'], [70, 'lo común en una calle con tránsito'], [65, 'calle tranquila para la Ciudad'], [0, 'muy tranquila']];
+const NOISE_NIGHT = [[75, 'de lo más ruidoso de la Ciudad'], [70, 'muy ruidoso, nivel de avenida'], [65, 'lo común en una calle con tránsito'], [60, 'calle tranquila para la Ciudad'], [0, 'muy tranquila']];
+const noiseWord = (v, scale) => scale.find(([min]) => v >= min)[1];
+const isFlood = x => !!(x.rh || x.sa);
+// De día el tránsito siempre hace más ruido que de noche: si el mapa de día da menos, ese dato está incompleto
+// (pasa con la Comuna 1 en el mapa publicado) y se usa el de noche + 5 dBA, que es la diferencia habitual.
+const dayDb = x => (x.rd && !(x.rn && x.rd < x.rn) ? x.rd : null);
+const dayEq = x => dayDb(x) ?? (x.rn ? x.rn + 5 : null);
+const noiseTitle = x => `Ruido de día: ${dayDb(x) ? noiseBand(dayDb(x)) : 'sin dato'}${x.rn ? ` · de noche: ${noiseBand(x.rn)}` : ''}`;
+const isLoud = x => dayEq(x) >= 75;
+const isQuiet = x => !!dayEq(x) && dayEq(x) < 70 && (!x.rn || x.rn < 65);
+const nearBoliche = x => !!(x.bo && x.bo[0]);
+
+function floodText(x) {
+  const t = [];
+  if (x.rh) t.push('Está en un área de prevención de riesgo hídrico del Código Urbanístico');
+  if (x.sa) t.push(`Está en un sitio que la Ciudad marcó como ${x.sa === 'c' ? 'crítico' : 'a monitorear'} por anegamiento con lluvias (2019)`);
+  return t.join('. ') + '.';
+}
+
+function envChips(x) {
+  const c = [];
+  if (isFlood(x)) c.push(`<span class="env flood" title="${esc(floodText(x))}">Zona inundable</span>`);
+  if (isLoud(x)) c.push(`<span class="env loud" title="${noiseTitle(x)}">Calle muy ruidosa</span>`);
+  else if (isQuiet(x)) c.push(`<span class="env quiet" title="${noiseTitle(x)}">Calle tranquila</span>`);
+  if (nearBoliche(x)) c.push(`<span class="env bol" title="${esc(x.bo[2])}${x.bo[0] > 1 ? ` y ${x.bo[0] - 1} más a menos de 300 m` : ''}">Boliche a ${fmt(x.bo[1])} m</span>`);
+  return c.length ? `<div class="envs">${c.join('')}</div>` : '';
+}
+
+function envSection(x) {
+  if (!hasSpot(x)) return '';
+  if (isPartido(x.b)) {
+    return `<div class="d-sec"><h3>Entorno</h3><p class="hint">Los mapas de ruido, inundación y boliches son de la Ciudad: no cubren ${esc(x.b)}.</p></div>`;
+  }
+  const rows = [];
+  if (dayDb(x)) rows.push(['Ruido de día', `${noiseBand(dayDb(x))}: ${noiseWord(dayDb(x), NOISE_DAY)}`]);
+  else if (x.rn) rows.push(['Ruido de día', '<span class="dim">El mapa oficial de día no tiene datos completos en esta zona</span>']);
+  if (x.rn) rows.push(['Ruido de noche', `${noiseBand(x.rn)}: ${noiseWord(x.rn, NOISE_NIGHT)}`]);
+  rows.push(['Inundación', isFlood(x) ? esc(floodText(x)) : 'No está en las zonas de riesgo hídrico ni en los sitios de anegamiento que marca la Ciudad.']);
+  if (x.ar) rows.push(['Arroyo entubado', `A unos ${fmt(x.ar[1])} m del ${esc(x.ar[0])}`]);
+  rows.push(['Boliches', x.bo ? (x.bo[0] ? `${x.bo[0] === 1 ? 'Uno' : x.bo[0]} a menos de 300 m; el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m`
+    : `Ninguno a menos de 300 m (el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m)`) : 'Ninguno a menos de 500 m']);
+  return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+    <p class="hint">Datos oficiales de la Ciudad. Qué miden y sus límites, en <button class="link" data-helpopen="entorno">Ayuda → Inundación, ruido y boliches</button>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
+}
+
+// ----------------------------------------------------------------------------
+// Panel de filtros
+// ----------------------------------------------------------------------------
+function chip(key, label, count, title) {
+  const s = S.state.tri[key] || 0;
+  return `<button class="chip s${s}${count === 0 ? ' zero' : ''}" data-tri="${esc(key)}" aria-pressed="${s !== 0}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
+}
+
+function dimChips(dim, values) {
+  const d = DIMS[dim];
+  return `<div class="chips">${(values || d.values).map(v => chip(`${dim}:${v}`, d.fmt ? d.fmt(v) : v, S.counts[dim]?.[v] || 0, dim === 'an' ? ANT_TITLE[v] : undefined)).join('')}</div>`;
+}
+
+// Secciones del panel. Las esenciales arrancan abiertas; todas se pueden plegar. Plegadas, muestran lo elegido.
+const OPEN_BY_DEFAULT = { precio: true, barrios: true, tamano: true };
+const GROUP_HINT = {
+  precio: 'Precio, expensas y USD por m²', barrios: 'Barrios, comunas o cerca de un lugar', tamano: 'Ambientes, dormitorios, baños y m²',
+  antig: 'A estrenar, años o en pozo', caract: 'Balcón, cochera, apto crédito, horno…', entorno: 'Inundación, ruido y boliches',
+  pub: 'Fecha de publicación y portales', avanzado: 'Visitados, descartados, reservados…',
+};
+const isOpen = id => S.state.open[id] ?? !!OPEN_BY_DEFAULT[id];
+
+function group(id, title, body) {
+  return `<details class="fgroup" data-g="${id}"${isOpen(id) ? ' open' : ''}>
+    <summary><span class="fg-t">${esc(title)}<small data-sum="${id}">${esc(GROUP_HINT[id] || '')}</small></span><span class="badge" data-badge="${id}" hidden></span></summary>
+    <div class="fbody">${body}</div></details>`;
+}
+
+const sub = (title, body, hint) => `<div><div class="sub">${esc(title)}</div>${hint ? `<p class="hint">${hint}</p>` : ''}${body}</div>`;
+
+// Números con separador de miles (110.000): se escriben libres y se acomodan al salir del casillero
+function numInput(path, ph) {
+  const v = path.split('.').reduce((o, k) => (o ? o[k] : null), S.state);
+  return `<input type="text" inputmode="numeric" autocomplete="off" data-num="${path}" placeholder="${esc(ph)}" value="${v == null ? '' : fmt(v)}">`;
+}
+// Si el mínimo quedó más grande que el máximo, se dan vuelta (devuelve true si cambió algo)
+function fixRange(r) {
+  if (!r || r.min == null || r.max == null || r.min === '' || r.max === '' || Number(r.min) <= Number(r.max)) return false;
+  [r.min, r.max] = [r.max, r.min];
+  return true;
+}
+const rangeOf = path => { const [a, b] = path.split('.'); return b && (a === 'rng' ? null : S.state[a]); };
+
+function readNum(el) {
+  const d = el.value.replace(/\D/g, '');
+  const v = d === '' ? null : Number(d);
+  const path = el.dataset.num.split('.');
+  if (path.length === 1) S.state[path[0]] = v; else S.state[path[0]][path[1]] = v;
+}
+
+const rangeInputs = key => `<div class="range">${numInput(key + '.min', 'Desde')}<span>a</span>${numInput(key + '.max', 'Hasta')}</div>`;
+const numRow = (key, label) => `<div class="rng"><span class="rng-l">${label}</span>${numInput(key + '.min', 'Mín.')}<span class="rng-a">a</span>${numInput(key + '.max', 'Máx.')}</div>`;
+
+function rangeRow(key) {
+  const d = RANGES[key], r = S.state.rng[key];
+  const opt = (v, sel) => `<option value="${v}"${sel === v ? ' selected' : ''}>${d.fmt ? d.fmt(v) : v}</option>`;
+  return `<div class="rng"><span class="rng-l">${d.label}</span>
+    <select data-rng="${key}.min" aria-label="${d.label}: mínimo"><option value="">Mín.</option>${d.opts.map(v => opt(v, r.min)).join('')}</select>
+    <span class="rng-a">a</span>
+    <select data-rng="${key}.max" aria-label="${d.label}: máximo"><option value="">Máx.</option>${d.opts.map(v => opt(v, r.max)).join('')}</select></div>`;
+}
+
+const radios = (name, opts, current) => `<div class="radios">${opts.map(([v, l]) =>
+  `<label><input type="radio" name="${name}" value="${v}"${current === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>`;
+
+const NEAR_PRESETS = [300, 500, 1000, 2000];
+function nearHTML() {
+  const n = S.state.near;
+  const r = n?.r || S.state.nearR || 800;
+  const km = r >= 1000 && r % 100 === 0;
+  return `<div class="near">
+    <div class="near-row">
+      <input id="nearQ" type="search" placeholder="Ej: Cabildo 2000 o Plaza Serrano" value="${esc(n?.q || '')}" autocomplete="off" aria-label="Dirección o lugar">
+      <button class="ghost small" id="nearGo">Buscar</button>
+    </div>
+    <div class="near-dist">
+      <span>a menos de</span>
+      <input id="nearVal" type="number" min="0.1" step="${km ? '0.1' : '50'}" value="${km ? r / 1000 : r}" aria-label="Distancia">
+      <select id="nearUnit" aria-label="Unidad"><option value="m"${km ? '' : ' selected'}>m</option><option value="km"${km ? ' selected' : ''}>km</option></select>
+    </div>
+    <div class="chips near-pre">${NEAR_PRESETS.map(p => `<button class="chip${p === r ? ' on' : ''}" data-near-r="${p}">${fmtDist(p)}</button>`).join('')}</div>
+    <div id="nearResults" class="near-results"></div>
+    ${n ? `<div class="near-on"><span>A menos de <b>${fmtDist(n.r)}</b> de <b>${esc(n.label)}</b></span><button class="link" id="nearClear">Quitar</button></div>` : ''}
+  </div>`;
+}
+
+// Barrios principales de la búsqueda (config.json), tengan o no avisos todavía. Solo los oficiales (los de la Ciudad
+// tienen comuna): "Barrio Norte" es una zona y va en "Zona según el aviso". Los partidos del Gran Buenos Aires
+// (Vicente López, San Isidro) van aparte.
+const isPartido = b => (S.meta.partidos || []).includes(b);
+const isOfficial = b => !!S.meta.comunas?.[b] || isPartido(b);
+const myBarrios = () => (S.meta.barrios || []).filter(isOfficial);
+const partidosLabel = () => listY(S.meta.partidos || []);
+// Dónde está un aviso, para los gastos y el crédito: en la Ciudad o en la Provincia
+const whereOf = x => (isPartido(x.b) ? 'pba' : 'caba');
+const barrioKey = b => (isOfficial(b) ? 'b:' : 'zo:') + b;
+const barrioCount = b => (isOfficial(b) ? S.counts.b?.[b] : S.counts.zo?.[b]) || 0;
+const barrioChip = b => chip(barrioKey(b), b, barrioCount(b), isOfficial(b) ? undefined : 'Zona según el aviso (no es un barrio oficial)');
+
+// Las características más buscadas van a la vista; el resto, en "Más características"
+const TOP_FEATS = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'ascensor', 'luminoso', 'lavadero', 'lavarropas', 'mascotas', 'aire', 'pileta', 'horno', 'solo_anafe'];
+const FEAT_TITLES = { Propiedad: 'De la propiedad', Ambientes: 'Adentro del departamento', Edificio: 'Edificio y amenities', Servicios: 'Servicios' };
+const NOISE_OPTS = [[0, 'Sin límite'], [75, 'Sin avenidas (menos de 75 dBA)'], [70, 'Calles tranquilas (menos de 70 dBA)'], [65, 'Muy tranquilas (menos de 65 dBA)']];
+const PUB_OPTS = [[0, 'Cualquier fecha'], [1, 'Hoy o ayer'], [7, 'Última semana'], [15, 'Últimos 15 días'], [30, 'Último mes'], [45, 'Últimos 45 días']];
+const MARK_OPTS = [['all', 'Todos'], ['visited', 'Los que visité'], ['contacted', 'Los que contacté'], ['note', 'Con nota'], ['discard', 'Los descartados']];
+
+function renderFilters() {
+  const st = S.state;
+  const byCount = dim => Object.keys(S.counts[dim] || {}).sort((a, b) => (S.counts[dim][b] || 0) - (S.counts[dim][a] || 0));
+  const comunaTitle = c => Object.entries(S.meta.comunas || {}).filter(([, n]) => String(n) === c).map(([b]) => b).join(', ');
+  const mine = myBarrios();
+  // El resto de la Ciudad: los barrios sumados a la búsqueda y cualquier otro que aparezca en los avisos
+  const resto = [...new Set([...(S.meta.barrios_resto || []), ...byCount('b').filter(b => !mine.includes(b) && !isPartido(b))])].sort((a, b) => a.localeCompare(b, 'es'));
+  const gba = S.meta.partidos || [];
+  const comunas = DIMS.cm.values;
+  const zonas = byCount('zo').filter(z => !isOfficial(z));  // los barrios oficiales ya están arriba
+  const anyOn = (...dims) => Object.keys(st.tri).some(k => st.tri[k] && dims.includes(k.slice(0, k.indexOf(':'))));
+  const more = (title, on, body, hint) => `<details class="more-b"${on ? ' open' : ''}><summary>${title}</summary>
+      ${hint ? `<p class="hint">${hint}</p>` : ''}${body}</details>`;
+  const chips = list => `<div class="chips">${list.join('')}</div>`;
+  // Sin las opciones que no tiene ningún aviso (si todavía no hay avisos, se muestran todas)
+  const nonZero = dim => (S.items.length ? DIMS[dim].values.filter(v => S.counts[dim]?.[v] || st.tri[`${dim}:${v}`]) : DIMS[dim].values);
+  const toggle = (key, label) => `<label class="toggle"><input type="checkbox" data-bool="${key}"${st[key] ? ' checked' : ''}> ${label}</label>`;
+  const fchips = list => chips(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0)));
+
+  let h = group('precio', 'Precio y gastos', `
+    ${sub('Precio (USD)', rangeInputs('price'))}
+    <div class="row2">${sub('Expensas hasta ($)', numInput('expmax', 'Ej: 150.000'))}${sub('USD por m², hasta', numInput('m2max', 'Ej: 2.500'))}</div>
+    ${sub('Avisos con “precio a consultar”', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
+
+  h += group('barrios', 'Ubicación', `
+    ${chips(mine.map(barrioChip))}
+    ${more(`Más barrios de la Ciudad (${resto.length})`, resto.some(b => st.tri[barrioKey(b)]), chips(resto.map(barrioChip)))}
+    ${gba.length ? sub('Gran Buenos Aires', chips(gba.map(barrioChip))) : ''}
+    ${more(`Comunas (${comunas.length})`, anyOn('cm'), chips(comunas.map(v => chip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))}
+    ${zonas.length ? more(`Zona según el aviso (${zonas.length})`, zonas.some(z => st.tri['zo:' + z]), chips(zonas.map(z => chip('zo:' + z, z, S.counts.zo[z]))),
+      `Como la nombra el portal: Barrio Norte, Palermo Soho, Las Cañitas${gba.length ? ', Olivos, Martínez' : ', Almagro Norte'}…`) : ''}
+    ${sub('Cerca de una dirección o lugar', nearHTML())}`);
+
+  h += group('tamano', 'Tamaño', `
+    <div class="rngs">${['am', 'do', 'ba'].map(k => rangeRow(k)).join('')}
+      ${numRow('supc', 'Cubierta (m²)')}${numRow('supt', 'Total (m²)')}</div>`);
+
+  h += group('antig', 'Antigüedad', `
+    ${dimChips('an', nonZero('an'))}
+    ${sub('O elegí los años', `<div class="range antig">${numInput('antig.min', 'Desde')}<span>a</span>${numInput('antig.max', 'Hasta')}<span>años</span></div>`,
+      '0 es a estrenar. Pozo y construcción van aparte: para sumarlos, marcá también su opción.')}`);
+
+  const top = TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean);
+  const restF = S.meta.features.filter(f => !TOP_FEATS.includes(f.key));
+  const byGroup = {};
+  for (const f of restF) (byGroup[f.group] ||= []).push(f);
+  h += group('caract', 'Características', `
+    ${fchips(top)}
+    ${more(`Más características (${restF.length})`, restF.some(f => st.tri['f:' + f.key]),
+      Object.entries(byGroup).map(([g, list]) => sub(FEAT_TITLES[g] || g, fchips(list))).join(''))}
+    ${more('Tipo, disposición y orientación', anyOn('su', 'di', 'or'),
+      sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`);
+
+  h += group('entorno', 'Entorno', `
+    ${toggle('avoidFlood', 'Evitar zonas inundables')}
+    ${toggle('noBoliche', 'Sin boliches a menos de 300 m')}
+    ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
+    <p class="hint">Usa mapas oficiales de la Ciudad${gba.length ? `, que no cubren ${esc(listY(gba, 'ni'))}: esos avisos no se filtran por esto` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`);
+
+  h += group('pub', 'Publicación y portales', `
+    ${sub('Publicados', `${radios('pub', PUB_OPTS, st.pubFrom ? null : st.pub)}
+      <label class="date-from">o desde el <input type="date" id="pubFrom" value="${esc(st.pubFrom || '')}" max="${todayISO()}"></label>`)}
+    ${sub('Portales', dimChips('src'))}`);
+
+  h += group('avanzado', 'Mis marcas y otras opciones', `
+    ${sub('Mostrar', radios('marks', MARK_OPTS, st.marks))}
+    ${toggle('hideDiscarded', 'Ocultar los que descarté')}
+    ${toggle('hideSold', 'Ocultar los que dicen “reservado” o “vendido”')}
+    ${toggle('hideOdd', 'Ocultar los que tienen datos para revisar (precio o superficie raros, precio en pesos o solo el anticipo)')}
+    ${toggle('unknown', 'Si un aviso no informa un dato que marqué como obligatorio, mostrarlo igual')}
+    ${toggle('useDesc', 'Contar las características que solo aparecen en la descripción')}`);
+  $('#filterBody').innerHTML = h;
+  updateBadges();
+}
+
+// Lo elegido en cada sección, en pocas palabras (se ve con la sección plegada)
+const rangeTxt = (min, max, unit = '', pre = '') => (min != null && max != null ? (min === max ? `${pre}${fmt(min)}${unit}` : `${pre}${fmt(min)} a ${fmt(max)}${unit}`)
+  : min != null ? `${pre}${fmt(min)}${unit} o más` : max != null ? `hasta ${pre}${fmt(max)}${unit}` : '');
+const priceTxt = st => rangeTxt(st.price.min || null, st.price.max || null, '', 'USD ');
+const pubTxt = st => (st.pubFrom ? `desde el ${dmy(st.pubFrom)}` : st.pub ? (PUB_OPTS.find(([v]) => v === st.pub)?.[1] || `últimos ${st.pub} días`).toLowerCase() : '');
+const listTxt = (a, n = 3) => (a.length > n ? `${a.slice(0, n).join(', ')} y ${a.length - n} más` : listY(a));
+
+function groupSummary(id) {
+  const st = S.state, out = [];
+  const tri = dims => Object.entries(st.tri).filter(([k, v]) => v && dims.includes(k.slice(0, k.indexOf(':'))));
+  const triLabel = k => { const i = k.indexOf(':'), dim = k.slice(0, i), v = k.slice(i + 1); return dim === 'f' ? featLabel(v) : dim === 'cm' ? 'Comuna ' + v : DIMS[dim]?.fmt ? DIMS[dim].fmt(v) : v; };
+  const triTxt = dims => {
+    const t = tri(dims), yes = t.filter(([, v]) => v === 2).map(([k]) => triLabel(k)), want = t.filter(([, v]) => v === 1).map(([k]) => triLabel(k));
+    const no = t.filter(([, v]) => v === -1).map(([k]) => triLabel(k));
+    return [yes.length && listTxt(yes), want.length && 'suman: ' + listTxt(want, 2), no.length && 'sin ' + listTxt(no, 2)].filter(Boolean);
+  };
+  const r = k => st.rng[k];
+  if (id === 'precio') {
+    if (priceTxt(st)) out.push(priceTxt(st));
+    if (st.expmax) out.push(`expensas hasta $ ${fmt(st.expmax)}`);
+    if (st.m2max) out.push(`hasta USD ${fmt(st.m2max)}/m²`);
+    if (st.noPrice !== 'show') out.push(st.noPrice === 'hide' ? 'sin “a consultar”' : 'solo “a consultar”');
+  } else if (id === 'barrios') {
+    out.push(...triTxt(['b', 'zo', 'cm']));
+    if (st.near) out.push(`a menos de ${fmtDist(st.near.r)} de ${st.near.label}`);
+  } else if (id === 'tamano') {
+    const a = rangeTxt(r('am').min, r('am').max, ' amb.'), d = rangeTxt(r('do').min, r('do').max, ' dorm.'), b = rangeTxt(r('ba').min, r('ba').max, ' baños');
+    const c = rangeTxt(st.supc.min, st.supc.max, ' m² cub.'), t = rangeTxt(st.supt.min, st.supt.max, ' m² tot.');
+    out.push(...[a, d, b, c, t].filter(Boolean));
+    if (r('co').min != null || r('co').max != null) out.push(rangeTxt(r('co').min, r('co').max, ' cocheras'));
+  } else if (id === 'antig') {
+    const y = rangeTxt(st.antig.min, st.antig.max, ' años'), t = triTxt(['an']);
+    // con años elegidos, las opciones obligatorias se suman ("hasta 10 años o en pozo")
+    const req = tri(['an']).filter(([, v]) => v === 2).map(([k]) => triLabel(k).toLowerCase());
+    if (y && req.length) { out.push(`${y} o ${listY(req)}`); t.shift(); } else if (y) out.push(y);
+    out.push(...t);
+  } else if (id === 'caract') {
+    out.push(...triTxt(['f', 'su', 'di', 'or']));
+  } else if (id === 'entorno') {
+    if (st.avoidFlood) out.push('sin zonas inundables');
+    if (st.noBoliche) out.push('sin boliches cerca');
+    if (st.maxNoise) out.push(`ruido de día menor a ${st.maxNoise} dBA`);
+  } else if (id === 'pub') {
+    if (pubTxt(st)) out.push(pubTxt(st));
+    out.push(...triTxt(['src']));
+  } else if (id === 'avanzado') {
+    if (st.marks !== 'all') out.push(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks);
+    if (!st.hideDiscarded) out.push('con descartados');
+    if (st.hideSold) out.push('sin reservados ni vendidos');
+    if (st.hideOdd) out.push('sin datos para revisar');
+    if (st.unknown) out.push('incluye los sin dato');
+    if (!st.useDesc) out.push('sin contar la descripción');
+  }
+  const txt = out.filter(Boolean).join(' · ');
+  return txt ? txt[0].toUpperCase() + txt.slice(1) : '';
+}
+
+
+function updateBadges() {
+  const st = S.state, per = {};
+  const add = (g, n = 1) => { per[g] = (per[g] || 0) + n; };
+  for (const [k, s] of Object.entries(st.tri)) {
+    if (!s) continue;
+    const i = k.indexOf(':'), dim = k.slice(0, i);
+    add(dim === 'f' ? 'caract' : DIMS[dim]?.group);
+  }
+  const set = v => v != null && v !== '';
+  const rngN = k => (st.rng[k].min != null ? 1 : 0) + (st.rng[k].max != null ? 1 : 0);
+  add('precio', [st.price.min, st.price.max, st.m2max, st.expmax].filter(set).length + (st.noPrice !== 'show' ? 1 : 0));
+  add('barrios', st.near ? 1 : 0);
+  add('tamano', rngN('am') + rngN('do') + rngN('ba') + rngN('co') + [st.supc.min, st.supc.max, st.supt.min, st.supt.max].filter(set).length);
+  add('antig', [st.antig.min, st.antig.max].filter(set).length);
+  add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0));
+  add('pub', st.pub || st.pubFrom ? 1 : 0);
+  add('avanzado', (st.marks !== 'all' ? 1 : 0) + (st.unknown ? 1 : 0) + (st.hideSold ? 1 : 0) + (st.hideOdd ? 1 : 0) + (st.hideDiscarded ? 0 : 1) + (st.useDesc ? 0 : 1));
+  $$('[data-badge]').forEach(b => {
+    const n = per[b.dataset.badge] || 0;
+    b.hidden = !n;
+    b.textContent = n;
+    b.title = n === 1 ? '1 filtro activo' : `${n} filtros activos`;
+  });
+  $$('[data-sum]').forEach(el => {
+    const t = groupSummary(el.dataset.sum);
+    el.textContent = t || GROUP_HINT[el.dataset.sum] || '';
+    el.classList.toggle('on', !!t);
+  });
+  const total = Object.values(per).reduce((a, b) => a + b, 0);
+  $$('.filters-badge').forEach(b => { b.hidden = !total; b.textContent = total; });
+}
+
+// Mostrar u ocultar el panel de filtros (se recuerda en este navegador)
+function setFiltersHidden(hidden) {
+  $('#layout').dataset.filters = hidden ? 'off' : 'on';
+  $$('[data-showfilters]').forEach(b => { b.hidden = !hidden; });
+  store('filtrosOcultos', hidden ? '1' : '');
+  if (S.map) setTimeout(() => S.map.invalidateSize({ pan: false }), 60);
+}
+
+// ----------------------------------------------------------------------------
+// Filtrado y puntaje
+// ----------------------------------------------------------------------------
+function compile() {
+  const dims = {}, feats = [];
+  for (const [k, s] of Object.entries(S.state.tri)) {
+    if (!s) continue;
+    const i = k.indexOf(':');
+    const dim = k.slice(0, i), val = k.slice(i + 1);
+    if (dim === 'f') { feats.push([val, s]); continue; }
+    const d = (dims[dim] ||= { req: new Set(), exc: new Set(), des: new Set() });
+    (s === 2 ? d.req : s === -1 ? d.exc : d.des).add(val);
+  }
+  return { dims, feats };
+}
+
+function markFor(x) {
+  const out = { fav: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: x.u[0] };
+  for (const u of x.u) {
+    const m = S.marks[u];
+    if (!m) continue;
+    for (const k of ['fav', 'discard', 'visited', 'contacted']) if (m[k]) out[k] = 1;
+    if (m.note) { out.note = m.note; out.uid = u; }
+  }
+  return out;
+}
+
+const inRange = (v, r, unknown) => {
+  const lo = r.min === '' ? null : r.min, hi = r.max === '' ? null : r.max;
+  if (lo == null && hi == null) return true;
+  if (v == null) return unknown;
+  return (lo == null || v >= lo) && (hi == null || v <= hi);
+};
+
+function evaluate(x, C, ctx) {
+  const st = S.state;
+  const hasPrice = !!(x.p || (x.pc && x.pc[0]));
+  if (st.noPrice === 'hide' && !hasPrice) return null;
+  if (st.noPrice === 'only' && hasPrice) return null;
+  if (hasPrice && !inRange(x.p, st.price, st.unknown)) return null;
+  if (st.m2max && (x.m2 == null ? !st.unknown : x.m2 > st.m2max)) return null;
+  if (st.expmax && (x.ex == null ? !st.unknown : x.ex > st.expmax)) return null;
+  if (!inRange(x.sc, st.supc, st.unknown)) return null;
+  if (!inRange(x.st, st.supt, st.unknown)) return null;
+  // Años elegidos a mano: solo edificios terminados (0 = a estrenar). Si además se marcó una opción de antigüedad
+  // como obligatoria (por ejemplo "En pozo o en construcción"), alcanza con cumplir una de las dos.
+  const antigOn = st.antig && [st.antig.min, st.antig.max].some(v => v != null && v !== '');
+  const antigOk = !antigOn || (!enObra(x) && inRange(x.an, st.antig, st.unknown));
+  if (!antigOk && !C.dims.an?.req.size) return null;
+  for (const [k, d] of Object.entries(RANGES)) {
+    const r = st.rng[k];
+    if (!r || (r.min == null && r.max == null)) continue;
+    const v = d.get(x);
+    if (v == null) { if (!st.unknown) return null; continue; }
+    if ((r.min != null && v < r.min) || (r.max != null && v > r.max)) return null;
+  }
+  if (st.near) {
+    if (!hasSpot(x)) return null;
+    x._d = distM(st.near.lat, st.near.lng, x.la, x.lo);
+    if (x._d > st.near.r) return null;
+  }
+  if (ctx.pubCut && (x.pu || x.fs) < ctx.pubCut) return null;
+  if (st.onlyNew && !isNewFor(x)) return null;
+  if (st.onlyDrop && !x.dr) return null;
+  if (st.onlyDeal && !isDeal(x)) return null;
+  if (st.hideOdd && x._q.length) return null;
+  if (st.hideSold && x.ev) return null;
+  if (st.avoidFlood && isFlood(x)) return null;
+  if (st.maxNoise && dayEq(x) >= st.maxNoise) return null;
+  if (st.noBoliche && nearBoliche(x)) return null;
+  if (S.searchIds && !S.searchIds.has(x.id)) return null;
+  if (ctx.bounds && (!hasSpot(x) || !ctx.bounds.contains([x.la, x.lo]))) return null;
+  const mk = markFor(x);
+  if (st.hideDiscarded && mk.discard && st.marks !== 'discard') return null;
+  if (st.marks === 'visited' && !mk.visited) return null;
+  if (st.marks === 'contacted' && !mk.contacted) return null;
+  if (st.marks === 'note' && !mk.note) return null;
+  if (st.marks === 'discard' && !mk.discard) return null;
+
+  let score = 0, max = 0;
+  const met = [], miss = [];
+  // Barrios, zonas y comunas marcados se suman entre sí (Palermo o Barrio Norte), no se cruzan
+  const locReq = [], locDes = [];
+  for (const [dim, sel] of Object.entries(C.dims)) {
+    const raw = DIMS[dim].get(x);
+    const vals = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
+    const isLoc = DIMS[dim].group === 'barrios';
+    if (sel.req.size) {
+      const ok = vals.length ? vals.some(v => sel.req.has(v)) : null;
+      if (isLoc) locReq.push(ok);
+      else if (dim === 'an' && antigOn) { if (!ok && !antigOk) return null; }
+      else if (ok === null) { if (!st.unknown) return null; }
+      else if (!ok) return null;
+    }
+    if (sel.exc.size && vals.length && vals.every(v => sel.exc.has(v))) return null;
+    if (sel.des.size) {
+      const ok = vals.some(v => sel.des.has(v));
+      if (isLoc) locDes.push(ok);
+      else { max++; if (ok) score++; }
+    }
+  }
+  // Un lugar deseable no saca a nadie: si hay obligatorios, también se suman los suyos (Palermo obligatorio y Barrio
+  // Norte deseable muestra los de los dos; los de Barrio Norte, más arriba)
+  if (locReq.length && !locReq.includes(true) && !locDes.includes(true) && !(st.unknown && locReq.every(v => v === null))) return null;
+  if (locDes.length) { max++; if (locDes.includes(true)) score++; }
+  for (const [key, s] of C.feats) {
+    const v = x.f[key];
+    const has = v === 1 || (st.useDesc && v === 2);
+    if (s === 2 && !has) return null;
+    if (s === -1 && has) return null;
+    if (s === 1) { max++; if (has) { score++; met.push(key); } else miss.push(key); }
+  }
+  return { score, max, met, miss };
+}
+
+function refresh(keepScroll = false) {
+  const results = $('.results'), top = results.scrollTop, shown = S.shown;
+  const C = compile();
+  const ctx = {
+    pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
+    bounds: S.state.inBounds && S.map && S.state.view !== 'list' ? S.map.getBounds() : null,
+  };
+  const out = [];
+  S.evals = new Map();
+  for (const x of S.items) {
+    const ev = evaluate(x, C, ctx);
+    if (S.favView) {  // solo favoritos, sin filtros: los que no cumplen los filtros igual aparecen (con un aviso)
+      if (!markFor(x).fav) continue;
+      out.push(x); S.evals.set(x.id, ev || { score: 0, max: 0, met: [], miss: [], off: true });
+    } else if (ev) { out.push(x); S.evals.set(x.id, ev); }
+  }
+  if (S.favView) {
+    for (const x of S.goneFavs || []) if (markFor(x).fav) { out.push(x); S.evals.set(x.id, { score: 0, max: 0, met: [], miss: [] }); }
+  }
+  sortItems(out);
+  S.filtered = out;
+  $('#count').textContent = fmt(out.length);
+  $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
+  $('#quick').hidden = !!S.favView;
+  document.body.classList.toggle('fav-view', !!S.favView);
+  const onMap = out.reduce((n, x) => n + (hasSpot(x) ? 1 : 0), 0), off = out.length - onMap;
+  $('#mapCount').textContent = `${fmt(onMap)} en el mapa${off ? ` · ${fmt(off)} sin ubicar` : ''}`;
+  $('#mapCount').title = off ? `${fmt(off)} no traen ubicación o la que traen está mal (cae en el río o en otra ciudad); se ubican por la dirección cuando se puede` : '';
+  renderActive();
+  renderQuick();
+  renderList(true);
+  if (keepScroll) {  // recarga en segundo plano (búsqueda en curso): no mover la lista
+    while (S.shown < Math.min(shown, S.filtered.length)) renderList(false);
+    results.scrollTop = top;
+  }
+  renderMarkers();
+  updateBadges();
+  renderCompareBar();
+}
+
+// Orden de la lista. Se calcula la clave de cada aviso una sola vez y se compara con < y > (con funciones y
+// localeCompare dentro del sort tardaba 4 a 6 veces más con 30.000 avisos).
+const SORT_KEYS = {  // [valor, descendente]
+  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true], [x.pu || x.fs, true], [x.p ?? 1e12, false]],
+  new: x => [[x.pu || x.fs, true], [x.fs, true]],
+  price_asc: x => [[x.p ?? 1e12, false]],
+  price_desc: x => [[x.p ?? -1, true]],
+  m2_asc: x => [[x.m2 ?? 1e12, false]],
+  sup_desc: x => [[x.sc || x.st || -1, true]],
+  drop: x => [[x.dr ?? -1, true]],
+  deal: x => [[x._c?.d ?? 1e6, false]],
+  near: x => [[x._d ?? 1e12, false]],
+};
+function sortItems(arr) {
+  const mode = S.state.sort === 'near' && !S.state.near ? 'score' : SORT_KEYS[S.state.sort] ? S.state.sort : 'score';
+  const keyOf = SORT_KEYS[mode], ev = S.evals;
+  const rows = arr.map(x => ({ x, k: keyOf(x, ev.get(x.id)) }));
+  rows.sort((a, b) => {
+    for (let i = 0; i < a.k.length; i++) {
+      const [va, desc] = a.k[i], vb = b.k[i][0];
+      if (va !== vb) return (va < vb) === desc ? 1 : -1;
+    }
+    return 0;
+  });
+  for (let i = 0; i < rows.length; i++) arr[i] = rows[i].x;
+}
+
+function renderActive() {
+  const st = S.state, parts = [];
+  const add = (label, clear) => parts.push({ label, clear });
+  const cap = t => t[0].toUpperCase() + t.slice(1);
+  if (priceTxt(st)) add(cap(priceTxt(st)), () => { st.price = { min: null, max: null }; });
+  if (st.m2max) add(`Hasta USD ${fmt(st.m2max)}/m²`, () => { st.m2max = null; });
+  if (st.expmax) add(`Expensas hasta $ ${fmt(st.expmax)}`, () => { st.expmax = null; });
+  if (st.antig.min != null || st.antig.max != null) {
+    add(`Antigüedad: ${rangeTxt(st.antig.min, st.antig.max, ' años')}`, () => { st.antig = { min: null, max: null }; });
+  }
+  if (st.supc.min || st.supc.max) add(`Sup. cubierta: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')}`, () => { st.supc = { min: null, max: null }; });
+  if (st.supt.min || st.supt.max) add(`Sup. total: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')}`, () => { st.supt = { min: null, max: null }; });
+  if (st.q) add(`Texto: “${st.q}”`, () => { st.q = ''; $('#q').value = ''; S.searchIds = null; });
+  if (pubTxt(st)) add(`Publicados: ${pubTxt(st)}`, () => { st.pubFrom = null; st.pub = 0; });
+  if (st.onlyNew) add('Solo nuevos', () => { st.onlyNew = false; });
+  if (st.onlyDrop) add('Solo bajas de precio', () => { st.onlyDrop = false; });
+  if (st.onlyDeal) add('Más baratos que parecidos', () => { st.onlyDeal = false; });
+  if (st.hideSold) add('Sin reservados ni vendidos', () => { st.hideSold = false; });
+  if (st.hideOdd) add('Sin datos para revisar', () => { st.hideOdd = false; });
+  if (st.avoidFlood) add('Sin zonas inundables', () => { st.avoidFlood = false; });
+  if (st.maxNoise) add(`Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
+  if (st.noBoliche) add('Sin boliches cerca', () => { st.noBoliche = false; });
+  if (st.inBounds) add('Zona del mapa', () => { st.inBounds = false; $('#inBounds').checked = false; });
+  if (st.marks !== 'all') add(`Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
+  if (st.noPrice === 'hide') add('Sin los de precio a consultar', () => { st.noPrice = 'show'; });
+  if (st.noPrice === 'only') add('Solo precio a consultar', () => { st.noPrice = 'show'; });
+  for (const [k, d] of Object.entries(RANGES)) {
+    const r = st.rng[k];
+    if (r.min == null && r.max == null) continue;
+    const t = r.min != null && r.max != null ? (r.min === r.max ? `${r.min}` : `${r.min} a ${r.max}`) : r.min != null ? `${r.min} o más` : `hasta ${r.max}`;
+    add(`${d.label}: ${t}`, () => { st.rng[k] = { min: null, max: null }; });
+  }
+  if (st.near) add(`A menos de ${fmtDist(st.near.r)} de ${st.near.label}`, () => { st.near = null; renderNear(); });
+  const html = parts.map((p, i) => `<span class="chip">${esc(p.label)}<button data-clear="${i}" aria-label="Quitar">×</button></span>`);
+  for (const [k, s] of Object.entries(st.tri)) {
+    if (!s) continue;
+    const [dim, ...rest] = k.split(':');
+    const val = rest.join(':');
+    const label = dim === 'f' ? (S.meta.features.find(f => f.key === val)?.label || val) : dim === 'cm' ? `Comuna ${val}`
+      : dim === 'b' && isPartido(val) ? `Partido: ${val}` : `${DIMS[dim]?.label}: ${DIMS[dim]?.fmt ? DIMS[dim].fmt(val) : val}`;
+    html.push(`<span class="chip s${s}">${esc(label)}<button data-untri="${esc(k)}" aria-label="Quitar">×</button></span>`);
+  }
+  $('#activeFilters').innerHTML = S.favView
+    ? `<div class="fav-banner">Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></div>`
+    : html.join('');
+  renderActive.parts = parts;
+  if ($('#presetMenu')) renderPresetMenu();
+}
+
+// ----------------------------------------------------------------------------
+// Lista
+// ----------------------------------------------------------------------------
+const PAGE = 40;
+
+function renderList(reset) {
+  const list = $('#list');
+  if (reset) {
+    S.shown = 0;
+    list.innerHTML = '';
+    list.parentElement.scrollTop = 0;
+  }
+  if (!S.items.length) {
+    list.innerHTML = S.running ? `<div class="empty"><h3>Buscando departamentos…</h3><p>En unos minutos empiezan a aparecer acá.</p></div>`
+      : `<div class="empty"><h3>Todavía no hay avisos</h3>
+      <p>La primera búsqueda tarda un rato porque revisa todos los portales. Los avisos van apareciendo a medida que avanza.</p>
+      <button class="primary" id="emptyStart">Buscar departamentos</button></div>`;
+    $('#more').textContent = '';
+    return;
+  }
+  if (!S.filtered.length) {
+    list.innerHTML = `<div class="empty"><h3>Ningún departamento cumple todos los filtros</h3>
+      <p>Probá pasar alguna opción de obligatoria a deseable, o quitá algún filtro de arriba con la ×.</p>
+      ${S.state.unknown ? '' : '<p class="hint">Los avisos que no informan un dato que marcaste como obligatorio no se muestran. Podés incluirlos en <b>Mis marcas y otras opciones</b>.</p>'}</div>`;
+    $('#more').textContent = '';
+    return;
+  }
+  const next = S.filtered.slice(S.shown, S.shown + PAGE);
+  list.insertAdjacentHTML('beforeend', next.map(card).join(''));
+  S.shown += next.length;
+  $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : '';
+}
+
+function placeHTML(x) {
+  const b = x.b || 'Barrio sin dato', z = x.zo;
+  if (!z || fold(z).startsWith(fold(b)) || fold(b).startsWith(fold(z))) return esc(placeName(x));
+  return `${esc(b)} <small class="zo" title="El portal lo publicó como ${esc(z)}; según el mapa queda en ${esc(b)}">(el aviso dice ${esc(z)})</small>`;
+}
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const placeName = x => {
+  const b = x.b || 'Barrio sin dato', z = x.zo;
+  if (!z || z.toLowerCase() === b.toLowerCase()) return b;
+  return z.toLowerCase().startsWith(b.toLowerCase()) ? z : `${b}, ${z}`;
+};
+const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'luminoso', 'lavadero', 'lavarropas', 'suite', 'pileta', 'parrilla', 'sum', 'gimnasio', 'aire', 'calefaccion', 'mascotas', 'apto_profesional'];
+const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
+
+function specsHTML(x) {
+  const s = [];
+  if (x.am != null) s.push(x.am === 1 ? '<b>Monoambiente</b>' : `<b>${x.am}</b> amb.`);
+  if (x.do != null && x.do > 0) s.push(`<b>${x.do}</b> dorm.`);
+  if (x.ba != null) s.push(`<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`);
+  if (x.sc || x.st) s.push(`<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`);
+  if (enObra(x)) s.push(`<b>${esc(x.eo)}</b>`);
+  else if (x.an != null) s.push(x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`);
+  if (x.co >= 1 || x.f.cochera === 1) s.push(`<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`);
+  if (x.di) s.push(esc(x.di));
+  if (x.or) s.push(`Orient. ${esc(ORIENT[x.or] || x.or)}`);
+  return s.map(t => `<span>${t}</span>`).join('');
+}
+
+function card(x) {
+  const ev = S.evals.get(x.id) || { score: 0, max: 0, met: [], miss: [] };
+  const mk = markFor(x);
+  const ph = x.ph || [];
+  const seen = isSeen(x);
+  const cmp = S.state.compare.includes(x.id);
+  const flags = [];
+  if (isNewFor(x)) flags.push('<span class="flag new">Nuevo</span>');
+  if (x.dr) flags.push(`<span class="flag drop">Bajó ${String(x.dr).replace('.', ',')}%</span>`);
+  if (x._q.length) flags.push(`<span class="flag odd" title="${esc(x._q.join('\n'))}">Revisar datos</span>`);
+  if (x.gn) flags.push(`<span class="flag gone" title="Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron">Ya no está publicado</span>`);
+  else if (ev.off) flags.push('<span class="flag off" title="Está en tus favoritos pero no cumple los filtros que tenés puestos">Fuera de tus filtros</span>');
+  let feats;
+  if (ev.max) {
+    feats = ev.met.map(k => `<span class="ok${x.f[k] === 2 ? ' desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('')
+      + ev.miss.map(k => `<span class="miss">${esc(featLabel(k))}</span>`).join('');
+  } else {
+    feats = SHOWCASE.filter(k => x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc)).slice(0, 5)
+      .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
+  }
+  const meter = ev.max ? `<div class="match" title="Cuántas de las opciones que marcaste como deseables tiene"><span class="meter">${Array.from({ length: Math.min(ev.max, 14) }, (_, i) => `<i class="${i < Math.round(ev.score * Math.min(ev.max, 14) / ev.max) ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span></div>` : '';
+  const srcs = x.s.map(s => `<a href="${esc(safeUrl(s[1]))}" target="_blank" rel="noopener" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(S.meta.sources[s[0]] || s[0])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
+  return `<article class="card${S.selected === x.id ? ' sel' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
+    <div class="ph" data-i="0">
+      ${ph.length ? `<img src="${esc(ph[0])}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
+      ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+      <div class="flags">${flags.join('')}</div>
+      ${saleBand(x)}
+      <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
+      </button>
+      ${seen ? '<button class="seen-tag" data-unseen title="Marcar como no visto">Ya lo viste <b aria-hidden="true">×</b></button>' : ''}
+    </div>
+    <div class="info">
+      <div class="line1">
+        <span class="price">${priceHTML(x)}</span>
+        ${x.dr && x.pp ? `<span class="was">USD ${fmt(x.pp)}</span>` : ''}
+        ${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}
+      </div>
+      ${priceNote(x)}
+      ${isDeal(x) ? `<div class="deal" title="${esc(dealText(x).replace(/\s+/g, ' '))}">${dealLabel(x)}</div>` : ''}
+      ${x.ex ? `<div class="exp">+ $ ${fmt(x.ex)} de expensas</div>` : ''}
+      <div class="place">${placeHTML(x)}${x.a ? ` <span>${esc(x.a)}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
+      <div class="specs">${specsHTML(x)}</div>
+      ${envChips(x)}
+      <div class="title">${esc(x.t)}</div>
+      ${meter}
+      ${feats ? `<div class="fl">${feats}</div>` : ''}
+      ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
+      <div class="foot">
+        <div class="srcs">${srcs}</div>
+        <div class="acts">
+          <button class="act cmp${cmp ? ' on' : ''}" data-cmp aria-pressed="${cmp}" title="Agregar a la comparación (hasta 4)">${cmp ? '✓ Comparando' : 'Comparar'}</button>
+          <button class="act dis${mk.discard ? ' on' : ''}" data-mark="discard" title="No me interesa: lo saca de la lista">${mk.discard ? 'Descartado' : 'Descartar'}</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function rerenderCard(id) {
+  const x = S.byId.get(id);
+  const el = $(`.card[data-id="${CSS.escape(id)}"]`);
+  if (x && el) el.outerHTML = card(x);
+}
+
+async function setMark(x, key, value) {
+  const main = markFor(x).uid || x.u[0];
+  // Al desmarcar se limpia en todos los avisos del grupo (el mismo departamento en otros portales).
+  const targets = key === 'note' || value ? [main] : x.u.filter(u => S.marks[u]?.[key]);
+  for (const uid of targets) {
+    S.marks[uid] = J().marcar(S.profile, uid, { [key]: value });
+  }
+  rerenderCard(x.id);
+  redrawPoints();
+  S.favN = null;
+  renderQuick();
+}
+
+// ----------------------------------------------------------------------------
+// Mapa
+// ----------------------------------------------------------------------------
+// OpenStreetMap exige que cada pedido de mapa diga desde qué sitio sale (si no, muestra "Access blocked")
+const OSM_REFERRER = 'strict-origin-when-cross-origin';
+const esriLayer = (svc, extra = {}) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`, Object.assign({ maxZoom: 19, maxNativeZoom: 18, attribution: 'Tiles &copy; Esri' }, extra));
+// Mapa de calles: OpenStreetMap; si sus servidores no lo dan (los bloqueos son por equipo), el de Esri
+const streetLayer = () => (S.osmBlocked ? esriLayer('World_Street_Map')
+  : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', referrerPolicy: OSM_REFERRER }));
+
+function initMap() {
+  if (!window.L) { $('#map').innerHTML = '<div class="empty" style="margin:20px">El mapa necesita conexión a internet.</div>'; return; }
+  S.map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([-34.598, -58.43], 13);
+  const osmAttr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  const esri = esriLayer;
+  const bases = {
+    'Calles': streetLayer(),
+    'Calles (Esri)': esri('World_Street_Map'),
+    'Gris': L.layerGroup([esri('Canvas/World_Light_Gray_Base', { maxNativeZoom: 16 }), esri('Canvas/World_Light_Gray_Reference', { maxNativeZoom: 16 })]),
+    'Satélite': esri('World_Imagery'),
+  };
+  // Si OpenStreetMap rechaza los pedidos ("Access blocked"), se pasa solo al mapa de calles de Esri
+  let osmOk = 0, osmBad = 0;
+  bases['Calles'].on('tileload', () => { osmOk++; });
+  bases['Calles'].on('tileerror', () => {
+    if (++osmBad < 4 || osmOk || S.osmBlocked) return;
+    S.osmBlocked = true;
+    if (S.map.hasLayer(bases['Calles'])) {
+      S.map.removeLayer(bases['Calles']);
+      bases['Calles (Esri)'].addTo(S.map);
+      toast('El mapa de OpenStreetMap no respondió: se muestra el de Esri (podés cambiarlo en Capas)', 6000);
+    }
+  });
+  if (S.meta.carto_key) {
+    bases['Voyager (CARTO)'] = L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(S.meta.carto_key)}`,
+      { maxZoom: 19, subdomains: 'abcd', attribution: osmAttr + ' &copy; <a href="https://carto.com/">CARTO</a>' });
+  }
+  const ml = S.state.mapLayers || {};
+  if (ml.base === 'Gris claro') ml.base = 'Gris';  // se llamaba así antes del modo oscuro
+  (bases[ml.base] || bases['Calles']).addTo(S.map);
+  S.geoLayers = { barrios: L.layerGroup(), comunas: L.layerGroup() };
+  S.map.createPane('env').style.zIndex = 390;  // capas del entorno: debajo de los departamentos
+  S.envLayers = Object.fromEntries(Object.keys(ENV_LAYERS).map(k => [k, L.layerGroup()]));
+  const overlays = { 'Límites de barrios': S.geoLayers.barrios, 'Límites de comunas': S.geoLayers.comunas };
+  for (const [k, label] of Object.entries(ENV_LAYERS)) overlays[label] = S.envLayers[k];
+  // Plegado en un botón "Capas" (desplegado tapaba buena parte del mapa)
+  L.control.layers(bases, overlays, { collapsed: true, position: 'topright' }).addTo(S.map);
+  const tg = S.map.getContainer().querySelector('.leaflet-control-layers-toggle');
+  if (tg) { tg.textContent = 'Capas'; tg.title = 'Mapa base y capas (inundación, ruido, boliches, límites)'; tg.setAttribute('aria-label', tg.title); }
+  S.noiseLegend = L.control({ position: 'bottomright' });
+  S.noiseLegend.onAdd = () => L.DomUtil.create('div', 'noise-legend');
+  S.map.on('baselayerchange', e => { (S.state.mapLayers ||= {}).base = e.name; saveState(); updateMapDim(); });
+  const kindOf = layer => Object.keys(S.geoLayers).find(k => S.geoLayers[k] === layer) || Object.keys(S.envLayers).find(k => S.envLayers[k] === layer);
+  S.map.on('overlayadd overlayremove', e => {
+    const kind = kindOf(e.layer);
+    if (!kind) return;
+    const on = e.type === 'overlayadd';
+    (S.state.mapLayers ||= {})[kind] = on;
+    saveState();
+    if (kind in S.geoLayers) { if (on) loadGeo(kind); return; }
+    if (on && kind.startsWith('ruido_')) {  // de día o de noche, no las dos encimadas
+      const other = kind === 'ruido_diurno' ? 'ruido_nocturno' : 'ruido_diurno';
+      if (S.map.hasLayer(S.envLayers[other])) S.map.removeLayer(S.envLayers[other]);
+    }
+    if (on) loadEnv(kind);
+    updateNoiseLegend();
+  });
+  for (const kind of ['barrios', 'comunas']) if (ml[kind]) S.geoLayers[kind].addTo(S.map);
+  for (const kind of Object.keys(ENV_LAYERS)) if (ml[kind]) S.envLayers[kind].addTo(S.map);
+  S.nearLayer = L.layerGroup().addTo(S.map);
+  S.points = createPointsLayer().addTo(S.map);
+  S.points.onHover = id => {
+    if (S.hoverId) $(`.card[data-id="${CSS.escape(S.hoverId)}"]`)?.classList.remove('hover');
+    S.hoverId = id;
+    if (id) $(`.card[data-id="${CSS.escape(id)}"]`)?.classList.add('hover');
+    updateHot();
+  };
+  S.points.onClick = id => { selectItem(id, true); openPointPopup(S.byId.get(id)); };
+  S.map.getContainer().addEventListener('click', e => {
+    const o = e.target.closest('.pop [data-open]');
+    if (o) openDetail(o.dataset.open);
+  });
+  S.map.createPane('hot').style.zIndex = 450;  // el que se está mirando, arriba de todos
+  S.hot = L.circleMarker([0, 0], { pane: 'hot', renderer: L.svg({ pane: 'hot' }), interactive: false });
+  restyleMap();
+  S.map.on('popupclose', () => { if (!$('#drawer').classList.contains('open')) clearSelection(); });
+  S.map.on('moveend', debounce(() => { if (S.state.inBounds) refresh(); }, 250));
+  renderNear(false);
+}
+
+async function loadGeo(kind) {
+  const grp = S.geoLayers[kind];
+  if (grp._loaded || grp._loading) return;
+  grp._loading = true;
+  try {
+    const gj = await J().geo(kind);
+    if (!gj) throw new Error('todavía no se descargaron (se bajan en la próxima búsqueda)');
+    const isB = kind === 'barrios';
+    // con los barrios van los partidos del Gran Buenos Aires (si no se pudieron bajar, quedan solo los barrios)
+    if (isB && S.meta.partidos?.length) {
+      const p = await J().geo('partidos').catch(() => null);
+      if (p) gj.features.push(...p.features);
+    }
+    L.geoJSON(gj, {
+      interactive: false,
+      style: isB ? { color: '#7656c8', weight: 1.6, dashArray: '5 4', fill: true, fillOpacity: 0.03 }
+                 : { color: pal().base, weight: 2.6, opacity: 0.7, fill: false },
+      onEachFeature: (f, layer) => {
+        const p = f.properties || {};
+        const label = isB ? p.nombre : `Comuna ${p.comuna}`;
+        if (label) layer.bindTooltip(label, { permanent: true, direction: 'center', className: isB ? 'glabel' : 'glabel com' });
+      },
+    }).addTo(grp);
+    grp._loaded = true;
+  } catch (e) {
+    toast(`No se pudieron cargar los límites: ${e.message}`, 5000);
+  } finally {
+    grp._loading = false;
+  }
+}
+
+// Capas del entorno en el mapa (se bajan del servidor la primera vez que se prenden)
+const ENV_LAYERS = {
+  riesgo: 'Zonas de riesgo hídrico', anegamiento: 'Sitios de anegamiento (2019)', arroyos: 'Arroyos entubados',
+  ruido_diurno: 'Ruido de día', ruido_nocturno: 'Ruido de noche', boliches: 'Boliches',
+};
+const envData = () => (S.envData ||= J().capas().catch(e => { S.envData = null; throw e; }));
+const lonlat = c => c.map(r => (typeof r[0] === 'number' ? [r[1], r[0]] : lonlat(r)));
+
+async function loadEnv(kind) {
+  const grp = S.envLayers[kind];
+  if (grp._loaded || grp._loading) return;
+  grp._loading = true;
+  try {
+    const d = await envData();
+    const pane = 'env';
+    if (kind.startsWith('ruido_')) {
+      const g = d.grilla;
+      const img = d.ruido?.[kind] && g ? await J().capaImagen(kind) : null;
+      if (!img) throw new Error('el mapa de ruido todavía no se descargó (se baja en la próxima búsqueda)');
+      L.imageOverlay(img, [[g.lat0, g.lon0], [g.lat1, g.lon1]],
+        { opacity: 0.7, pane, interactive: false }).addTo(grp);
+    } else if (kind === 'riesgo') {
+      d.riesgo.forEach(p => L.polygon(lonlat(p), { pane, color: '#1d5f9e', weight: 1, fillColor: '#2f86d6', fillOpacity: 0.28 })
+        .bindTooltip('Área de prevención de riesgo hídrico (Código Urbanístico)', { sticky: true }).addTo(grp));
+    } else if (kind === 'anegamiento') {
+      d.anegamiento.forEach(z => L.polygon(lonlat(z.p), { pane, color: '#0b3d6b', weight: 1, dashArray: '3 3', fillColor: z.c === 'c' ? '#0b4f8a' : '#7fb3e0', fillOpacity: 0.35 })
+        .bindTooltip(`Sitio de anegamiento por lluvias (2019): ${z.c === 'c' ? 'sector crítico' : 'a monitorear'}`, { sticky: true }).addTo(grp));
+    } else if (kind === 'arroyos') {
+      d.arroyos.forEach(a => L.polyline(lonlat(a.l), { pane, color: '#1d5f9e', weight: 3, opacity: 0.8, dashArray: '8 6' })
+        .bindTooltip(`${a.n} (entubado)`, { sticky: true }).addTo(grp));
+    } else if (kind === 'boliches') {
+      d.boliches.forEach(b => L.circleMarker([b.la, b.lo], { pane, radius: 6, color: '#fff', weight: 1.5, fillColor: '#c2185b', fillOpacity: 0.95 })
+        .bindTooltip(`<b>${esc(b.n)}</b><br>${esc(b.d)}${b.cap ? `<br>Capacidad: ${fmt(b.cap)} personas` : ''}`).addTo(grp));
+    }
+    if (!grp.getLayers().length) throw new Error('todavía no se descargó');
+    grp._loaded = true;
+  } catch (e) {
+    toast(`No se pudo mostrar “${ENV_LAYERS[kind]}”: ${e.message}`, 5000);
+    if (S.map.hasLayer(grp)) S.map.removeLayer(grp);
+  } finally {
+    grp._loading = false;
+    updateNoiseLegend();
+  }
+}
+
+// Referencias de colores del mapa de ruido (las mismas del mapa oficial)
+async function updateNoiseLegend() {
+  const kind = ['ruido_diurno', 'ruido_nocturno'].find(k => S.map.hasLayer(S.envLayers[k]) && S.envLayers[k]._loaded);
+  if (!kind) { S.noiseLegend.remove(); return; }
+  const cols = (await envData()).ruido_colores?.[kind] || {};
+  S.noiseLegend.addTo(S.map);
+  S.noiseLegend.getContainer().innerHTML = `<b>Ruido ${kind === 'ruido_diurno' ? 'de día' : 'de noche'}</b>`
+    + Object.entries(cols).map(([lv, c]) => `<span><i style="background:rgb(${c.join(',')})"></i>${noiseBand(Number(lv))}</span>`).join('');
+}
+
+function renderNear(fit = true) {
+  if (!S.map || !S.nearLayer) return;
+  S.nearLayer.clearLayers();
+  const n = S.state.near;
+  if (!n) return;
+  const c = L.circle([n.lat, n.lng], { radius: n.r, color: '#7656c8', weight: 2, fillColor: '#7656c8', fillOpacity: 0.07, interactive: false }).addTo(S.nearLayer);
+  L.circleMarker([n.lat, n.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#b2462e', fillOpacity: 1 })
+    .bindTooltip(n.label, { direction: 'top' }).addTo(S.nearLayer);
+  if (fit) S.map.fitBounds(c.getBounds(), { padding: [30, 30] });
+}
+
+// Rectángulo de la Ciudad, Vicente López y San Isidro: un punto afuera es un error del portal (el servidor ya los
+// saca; esto es por las dudas)
+const hasSpot = x => x.la != null && x.lo != null && x.la > -34.71 && x.la < -34.43 && x.lo > -58.61 && x.lo < -58.33;
+
+// Colores de los puntos: salen de las variables de la hoja de estilos (cambian con el modo claro/oscuro)
+function pal() {
+  if (S.pal) return S.pal;
+  const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
+  return (S.pal = { base: v('--ink'), seen: v('--seen'), nw: v('--taxi'), drop: v('--tipa'), fav: v('--jaca'), hot: v('--hot'), ring: isDark() ? '#0c110f' : '#fff' });
+}
+
+// "Nuevo": apareció en los últimos 3 días y todavía no lo abriste (si ya lo viste, no es una novedad para vos)
+const isNewFor = x => x.nw && daysSince(x.fs) <= 3 && !isSeen(x);
+
+function markerStyle(x, hot) {
+  const mk = markFor(x);
+  const radius = mk.fav ? 7 : 5.5;
+  const P = pal();
+  if (hot) return { radius, color: P.ring, weight: 2.5, fillColor: P.hot, fillOpacity: 1 };
+  let fill = isSeen(x) ? P.seen : P.base, rank = isSeen(x) ? 1 : 0;
+  if (isNewFor(x)) { fill = P.nw; rank = 2; }
+  if (x.dr) { fill = P.drop; rank = 3; }
+  if (mk.fav) { fill = P.fav; rank = 4; }
+  return { radius, color: P.ring, weight: 1.5, fillColor: fill, fillOpacity: mk.discard ? 0.35 : 0.92, rank };
+}
+
+// ----------------------------------------------------------------------------
+// Puntos del mapa: una sola capa dibujada en un canvas propio. Con 30.000 avisos, un marcador de Leaflet por
+// aviso trababa la página casi medio segundo en cada cambio de filtro, zoom o movimiento; así tarda unos milisegundos.
+// El que se está mirando (pasando el mouse o abierto) va aparte, encima de todos (S.hot).
+// ----------------------------------------------------------------------------
+function createPointsLayer() {
+  const PAD = 0.25;  // se dibuja un poco más de lo que se ve: al arrastrar el mapa no aparece el borde vacío
+  const CELL = 16;   // grilla para encontrar el punto bajo el mouse sin recorrer todos
+  return new (L.Layer.extend({
+    initialize() { this.items = []; this.proj = null; this.zoom = null; this.grid = new Map(); this.drawn = []; this.over = null; this.frame = 0; this.styles = new Map(); },
+    onAdd(map) {
+      this.canvas = L.DomUtil.create('canvas', 'pts leaflet-zoom-hide');
+      map.getPane('overlayPane').appendChild(this.canvas);
+      map.on('moveend resize', this.redraw, this);
+      map.on('zoomstart', this.leave, this);
+      map.on('mousemove', this.onMove, this);
+      map.on('click', this.onTap, this);
+      map.on('mouseout', this.leave, this);
+      this.tip = L.tooltip({ direction: 'top', offset: [0, -7] });
+      this.redraw();
+    },
+    onRemove(map) {
+      this.canvas.remove();
+      map.off('moveend resize', this.redraw, this).off('zoomstart', this.leave, this).off('mousemove', this.onMove, this)
+        .off('click', this.onTap, this).off('mouseout', this.leave, this);
+    },
+    setItems(items) { this.items = items; this.proj = null; this.redraw(); },
+    restyle() { this.styles.clear(); this.redraw(); },  // cambiaron marcas, vistos o el modo claro/oscuro
+    redraw() {  // una vez por cuadro aunque se pida muchas veces seguidas
+      if (!this._map || this.frame) return;
+      this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw(); });
+    },
+    draw() {
+      const map = this._map, size = map.getSize(), z = map.getZoom();
+      if (!size.x || !size.y) return;
+      if (!this.proj || this.zoom !== z) {  // posición en píxeles a este zoom: se calcula una vez por zoom
+        this.zoom = z;
+        this.proj = new Float64Array(this.items.length * 2);
+        this.items.forEach((x, i) => { const p = map.project([x.la, x.lo], z); this.proj[2 * i] = p.x; this.proj[2 * i + 1] = p.y; });
+      }
+      const w = Math.round(size.x * (1 + 2 * PAD)), h = Math.round(size.y * (1 + 2 * PAD));
+      const corner = map.containerPointToLayerPoint([-size.x * PAD, -size.y * PAD]).round();
+      L.DomUtil.setPosition(this.canvas, corner);
+      const dpr = window.devicePixelRatio || 1, c = this.canvas;
+      if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px'; }
+      const ctx = c.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const org = map.getPixelOrigin(), ox = corner.x + org.x, oy = corner.y + org.y;
+      const shiftX = size.x * PAD, shiftY = size.y * PAD;  // del canvas a la pantalla
+      const batches = new Map();
+      this.grid = new Map();
+      this.drawn = [];
+      for (let i = 0; i < this.items.length; i++) {
+        const px = this.proj[2 * i] - ox, py = this.proj[2 * i + 1] - oy;
+        if (px < -8 || py < -8 || px > w + 8 || py > h + 8) continue;
+        const x = this.items[i];
+        let st = this.styles.get(x);
+        if (!st) { st = markerStyle(x, false); st.key = `${st.rank}|${st.fillColor}|${st.fillOpacity}|${st.radius}`; this.styles.set(x, st); }
+        const key = st.key;
+        let b = batches.get(key);
+        if (!b) batches.set(key, b = { st, pts: [] });
+        b.pts.push(px, py);
+        const sx = px - shiftX, sy = py - shiftY, k = Math.floor(sx / CELL) * 100003 + Math.floor(sy / CELL);
+        const cell = this.grid.get(k);
+        if (cell) cell.push(this.drawn.length); else this.grid.set(k, [this.drawn.length]);
+        this.drawn.push(x, sx, sy, st.radius);
+      }
+      // de abajo hacia arriba: comunes, vistos, nuevos, bajaron de precio, favoritos. Cada punto con su borde.
+      for (const { st, pts } of [...batches.values()].sort((a, b) => a.st.rank - b.st.rank)) {
+        ctx.globalAlpha = st.fillOpacity === 1 ? 1 : Math.min(1, st.fillOpacity + 0.05);
+        ctx.fillStyle = st.color;
+        ctx.beginPath();
+        for (let j = 0; j < pts.length; j += 2) { ctx.moveTo(pts[j] + st.radius + 1.5, pts[j + 1]); ctx.arc(pts[j], pts[j + 1], st.radius + 1.5, 0, 6.2832); }
+        ctx.fill();
+        ctx.globalAlpha = st.fillOpacity;
+        ctx.fillStyle = st.fillColor;
+        ctx.beginPath();
+        for (let j = 0; j < pts.length; j += 2) { ctx.moveTo(pts[j] + st.radius, pts[j + 1]); ctx.arc(pts[j], pts[j + 1], st.radius, 0, 6.2832); }
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    },
+    find(cp) {  // el punto más cercano bajo el mouse (el de más arriba si se encimaban)
+      let best = null, bd = 1e9;
+      const cx = Math.floor(cp.x / CELL), cy = Math.floor(cp.y / CELL);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const j of this.grid.get((cx + dx) * 100003 + cy + dy) || []) {
+            const d = (this.drawn[j + 1] - cp.x) ** 2 + (this.drawn[j + 2] - cp.y) ** 2, r = this.drawn[j + 3] + 3;
+            if (d <= r * r && d <= bd) { bd = d; best = this.drawn[j]; }
+          }
+        }
+      }
+      return best;
+    },
+    onMove(e) {
+      const x = this.find(e.containerPoint);
+      if (x === this.over) return;
+      this.over = x;
+      this._map.getContainer().classList.toggle('on-point', !!x);
+      if (x) this._map.openTooltip(this.tip.setLatLng([x.la, x.lo]).setContent(tipText(x)));
+      else this._map.closeTooltip(this.tip);
+      this.onHover?.(x ? x.id : null);
+    },
+    leave() {
+      if (!this.over) return;
+      this.over = null;
+      this._map.getContainer().classList.remove('on-point');
+      this._map.closeTooltip(this.tip);
+      this.onHover?.(null);
+    },
+    onTap(e) { const x = this.find(e.containerPoint); if (x) this.onClick?.(x.id); },
+  }))();
+}
+
+// El punto resaltado en rojo: el que tiene el mouse encima (en el mapa o en la lista) o, si no, el abierto
+function updateHot() {
+  if (!S.hot) return;
+  const x = S.byId.get(S.hoverId || S.selected);
+  if (!x || !hasSpot(x) || !S.filtered.includes(x)) { S.hot.remove(); return; }
+  S.hot.setLatLng([x.la, x.lo]).setStyle(markerStyle(x, true)).setRadius(markerStyle(x, true).radius + 1);
+  if (!S.map.hasLayer(S.hot)) S.hot.addTo(S.map);
+}
+
+const tipText = x => [priceHTML(x), x.am ? (x.am === 1 ? 'monoambiente' : x.am + ' amb.') : '', x.sc ? fmt(x.sc) + ' m²' : ''].filter(Boolean).join(', ');
+
+function renderMarkers() {
+  if (!S.points) return;
+  S.points.setItems(S.filtered.filter(hasSpot));
+  updateHot();
+}
+
+function resetMarkers() {  // datos nuevos: los estilos guardados eran de los avisos anteriores
+  S.points?.styles.clear();
+  S.points?.setItems([]);
+}
+
+// Un aviso cambió de marca (favorito, visto, descartado): se vuelven a dibujar los puntos
+function redrawPoints() {
+  S.points?.restyle();
+  updateHot();
+}
+
+function openPointPopup(x) {
+  if (!x || !S.map || !hasSpot(x)) return;
+  L.popup({ maxWidth: 260, offset: [0, -4] }).setLatLng([x.la, x.lo]).setContent(popupHTML(x)).openOn(S.map);
+}
+
+function popupHTML(x) {
+  return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : ''}
+    <div class="price">${priceHTML(x)}</div>
+    <div>${esc(placeName(x))}${x.a ? ', ' + esc(x.a) : ''}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
+    <div class="specs">${specsHTML(x)}</div>
+    <button class="ghost small" data-open="${esc(x.id)}">Ver detalle</button></div>`;
+}
+
+function selectItem(id, fromMap) {
+  const prev = S.selected;
+  S.selected = id;
+  if (prev) $(`.card[data-id="${CSS.escape(prev)}"]`)?.classList.remove('sel');
+  const x = S.byId.get(id);
+  updateHot();
+  if (!x) return;
+  const el = $(`.card[data-id="${CSS.escape(id)}"]`);
+  if (el) { el.classList.add('sel'); if (fromMap) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+
+// ----------------------------------------------------------------------------
+// Detalle
+// ----------------------------------------------------------------------------
+async function openDetail(id) {
+  const x = S.byId.get(id);
+  if (!x) return;
+  selectItem(id);
+  markSeen(x);
+  const body = $('#drawerBody');
+  body.innerHTML = `${CLOSE_BTN}<div class="d-body"><p>Cargando…</p></div>`;
+  $('#drawer').classList.add('open');
+  $('#drawer').setAttribute('aria-hidden', 'false');
+  $('#drawerBg').hidden = false;
+  let det = [];
+  try { det = await J().ficha(id); } catch (e) { /* se muestra lo que hay en la lista */ }
+  if (S.selected !== id) return;
+  body.innerHTML = detailHTML(x, det);
+  initDetailMap(x);
+  fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
+  if (S.map && hasSpot(x) && S.state.view !== 'list') S.map.panTo([x.la, x.lo]);
+}
+
+// Mapa chico de la zona dentro del detalle
+function initDetailMap(x) {
+  if (S.dmap) { S.dmap.remove(); S.dmap = null; }
+  const el = $('#dMap');
+  if (!el || !window.L) return;
+  S.dmap = L.map(el, { scrollWheelZoom: false }).setView([x.la, x.lo], 16);
+  streetLayer().addTo(S.dmap);
+  if (x.ca) L.circle([x.la, x.lo], { radius: 120, color: pal().hot, weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(S.dmap);
+  L.circleMarker([x.la, x.lo], { radius: 8, color: pal().ring, weight: 2.5, fillColor: pal().hot, fillOpacity: 1 }).addTo(S.dmap);
+  setTimeout(() => S.dmap && S.dmap.invalidateSize(), 260);  // el panel termina de abrirse
+}
+
+// Cierra el detalle y muestra el departamento en el mapa grande
+function showOnMap(id) {
+  const x = S.byId.get(id);
+  if (!x || !hasSpot(x) || !S.map) return;
+  closeDetail();
+  if (S.state.view === 'list') {
+    S.state.view = innerWidth > 1200 ? 'split' : 'map';
+    applyView();
+    saveState();
+  }
+  setTimeout(() => {
+    S.map.invalidateSize();
+    S.map.setView([x.la, x.lo], 17);
+    selectItem(id, true);
+    openPointPopup(x);
+  }, 120);
+}
+window.openDetail = openDetail;
+
+const CLOSE_BTN = '<div class="drawer-top"><button class="ghost small drawer-close" id="drawerClose">Cerrar</button></div>';
+
+// Deja de marcar en rojo el departamento que se estaba mirando
+function clearSelection() {
+  const prev = S.selected;
+  S.selected = null;
+  if (!prev) return;
+  updateHot();
+  $(`.card[data-id="${CSS.escape(prev)}"]`)?.classList.remove('sel');
+}
+
+const listY = (a, y = 'y') => (a.length > 1 ? `${a.slice(0, -1).join(', ')} ${y} ${a[a.length - 1]}` : a[0] || '');
+
+function closeDetail() {
+  clearSelection();
+  if (S.dmap) { S.dmap.remove(); S.dmap = null; }
+  $('#drawer').classList.remove('open');
+  $('#drawer').setAttribute('aria-hidden', 'true');
+  $('#drawerBg').hidden = true;
+}
+
+function histSVG(hist) {
+  const pts = hist.filter(h => h.price);
+  if (pts.length < 2) return '';
+  const W = 600, H = 80, pad = 8;
+  const ps = pts.map(p => p.price), lo = Math.min(...ps), hi = Math.max(...ps);
+  const t0 = new Date(pts[0].day).getTime(), t1 = new Date(pts[pts.length - 1].day).getTime() || t0 + 1;
+  const X = d => pad + (W - 2 * pad) * ((new Date(d).getTime() - t0) / Math.max(1, t1 - t0));
+  const Y = p => (hi === lo ? H / 2 : pad + (H - 2 * pad) * (1 - (p - lo) / (hi - lo)));
+  let path = '';
+  pts.forEach((p, i) => { path += (i ? ` H${X(p.day).toFixed(1)} V${Y(p.price).toFixed(1)}` : `M${X(p.day).toFixed(1)} ${Y(p.price).toFixed(1)}`); });
+  path += ` H${W - pad}`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><path d="${path}" fill="none" stroke="#7656c8" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+    ${pts.map(p => `<circle cx="${X(p.day).toFixed(1)}" cy="${Y(p.price).toFixed(1)}" r="3.5" fill="#7656c8" vector-effect="non-scaling-stroke"/>`).join('')}</svg>
+    <div class="lab">${pts.map(p => `${dmy(p.day)}: ${p.currency === 'USD' ? 'USD' : '$'} ${fmt(p.price)}`).join(' · ')}</div>`;
+}
+
+function detailHTML(x, det) {
+  const mk = markFor(x);
+  const photos = [];
+  for (const d of det) for (const p of d.photos || []) if (safeUrl(p) !== '#' && !photos.includes(p)) photos.push(p);
+  for (const p of x.ph || []) if (!photos.includes(p)) photos.push(p);
+  detailHTML.photos = photos;
+  const desc = det.map(d => d.description).filter(Boolean).sort((a, b) => b.length - a.length)[0] || '';
+  const row = (k, v) => (v == null || v === '' ? '' : `<div><dt>${k}</dt><dd>${v}</dd></div>`);
+  const groups = {};
+  const multi = det.length > 1;
+  for (const f of S.meta.features) {
+    const v = x.f[f.key];
+    if (v == null) continue;
+    // Qué dice cada portal (el mismo departamento puede estar en varios y no todos cargan lo mismo)
+    const says = { 1: [], 2: [], '-1': [] };
+    for (const d of det) { const fv = d.norm?.features?.[f.key]; if (fv != null && says[fv]) says[fv].push(d.label); }
+    const silent = det.filter(d => d.norm?.features?.[f.key] == null).map(d => d.label);
+    const parts = [];
+    if (says[1].length) parts.push(`Lo dice ${listY(says[1])}`);
+    if (says[2].length) parts.push(`Lo menciona la descripción en ${listY(says[2])}`);
+    if (says['-1'].length) parts.push(`${listY(says['-1'])} dice que no`);
+    if (multi && silent.length) parts.push(`${listY(silent)} no lo ${silent.length > 1 ? 'mencionan' : 'menciona'}`);
+    const cls = v === 3 ? 'conf' : v === 1 ? 'ok' : v === 2 ? 'ok desc' : 'miss';
+    const who = multi && v !== -1 && (silent.length || says['-1'].length) ? ` <small>${esc(v === 3 ? 'dudoso' : [...says[1], ...says[2]].join(', '))}</small>` : '';
+    (groups[f.group] ||= []).push(`<span class="${cls}" title="${esc(parts.join('. ') + '.')}">${esc(f.label)}${who}</span>`);
+  }
+  const histMap = new Map();
+  for (const d of det) {
+    if ((d.history || []).length < 2) continue;
+    const key = JSON.stringify(d.history.map(h => [h.day, h.price]));
+    if (histMap.has(key)) histMap.get(key).label += ', ' + d.label; else histMap.set(key, { label: d.label, h: d.history });
+  }
+  const hist = [...histMap.values()];
+  const pubDate = det.map(d => d.published_at).filter(Boolean).sort()[0];
+  return `${CLOSE_BTN}
+    ${photos.length ? `<div class="d-gallery n${Math.min(photos.length, 3)}">${photos.slice(0, 3).map((p, i) => `<img src="${esc(p)}" alt="Foto ${i + 1}" data-lb="${i}" referrerpolicy="no-referrer">`).join('')}
+      ${photos.length > 1 ? `<button class="d-allph" data-lb="0">Ver las ${photos.length} fotos</button>` : ''}</div>` : ''}
+    <div class="d-body">
+      <div class="d-head">
+        ${x.ev ? `<div class="d-alert${x.ev === 'Vendido' ? ' sold' : ''}"><b>${x.ev === 'Vendido' ? 'Dice que está vendido' : 'Dice que está reservado'}</b>, aunque el aviso sigue publicado. Antes de ir, preguntá si sigue disponible.</div>` : ''}
+        <div class="line1"><span class="price">${priceHTML(x)}</span>${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span class="exp">+ $${fmt(x.ex)} expensas</span>` : ''}</div>
+        ${priceNote(x)}
+        ${x.p && !(x.aq && !x.aq[1]) ? `<div class="d-total">Con los gastos de compra necesitás alrededor de <b>USD ${fmt(x.p + calcGastos(x.p, gastosParams(), whereOf(x)).total)}</b>. <button class="link" data-calc="${x.p}|${whereOf(x)}">Ver el cálculo</button> · <button class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button></div>` : ''}
+        <h2>${esc(x.t)}</h2>
+        <div class="place">${placeHTML(x)} <span>${esc(x.a || '')}</span></div>
+      </div>
+      ${detailActions(x)}
+      ${pozoDudoso(x) ? `<div class="d-sec d-odd"><h3>¿Está terminado?</h3><p>El aviso dice “a estrenar”, pero la descripción dice: <b>«${esc(x.ob)}»</b>.
+        Puede estar en pozo o en construcción: confirmalo con la inmobiliaria.</p></div>` : ''}
+      ${x.gn ? `<div class="d-sec d-odd"><h3>Ya no está publicado</h3><p>Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.</p></div>` : ''}
+      ${x._q.length ? `<div class="d-sec d-odd"><h3>Datos para revisar</h3><ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+        <p class="hint">Suelen ser errores de carga del aviso. Confirmalos con la inmobiliaria antes de decidir.</p></div>` : ''}
+      <div class="d-sec"><h3>Mis notas</h3><textarea id="noteBox" data-id="${esc(x.id)}" placeholder="Ej: llamar a la inmobiliaria, expensas incluyen agua, visitar el sábado…">${esc(mk.note || '')}</textarea></div>
+      <dl class="d-grid">
+        ${row('Ambientes', x.am)}${row('Dormitorios', x.do)}${row('Baños', x.ba)}${row('Toilettes', x.to)}${row('Cocheras', x.co)}
+        ${row('Sup. cubierta', x.sc ? fmt(x.sc) + ' m²' : null)}${row('Sup. total', x.st ? fmt(x.st) + ' m²' : null)}
+        ${row('Antigüedad', enObra(x) ? esc(x.eo) : x.an == null ? '<span class="dim">Sin dato</span>' : x.an === 0 ? 'A estrenar' + (pozoDudoso(x) ? ' <em class="obra-q">¿en pozo?</em>' : '') : x.an + (x.an === 1 ? ' año' : ' años'))}${row('Estado de la obra', x.eo)}${row('Posesión', x.po)}
+        ${row('Tipo', x.su)}${row('Disposición', x.di)}${row('Orientación', x.or ? ORIENT[x.or] : null)}
+        ${row('Barrio', esc(x.b || ''))}${row('Comuna', x.cm)}${row('Zona según el aviso', esc(x.zo || ''))}
+        ${row('Publicado', pubDate ? dmy(pubDate) : null)}${row('Lo vimos por primera vez', dmy(x.fs))}
+      </dl>
+      ${envSection(x)}
+      ${x._c ? `<div class="d-sec"><h3>Comparado con parecidos</h3>${isDeal(x) ? `<div class="deal">${dealLabel(x)}</div>` : ''}<p class="d-cmp">${dealText(x)}</p>
+        <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (hasta el precio máximo de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
+      <div class="d-sec" id="dTrend" hidden></div>
+      <div class="d-sec"><h3>Ubicación</h3>
+        ${hasSpot(x) ? `<div class="d-map" id="dMap" aria-label="Mapa de la zona"></div>
+          <div class="row-btns d-map-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
+          <a class="ghost small" href="https://www.google.com/maps/search/?api=1&query=${x.la},${x.lo}" target="_blank" rel="noopener">Abrir en Google Maps</a></div>
+          ${x.ca ? '<p class="hint">Ubicación aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.</p>' : ''}`
+        : `<p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`}
+      </div>
+      <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
+        ${det.map(d => `<a href="${esc(safeUrl(d.url))}" target="_blank" rel="noopener"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(d.publisher)}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>`).join('')
+          || x.s.map(s => `<a href="${esc(safeUrl(s[1]))}" target="_blank" rel="noopener"><span>${esc(S.meta.sources[s[0]])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
+      </div></div>
+      ${hist.length ? `<div class="d-sec hist"><h3>Historial de precio</h3>${hist.map(h => `<div class="lab">${esc(h.label)}</div>${histSVG(h.h)}`).join('')}</div>` : ''}
+      ${Object.keys(groups).length ? `<div class="d-sec"><h3>Características</h3>${Object.entries(groups).map(([g, l]) => `<div class="featgroup-title">${esc(g)}</div><div class="fl">${l.join('')}</div>`).join('')}
+        <p class="hint">Con borde punteado: mencionado solo en la descripción. Tachado: la descripción dice que no.${det.length > 1 ? ' Si está en varios portales, al lado figura cuál lo dice (pasá el mouse para ver el detalle); “dudoso”: un portal dice que sí y otro que no.' : ''}</p></div>` : ''}
+      <div class="d-sec"><h3>Descripción</h3><div class="d-desc">${esc(desc)}</div></div>
+      ${det.length ? `<details class="d-sec"><summary>Datos tal como los publica cada portal</summary>${det.map(d => `<p><b>${esc(d.label)}:</b> ${esc((d.raw_features || []).join(' · '))}</p>`).join('')}</details>` : ''}
+    </div>`;
+}
+
+function lightbox(i) {
+  const photos = detailHTML.photos || [];
+  if (!photos.length) return;
+  let k = i;
+  const el = document.createElement('div');
+  el.className = 'lightbox';
+  const draw = () => { el.innerHTML = `<img src="${esc(photos[k])}" alt="" referrerpolicy="no-referrer"><button class="lb-prev" aria-label="Anterior">‹</button><button class="lb-next" aria-label="Siguiente">›</button><button class="lb-close">Cerrar</button>`; };
+  draw();
+  el.addEventListener('click', e => {
+    if (e.target.matches('.lb-prev')) { k = (k - 1 + photos.length) % photos.length; draw(); }
+    else if (e.target.matches('.lb-next')) { k = (k + 1) % photos.length; draw(); }
+    else if (!e.target.matches('img')) el.remove();
+  });
+  document.body.appendChild(el);
+}
+
+// ----------------------------------------------------------------------------
+// Búsqueda por texto
+// ----------------------------------------------------------------------------
+async function runSearch(q) {
+  if (!q.trim()) { S.searchIds = null; return; }
+  try {
+    S.searchIds = new Set(await J().buscar(q, fold));
+  } catch (e) { S.searchIds = null; toast(`No se pudo buscar: ${e.message}`); }
+}
+
+// ----------------------------------------------------------------------------
+// Estado de actualización
+// ----------------------------------------------------------------------------
+function whenText(iso) {
+  if (!iso) return 'nunca';
+  const d = new Date(iso);
+  const hm = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+  const days = daysSince(iso.slice(0, 10));
+  if (days <= 0) return `hoy ${hm}`;
+  if (days === 1) return `ayer ${hm}`;
+  return `${d.toLocaleDateString('es-AR')} ${hm}`;
+}
+
+function updateStatus() {
+  const lo = S.meta.last_ok;
+  const closing = S.running && Object.values(S.progress?.portals || {}).length
+    && Object.values(S.progress.portals).every(x => ['listo', 'error', 'detenido'].includes(x.fase));
+  $('#statusText').textContent = closing ? 'Terminando la búsqueda…' : S.running ? 'Buscando novedades…' : `${fmt(S.items.length)} departamentos · actualizado ${whenText(lo?.finished || lo?.started)}`;
+  const b = $('#updateBtn');
+  b.textContent = S.running ? (S.runHidden ? 'Ver progreso' : 'Ocultar progreso') : 'Buscar novedades';
+  b.classList.toggle('running', S.running);
+}
+
+const FASE = { esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Verificación', listo: 'Listo', error: 'No se pudo', detenido: 'Detenido' };
+const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
+
+function renderRun(p) {
+  _renderRun(p);
+  const box = $('#run');
+  document.documentElement.style.setProperty('--run-h', box.hidden ? '0px' : box.offsetHeight + 'px');
+  if (S.map) setTimeout(() => S.map.invalidateSize(), 50);
+}
+
+function _renderRun(p) {
+  const box = $('#run');
+  if (!p) { box.hidden = true; return; }
+  const running = S.running;
+  const seen = store('runSeen');
+  if (!running && (p.state !== 'terminado' || String(p.run) === seen)) { box.hidden = true; return; }
+  if (running && S.runHidden) { box.hidden = true; return; }
+  box.hidden = false;
+  const portals = Object.entries(p.portals || {});
+  if (!running) {
+    const ok = p.status === 'ok';
+    const parts = [];
+    if (p.nuevos) parts.push(`<b>${fmt(p.nuevos)}</b> ${p.nuevos === 1 ? 'departamento nuevo' : 'departamentos nuevos'}`);
+    if (p.bajas_precio) parts.push(`<b>${fmt(p.bajas_precio)}</b> ${p.bajas_precio === 1 ? 'bajó' : 'bajaron'} de precio`);
+    // Después de "Borrar todo" (o la primera vez) no hay con qué comparar: se bajó todo y nada es nuevo
+    let sum = p.desde_cero
+      ? `Se bajaron todos los avisos${p.sumados ? `: <b>${fmt(p.sumados)}</b> departamentos` : ''}. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.`
+      : (parts.length ? parts.join(' y ') + '.' : 'No hay departamentos nuevos desde la búsqueda anterior.');
+    if (!p.desde_cero && p.sumados) sum += ` Además se sumaron <b>${fmt(p.sumados)}</b> de barrios que se buscaron por primera vez (no se marcan como nuevos).`;
+    box.className = 'run done' + (ok ? '' : ' warn');
+    box.innerHTML = `<div class="run-head">
+        <div class="run-title">${ok ? 'Listo' : esc(p.mensaje || 'Terminó')}${p.minutos ? ` <span class="run-eta">en ${String(p.minutos).replace('.', ',')} min</span>` : ''}</div>
+        <div class="run-actions">${p.nuevos ? '<button class="primary small" id="runNew">Ver los nuevos</button>' : ''}<button class="ghost small" id="runClose">Cerrar</button></div>
+      </div>
+      <p class="run-sum">${sum}
+      ${portals.filter(([, x]) => x.fase === 'error').map(([s, x]) => `<br><b>${esc(S.meta.sources[s] || s)}:</b> ${esc(x.mensaje)}`).join('')}
+      ${p.error ? `<br>${esc(p.error)}` : ''}</p>`;
+    return;
+  }
+  const etas = portals.map(([, x]) => x.eta).filter(e => e != null);
+  const anyListing = portals.some(([, x]) => x.fase === 'listados' || x.fase === 'esperando');
+  const maxEta = etas.length && !anyListing ? Math.max(...etas) : null;
+  const fin = maxEta != null ? new Date(Date.now() + maxEta * 1000).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : null;
+  const help = portals.find(([, x]) => x.fase === 'verificacion');
+  // Todos los portales listos: queda ordenar y ubicar en el mapa (se muestra qué está haciendo, no un "falta 0")
+  const closing = portals.length && portals.every(([, x]) => ['listo', 'error', 'detenido'].includes(x.fase));
+  box.className = 'run' + (help ? ' help' : '');
+  box.innerHTML = `<div class="run-head">
+      <div class="run-title">${closing ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
+        : `Buscando novedades <span class="run-eta">${fin ? `termina aprox. a las ${fin}` : 'calculando cuánto falta…'}</span>`}</div>
+      <div class="run-actions"><button class="ghost small" id="runStop">Detener</button><button class="ghost small" id="runHide">Ocultar</button></div>
+    </div>
+    ${help ? `<div class="run-help"><b>${esc(S.meta.sources[help[0]])} pide una verificación anti-robots.</b> Si no la pasa sola en un minuto, ese portal queda para la próxima búsqueda.</div>` : ''}
+    <div class="run-rows">${portals.length ? portals.map(([s, x]) => {
+      const pct = x.fase === 'listo' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
+      const extra = x.fase === 'fichas' && x.eta != null && x.hechas < x.total ? ` · faltan ${minsTxt(x.eta)}` : '';
+      return `<div class="run-row f-${esc(x.fase)}">
+        <span class="run-name">${esc(S.meta.sources[s] || s)}</span>
+        <span class="run-fase">${esc(FASE[x.fase] || x.fase)}</span>
+        <div class="run-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <span class="run-msg">${esc(x.mensaje || '')}${extra}</span>
+      </div>`;
+    }).join('') : `<div class="run-row"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`}</div>
+    <p class="run-note">La búsqueda corre en GitHub: podés seguir usando la página, cerrarla o apagar la compu. La lista se actualiza cuando termina.</p>`;
+}
+
+async function pollStatus() {
+  let st;
+  clearTimeout(pollStatus.t);
+  try { st = await J().estado(); } catch (e) { pollStatus.t = setTimeout(pollStatus, 30000); return; }
+  const wasRunning = S.running;
+  S.running = st.running;
+  if (!S.running) S.runHidden = false;
+  S.progress = st.progress;
+  renderRun(st.progress);
+  try {
+    if (st.version && st.version !== S.version && (!st.running || !S.items.length || Date.now() - (pollStatus.lastReload || 0) > 90000)) {
+      pollStatus.lastReload = Date.now();
+      S.meta = await J().meta();
+      await loadData(true);
+      if (wasRunning && !st.running) toast('Búsqueda terminada: la lista está actualizada');
+    }
+    updateStatus();
+  } catch (e) { /* GitHub no respondió: se reintenta en el próximo turno */ }
+  // Mientras busca, cada 10 segundos; si no, cada 2 minutos (y al volver a la pestaña)
+  pollStatus.t = setTimeout(pollStatus, st.running ? 10000 : 120000);
+}
+
+async function startUpdate(full = false, borrar = 'nada') {
+  try {
+    const r = await J().buscarNovedades({ completa: full, borrar });
+    S.running = true;
+    S.runHidden = false;
+    if (!r.ok) toast('Ya hay una búsqueda en curso.');
+    renderRun({ state: 'corriendo', mensaje: 'Preparando la búsqueda en GitHub (tarda un par de minutos en arrancar)…', portals: {} });
+    updateStatus();
+    clearTimeout(pollStatus.t);
+    pollStatus.t = setTimeout(pollStatus, 8000);
+    return true;
+  } catch (e) { toast(`No se pudo iniciar la búsqueda: ${e.message}`, 6000); return false; }
+}
+
+// ----------------------------------------------------------------------------
+// Vista
+// ----------------------------------------------------------------------------
+function applyView() {
+  const v = S.state.view;
+  $('#layout').dataset.view = v;
+  $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $('#sort').value = S.state.sort;
+  $('#inBounds').checked = !!S.state.inBounds;
+  if (S.map) setTimeout(() => S.map.invalidateSize(), 50);
+}
+
+// ----------------------------------------------------------------------------
+// Paneles con ancho ajustable (se arrastran los bordes; doble clic vuelve al original)
+// ----------------------------------------------------------------------------
+function initGutters() {
+  const layout = $('#layout');
+  const KEYS = ['fw', 'mw'];  // ancho de filtros y de mapa
+  const get = k => parseInt(layout.style.getPropertyValue('--' + k), 10) || null;
+  const setVar = (k, px) => layout.style.setProperty('--' + k, px + 'px');
+  const clamp = (k, v) => {
+    const W = layout.clientWidth;
+    if (k === 'fw') return Math.round(Math.min(Math.max(v, 220), Math.max(220, Math.min(520, W - 420))));
+    return Math.round(Math.min(Math.max(v, 280), Math.max(280, W - $('.filters').offsetWidth - 14 - 340)));
+  };
+  const save = () => store('anchos', JSON.stringify(Object.fromEntries(KEYS.filter(get).map(k => [k, get(k)]))));
+  let raf = 0;
+  const refit = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => S.map && S.map.invalidateSize({ pan: false })); };
+  try { const saved = JSON.parse(store('anchos') || '{}'); for (const k of KEYS) if (saved[k]) setVar(k, saved[k]); } catch (e) { /* valor viejo */ }
+
+  for (const g of $$('.gutter')) {
+    const k = g.dataset.gutter === 'filters' ? 'fw' : 'mw';
+    const moveTo = x => {
+      const r = layout.getBoundingClientRect();
+      setVar(k, clamp(k, k === 'fw' ? x - r.left : r.right - x));
+      refit();
+    };
+    g.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      g.setPointerCapture(e.pointerId);
+      g.classList.add('dragging');
+      document.body.classList.add('resizing');
+      const move = ev => moveTo(ev.clientX);
+      const up = () => {
+        g.removeEventListener('pointermove', move);
+        g.removeEventListener('pointerup', up);
+        g.removeEventListener('pointercancel', up);
+        g.classList.remove('dragging');
+        document.body.classList.remove('resizing');
+        save();
+        refit();
+      };
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+      g.addEventListener('pointercancel', up);
+    });
+    g.addEventListener('dblclick', () => { layout.style.removeProperty('--' + k); save(); refit(); });
+    g.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const cur = k === 'fw' ? $('.filters').offsetWidth : $('.mapwrap').offsetWidth;
+      const step = (e.key === 'ArrowRight' ? 20 : -20) * (k === 'fw' ? 1 : -1);  // el mapa crece hacia la izquierda
+      setVar(k, clamp(k, cur + step));
+      save();
+      refit();
+    });
+  }
+  window.addEventListener('resize', debounce(() => { for (const k of KEYS) if (get(k)) setVar(k, clamp(k, get(k))); refit(); }, 200));
+}
+
+// ----------------------------------------------------------------------------
+// Eventos
+// ----------------------------------------------------------------------------
+function wireUI() {
+  const changed = () => { saveState(); refresh(); };
+
+  $('#filterBody').addEventListener('click', e => {
+    if (e.target.closest('#nearGo')) { searchNear(); return; }
+    const nb = e.target.closest('[data-near]');
+    if (nb) { applyNear(S._nearRes[+nb.dataset.near], $('#nearQ').value.trim()); return; }
+    if (e.target.closest('#nearClear')) { S.state.near = null; renderFilters(); renderNear(); changed(); return; }
+    const pr = e.target.closest('[data-near-r]');
+    if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
+    const b = e.target.closest('[data-tri]');
+    if (!b) return;
+    const k = b.dataset.tri;
+    const cur = S.state.tri[k] || 0;
+    const next = cur === 0 ? 2 : cur === 2 ? 1 : cur === 1 ? -1 : 0;  // obligatoria → deseable → excluida → nada
+    if (next) S.state.tri[k] = next; else delete S.state.tri[k];
+    b.className = b.className.replace(/\bs-?\d\b/, 's' + next);
+    b.setAttribute('aria-pressed', next !== 0);
+    changed();
+  });
+  $('#filterBody').addEventListener('contextmenu', e => {
+    const b = e.target.closest('[data-tri]');
+    if (!b) return;
+    e.preventDefault();
+    delete S.state.tri[b.dataset.tri];
+    b.className = b.className.replace(/\bs-?\d\b/, 's0');
+    changed();
+  });
+  $('#filterBody').addEventListener('input', debounce(e => {
+    const el = e.target;
+    if (el.dataset.num) { readNum(el); changed(); }
+  }, 350));
+  $('#filterBody').addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.num) {
+      readNum(el);
+      const d = el.value.replace(/\D/g, '');
+      el.value = d ? fmt(Number(d)) : '';
+      if (fixRange(rangeOf(el.dataset.num))) { renderFilters(); changed(); toast('El mínimo era más grande que el máximo: los di vuelta'); }
+      return;
+    }
+    if (el.dataset.bool) {
+      S.state[el.dataset.bool] = el.checked;
+      if (el.dataset.bool === 'useDesc') { computeCounts(); renderFilters(); }  // cambian los números de las características
+      changed();
+    }
+    else if (el.dataset.rng) {
+      const [k, which] = el.dataset.rng.split('.');
+      S.state.rng[k][which] = el.value === '' ? null : Number(el.value);
+      if (fixRange(S.state.rng[k])) { renderFilters(); toast('El mínimo era más grande que el máximo: los di vuelta'); }
+      changed();
+    }
+    else if (el.name === 'noPrice') { S.state.noPrice = el.value; changed(); }
+    else if (el.name === 'maxNoise') { S.state.maxNoise = Number(el.value) || null; changed(); }
+    else if (el.id === 'nearVal' || el.id === 'nearUnit') { const r = nearRadius(); if (r) setNearRadius(r); }
+    else if (el.name === 'pub') { S.state.pub = Number(el.value); S.state.pubFrom = null; $('#pubFrom').value = ''; changed(); }
+    else if (el.id === 'pubFrom') { S.state.pubFrom = el.value || null; S.state.pub = 0; $$('input[name=pub]').forEach(r => { r.checked = false; }); changed(); }
+    else if (el.name === 'marks') { S.state.marks = el.value; changed(); }
+  });
+  $('#filterBody').addEventListener('keydown', e => {
+    if (e.target.id === 'nearQ' && e.key === 'Enter') { e.preventDefault(); searchNear(); }
+    if (e.target.id === 'nearVal' && e.key === 'Enter') { e.preventDefault(); const r = nearRadius(); if (r) setNearRadius(r); }
+  });
+  $('#filterBody').addEventListener('toggle', e => {
+    const d = e.target.closest('details[data-g]');
+    if (d) { S.state.open[d.dataset.g] = d.open; saveState(); }
+  }, true);
+
+  $('#hideFilters').addEventListener('click', () => setFiltersHidden(true));
+  $$('[data-showfilters]').forEach(b => b.addEventListener('click', () => { setFiltersHidden(false); $('#filters').scrollTop = 0; }));
+  $('#resetFilters').addEventListener('click', () => {
+    const keep = { view: S.state.view, sort: S.state.sort, open: S.state.open, compare: S.state.compare, mapLayers: S.state.mapLayers,
+      preset: S.state.preset, presetAt: S.state.presetAt, wiz: S.state.wiz };  // "Limpiar todo" no borra los filtros guardados
+    const pmax = S.state.price.max;
+    S.state = Object.assign(defaultState(), keep);
+    S.state.price.max = pmax;
+    S.searchIds = null;
+    $('#q').value = '';
+    renderFilters();
+    changed();
+    toast(pmax ? `Filtros limpiados (se mantuvo el precio hasta USD ${fmt(pmax)})` : 'Filtros limpiados');
+  });
+
+  $('#activeFilters').addEventListener('click', e => {
+    const c = e.target.closest('[data-clear]');
+    const u = e.target.closest('[data-untri]');
+    if (c) { renderActive.parts[+c.dataset.clear].clear(); renderFilters(); changed(); }
+    if (u) { delete S.state.tri[u.dataset.untri]; renderFilters(); changed(); }
+  });
+
+  $('#q').addEventListener('input', debounce(async e => {
+    S.state.q = e.target.value.trim();
+    await runSearch(S.state.q);
+    changed();
+  }, 350));
+
+  $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; changed(); });
+  $$('.seg button').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
+  $('#inBounds').addEventListener('change', e => { S.state.inBounds = e.target.checked; changed(); });
+
+  $('#list').addEventListener('click', e => {
+    const cardEl = e.target.closest('.card');
+    if (!cardEl) return;
+    const x = S.byId.get(cardEl.dataset.id);
+    if (e.target.closest('[data-stop]')) return;
+    const nav = e.target.closest('[data-ph]');
+    if (nav) {
+      e.stopPropagation();
+      const ph = cardEl.querySelector('.ph');
+      const n = x.ph.length;
+      const i = (Number(ph.dataset.i) + Number(nav.dataset.ph) + n) % n;
+      ph.dataset.i = i;
+      ph.querySelector('img').src = x.ph[i];
+      ph.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i));
+      return;
+    }
+    if (e.target.closest('[data-cmp]')) { toggleCompare(x.id); return; }
+    if (e.target.closest('[data-unseen]')) { setSeen(x, false); toast('Marcado como no visto'); return; }
+    const mb = e.target.closest('[data-mark]');
+    if (mb) {
+      const key = mb.dataset.mark;
+      const mk = markFor(x);
+      setMark(x, key, !mk[key]).then(() => {
+        if (key === 'discard' && !mk.discard && S.state.hideDiscarded) { toast('Descartado. Lo encontrás en “Mis marcas y otras opciones → Mostrar: los descartados”.'); refresh(); }
+      }).catch(() => toast('No se pudo guardar la marca'));
+      return;
+    }
+    openDetail(x.id);
+  });
+  $('#list').addEventListener('mouseover', e => {
+    const c = e.target.closest('.card');
+    if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;
+    S.hoverId = c.dataset.id;
+    updateHot();
+  });
+  $('#list').addEventListener('mouseout', e => {
+    const c = e.target.closest('.card');
+    if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;
+    if (S.hoverId === c.dataset.id) { S.hoverId = null; updateHot(); }
+  });
+
+  const results = $('.results');
+  results.addEventListener('scroll', () => {
+    if (S.shown < S.filtered.length && results.scrollTop + results.clientHeight > results.scrollHeight - 900) renderList(false);
+  });
+  window.addEventListener('scroll', () => {
+    if (S.shown < S.filtered.length && window.innerHeight + window.scrollY > document.body.scrollHeight - 900) renderList(false);
+  });
+
+  document.addEventListener('click', e => { if (e.target.closest('#drawerClose')) closeDetail(); });
+  $('#drawerBg').addEventListener('click', closeDetail);
+  document.addEventListener('keydown', e => {
+    const lb = $('.lightbox');
+    if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next').click(); return; }
+    if (e.key !== 'Escape') return;
+    if (W_ACTIVE()) closeWizard(false);
+    else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else closeDetail();
+  });
+  $('#drawerBody').addEventListener('click', e => {
+    const img = e.target.closest('[data-lb]');
+    if (img) { lightbox(Number(img.dataset.lb)); return; }
+    if (e.target.closest('[data-onmap]')) { showOnMap(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
+    if (e.target.closest('[data-seentoggle]')) {
+      const x = S.byId.get(S.selected);
+      setSeen(x, !isSeen(x));
+      $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x);
+      return;
+    }
+    const cb = e.target.closest('[data-cmp]');
+    if (cb) {
+      const x = S.byId.get(cb.closest('[data-id]').dataset.id);
+      toggleCompare(x.id);
+      $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x);
+      return;
+    }
+    const mb = e.target.closest('[data-mark]');
+    if (mb) {
+      const x = S.byId.get(mb.closest('[data-id]').dataset.id);
+      const key = mb.dataset.mark;
+      const mk = markFor(x);
+      setMark(x, key, !mk[key]).then(() => { $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x); })
+        .catch(() => toast('No se pudo guardar la marca'));
+    }
+  });
+  $('#drawerBody').addEventListener('input', debounce(e => {
+    if (e.target.id !== 'noteBox') return;
+    const x = S.byId.get(e.target.dataset.id);
+    setMark(x, 'note', e.target.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
+  }, 900));
+
+  $('#profileSel').addEventListener('change', async e => {
+    S.profile = e.target.value;
+    await loadProfile(S.profile);
+    resetMarkers();
+    renderFilters();
+    applyView();
+    refresh();
+    toast(`Perfil: ${S.profile}`);
+    maybeStartWizard();
+  });
+  $('#updateBtn').addEventListener('click', () => {
+    if (S.running) { S.runHidden = !S.runHidden; renderRun(S.progress); updateStatus(); return; }
+    startUpdate();
+  });
+  $('#run').addEventListener('click', async e => {
+    if (e.target.closest('#runStop')) {
+      if (!confirm('¿Detener la búsqueda? Lo que ya se bajó queda guardado y la próxima vez sigue desde ahí.')) return;
+      try {
+        await J().detener();
+        toast('Deteniendo… guarda lo que bajó y para (tarda un minuto).', 5000);
+      } catch (e) { toast(`No se pudo detener: ${e.message}`); }
+    } else if (e.target.closest('#runHide')) {
+      S.runHidden = true; renderRun(S.progress); updateStatus();
+    } else if (e.target.closest('#runClose') || e.target.closest('#runNew')) {
+      store('runSeen', String(S.progress?.run));
+      if (e.target.closest('#runNew')) {
+        Object.assign(S.state, { onlyNew: true, sort: 'new' });
+        renderFilters(); applyView(); saveState(); refresh();
+        toast('Mostrando solo los que aparecieron en la última búsqueda');
+      }
+      renderRun(S.progress);
+    }
+  });
+  document.addEventListener('click', e => { if (e.target.closest('#emptyStart')) startUpdate(); });
+}
+
+function detailActions(x) {
+  const mk = markFor(x);
+  const cmp = S.state.compare.includes(x.id);
+  return `<div class="d-actions" data-id="${esc(x.id)}">
+    <button class="act fav${mk.fav ? ' on' : ''}" data-mark="fav">${mk.fav ? '♥ En favoritos' : '♡ Guardar en favoritos'}</button>
+    <button class="act con${mk.contacted ? ' on' : ''}" data-mark="contacted">${mk.contacted ? '✓ Contacté' : 'Ya contacté'}</button>
+    <button class="act vis${mk.visited ? ' on' : ''}" data-mark="visited">${mk.visited ? '✓ Lo visité' : 'Ya lo visité'}</button>
+    <button class="act cmp${cmp ? ' on' : ''}" data-cmp>${cmp ? '✓ Comparando' : 'Comparar'}</button>
+    ${hasSpot(x) ? '<button class="act" data-onmap>Ver en el mapa</button>' : ''}
+    <button class="act dis${mk.discard ? ' on' : ''}" data-mark="discard">${mk.discard ? 'Descartado' : 'Descartar'}</button>
+    <button class="act" data-seentoggle title="“Ya lo viste” se marca solo al abrir un departamento">${isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'}</button>
+  </div>`;
+}
+
+// ----------------------------------------------------------------------------
+// Cerca de una dirección
+// ----------------------------------------------------------------------------
+function nearRadius() {
+  const v = parseFloat(String($('#nearVal')?.value || '').replace(',', '.'));
+  if (!v || v <= 0) return null;
+  const m = $('#nearUnit')?.value === 'km' ? v * 1000 : v;
+  return Math.max(50, Math.min(30000, Math.round(m)));
+}
+
+function setNearRadius(r) {
+  S.state.nearR = r;
+  if (S.state.near) S.state.near.r = r;
+  renderFilters();
+  renderNear();
+  saveState();
+  if (S.state.near) refresh();
+}
+
+async function searchNear() {
+  const q = $('#nearQ').value.trim();
+  const box = $('#nearResults');
+  if (!q) { box.textContent = 'Escribí una dirección, una esquina o un lugar.'; return; }
+  box.textContent = 'Buscando…';
+  let res = [];
+  try { res = await J().geocode(q); } catch (e) { /* sin conexión */ }
+  if (!res.length) {
+    box.textContent = 'No encontré esa dirección. Probá con calle y altura (Thames 1500) o con una esquina (Thames y Honduras).';
+    return;
+  }
+  if (res.length === 1) { applyNear(res[0], q); return; }
+  S._nearRes = res;
+  box.innerHTML = '<div class="sub">¿Cuál de estas?</div><div class="chips">' + res.map((r, i) => `<button class="chip" data-near="${i}">${esc(r.label)}</button>`).join('') + '</div>';
+}
+
+function applyNear(r, q) {
+  const radius = nearRadius() || S.state.nearR || 800;
+  S.state.nearR = radius;
+  S.state.near = { label: r.label, lat: r.lat, lng: r.lng, r: radius, q };
+  renderFilters();
+  renderNear();
+  saveState();
+  refresh();
+  toast(`Mostrando lo que está a menos de ${fmtDist(radius)} de ${r.label}`);
+}
+
+// ----------------------------------------------------------------------------
+// Atajos sobre la lista
+// ----------------------------------------------------------------------------
+const QUICK = [
+  { id: 'new', label: 'Nuevos', title: 'Aparecieron en los últimos 3 días y todavía no los abriste', on: st => st.onlyNew, set: (st, v) => { st.onlyNew = v; } },
+  { id: 'drop', label: 'Bajaron de precio', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
+  { id: 'deal', label: 'Más baratos que parecidos', title: `Piden al menos ${-DEAL} % menos por m² que departamentos parecidos del mismo barrio`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
+  { id: 'credito', label: 'Apto crédito', on: st => st.tri['f:apto_credito'] === 2, set: (st, v) => { if (v) st.tri['f:apto_credito'] = 2; else delete st.tri['f:apto_credito']; } },
+  { id: 'balcon', label: 'Con balcón', on: st => st.tri['f:balcon'] === 2, set: (st, v) => { if (v) st.tri['f:balcon'] = 2; else delete st.tri['f:balcon']; } },
+];
+
+function renderQuick() {
+  if (S.favN == null) S.favN = [...S.items, ...(S.goneFavs || [])].reduce((n, x) => n + (markFor(x).fav ? 1 : 0), 0);  // se recalcula al cambiar las marcas
+  const favs = S.favN;
+  const fb = $('#favBtn');
+  fb.querySelector('.n').textContent = favs ? fmt(favs) : '';
+  fb.classList.toggle('on', !!S.favView);
+  fb.setAttribute('aria-pressed', String(!!S.favView));
+  fb.title = S.favView ? 'Volver a la búsqueda con tus filtros' : 'Ver solo tus favoritos, sin filtros';
+  $('#quick').innerHTML = QUICK.map(q => {
+    const on = q.on(S.state);
+    return `<button class="qchip${on ? ' on' : ''}" data-quick="${q.id}" aria-pressed="${on}"${q.title ? ` title="${esc(q.title)}"` : ''}>${on ? '✓ ' : ''}${esc(q.label)}</button>`;
+  }).join('');
+}
+
+// ----------------------------------------------------------------------------
+// Vistos (abiertos alguna vez en Jacarandá)
+// ----------------------------------------------------------------------------
+// Se guardan todos los avisos del departamento, no solo el identificador del grupo: ese cambia cuando el mismo
+// departamento aparece en otro portal, y la marca se perdía.
+const isSeen = x => S.seen.has(x.id) || x.u.some(u => S.seen.has(u));
+const seenCount = () => S.items.reduce((n, x) => n + (isSeen(x) ? 1 : 0), 0);
+function saveSeen() { store('vistos:' + S.profile, JSON.stringify([...S.seen].slice(-20000))); }
+
+function setSeen(x, on) {
+  if (on === isSeen(x)) return;
+  for (const u of new Set([x.id, ...x.u])) { if (on) S.seen.add(u); else S.seen.delete(u); }
+  saveSeen();
+  rerenderCard(x.id);
+  redrawPoints();
+}
+
+function markSeen(x) {  // al abrir el detalle (la tarjeta se actualiza un poco después, para no cambiarla bajo el mouse)
+  if (isSeen(x)) return;
+  for (const u of new Set([x.id, ...x.u])) S.seen.add(u);
+  saveSeen();
+  setTimeout(() => { rerenderCard(x.id); redrawPoints(); }, 400);
+}
+
+// ----------------------------------------------------------------------------
+// Comparar
+// ----------------------------------------------------------------------------
+const MAX_CMP = 4;
+
+function toggleCompare(id) {
+  const c = S.state.compare;
+  const i = c.indexOf(id);
+  if (i >= 0) c.splice(i, 1);
+  else if (c.length >= MAX_CMP) { toast(`Podés comparar hasta ${MAX_CMP} a la vez. Sacá alguno de abajo.`); return; }
+  else c.push(id);
+  saveState();
+  rerenderCard(id);
+  renderCompareBar();
+}
+
+function renderCompareBar() {
+  const bar = $('#compareBar');
+  S.state.compare = S.state.compare.filter(id => S.byId.has(id));
+  const xs = S.state.compare.map(id => S.byId.get(id));
+  bar.hidden = !xs.length;
+  document.body.classList.toggle('has-compare', xs.length > 0);
+  if (!xs.length) return;
+  bar.innerHTML = `<div class="cmp-items">${xs.map(x => `<div class="cmp-item" title="${esc(x.t)}">
+      ${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
+      <span><b>${priceHTML(x)}</b><br>${esc(x.b || '')}</span>
+      <button data-uncmp="${esc(x.id)}" aria-label="Sacar de la comparación">×</button></div>`).join('')}
+      ${xs.length === 1 ? '<span class="cmp-hint">Agregá otro con “Comparar”</span>' : ''}</div>
+    <div class="cmp-btns"><button class="link" id="cmpClear">Vaciar</button><button class="primary small" id="cmpOpen"${xs.length < 2 ? ' disabled' : ''}>Comparar (${xs.length})</button></div>`;
+}
+
+function compareHTML() {
+  const xs = S.state.compare.map(id => S.byId.get(id)).filter(Boolean);
+  const best = (vals, low) => {
+    const nums = vals.filter(v => v != null);
+    if (nums.length < 2 || nums.every(v => v === nums[0])) return null;  // si son todos iguales, no hay mejor
+    return low ? Math.min(...nums) : Math.max(...nums);
+  };
+  const yes = v => (v === 1 || (v === 2 && S.state.useDesc) ? '<span class="yes">Sí</span>' : v === -1 ? '<span class="no">No</span>' : '<span class="dim">—</span>');
+  const rows = [
+    ['Precio', x => x.p, x => priceHTML(x), true],
+    ['USD por m²', x => x.m2, x => (x.m2 ? 'USD ' + fmt(x.m2) : null), true],
+    ['Vs. parecidos', x => x._c?.d, x => (x._c ? (x._c.d < 0 ? `${-x._c.d} % más barato` : x._c.d > 0 ? `${x._c.d} % más caro` : 'Igual') : null), true],
+    ['Expensas', x => x.ex, x => (x.ex ? '$ ' + fmt(x.ex) : null), true],
+    ['Barrio', null, x => placeHTML(x)],
+    ['Dirección', null, x => esc(x.a || '')],
+    ['Ambientes', x => x.am, x => x.am],
+    ['Dormitorios', x => x.do, x => x.do],
+    ['Baños', x => x.ba, x => (x.ba != null ? x.ba + (x.to ? ' + toilette' : '') : null)],
+    ['Sup. cubierta', x => x.sc, x => (x.sc ? fmt(x.sc) + ' m²' : null)],
+    ['Sup. total', x => x.st, x => (x.st ? fmt(x.st) + ' m²' : null)],
+    ['Antigüedad', x => (x.an == null || enObra(x) ? null : -x.an), x => (enObra(x) ? esc(x.eo) : x.an == null ? null : x.an === 0 ? 'A estrenar' : x.an + ' años')],
+    ['Disposición', null, x => x.di],
+    ['Orientación', null, x => (x.or ? ORIENT[x.or] : null)],
+    ['Cochera', null, x => (cocheras(x) ? 'Sí' : cocheras(x) === 0 ? 'No' : null)],
+    ['Datos para revisar', null, x => (x._q.length ? `<span class="no" title="${esc(x._q.join('\n'))}">${x._q.length === 1 ? '1 dato' : x._q.length + ' datos'}</span>` : 'Ninguno')],
+    ['Estado', null, x => (x.ev ? `<span class="no">${x.ev}</span>` : 'Disponible')],
+    ['Ruido de día', x => dayDb(x), x => (dayDb(x) ? noiseBand(dayDb(x)) : null), true],
+    ['Ruido de noche', x => x.rn, x => (x.rn ? noiseBand(x.rn) : null), true],
+    ['Inundación', null, x => (!hasSpot(x) ? null : isFlood(x) ? `<span class="no" title="${esc(floodText(x))}">Zona inundable</span>` : 'No')],
+    ['Boliches a 300 m', x => (!hasSpot(x) ? null : x.bo ? x.bo[0] : 0), x => (!hasSpot(x) ? null : x.bo && x.bo[0] ? `${x.bo[0]} (a ${fmt(x.bo[1])} m)` : 'Ninguno'), true],
+  ];
+  const featRows = ['apto_credito', 'balcon', 'terraza', 'patio', 'luminoso', 'lavadero', 'lavarropas', 'aire', 'calefaccion', 'pileta', 'sum', 'gimnasio', 'mascotas', 'apto_profesional']
+    .filter(k => S.meta.features.some(f => f.key === k) && xs.some(x => x.f[k] != null));
+  return `<h2 class="m-title">Comparar</h2>
+    <p class="m-lead">En verde, el mejor valor de cada fila.</p>
+    <div class="cmp-wrap"><table class="cmp-table">
+      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(x.ph[0])}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver detalle</button></th>`).join('')}</tr></thead>
+      <tbody>
+      ${rows.map(([label, val, show, low]) => {
+        const b = val ? best(xs.map(val), low) : null;
+        return `<tr><th>${label}</th>${xs.map(x => { const v = show(x); const win = b != null && val(x) === b; return `<td class="${win ? 'win' : ''}">${v == null || v === '' ? '<span class="dim">Sin dato</span>' : v}</td>`; }).join('')}</tr>`;
+      }).join('')}
+      ${featRows.map(k => `<tr><th>${esc(featLabel(k))}</th>${xs.map(x => `<td>${yes(x.f[k])}</td>`).join('')}</tr>`).join('')}
+      <tr><th>Publicado en</th>${xs.map(x => `<td>${x.s.map(s => `<a href="${esc(safeUrl(s[1]))}" target="_blank" rel="noopener">${esc(S.meta.sources[s[0]] || s[0])}</a>`).join(', ')}</td>`).join('')}</tr>
+      <tr><th>Mi nota</th>${xs.map(x => `<td class="note-cell">${esc(markFor(x).note || '')}</td>`).join('')}</tr>
+      </tbody></table></div>`;
+}
+
+// ----------------------------------------------------------------------------
+// Ventanas: ayuda, ajustes, comparación
+// ----------------------------------------------------------------------------
+function openModal(html, cls = '') {
+  $('#modal').className = 'modal ' + cls;
+  $('#modalBody').innerHTML = html;
+  $('#modalBg').hidden = false;
+  $('#modalClose').focus();
+}
+function closeModal() { $('#modalBg').hidden = true; $('#modalBody').innerHTML = ''; }
+
+// La búsqueda automática se consulta aparte (está en el flujo de GitHub Actions)
+function schedHTML(sc) {
+  if (!sc) return '<p class="hint">Consultando la búsqueda automática…</p>';
+  if (!sc.supported) return '<p class="hint">No se pudo leer la búsqueda automática.</p>';
+  return `<div class="sch-time">
+      <label class="toggle"><input type="checkbox" id="schOn"${sc.enabled ? ' checked' : ''}> Buscar sola todos los días a las</label>
+      <input type="time" id="schTime" value="${esc(sc.hora || '09:00')}" aria-label="Hora de la búsqueda automática">
+    </div>
+    <p class="hint">Busca GitHub: no hace falta tener la página abierta ni la compu prendida. Puede arrancar hasta media hora después de esa hora.</p>`;
+}
+
+async function loadSched() {
+  try { S.sched = await J().programa(); } catch (e) { S.sched = S.sched || { supported: false }; }
+  const box = $('#schBox');
+  if (box && !box.contains(document.activeElement)) box.innerHTML = schedHTML(S.sched);
+}
+
+function openSettings() {
+  openModal(`<h2 class="m-title">Ajustes</h2><div class="settings" id="settingsBody">${settingsHTML()}</div>`);
+  loadSched();
+  window.Jacaranda.cuenta.mostrar($('#cuentaBox'));
+}
+
+// "hoy", "ayer", "hace 3 días"
+const daysText = iso => { const d = daysSince(iso.slice(0, 10)); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+
+function settingsHTML() {
+  const full = S.meta.completa || {}, seen = seenCount();
+  const where = `los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(partidosLabel())}` : ''}`;
+  return `
+    <section>
+      <h3>Buscar novedades</h3>
+      <div class="sch-time"><label for="capVal">Departamentos de hasta USD</label><input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 110000)}" autocomplete="off"><button class="primary small" id="capSave">Guardar</button></div>
+      <p class="hint">Busca en ${where}. Con un tope más alto trae más departamentos, pero cada búsqueda tarda más; los que entran por subirlo no se marcan como nuevos. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El tope es el mismo para todos los perfiles.</p>
+      <div id="schBox">${schedHTML(S.sched)}</div>
+      <p class="hint">Cada búsqueda es rápida: en Zonaprop y Argenprop lee solo hasta donde empiezan los avisos que ya conoce. Cada ${full.cada || 3} días hace sola una <b>búsqueda completa</b>, que además saca los avisos que ya no están publicados y ve los cambios de precio de los viejos. ${full.ultima ? `La última fue ${daysText(full.ultima)}.` : 'La próxima búsqueda va a ser completa.'}</p>
+      <button class="ghost small" id="fullSearch"${S.running ? ' disabled' : ''}>Hacer una búsqueda completa ahora</button>
+      <details class="more-b">
+        <summary>Volver a bajar los datos</summary>
+        <div class="row-btns"><button class="ghost small" id="redoDetails"${S.running ? ' disabled' : ''}>Volver a bajar las fichas</button><button class="danger small" id="wipeAll"${S.running ? ' disabled' : ''}>Borrar todo y bajarlo de nuevo</button></div>
+        <p class="hint">Los dos empiezan una búsqueda. <b>Volver a bajar las fichas</b> sirve si ves fotos o datos viejos: la lista sigue igual mientras las renueva (tarda más que de costumbre). <b>Borrar todo</b> baja todo de nuevo (media hora o más) y esa vez nada se marca como nuevo. En los dos casos se mantienen los favoritos, las notas y los perfiles.</p>
+      </details>
+    </section>
+    <section>
+      <h3>Perfil “${esc(S.profile)}”</h3>
+      <p class="hint">Cada perfil tiene sus propios filtros, favoritos y notas. Con la lista de arriba, al lado de “Jacarandá”, podés mirar el de otra persona.</p>
+      <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste” (en esta compu): ${seen === 1 ? 'hay 1' : `hay ${fmt(seen)}`}.</p>
+      <button class="ghost small" id="clearSeen"${seen ? '' : ' disabled'}>Marcar todos como no vistos</button>
+    </section>
+    <section id="cuentaBox"></section>
+    <section>
+      <h3>Apariencia</h3>
+      <div class="radios">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
+      <p class="hint">También se cambia con el botón de la luna o el sol, arriba. Se recuerda en esta compu.</p>
+    </section>
+`;
+}
+
+async function saveCap() {
+  const el = $('#capVal'), cap = Number(el.value.replace(/\D/g, ''));
+  if (!(cap >= 20000 && cap <= 5000000)) { toast('Tiene que estar entre USD 20.000 y USD 5.000.000', 5000); return; }
+  const j = await attempt(() => J().guardarTope(cap));
+  if (!j.ok) { toast(j.error || 'No se pudo guardar', 5000); return; }
+  S.meta.precio_max = cap;
+  el.value = fmt(cap);
+  toast(`Listo: “Buscar novedades” trae departamentos de hasta USD ${fmt(cap)}${S.running ? ' (desde la próxima búsqueda; la de ahora sigue con el tope anterior)' : ''}`, 6000);
+}
+
+async function clearData(mode, btn) {
+  if (mode === 'todo') {
+    const ok = prompt(`Esto borra los ${fmt(S.items.length)} departamentos y empieza una búsqueda que baja todo de nuevo (media hora o más). `
+      + 'Hasta que termine, la lista sigue como está, y esta vez nada se marca como nuevo. Los favoritos, las notas y los perfiles se mantienen.\n\nPara confirmar, escribí BORRAR:');
+    if ((ok || '').trim().toUpperCase() !== 'BORRAR') { if (ok != null) toast('No se borró nada'); return; }
+  } else if (!confirm('¿Volver a bajar todas las fichas? Empieza una búsqueda que las renueva (tarda más que de costumbre); mientras tanto, la lista sigue como está. Los favoritos, las notas y los perfiles se mantienen.')) return;
+  btn.disabled = true;
+  if (!(await startUpdate(true, mode))) { btn.disabled = false; return; }
+  closeModal();
+  toast(mode === 'todo' ? 'Listo: empezó la búsqueda que borra todo y lo baja de nuevo.' : 'Listo: empezó la búsqueda que vuelve a bajar las fichas.', 6000);
+}
+
+async function saveSchedule() {
+  const enabled = $('#schOn').checked, hora = $('#schTime').value || '09:00';
+  const j = await attempt(async () => ({ sched: await J().guardarPrograma(enabled, hora) }));
+  if (j.ok) S.sched = j.sched;
+  toast(j.ok ? (enabled ? `Listo: busca novedades sola todos los días a las ${hora}` : 'Listo: la búsqueda automática quedó apagada') : (j.error || 'No se pudo guardar'), 4500);
+}
+
+function setFavView(on) {
+  S.favView = on;
+  refresh();
+  if (on && !S.favN) toast('Todavía no tenés favoritos: tocá el ♡ de un departamento para guardarlo');
+}
+
+function wireExtras() {
+  $('#favBtn').addEventListener('click', () => setFavView(!S.favView));
+  $('#wizardBtn').addEventListener('click', () => openWizard(false));
+  $('#themeBtn').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
+  applyTheme();
+  $('#activeFilters').addEventListener('click', e => { if (e.target.closest('[data-favexit]')) setFavView(false); });
+  // Tocar un filtro mientras se ven los favoritos vuelve a la búsqueda (si no, el cambio no se vería)
+  const leaveFav = e => { if (S.favView && e.target.closest('button, input, select, label')) { S.favView = false; } };
+  $('#filters').addEventListener('click', leaveFav, true);
+  $('#filters').addEventListener('input', leaveFav, true);
+  $('#presetMenu').addEventListener('click', e => {
+    const b = e.target.closest('[data-preset]');
+    if (!b || b.disabled) return;
+    $('#presetMenu').open = false;
+    if (b.dataset.preset === 'save') savePreset();
+    else if (b.dataset.preset === 'load') loadPreset();
+    else if (confirm('¿Borrar tus filtros guardados? Los filtros de ahora no cambian.')) {
+      delete S.state.preset; delete S.state.presetAt; saveState(); renderPresetMenu(); toast('Filtros guardados borrados');
+    }
+  });
+  $('#quick').addEventListener('click', e => {
+    const b = e.target.closest('[data-quick]');
+    if (!b) return;
+    const q = QUICK.find(k => k.id === b.dataset.quick);
+    q.set(S.state, !q.on(S.state));
+    renderFilters();
+    saveState();
+    refresh();
+  });
+  $('#compareBar').addEventListener('click', e => {
+    const u = e.target.closest('[data-uncmp]');
+    if (u) { toggleCompare(u.dataset.uncmp); return; }
+    if (e.target.closest('#cmpClear')) { const ids = [...S.state.compare]; S.state.compare = []; saveState(); ids.forEach(rerenderCard); renderCompareBar(); return; }
+    if (e.target.closest('#cmpOpen')) openModal(compareHTML(), 'wide');
+  });
+  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#modalClose').addEventListener('click', closeModal);
+  $('#modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') closeModal(); });
+  $('#modalBody').addEventListener('click', async e => {
+    const o = e.target.closest('[data-open]');
+    if (o) { closeModal(); openDetail(o.dataset.open); return; }
+    if (e.target.closest('#capSave')) { saveCap(); return; }
+    if (e.target.closest('#fullSearch')) { closeModal(); startUpdate(true); return; }
+    if (e.target.closest('#clearSeen')) {
+      const n = seenCount();
+      if (!confirm(`¿Marcar ${n === 1 ? 'el departamento que abriste' : `los ${fmt(n)} departamentos que abriste`} como no vistos?`)) return;
+      S.seen.clear();
+      store('vistos:' + S.profile, '[]');
+      closeModal();
+      resetMarkers();
+      refresh();
+      toast('Listo: ningún departamento figura como visto');
+      return;
+    }
+    const del = e.target.closest('#redoDetails, #wipeAll');
+    if (del) clearData(del.id === 'wipeAll' ? 'todo' : 'fichas', del);
+  });
+  $('#modalBody').addEventListener('change', e => {
+    if (e.target.id === 'schOn' || e.target.id === 'schTime') saveSchedule();
+    if (e.target.name === 'tema') setTheme(e.target.value);
+    else if (e.target.id === 'capVal') { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; }
+  });
+  $('#modalBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'capVal') saveCap(); });
+  document.addEventListener('click', e => {
+    for (const m of $$('details.menu[open]')) if (!m.contains(e.target) || e.target.closest('.menu-pop button')) m.open = false;
+  });
+}
+
+// Arranca después de entrar con usuario y contraseña (js/principal.js)
+window.Jacaranda.listo.then(boot);

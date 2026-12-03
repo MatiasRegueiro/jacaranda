@@ -1,0 +1,379 @@
+"""Base de datos SQLite de Jacarandá.
+
+Avisos, historial de precios y corridas. Las marcas de cada perfil se
+copian acá desde el repositorio de datos al empezar cada corrida (las
+escribe la página).
+"""
+
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime
+
+from .common import DB_PATH, now_iso
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS listings(
+  uid TEXT PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  url TEXT,
+  list_json TEXT,
+  detail_json TEXT,
+  detail_at TEXT,
+  detail_error TEXT,
+  detail_tries INTEGER DEFAULT 0,
+  first_seen TEXT,
+  last_seen TEXT,
+  first_run INTEGER,
+  last_run INTEGER,
+  active INTEGER DEFAULT 1,
+  gone_at TEXT,
+  norm_json TEXT,
+  cluster TEXT,
+  -- cambió desde la última normalización (se recalcula solo lo que cambió)
+  dirty INTEGER DEFAULT 1,
+  -- búsqueda (barrio o zona del portal) en la que apareció por última vez
+  seg TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_listings_source ON listings(source, active);
+CREATE INDEX IF NOT EXISTS ix_listings_cluster ON listings(cluster);
+CREATE TABLE IF NOT EXISTS geocache(  -- dirección -> coordenadas (o NULL si no se encontró)
+  q TEXT PRIMARY KEY,
+  lat REAL,
+  lng REAL,
+  at TEXT
+);
+CREATE TABLE IF NOT EXISTS prices(
+  uid TEXT NOT NULL,
+  day TEXT NOT NULL,
+  price REAL,
+  currency TEXT,
+  PRIMARY KEY(uid, day)
+);
+CREATE TABLE IF NOT EXISTS runs(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  started TEXT,
+  finished TEXT,
+  status TEXT,
+  stats TEXT
+);
+CREATE TABLE IF NOT EXISTS source_runs(
+  run INTEGER,
+  source TEXT,
+  complete INTEGER,
+  seen INTEGER,
+  total INTEGER,
+  new INTEGER,
+  PRIMARY KEY(run, source)
+);
+CREATE TABLE IF NOT EXISTS marks(
+  profile TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  fav INTEGER DEFAULT 0,
+  discard INTEGER DEFAULT 0,
+  visited INTEGER DEFAULT 0,
+  contacted INTEGER DEFAULT 0,
+  note TEXT,
+  updated TEXT,
+  PRIMARY KEY(profile, uid)
+);
+CREATE TABLE IF NOT EXISTS meta(
+  k TEXT PRIMARY KEY,
+  v TEXT
+);
+-- m² promedio en dólares de los avisos de cada día, por barrio y segmento
+-- (seg: "2u" = 2 ambientes usados, "1e" = 1 ambiente a estrenar…)
+CREATE TABLE IF NOT EXISTS m2_hist(
+  day TEXT NOT NULL,
+  barrio TEXT NOT NULL,
+  seg TEXT NOT NULL,
+  n INTEGER,
+  prom REAL,
+  PRIMARY KEY(day, barrio, seg)
+);
+"""
+
+
+_schema_ok = False
+
+
+def connect():
+    """Abre la base (y la actualiza la primera vez)."""
+    global _schema_ok
+    con = sqlite3.connect(DB_PATH, timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA synchronous=NORMAL")
+    if not _schema_ok:  # una vez por proceso alcanza (el servidor abre una conexión por pedido)
+        con.executescript(SCHEMA)
+        cols = {r[1] for r in con.execute("PRAGMA table_info(listings)")}
+        # bases de versiones anteriores
+        for col, kind in (
+            ("dirty", "INTEGER DEFAULT 1"),
+            ("seg", "TEXT"),
+        ):
+            if col not in cols:
+                con.execute(f"ALTER TABLE listings ADD COLUMN {col} {kind}")
+        con.execute("CREATE INDEX IF NOT EXISTS ix_listings_seg ON listings(source, seg, active)")
+        con.commit()
+        _schema_ok = True
+    return con
+
+
+@contextmanager
+def tx(con):
+    """Transacción: se guarda todo junto o nada."""
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+
+
+def meta_get(con, k, default=None):
+    """Lee un valor guardado en la tabla meta."""
+    r = con.execute("SELECT v FROM meta WHERE k=?", (k,)).fetchone()
+    return json.loads(r["v"]) if r else default
+
+
+def meta_set(con, k, v):
+    """Guarda un valor en la tabla meta."""
+    con.execute(
+        "INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v",
+        (k, json.dumps(v, ensure_ascii=False)),
+    )
+
+
+def start_run(con):
+    """Registra el comienzo de una corrida."""
+    cur = con.execute("INSERT INTO runs(started,status) VALUES(?,?)", (now_iso(), "corriendo"))
+    con.commit()
+    return cur.lastrowid
+
+
+def finish_run(con, run_id, status, stats):
+    """Registra el final de una corrida."""
+    con.execute(
+        "UPDATE runs SET finished=?, status=?, stats=? WHERE id=?",
+        (now_iso(), status, json.dumps(stats, ensure_ascii=False), run_id),
+    )
+    meta_set(con, "data_version", now_iso())
+    con.commit()
+
+
+def upsert_list_item(con, run_id, item, baseline=False, seg=None):
+    """Guarda un aviso visto en un listado.
+
+    Devuelve 'nuevo', 'base', 'baja', 'precio' o None.
+
+    baseline=True: es la primera vez que se recorre ese barrio; no se lo
+    marca como "nuevo". seg: la búsqueda (barrio o zona) donde apareció;
+    sirve para saber qué avisos dejaron de estar.
+    """
+    src, sid = item["source"], item["id"]
+    uid = f"{src[:2]}:{sid}"
+    row = con.execute("SELECT uid, list_json, active FROM listings WHERE uid=?", (uid,)).fetchone()
+    payload = json.dumps(item, ensure_ascii=False)
+    day = now_iso()  # fecha y hora: dos corridas el mismo día no se pisan
+    result = None
+    if row is None:
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, url, list_json, first_seen, last_seen, "
+            "first_run, last_run, active, seg) VALUES(?,?,?,?,?,?,?,?,?,1,?)",
+            (
+                uid,
+                src,
+                sid,
+                item.get("url"),
+                payload,
+                day,
+                day,
+                0 if baseline else run_id,
+                run_id,
+                seg,
+            ),
+        )
+        result = "base" if baseline else "nuevo"
+    else:
+        changed = row["list_json"] != payload or not row["active"]
+        sql = (
+            "UPDATE listings SET url=?, list_json=?, last_seen=?, last_run=?, active=1, "
+            "gone_at=NULL, "
+            "seg=COALESCE(?, seg), dirty=dirty+? WHERE uid=?"
+        )
+        con.execute(sql, (item.get("url"), payload, day, run_id, seg, 1 if changed else 0, uid))
+    price = item.get("price")
+    if price:
+        last = con.execute(
+            "SELECT price, currency FROM prices WHERE uid=? ORDER BY day DESC LIMIT 1", (uid,)
+        ).fetchone()
+        if (
+            last is None
+            or last["price"] != price
+            or (last["currency"] or "") != (item.get("currency") or "")
+        ):
+            con.execute(
+                "INSERT OR REPLACE INTO prices(uid,day,price,currency) VALUES(?,?,?,?)",
+                (uid, day, price, item.get("currency")),
+            )
+            if last is not None and result is None:
+                result = "baja" if price < (last["price"] or 0) else "precio"
+    return result
+
+
+def details_plan(con, source, only_with_price=False, refresh_days=120, refresh_max=300):
+    """Fichas para bajar de un portal, en orden.
+
+    Primero las que no tienen ficha (las de avisos únicos antes que las
+    de avisos que también están en otro portal), después algunas viejas
+    para refrescar. Se saltean los avisos cuyo departamento ya tiene
+    ficha en otro portal; una vieja se refresca salvo que otro portal
+    tenga una reciente. Devuelve (lista, uids salteados).
+    """
+    cutoff = f"-{int(refresh_days)} days"
+    rows = con.execute(
+        """SELECT l.uid, l.url, l.detail_at IS NOT NULL AS has,
+                  EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
+                         AND o.source <> l.source AND o.active = 1) AS dup,
+                  EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
+                         AND o.source <> l.source AND o.active = 1
+                         AND o.detail_at IS NOT NULL) AS covered,
+                  EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
+                         AND o.source <> l.source AND o.active = 1
+                         AND o.detail_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?))
+                    AS fresh
+           FROM listings l
+           WHERE l.source=? AND l.active=1 AND l.detail_tries < 3
+             AND (l.detail_at IS NULL
+                  OR l.detail_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?))
+             AND (? = 0
+                  OR COALESCE(CAST(json_extract(l.list_json, '$.price') AS REAL), 0) >= 1000)
+           ORDER BY (l.detail_at IS NOT NULL), l.first_seen DESC""",
+        (cutoff, source, cutoff, 1 if only_with_price else 0),
+    ).fetchall()
+    new = [r for r in rows if not r["has"] and not r["covered"]]
+    old = [r for r in rows if r["has"] and not r["fresh"]][:refresh_max]
+    # los únicos primero: los duplicados quizás los cubre otro portal
+    # mientras tanto
+    new.sort(key=lambda r: r["dup"])
+    skipped = [r["uid"] for r in rows if r["covered"] and not r["has"]]
+    return [(r["uid"], r["url"]) for r in new + old], skipped
+
+
+def covered_elsewhere(con, uids):
+    """Avisos cuyo departamento ya tiene ficha en otro portal."""
+    if not uids:
+        return set()
+    q = ",".join("?" * len(uids))  # solo signos "?": los datos van aparte
+    return {
+        r[0]
+        for r in con.execute(
+            f"""SELECT l.uid FROM listings l
+                WHERE l.uid IN ({q}) AND l.detail_at IS NULL AND EXISTS(
+                  SELECT 1 FROM listings o WHERE o.cluster = l.cluster
+                  AND o.source <> l.source AND o.active = 1 AND o.detail_at IS NOT NULL)""",  # nosec B608
+            uids,
+        )
+    }
+
+
+def drop_stale_details(con, uids):
+    """Olvida las fichas viejas de avisos que se saltearon.
+
+    Después de "Volver a bajar las fichas", un aviso cuyo departamento
+    ya tiene ficha nueva en otro portal no se baja de nuevo: su ficha
+    vieja se descarta para que no mezcle fotos o datos viejos.
+    """
+    for i in range(0, len(uids), 500):
+        part = uids[i : i + 500]
+        q = ",".join("?" * len(part))  # solo signos "?": los datos van aparte
+        con.execute(
+            f"UPDATE listings SET detail_json=NULL, dirty=dirty+1 WHERE uid IN ({q}) "  # nosec B608
+            "AND detail_at IS NULL AND detail_json IS NOT NULL",
+            part,
+        )
+
+
+def days_since(iso):
+    """Días que pasaron desde una fecha."""
+    try:
+        return (datetime.now() - datetime.fromisoformat(str(iso)[:19])).total_seconds() / 86400
+    except Exception:
+        return 9999
+
+
+def save_detail(con, uid, det):
+    """Guarda la ficha de un aviso (o el error al bajarla)."""
+    if det and det.get("ok"):
+        con.execute(
+            "UPDATE listings SET detail_json=?, detail_at=?, detail_error=NULL, detail_tries=0, "
+            "dirty=dirty+1 WHERE uid=?",
+            (json.dumps(det, ensure_ascii=False), now_iso(), uid),
+        )
+    elif det and det.get("gone"):
+        con.execute(
+            "UPDATE listings SET active=0, gone_at=?, detail_error='baja' WHERE uid=?",
+            (now_iso(), uid),
+        )
+    else:
+        err = (det or {}).get("error", "sin respuesta")
+        con.execute(
+            "UPDATE listings SET detail_error=?, detail_tries=detail_tries+1 WHERE uid=?",
+            (err, uid),
+        )
+
+
+def sync_marks(con, profiles):
+    """Copia las marcas de los perfiles (las guarda la página).
+
+    profiles: {nombre: {uid: {fav, discard, visited, contacted, note,
+    updated}}}. Sirven para no perder de vista los avisos marcados
+    aunque dejen de publicarse.
+    """
+    rows = [
+        (
+            name,
+            str(uid),
+            1 if m.get("fav") else 0,
+            1 if m.get("discard") else 0,
+            1 if m.get("visited") else 0,
+            1 if m.get("contacted") else 0,
+            (m.get("note") or None) if isinstance(m.get("note"), str) else None,
+            str(m.get("updated") or ""),
+        )
+        for name, marks in profiles.items()
+        for uid, m in (marks or {}).items()
+        if isinstance(m, dict)
+    ]
+    with tx(con):
+        con.execute("DELETE FROM marks")
+        con.executemany("INSERT OR REPLACE INTO marks VALUES(?,?,?,?,?,?,?,?)", rows)
+
+
+def clear_downloads(con, everything=False):
+    """Borra lo bajado de los portales.
+
+    Favoritos y notas se mantienen. everything=False: las
+    fichas se vuelven a bajar en la próxima búsqueda; mientras tanto se
+    sigue usando la que había, así la lista no pierde fotos ni datos.
+    everything=True: avisos y fichas; la próxima búsqueda empieza de
+    cero sin marcar todo como "nuevo".
+    """
+    with tx(con):
+        if everything:
+            con.execute("DELETE FROM listings")
+            con.execute("DELETE FROM prices")
+            con.execute("DELETE FROM source_runs")
+            # la próxima búsqueda es completa y nada se marca como
+            # "nuevo"
+            con.execute(
+                "DELETE FROM meta WHERE k LIKE 'barrios_%' OR k LIKE 'baseline_%' OR k LIKE "
+                "'completa_%' OR k LIKE 'tope_%' OR k LIKE 'segok_%'"
+            )
+        else:
+            con.execute("UPDATE listings SET detail_at=NULL, detail_error=NULL, detail_tries=0")
+        meta_set(con, "data_version", now_iso())
+    if everything:
+        con.execute("VACUUM")

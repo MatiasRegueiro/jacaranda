@@ -1,0 +1,395 @@
+"""La lista de departamentos que muestra la página.
+
+También guarda una copia en disco para abrir al instante.
+
+Un elemento por departamento: los avisos del mismo departamento en
+distintos portales van juntos. Armarla lleva unos segundos (lee y
+combina todas las fichas), así que se guarda en data/cache/ ya
+comprimida; al abrir el programa se usa esa copia si los datos no
+cambiaron desde que se armó.
+"""
+
+import json
+import re
+from collections import Counter, defaultdict
+from datetime import date
+
+from . import db as dbm
+from .common import SOURCES
+from .normalize import FEATURES, fold
+
+SRC_ORDER = {"zonaprop": 0, "argenprop": 1, "cabaprop": 2, "mercadolibre": 3}
+SCALARS = [
+    "title",
+    "address",
+    "barrio",
+    "zona",
+    "comuna",
+    "lat",
+    "lng",
+    "ambientes",
+    "dormitorios",
+    "banos",
+    "toilettes",
+    "cocheras",
+    "sup_cubierta",
+    "sup_total",
+    "antiguedad",
+    "disposicion",
+    "orientacion",
+    "subtipo",
+    "estado_obra",
+    "posesion",
+    "expensas_ars",
+    "publisher",
+]
+# en la lista van por número (pesa menos)
+FEAT_IDX = {k: str(i) for i, (k, *_) in enumerate(FEATURES)}
+
+
+def rnd(v, d=0):
+    """Redondea los decimales que no hacen falta.
+
+    85000.0 -> 85000; las coordenadas, a 6 decimales (~10 cm).
+    """
+    if not isinstance(v, float):
+        return v
+    return round(v) if d == 0 else round(v, d)
+
+
+def common_prefix(strs):
+    """Parte inicial que comparten todos los textos.
+
+    Alcanza con comparar el menor y el mayor alfabéticamente.
+    """
+    a, b = min(strs), max(strs)
+    i = 0
+    while i < min(len(a), len(b)) and a[i] == b[i]:
+        i += 1
+    return a[:i]
+
+
+def pack_photos(photos):
+    """Compacta las direcciones de las fotos.
+
+    Manda una sola vez la parte de la dirección que comparten las fotos.
+
+    Queda ["https://.../720x532/", "1.jpg", "2.jpg"]; la página lo
+    reconoce porque el primero termina en "/".
+    """
+    photos = [p.replace("?isFirstImage=true", "") for p in photos]
+    if len(photos) < 2:
+        return photos or None
+    common = common_prefix(photos)
+    common = common[: common.rfind("/") + 1]
+    return [common] + [p[len(common) :] for p in photos] if len(common) > 20 else photos
+
+
+def safe_url(url):
+    """Deja pasar solo direcciones web comunes.
+
+    Solo direcciones web comunes (nada de "javascript:" u otros esquemas
+    en los enlaces de la página).
+    """
+    return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
+
+
+def completeness(n):
+    """Cuántos datos trae una ficha.
+
+    Sirve para tomar primero los datos de la más completa.
+    """
+    filled = sum(1 for k in SCALARS if n.get(k) not in (None, ""))
+    return filled + len(n.get("features") or {}) * 0.2 + (3 if n.get("lat") else 0)
+
+
+def merge_features(recs):
+    """Características del departamento según todos los portales.
+
+    Alcanza con que un portal lo diga (cada portal carga cosas
+    distintas). Si un portal dice que sí y otro que no, queda "dudoso"
+    (3) y no cuenta como que lo tiene.
+    """
+    feats = {}
+    for _, n in recs:
+        for k, v in (n.get("features") or {}).items():
+            cur = feats.get(k)
+            if cur is None:
+                feats[k] = v
+            elif {cur, v} == {1, -1} or cur == 3:
+                feats[k] = 3
+            elif v == 1 or (v == -1 and cur == 2):
+                feats[k] = v
+    return feats
+
+
+def price_drop(hist):
+    """Cuánto bajó el último precio en dólares.
+
+    (porcentaje, día, precio anterior) si el último precio en dólares
+    bajó; si no, None.
+    """
+    h = [(d, p) for d, p, c in hist if (c or "").upper() in ("USD", "U$S") and p and p >= 1000]
+    if len(h) < 2 or h[-1][1] >= h[-2][1]:
+        return None
+    prev = max(p for _, p in h[:-1])
+    pct = (prev - h[-1][1]) / prev
+    return (pct, h[-1][0], prev) if pct > 0.004 else None
+
+
+def build(con, env=None):
+    """Arma la lista.
+
+    Devuelve (elementos, textos para buscar por palabra: {id: texto sin
+    normalizar}).
+    """
+    rows = con.execute(
+        "SELECT uid, source, url, norm_json, first_seen, first_run, cluster, active, gone_at FROM "
+        "listings "
+        "WHERE (active=1 OR uid IN (SELECT uid FROM marks)) AND norm_json IS NOT NULL"
+    ).fetchall()
+    favs = {r[0] for r in con.execute("SELECT uid FROM marks WHERE fav=1")}
+    hist = defaultdict(list)
+    for r in con.execute("SELECT uid, day, price, currency FROM prices ORDER BY day"):
+        hist[r["uid"]].append((r["day"], r["price"], r["currency"]))
+    base = {s: dbm.meta_get(con, f"baseline_{s}") for s in SOURCES}
+    groups = defaultdict(list)
+    for r in rows:
+        groups[r["cluster"] or r["uid"]].append(r)
+
+    out, texts = [], {}
+    for cid, members in groups.items():
+        live = [r for r in members if r["active"]]
+        gone = None
+        if not live:  # ya no está publicado en ningún portal: solo se muestra si es un favorito
+            if not any(r["uid"] in favs for r in members):
+                continue
+            live = members
+            gone = max(r["gone_at"] or "" for r in members)[:10] or "?"
+        recs = [(r, json.loads(r["norm_json"])) for r in live]
+        recs.sort(key=lambda x: (-completeness(x[1]), SRC_ORDER.get(x[0]["source"], 9)))
+        # todos los avisos del grupo, también los dados de baja: las
+        # marcas (favorito, nota) están en cualquiera
+        uids = [r["uid"] for r, _ in recs] + [r["uid"] for r in members if r not in live]
+        item = _item(cid, uids, recs, hist, base, gone)
+        if env and item["la"] is not None and item.get("cm"):
+            # ruido, riesgo hídrico, arroyo y boliches: son mapas de
+            # la Ciudad, en Vicente López y San Isidro no hay datos
+            item.update(env.at(item["la"], item["lo"]))
+        out.append(item)
+        m = recs[0][1]
+        texts[cid] = " ".join(
+            filter(
+                None,
+                [
+                    m.get("title"),
+                    m.get("address"),
+                    m.get("barrio"),
+                    m.get("zona"),
+                    m.get("publisher"),
+                    *(n.get("description") or "" for _, n in recs),
+                ],
+            )
+        )
+    canonical_zones(out)
+    # sin datos vacíos
+    out = [{k: v for k, v in it.items() if v is not None and v is not False} for it in out]
+    return out, texts
+
+
+# Palabras que no cambian una zona y abreviaturas comunes
+ZONE_STOP = frozenset({"de", "del", "la", "las", "los", "el", "y"})
+ZONE_ABBR = {"gral": "general", "pque": "parque", "sta": "santa"}
+
+
+def zone_words(name):
+    """Palabras de una zona, sin acentos ni orden ni relleno.
+
+    "Microcentro / Centro" y "Centro / Microcentro" dan lo mismo.
+    """
+    ws = {ZONE_ABBR.get(w, w) for w in re.findall(r"[a-z0-9]+", fold(name))}
+    return tuple(sorted(ws - ZONE_STOP))
+
+
+def canonical_zones(items):
+    """Una sola forma de escribir cada zona.
+
+    - Con y sin tilde, mayúsculas u otro orden es la misma zona
+      ("Árboris La Horqueta" y "Arboris La Horqueta").
+    - Un barrio oficial escrito de otra forma ("San Cristobal", "Boca",
+      "Pompeya", "Villa Gral. Mitre") es ese barrio, no una zona.
+    - "Barrio Naón" y "Naón" son la misma zona.
+    - El barrio pegado a una zona que ya existe y queda en ese barrio
+      ("Palermo Las Cañitas", "Balvanera Once") es esa zona.
+    Entre las formas de una misma zona queda la que tiene tildes y, si
+    empatan, la más usada.
+    """
+    from .geo import COMUNA_DE, PARTIDOS
+
+    official = {zone_words(b): b for b in (*COMUNA_DE, *PARTIDOS)}
+    variants, where = defaultdict(Counter), defaultdict(Counter)
+    for it in items:
+        if it.get("zo"):
+            k = zone_words(it["zo"])
+            variants[k][it["zo"]] += 1
+            where[k][it.get("b")] += 1
+    # "Barrio Naón" con "Naón" (solo si existen las dos)
+    alias = {}
+    for k in variants:
+        if k and k[0] == "barrio" and k[1:] in variants:
+            alias[k[1:]] = k
+    for short, long in alias.items():
+        variants[long].update(variants[short])
+        where[long].update(where[short])
+    accents = lambda z: sum(1 for ch in z if ord(ch) > 127)  # noqa: E731
+    best = {
+        k: max(c, key=lambda z: (accents(z), c[z], z != z.lower(), z)) for k, c in variants.items()
+    }
+
+    def resolve(k):
+        k = alias.get(k, k)
+        if not k:
+            return None
+        if k in official:
+            return official[k]
+        hits = [b for ok, b in official.items() if set(k) <= set(ok)]
+        if len(hits) == 1:
+            return hits[0]
+        for ok, b in official.items():
+            rest = tuple(sorted(set(k) - set(ok)))
+            rest = alias.get(rest, rest)
+            if (
+                set(ok) < set(k)
+                and rest in best
+                and rest not in official
+                and where[rest].most_common(1)[0][0] == b
+            ):
+                return best[rest]
+        return best[k]
+
+    name = {k: resolve(k) for k in variants}
+    for it in items:
+        if it.get("zo"):
+            it["zo"] = name[zone_words(it["zo"])]
+
+
+def _item(cid, uids, recs, hist, base, gone):
+    """Un departamento para la página, con claves cortas.
+
+    La página completa las claves al recibirlas.
+    """
+    m = {k: next((n.get(k) for _, n in recs if n.get(k) not in (None, "")), None) for k in SCALARS}
+    feats = merge_features(recs)
+    srcs, prices, drop = [], [], None
+    for r, n in recs:
+        pu = n.get("price_usd")
+        cur = "USD" if pu else (n.get("currency") or "")
+        srcs.append([r["source"], safe_url(r["url"]), rnd(pu or n.get("price")), cur])
+        if pu:
+            only_anticipo = n.get("anticipo_usd") and pu == n["anticipo_usd"]
+            # gana un precio publicado completo; después un total
+            # estimado; último, uno que es solo el anticipo
+            prices.append((2 if only_anticipo else 1 if n.get("total_estimado") else 0, pu, n))
+        d = price_drop(hist.get(r["uid"], []))
+        if d and (drop is None or d[0] > drop[0]):
+            drop = d
+    best = min(prices, key=lambda x: (x[0], x[1])) if prices else None
+    price, pn = (best[1], best[2]) if best else (None, {})
+    sin_total = bool(best and best[0] == 2)
+    aq = None
+    if pn.get("anticipo_usd"):  # el aviso publica solo el anticipo de un pozo
+        aq = [pn["anticipo_usd"], "" if sin_total else ("e" if pn.get("total_estimado") else "t")]
+    ventas = {n.get("estado_venta") for _, n in recs}
+    sup = m.get("sup_cubierta") or m.get("sup_total")
+    photos = []  # las primeras fotos para la tarjeta; el detalle pide todas aparte
+    for _, n in recs:
+        for p in n.get("photos") or []:
+            if safe_url(p) and p not in photos and len(photos) < 4:
+                photos.append(p)
+    pub = min((n.get("published_at") for _, n in recs if n.get("published_at")), default=None)
+    first = min(r["first_seen"] for r, _ in recs)
+    is_new = is_new_dept(recs, base, pub, first)
+    a_estrenar = m.get("estado_obra") == "Terminado" and m.get("antiguedad") == 0
+    # el punto del mapa: mejor el que da un portal que uno ubicado por
+    # la dirección; el barrio, el de ese mismo punto
+    located = next(
+        (n for _, n in recs if n.get("lat") is not None and not n.get("coord_aprox")), None
+    ) or next((n for _, n in recs if n.get("lat") is not None), {})
+    if located.get("barrio_geo"):
+        m["barrio"], m["comuna"] = located.get("barrio"), located.get("comuna")
+    return {
+        "id": cid,
+        "u": uids if uids != [cid] else None,
+        "s": srcs,
+        "t": m.get("title") or "",
+        "p": rnd(price),
+        "pc": None if price else (srcs[0][2], srcs[0][3]),
+        "ex": m.get("expensas_ars"),
+        "b": m.get("barrio"),
+        "zo": m.get("zona"),
+        "cm": m.get("comuna"),
+        "a": m.get("address"),
+        "la": rnd(located.get("lat"), 6),
+        "lo": rnd(located.get("lng"), 6),
+        "am": m.get("ambientes"),
+        "do": m.get("dormitorios"),
+        "ba": m.get("banos"),
+        "to": m.get("toilettes"),
+        "co": m.get("cocheras"),
+        "sc": m.get("sup_cubierta"),
+        "st": m.get("sup_total"),
+        "an": m.get("antiguedad"),
+        "di": m.get("disposicion"),
+        "or": m.get("orientacion"),
+        "su": m.get("subtipo"),
+        "eo": m.get("estado_obra"),
+        "po": m.get("posesion"),
+        # dice "a estrenar" pero la descripción habla de pozo o de una
+        # entrega futura
+        "ob": next((n["obra_desc"] for _, n in recs if n.get("obra_desc")), None)
+        if a_estrenar
+        else None,
+        "f": {FEAT_IDX[k]: v for k, v in feats.items() if k in FEAT_IDX} or None,
+        "ph": pack_photos(photos),
+        "pu": pub[:10] if pub else None,
+        "ft": first,
+        "nw": is_new,
+        "m2": round(price / sup) if price and sup and not sin_total else None,
+        "aq": aq,
+        "mo": pn.get("moneda"),
+        "ars": pn.get("price_ars"),
+        "ev": "Vendido"
+        if "Vendido" in ventas
+        else ("Reservado" if "Reservado" in ventas else None),
+        "alq": any(n.get("alquiler") for _, n in recs) or None,
+        "dr": round(drop[0] * 100, 1) if drop else None,
+        "pp": rnd(drop[2]) if drop else None,
+        "ca": bool(located.get("coord_aprox")),  # ubicado por la dirección
+        "gn": gone,  # ya no está publicado (fecha en que se dio de baja)
+    }
+
+
+NEW_MAX_AGE = 7  # días entre que se publicó y que Jacarandá lo encontró
+
+
+def is_new_dept(recs, base, pub, first):
+    """Dice si un departamento es nuevo de verdad.
+
+    Lo es si ningún portal lo tenía antes de la primera búsqueda
+    completa (que un portal más lo publique no lo hace nuevo) y, cuando
+    un portal informa la fecha de publicación, si se publicó hace poco:
+    uno publicado hace un mes que Jacarandá recién encuentra no es una
+    novedad.
+    """
+    if not all(
+        base.get(r["source"]) is not None and (r["first_run"] or 0) > base[r["source"]]
+        for r, _ in recs
+    ):
+        return False
+    if pub:
+        try:
+            age = date.fromisoformat(first[:10]) - date.fromisoformat(pub[:10])
+        except ValueError:
+            return True
+        return age.days <= NEW_MAX_AGE
+    return True
