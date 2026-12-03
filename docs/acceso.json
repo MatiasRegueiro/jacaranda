@@ -1,4 +1,30 @@
 {
  "version": 1,
- "usuarios": []
+ "repo_datos": "MatiasRegueiro/jacaranda-datos",
+ "repo_sitio": "MatiasRegueiro/jacaranda",
+ "token": {
+  "iv": "EHOIEybOl6BHvARS",
+  "datos": "m6141zmBrEpi0pCPK/gEWS81ucZHozDKOGDQMDILoE2uivO9QQhFUFLa4OZNUNkSyJ5dAv+aYXYaidbAek/2tH8blCHE+hkKXlof8E1KP0WrwC1hQ+PQBYR3/ozgSTspqVKT1Wy8D8987GFB8w=="
+ },
+ "usuarios": [
+  {
+   "clave": "matias",
+   "nombre": "Matias",
+   "perfil": "matias",
+   "admin": true,
+   "sal": "6DNqv+Rif/GsZTcL0xz+Ag==",
+   "iteraciones": 600000,
+   "iv": "fSU5er2/nXy6fYjX",
+   "datos": "Kjay0WgszykNcqZlInnrbQzvfk6DeH+ciZclNs6MqJUGW0Xowx57y8OonacN9+xd"
+  },
+  {
+   "clave": "camila",
+   "nombre": "Camila",
+   "perfil": "camila",
+   "sal": "NiO65EshFQHDYed51jkVEg==",
+   "iteraciones": 600000,
+   "iv": "5F4ocPqM4XZ57TW9",
+   "datos": "cEH2sL9dttDapLvOAIsbyvfseVpOgcge6WrCtoPciXyMXYcJ7ZXV7/F+zDncFn7j"
+  }
+ ]
 }
