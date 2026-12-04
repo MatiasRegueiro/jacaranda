@@ -82,8 +82,19 @@ try {
     Set-Content -Path (Join-Path $Runner '.env') -Value "JACARANDA_DATA=$Datos" -Encoding ASCII
 
     # arranca solo al prender la compu, sin ventana
+    # si el runner se cierra (por ejemplo, después de suspender la PC), vuelve a arrancar solo
+    $vigilar = Join-Path $Runner 'vigilar.cmd'
+    Set-Content -Path $vigilar -Encoding ASCII -Value @(
+        '@echo off',
+        'rem Mantiene andando el runner de Jacaranda: si se cierra, lo vuelve a abrir.',
+        'cd /d "%~dp0"',
+        ':otra',
+        'call run.cmd',
+        'ping -n 31 127.0.0.1 >nul',
+        'goto otra'
+    )
     $vbs = Join-Path $Runner 'iniciar-oculto.vbs'
-    Set-Content -Path $vbs -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run """' + (Join-Path $Runner 'run.cmd') + '""", 0, False')
+    Set-Content -Path $vbs -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run """' + $vigilar + '""", 0, False')
     $ws = New-Object -ComObject WScript.Shell
     $lnk = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Jacaranda (buscador).lnk'))
     $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'

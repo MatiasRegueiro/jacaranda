@@ -125,9 +125,9 @@ token. Las demás solo pueden cambiar su contraseña.
   nadie la tilda, ese portal queda para la próxima.
 - **La búsqueda queda «esperando a la PC»**: la PC está apagada o el runner no
   arrancó. En `jacaranda-datos` → **Settings → Actions → Runners** se ve si
-  está conectado; para arrancarlo a mano, abrí
-  `%LOCALAPPDATA%\Jacaranda\runner\run.cmd` (o volvé a abrir
-  **Pasar a la web.bat**).
+  está conectado. Para arrancarlo a mano: **Win + R**, pegá
+  `%LOCALAPPDATA%\Jacaranda\runner\iniciar-oculto.vbs` y **Enter** (no
+  aparece ninguna ventana). Si se cierra, vuelve a arrancar solo.
 - **Alguien se olvidó la contraseña**: quien administra la borra en
   **Ajustes → Personas** y la vuelve a sumar (eligiendo su mismo perfil para
   no perder sus favoritos). Si se la olvidó quien administra: en GitHub editá
