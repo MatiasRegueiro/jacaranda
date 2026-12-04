@@ -7,6 +7,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Enlaces y fotos que vienen de los portales: solo direcciones web comunes (nunca "javascript:" u otros esquemas)
+const mapVisible = () => { const el = S.map?.getContainer(); return !!el && el.offsetWidth > 0 && el.offsetHeight > 0; };
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
 // Fotos: solo direcciones web, siempre por https (lo demás queda sin imagen)
 const safeImg = u => (/^https?:\/\//i.test(u || '') ? u.replace(/^http:/i, 'https:') : '');
@@ -896,7 +897,8 @@ function refresh(keepScroll = false) {
   const C = compile();
   const ctx = {
     pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
-    bounds: S.state.inBounds && S.map && S.state.view !== 'list' ? S.map.getBounds() : null,
+    // "Zona del mapa" solo filtra si el mapa se ve (en pantallas angostas puede estar oculto)
+    bounds: S.state.inBounds && S.map && S.state.view !== 'list' && mapVisible() ? S.map.getBounds() : null,
   };
   const out = [];
   S.evals = new Map();
