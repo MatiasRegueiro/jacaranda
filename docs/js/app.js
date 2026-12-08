@@ -8,6 +8,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // Enlaces y fotos que vienen de los portales: solo direcciones web comunes (nunca "javascript:" u otros esquemas)
 const mapVisible = () => { const el = S.map?.getContainer(); return !!el && el.offsetWidth > 0 && el.offsetHeight > 0; };
+const mapShown = () => !!S.map && S.state.view !== 'list' && mapVisible();
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
 // Fotos: solo direcciones web, siempre por https (lo demás queda sin imagen)
 const safeImg = u => (/^https?:\/\//i.test(u || '') ? u.replace(/^http:/i, 'https:') : '');
@@ -139,7 +140,11 @@ const fmtDist = m => (m >= 1000 ? `${String(+(m / 1000).toFixed(1)).replace('.',
 let listingsAhead = null;  // la lista pedida de antemano, mientras se prepara el resto
 
 async function boot() {
+  // La lista y el perfil se piden ya, junto con los datos generales (no dependen entre sí)
   listingsAhead = J().lista().catch(() => null);
+  const yo = window.Jacaranda.sesion;
+  const profileAhead = J().cargarPerfil(yo.perfil, yo.nombre);
+  profileAhead.catch(() => {});  // si falla, lo informa loadProfile
   try {
     S.meta = await J().meta();
   } catch (e) {
@@ -149,9 +154,8 @@ async function boot() {
   document.title = S.meta.nombre;
   $('#appName').textContent = S.meta.nombre;
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
-  const yo = window.Jacaranda.sesion;
   $('#whoBtn').textContent = yo.nombre;
-  if (!(await loadProfile(yo.perfil, yo.nombre))) return;
+  if (!(await loadProfile(yo.perfil, yo.nombre, profileAhead))) return;
   setFiltersHidden(!!store('filtrosOcultos'));
   initMap();
   initGutters();
@@ -172,10 +176,11 @@ async function boot() {
 }
 
 // Lee el perfil de quien entró (si todavía no existe, lo crea vacío). Devuelve false si no se pudo.
-async function loadProfile(clave, nombre) {
+// ahead: el pedido del perfil, si ya se hizo.
+async function loadProfile(clave, nombre, ahead = null) {
   let perfil;
   try {
-    perfil = await J().cargarPerfil(clave, nombre);
+    perfil = await (ahead || J().cargarPerfil(clave, nombre));
   } catch (e) {
     $('#list').innerHTML = `<div class="empty"><h3>No se pudo leer tu perfil</h3><p>${esc(e.message)}</p></div>`;
     return false;
@@ -626,7 +631,7 @@ function renderFilters() {
   let h = group('precio', 'Precio y gastos', `
     ${sub('Precio (USD)', rangeInputs('price'))}
     <div class="row2">${sub('Expensas hasta ($)', numInput('expmax', 'Ej: 150.000'))}${sub('USD por m², hasta', numInput('m2max', 'Ej: 2.500'))}</div>
-    ${sub('Avisos con “precio a consultar”', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
+    ${sub('Avisos sin precio (“a consultar” o solo el anticipo de un pozo)', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
 
   h += group('barrios', 'Ubicación', `
     ${chips(mine.map(barrioChip))}
@@ -804,6 +809,10 @@ function markFor(x) {
   return out;
 }
 
+// Precio para filtrar y ordenar: el de un pozo que publica solo el anticipo (sin decir el total) no cuenta,
+// como si fuera "a consultar"
+const totalPrice = x => (x.aq && !x.aq[1] ? null : x.p);
+
 const inRange = (v, r, unknown) => {
   const lo = r.min === '' ? null : r.min, hi = r.max === '' ? null : r.max;
   if (lo == null && hi == null) return true;
@@ -813,10 +822,10 @@ const inRange = (v, r, unknown) => {
 
 function evaluate(x, C, ctx) {
   const st = S.state;
-  const hasPrice = !!(x.p || (x.pc && x.pc[0]));
+  const price = totalPrice(x), hasPrice = !!(price || (x.pc && x.pc[0]));
   if (st.noPrice === 'hide' && !hasPrice) return null;
   if (st.noPrice === 'only' && hasPrice) return null;
-  if (hasPrice && !inRange(x.p, st.price, st.unknown)) return null;
+  if (hasPrice && !inRange(price, st.price, st.unknown)) return null;
   if (st.m2max && (x.m2 == null ? !st.unknown : x.m2 > st.m2max)) return null;
   if (st.expmax && (x.ex == null ? !st.unknown : x.ex > st.expmax)) return null;
   if (!inRange(x.sc, st.supc, st.unknown)) return null;
@@ -897,8 +906,8 @@ function refresh(keepScroll = false) {
   const C = compile();
   const ctx = {
     pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
-    // "Zona del mapa" solo filtra si el mapa se ve (en pantallas angostas puede estar oculto)
-    bounds: S.state.inBounds && S.map && S.state.view !== 'list' && mapVisible() ? S.map.getBounds() : null,
+    // "Solo lo que se ve en el mapa" solo filtra si el mapa se ve (en pantallas angostas puede estar oculto)
+    bounds: S.state.inBounds && mapShown() ? S.map.getBounds() : null,
   };
   const out = [];
   S.evals = new Map();
@@ -936,10 +945,10 @@ function refresh(keepScroll = false) {
 // Orden de la lista. Se calcula la clave de cada aviso una sola vez y se compara con < y > (con funciones y
 // localeCompare dentro del sort tardaba 4 a 6 veces más con 30.000 avisos).
 const SORT_KEYS = {  // [valor, descendente]
-  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true], [x.pu || x.fs, true], [x.p ?? 1e12, false]],
+  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true], [x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]],
   new: x => [[x.pu || x.fs, true], [x.fs, true]],
-  price_asc: x => [[x.p ?? 1e12, false]],
-  price_desc: x => [[x.p ?? -1, true]],
+  price_asc: x => [[totalPrice(x) ?? 1e12, false]],
+  price_desc: x => [[totalPrice(x) ?? -1, true]],
   m2_asc: x => [[x.m2 ?? 1e12, false]],
   sup_desc: x => [[x.sc || x.st || -1, true]],
   drop: x => [[x.dr ?? -1, true]],
@@ -982,7 +991,7 @@ function renderActive() {
   if (st.avoidFlood) add('Sin zonas inundables', () => { st.avoidFlood = false; });
   if (st.maxNoise) add(`Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
   if (st.noBoliche) add('Sin boliches cerca', () => { st.noBoliche = false; });
-  if (st.inBounds) add('Zona del mapa', () => { st.inBounds = false; $('#inBounds').checked = false; });
+  if (st.inBounds) add(mapShown() ? 'Solo lo que se ve en el mapa' : 'Solo lo que se ve en el mapa (no filtra: el mapa está oculto)', () => { st.inBounds = false; $('#inBounds').checked = false; });
   if (st.marks !== 'all') add(`Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
   if (st.noPrice === 'hide') add('Sin los de precio a consultar', () => { st.noPrice = 'show'; });
   if (st.noPrice === 'only') add('Solo precio a consultar', () => { st.noPrice = 'show'; });
@@ -1663,7 +1672,7 @@ function detailHTML(x, det) {
         ${x.ev ? `<div class="d-alert${x.ev === 'Vendido' ? ' sold' : ''}"><b>${x.ev === 'Vendido' ? 'Dice que está vendido' : 'Dice que está reservado'}</b>, aunque el aviso sigue publicado. Antes de ir, preguntá si sigue disponible.</div>` : ''}
         <div class="line1"><span class="price">${priceHTML(x)}</span>${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span class="exp">+ $${fmt(x.ex)} expensas</span>` : ''}</div>
         ${priceNote(x)}
-        ${x.p && !(x.aq && !x.aq[1]) ? `<div class="d-total">Con los gastos de compra necesitás alrededor de <b>USD ${fmt(x.p + calcGastos(x.p, gastosParams(), whereOf(x)).total)}</b>. <button class="link" data-calc="${x.p}|${whereOf(x)}">Ver el cálculo</button> · <button class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button></div>` : ''}
+        ${totalPrice(x) ? `<div class="d-total">Con los gastos de compra necesitás alrededor de <b>USD ${fmt(x.p + calcGastos(x.p, gastosParams(), whereOf(x)).total)}</b>. <button class="link" data-calc="${x.p}|${whereOf(x)}">Ver el cálculo</button> · <button class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button></div>` : ''}
         <h2>${esc(x.t)}</h2>
         <div class="place">${placeHTML(x)} <span>${esc(x.a || '')}</span></div>
       </div>
@@ -1958,9 +1967,11 @@ function wireUI() {
     b.className = b.className.replace(/\bs-?\d\b/, 's0');
     changed();
   });
+  // Mientras se escribe. Si antes de los 350 ms se salió del casillero (y los filtros se redibujaron, por ejemplo al
+  // dar vuelta mínimo y máximo), ese casillero ya no está y su valor viejo no se aplica.
   $('#filterBody').addEventListener('input', debounce(e => {
     const el = e.target;
-    if (el.dataset.num) { readNum(el); changed(); }
+    if (el.dataset.num && el.isConnected) { readNum(el); changed(); }
   }, 350));
   $('#filterBody').addEventListener('change', e => {
     const el = e.target;
@@ -2384,7 +2395,7 @@ function settingsHTML() {
       <div class="sch-time"><label for="capVal">Departamentos de hasta USD</label><input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 110000)}" autocomplete="off"><button class="primary small" id="capSave">Guardar</button></div>
       <p class="hint">Busca en ${where}. Con un tope más alto trae más departamentos, pero cada búsqueda tarda más; los que entran por subirlo no se marcan como nuevos. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El tope es el mismo para todos los perfiles.</p>
       <div id="schBox">${schedHTML(S.sched)}</div>
-      <p class="hint">Cada búsqueda es rápida: en Zonaprop y Argenprop lee solo hasta donde empiezan los avisos que ya conoce. Cada ${full.cada || 3} días hace sola una <b>búsqueda completa</b>, que además saca los avisos que ya no están publicados y ve los cambios de precio de los viejos. ${full.ultima ? `La última fue ${daysText(full.ultima)}.` : 'La próxima búsqueda va a ser completa.'}</p>
+      <p class="hint">En Zonaprop y Argenprop, la primera búsqueda de cada día es una <b>búsqueda completa</b>: lee los listados enteros, así saca los avisos que ya no están publicados y ve los cambios de precio de los viejos. Las demás de ese día son rápidas: leen solo hasta donde empiezan los avisos que ya conoce. ${full.ultima ? `La última fue ${daysText(full.ultima)}.` : 'La próxima búsqueda va a ser completa.'}</p>
       <button class="ghost small" id="fullSearch"${S.running ? ' disabled' : ''}>Hacer una búsqueda completa ahora</button>
       <details class="more-b">
         <summary>Volver a bajar los datos</summary>

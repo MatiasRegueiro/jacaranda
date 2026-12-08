@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from jacaranda import perfiles, programa, publicar
+from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold
 
 
 class FichaBucketTest(unittest.TestCase):
@@ -105,6 +106,36 @@ class ProgramaTest(unittest.TestCase):
         f = Fake([{"created_at": hace_dias}])
         self.assertTrue(programa.run(f, ajustes, log=lambda *_: None))
         self.assertTrue(f.dispatched)
+
+
+class NormalizarTest(unittest.TestCase):
+    """Pozos que dicen "a estrenar" y precios que son el anticipo."""
+
+    def test_anticipo_con_valor_total(self):
+        """Toma el total, no el "valor final" de otro renglón."""
+        texto = fold(
+            "Valor total con cochera descubierta es de U$S 163.000\n"
+            "Gastos de escrituración 7 % del valor final\n"
+            "FINANCIACION; ANTICIPO 55.000 U$S +CUOTAS AJUSTABLES AL CAC"
+        )
+        self.assertEqual(detect_anticipo(55000, texto), (163000, False))
+        # el precio publicado es el total
+        self.assertIsNone(detect_anticipo(163000, texto))
+
+    def test_estrenar_que_es_pozo(self):
+        """Pozo, obra o entrega futura; no lo ya entregado."""
+        ahora = datetime(2026, 12, 8)
+
+        def obra(texto):
+            return detect_obra_desc(texto, fold(texto), "", now=ahora)
+
+        self.assertTrue(obra("Fecha de inicio de la obra mayo del 2027"))
+        self.assertTrue(obra("Venta - monoambiente con balcón - pozo - Palermo"))
+        self.assertTrue(obra("Saldo en 30 cuotas en pesos ajustables por índice CAC"))
+        self.assertTrue(obra("Próximo a entregarse, junio 2027"))
+        self.assertIsNone(obra("Entrega inmediata. Saldo en 12 cuotas ajustadas por CAC"))
+        self.assertIsNone(obra("Edificio en obra con entrega en enero 2026"))
+        self.assertIsNone(obra("Living luminoso con pozo de aire y luz"))
 
 
 if __name__ == "__main__":

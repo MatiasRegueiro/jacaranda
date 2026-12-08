@@ -10,6 +10,7 @@
 // La lista y las fichas se guardan en esta compu por su sha: solo se baja
 // lo que cambió desde la última vez.
 
+import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
 import { claveDeArchivo } from "./texto.js";
 import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "./github.js";
 
@@ -18,6 +19,15 @@ const AJUSTES = "datos/ajustes.json";
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
 const MARCAS = ["fav", "discard", "visited", "contacted"];
+const SHA = /^[0-9a-f]{40}$/;
+
+// La última versión publicada que se leyó (commit y { ruta: sha }) queda anotada en esta compu: al abrir la
+// página se arranca con ella, sin esperar a GitHub, y enseguida se revisa si hay una más nueva.
+function versionAnotada(repo) {
+  const v = leerPreferencia(`publicado:${repo}`, null);
+  const ok = SHA.test(v?.commit) && v.archivos && Object.values(v.archivos).every((s) => SHA.test(s));
+  return ok ? v : null;
+}
 
 /** Archivo de fichas de un departamento: igual que ficha_bucket en publicar.py. */
 export function grupoDeFicha(id) {
@@ -63,6 +73,7 @@ export class Datos {
   #archivos = null; // { ruta: sha } de esa versión
   #leyendo = null; // la lectura de la versión publicada, en curso o terminada
   #revisado = 0; // cuándo se revisó por última vez si hay una versión nueva
+  #anotada = false; // se está usando la versión anotada en esta compu, todavía sin revisar
   #fichas = new Map(); // grupo → { id: ficha }
   #palabras = null; // { id: palabras } para buscar
   #perfiles = new Map(); // nombre → { clave, sha, datos }
@@ -87,8 +98,23 @@ export class Datos {
     return this.#gh.ultimoCommit(this.#repo, RAMA_PUBLICADA);
   }
 
-  /** { ruta: sha } de la última versión publicada (se revisa como mucho una vez por minuto). */
+  /**
+   * { ruta: sha } de la última versión publicada (se revisa como mucho una vez por minuto). La primera vez
+   * devuelve la anotada en esta compu, si hay; la página después pregunta por la versión (estado()) y, si
+   * hay una más nueva, vuelve a leer.
+   */
   #publicados() {
+    if (!this.#leyendo) {
+      const anotada = versionAnotada(this.#repo);
+      if (anotada) {
+        this.#commit = anotada.commit;
+        this.#archivos = anotada.archivos;
+        this.#anotada = true;
+        this.#revisado = Date.now();
+        this.#leyendo = Promise.resolve(this.#archivos);
+        return this.#leyendo;
+      }
+    }
     if (this.#leyendo && Date.now() - this.#revisado < 60_000) return this.#leyendo;
     this.#revisado = Date.now();
     this.#leyendo = (async () => {
@@ -98,8 +124,10 @@ export class Datos {
         this.#commit = commit;
         this.#fichas.clear();
         this.#palabras = null;
+        guardarPreferencia(`publicado:${this.#repo}`, { commit, archivos: this.#archivos });
         this.#gh.limpiarCache(Object.values(this.#archivos)).catch(() => {});
       }
+      this.#anotada = false;
       return commit ? this.#archivos : null;
     })();
     this.#leyendo.catch(() => {
@@ -115,7 +143,16 @@ export class Datos {
       if (opcional) return null;
       throw new NoEncontrado(archivos ? `Falta ${ruta} en los datos publicados.` : "Todavía no hay datos: falta la primera búsqueda.");
     }
-    const bytes = await this.#gh.blob(this.#repo, sha);
+    let bytes;
+    try {
+      bytes = await this.#gh.blob(this.#repo, sha);
+    } catch (error) {
+      // La versión anotada en esta compu ya no está en GitHub: se lee la de ahora.
+      if (!this.#anotada) throw error;
+      this.#anotada = false;
+      this.#revisado = 0;
+      return this.#archivo(ruta, { gz, opcional });
+    }
     return gz ? deGzip(bytes) : JSON.parse(new TextDecoder().decode(bytes));
   }
 
@@ -131,7 +168,7 @@ export class Datos {
       partidos: [],
       sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", cabaprop: "Cabaprop", mercadolibre: "MercadoLibre" },
       last_ok: null,
-      completa: { ultima: null, cada: 3 },
+      completa: { ultima: null, cada: 1 },
       vacio: true,
     };
     return { ...base, precio_max: ajustes.contenido.precio_max_usd ?? base.precio_max ?? null };

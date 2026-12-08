@@ -105,7 +105,7 @@ FEATURES = [
         "balcon",
         "Balcón",
         "Ambientes",
-        [r"balcon(?!(es)? frances)"],
+        [r"balcon(?!(es)?:? frances)"],
         [r"balcon(?!(es)? frances)"],
         [r"sin balcon"],
     ),
@@ -129,7 +129,7 @@ FEATURES = [
         "jardin",
         "Jardín",
         "Ambientes",
-        [r"jardin"],
+        [r"(?<!^a )jardin"],  # "a jardín" es hacia dónde da, no un jardín
         [r"jardin (propio|privado)", r"con jardin"],
         [],
     ),
@@ -207,7 +207,8 @@ FEATURES = [
     ("baulera", "Baulera", "Ambientes", [r"baulera"], [r"baulera"], []),
     ("escritorio", "Escritorio", "Ambientes", [r"escritorio"], [r"\bescritorio\b"], []),
     # Edificio y amenities
-    ("cochera", "Cochera", "Edificio", [r"cochera"], [], []),
+    # "cochera optativa": se vende aparte
+    ("cochera", "Cochera", "Edificio", [r"cochera(?!s? (optativa|opcional))"], [], []),
     (
         "ascensor",
         "Ascensor",
@@ -1014,7 +1015,10 @@ def _from_mercadolibre(lst, det):
 def detect_features(texts, desc_f, title_f):
     """Características que menciona el aviso."""
     feats = {}
-    labels = "\n".join(fold(t) for t in texts if t)  # un rótulo por línea
+    # un rótulo por línea; sin los que dicen que no hay ("Cocheras: 0")
+    labels = "\n".join(
+        t for t in (fold(x) for x in texts if x) if not re.search(r":\s*(0|no|ninguna?)$", t)
+    )
     joined_desc = desc_f + " \n " + title_f
     for key, lpat, dpat, npat in _COMPILED:
         if lpat and lpat.search(labels):
@@ -1106,23 +1110,43 @@ _MES_N = {
 }
 _MES_N["setiembre"] = 9
 _OBRA_FECHA = re.compile(
-    r"\b(entrega|entregas|posesion|se entrega|fecha (estimada |prevista )?de "
-    r"(entrega|posesion)|finalizacion de (la )?obra|fin de obra"
-    r"|terminacion de (la )?obra)\b[^.\n]{0,40}?\b(?:("
-    + MESES
-    + r")|(1er|1°|primer|2do|2°|segundo) semestre|(fines|fin|principios|mediados) de)?"
-    r"\s*(?:de |del )?(20[2-4]\d)\b"
+    r"\b(?:entregas?|(?:proxim[oa]s? )?a entregar(?:se)?|entregarse|posesion|se entrega"
+    r"|fecha (?:estimada |prevista )?de (?:entrega|posesion)"
+    r"|(?:finalizacion|inicio|terminacion) de (?:la )?obra|fin de obra)"
+    r"\b[^.\n]{0,40}?\b(?:(?P<mes>" + MESES + r")"
+    r"|(?P<sem>1er|1°|primer|2do|2°|segundo) semestre"
+    r"|(?P<fin>fines|fin|principios|mediados) de)?"
+    r"\s*(?:de |del )?(?P<anio>20[2-4]\d)\b"
 )
 _OBRA_TXT = [
     r"\bpre ?-?venta\b",
     r"\b(en|desde el) pozo\b(?! de (aire|luz))",
-    r"\b(precio|valor|venta|etapa|compra) de pozo\b",
+    (
+        r"\b(precio|valor|venta|etapa|compra|inversion|unidad|unidades|departamentos?|deptos?) "
+        r"(de |en )?pozo\b(?! de (aire|luz))"
+    ),
+    r"(^|[-|/·]\s*)pozo\s*($|[-|/·])",  # "a estrenar - pozo - palermo"
     r"\ben (plena )?construccion\b(?! (finalizada|terminada))",
     r"\bavance de obra\b",
     r"\bobra en (curso|marcha|ejecucion)\b",
     r"\bcuotas hasta (la )?(entrega|posesion|finalizacion)\b",
 ]
+# Señales más débiles: no cuentan si el aviso da la posesión ya o una
+# entrega que ya pasó
+_OBRA_TXT_DEBIL = [
+    r"\b(actualmente|edificio|proyecto|todavia|aun|unidad|departamento) en obra\b",
+    r"\bproximo a (entregar|entregarse|terminar|finalizar)\b",
+    # cuotas que se ajustan por el costo de la construcción (índice CAC)
+    r"\b(cuotas|ajust\w*|actualiza\w*|indexad\w*)\b[^.\n]{0,40}?\b(indice )?cac\b",
+    r"\bfideicomiso al costo\b",
+]
 _OBRA_TXT_RE = re.compile("|".join(f"(?:{p})" for p in _OBRA_TXT))
+_OBRA_TXT_DEBIL_RE = re.compile("|".join(f"(?:{p})" for p in _OBRA_TXT_DEBIL))
+_POSESION_YA = re.compile(
+    r"\b(con|toma de|tomar|contra) (la )?posesion\b|\b(posesion|entrega) inmediata\b"
+    r"|\bpost? ?-?(entrega|posesion)\b"
+    r"|\blisto para (habitar|mudarse|vivir)\b"
+)
 
 
 def detect_obra_desc(desc, desc_f, title_f, now=None):
@@ -1134,19 +1158,22 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
     """
     now = now or now_local()
     t = title_f + " \n " + desc_f
-    found = None
+    found, past = None, False
     for m in _OBRA_FECHA.finditer(t):
-        year = int(m.group(9))
-        mes = _MES_N.get(m.group(6) or "")
-        if m.group(7):
-            mes = 6 if m.group(7)[0] in "1p" else 12
-        elif m.group(8):
-            mes = {"fines": 12, "fin": 12, "principios": 3, "mediados": 6}[m.group(8)]
+        year = int(m["anio"])
+        mes = _MES_N.get(m["mes"] or "")
+        if m["sem"]:
+            mes = 6 if m["sem"][0] in "1p" else 12
+        elif m["fin"]:
+            mes = {"fines": 12, "fin": 12, "principios": 3, "mediados": 6}[m["fin"]]
         if year > now.year or (year == now.year and mes and mes > now.month):
             found = m
             break
+        past = True
     if not found:
         found = _OBRA_TXT_RE.search(t)
+    if not found and not past and not _POSESION_YA.search(t):
+        found = _OBRA_TXT_DEBIL_RE.search(t)
     if not found:
         return None
     a, b = found.span()
@@ -1226,7 +1253,17 @@ def detect_anticipo(price, text):
     tol = max(10, price * 0.01)
     totals = []
     for m in _TOTAL.finditer(text):
-        v = next((v for a, _, v in ams if 0 <= a - m.end() <= 30), None)
+        # el monto que sigue, en el mismo renglón y sin hablar de otra
+        # cosa en el medio ("valor final", otro renglón, "anticipo X")
+        v = next(
+            (
+                v
+                for a, _, v in ams
+                if 0 <= a - m.end() <= 45
+                and not re.search(r"[\n;]|anticipo|adelanto|cuota|saldo", text[m.end() : a])
+            ),
+            None,
+        )
         if v:
             totals.append(v)
     if any(abs(v - price) <= tol for v in totals):

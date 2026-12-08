@@ -59,7 +59,8 @@ const helpLista = () => `
     <ul class="steps">
       <li><span class="flag odd demo">Revisar datos</span> algo del aviso no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles o un título que dice “alquiler”. Pasá el mouse por encima o abrí el detalle para ver qué es. Se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>.</li>
       <li><b>Reservado o vendido:</b> el aviso lo dice en el título o en la descripción, pero sigue publicado. Conviene preguntar antes de ir.</li>
-      <li><b>“Es solo el anticipo”:</b> algunos pozos publican el anticipo como si fuera el precio. Si la descripción dice el total, Jacarandá muestra el total; si dice el porcentaje o las cuotas, lo calcula (con “≈” adelante).</li>
+      <li><b>“Es solo el anticipo”:</b> algunos pozos publican el anticipo como si fuera el precio. Si la descripción dice el total, Jacarandá muestra el total; si dice el porcentaje o las cuotas, lo calcula (con “≈” adelante). Si no dice nada, para los filtros y el orden cuenta como “precio a consultar”.</li>
+      <li><b>“¿En pozo?”:</b> el aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, una entrega o un inicio de obra futuros, o cuotas que se ajustan por el costo de la construcción (CAC). Para sacarlos, en <b>Filtros → Antigüedad</b> marcá “A estrenar, pero parece pozo” como excluida.</li>
       <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
     </ul>
     <h3>El mapa</h3>
@@ -93,7 +94,7 @@ const helpNovedades = () => `
     <h3>Qué cuenta como nuevo</h3>
     <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque subiste el precio máximo ni lo que se baja después de “Borrar todo”.</p>
     <h3>Búsqueda completa</h3>
-    <p>Cada 3 días hace sola una búsqueda completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
+    <p>La primera búsqueda de cada día es completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Si un aviso no aparece pero el barrio casi se leyó entero, abre su ficha para confirmar que se finalizó. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
     <h3>En Ajustes</h3>
     <ul class="steps">
       <li>El precio máximo de lo que se busca.</li>

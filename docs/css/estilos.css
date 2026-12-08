@@ -629,6 +629,11 @@ body.has-compare .results { padding-bottom: 110px; }
   .help-nav { position: static; grid-auto-flow: column; overflow-x: auto; }
   .gloss div { grid-template-columns: 1fr; gap: 2px; }
 }
+@media (max-width: 560px) {
+  /* los botones de arriba bajan a su propio renglón (si no, "Buscar novedades" queda afuera) */
+  .status { order: 4; flex-basis: 100%; margin-left: 0; flex-wrap: wrap; gap: 6px 8px; }
+  .status #updateBtn { margin-left: auto; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }

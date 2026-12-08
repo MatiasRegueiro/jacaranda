@@ -296,12 +296,19 @@ def drop_stale_details(con, uids):
         )
 
 
-def days_since(iso):
-    """Días que pasaron desde una fecha."""
+def days_since(iso, calendar=False):
+    """Días que pasaron desde una fecha.
+
+    Con calendar=True cuenta días del calendario (ayer a cualquier hora
+    es 1), si no, la fracción exacta.
+    """
     try:
-        return (now() - datetime.fromisoformat(str(iso)[:19])).total_seconds() / 86400
-    except Exception:
+        then = datetime.fromisoformat(str(iso)[:19])
+    except ValueError:
         return 9999
+    if calendar:
+        return (now().date() - then.date()).days
+    return (now() - then).total_seconds() / 86400
 
 
 def save_detail(con, uid, det):

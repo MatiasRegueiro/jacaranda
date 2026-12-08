@@ -12,7 +12,7 @@ Para ir rápido sin que los portales frenen:
     ráfagas.
   - Búsqueda rápida: entre búsquedas completas, cada listado (ordenado
     por más nuevos) se lee solo hasta que deja de haber avisos nuevos.
-    Cada FULL_EVERY_DAYS días se hace una completa (bajas y cambios de
+    La primera búsqueda del día es completa (bajas y cambios de
     precio).
   - No se baja la ficha de un aviso que ya tiene ficha en otro portal
     (es el mismo departamento).
@@ -71,6 +71,9 @@ START = {
 # MercadoLibre sirve las fichas desde otro dominio: se bajan desde una
 # ficha (la portada de ese dominio pide iniciar sesión)
 DETAIL_ON_ITEM = {"mercadolibre"}
+# Avisos que faltaron en el listado y se verifican abriendo su
+# ficha (por portal y corrida)
+VERIFY_MAX = 800
 # Segundos que se espera a que el portal deje pasar su verificación:
 # sola o, en Windows, con alguien que tilde la casilla en la ventana.
 VERIFY_WAIT = 90
@@ -301,11 +304,14 @@ class Portal:
         )
         self.shared = shared
         last_full = dbm.meta_get(con, f"completa_{src}")
+        # avisos que faltaron en una búsqueda leída casi entera: se
+        # abre su ficha para ver si se finalizaron
+        self.to_verify = set()
         self.quick = (
             not full
             and src in QUICK_OK
             and last_full is not None
-            and dbm.days_since(last_full) < FULL_EVERY_DAYS
+            and dbm.days_since(last_full, calendar=True) < FULL_EVERY_DAYS
         )
         self.code, self.label = CODES[src], SOURCE_LABEL[src]
         o = dict(DEFAULTS[src])
@@ -739,8 +745,9 @@ class Portal:
           - leída entera (vistos = total del portal): lo que falta ya no
             está publicado;
           - leída casi entera (90 % o más; el portal reordena mientras
-            se lee): tiene que faltar también en la vez anterior que se
-            leyó;
+            se lee): lo que falta se verifica abriendo su ficha (el
+            portal responde que se finalizó) y, si no se llega, tiene
+            que faltar también en la vez anterior que se leyó;
           - con errores o leída a medias: no se da de baja nada.
         Si en una búsqueda faltaran más de la mitad de golpe, se espera
         a confirmarlo la vez siguiente. Los avisos de búsquedas que ya
@@ -756,6 +763,16 @@ class Portal:
             if s["failed"] or read < 0.9 * s["total"]:
                 continue
             prev, ok_runs[key] = ok_runs.get(key), self.run_id
+            if read < s["total"]:
+                # los que faltan: se abre su ficha en esta corrida
+                self.to_verify.update(
+                    r[0]
+                    for r in self.con.execute(
+                        "SELECT uid FROM listings WHERE source=? AND seg=? AND active=1 "
+                        "AND last_run < ?",
+                        (self.src, key, self.run_id),
+                    )
+                )
             cutoff = self.run_id if read >= s["total"] else prev
             if not cutoff:
                 continue
@@ -816,6 +833,24 @@ class Portal:
                 f"  {self.label}: {plural(len(skipped), 'ficha no hace', 'fichas no hacen')} "
                 "falta (ese departamento ya tiene ficha en otro portal)"
             )
+        # los que faltaron en el listado van primero; si su ficha no
+        # dice que se finalizó, no se guarda (salvo que hiciera falta)
+        verify, planned = set(), {uid for uid, _ in todo}
+        if self.to_verify:
+            # SQLite acepta hasta 32.766 valores por consulta
+            uids = sorted(self.to_verify)[:30000]
+            q = ",".join("?" * len(uids))  # solo signos "?": los datos van aparte
+            check = self.con.execute(
+                f"SELECT uid, url FROM listings WHERE source=? AND active=1 AND uid IN ({q}) "  # nosec B608
+                "ORDER BY last_seen DESC",
+                (self.src, *uids),
+            ).fetchall()[:VERIFY_MAX]
+            verify = {uid for uid, _ in check}
+            self.log(
+                f"  {self.label}: {plural(len(check), 'aviso', 'avisos')} que no "
+                "aparecieron en el listado: se abre su ficha para ver si siguen publicados"
+            )
+            todo = [tuple(c) for c in check] + [t for t in todo if t[0] not in verify]
         if limit:
             todo = todo[:limit]
         total = len(todo)
@@ -839,7 +874,9 @@ class Portal:
             ).fetchone()
             self.start_url = row[0] if row else todo[0][1]
         await self.ready(force=True)
-        done = ok = gone = 0  # gone: salteadas porque otro portal ya bajó ese departamento
+        # gone: salteadas porque otro portal ya bajó ese departamento;
+        # finished: avisos que el portal dice que se finalizaron
+        done = ok = gone = finished = 0
         t0 = time.monotonic()
         i = 0
         again = {}
@@ -848,7 +885,7 @@ class Portal:
             size = max(self.conc * 2, int(self.rate * 8))
             block = todo[i : i + size]
             # otro portal la bajó mientras tanto
-            covered = dbm.covered_elsewhere(self.con, [u for u, _ in block])
+            covered = dbm.covered_elsewhere(self.con, [u for u, _ in block]) - verify
             if covered:
                 with dbm.tx(self.con):
                     dbm.drop_stale_details(self.con, list(covered))
@@ -880,6 +917,10 @@ class Portal:
                     for (uid, _), det in zip(chunk, res, strict=False):
                         if isinstance(det, dict) and det.get("error") == "challenge":
                             continue
+                        if isinstance(det, dict) and det.get("gone"):
+                            finished += 1
+                        elif uid in verify and uid not in planned:
+                            continue  # sigue publicado y no necesitaba ficha
                         dbm.save_detail(self.con, uid, det if isinstance(det, dict) else None)
                         ok += 1 if isinstance(det, dict) and det.get("ok") else 0
                 for c in chal:  # los pocos frenados se reintentan al final (hasta 2 veces)
@@ -915,6 +956,12 @@ class Portal:
                     f"({num(ok)} bien) · {dec(speed)} por segundo"
                     + (f" · {num(gone)} ya estaban en otro portal" if gone else "")
                 )
+        if finished:
+            no_more = plural(
+                finished, "aviso ya no está publicado", "avisos ya no están publicados"
+            )
+            self.log(f"  {self.label}: {no_more} (dados de baja)")
+        self.stats["bajas"] += finished
         self.stats.update(fichas=done, fichas_ok=ok)
 
     async def run(self, only_lists=False, limit=0):
