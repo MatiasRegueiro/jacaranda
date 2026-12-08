@@ -1216,7 +1216,13 @@ _ANTI_EXPL = re.compile(
     r"indicado)?\s+"
     r"(corresponde|pertenece|es|refiere|equivale|representa|hace referencia)\s+(solo |solamente "
     r"|unicamente )?"
-    r"(al|a un|a el|del|el)\s+(anticipo|adelanto)"
+    r"(al|a un|a el|del|el)\s+(posible\s+)?(anticipo|adelanto)"
+)
+# Otras formas de decir "anticipo": "ingreso con USD 15.000 y
+# cuotas", "a pagar en USD 15.000 y cuotas"
+_ANTI_WORD = re.compile(
+    r"anticipo|adelanto|\bingres(o|a|as|á) con\b|\bpago inicial\b|\bentrega inicial\b"
+    r"|\ba pagar en (?=u\$|usd|us\$)"
 )
 _TOTAL = re.compile(
     r"(precio|valor|monto|importe|costo)\s+(total|final|de contado|contado|de lista|de "
@@ -1227,7 +1233,11 @@ _PCT = re.compile(
     r"\s*%\s+(?:de\s+)?(?:anticipo|adelanto)"
 )
 _CUOTAS = re.compile(
-    r"(\d{1,3})\s+cuotas\s+(?:\w+\s+){0,3}?de\s+(?:u\$\s?s|u\$d|us\$|usd|u\$)\s*" + _AMT
+    r"(\d{1,3})\s+cuotas\s+(?:\w+\s+){0,3}?de\s+(?:(?:u\$\s?s|u\$d|us\$|usd|u\$)\s*"
+    + _AMT
+    + r"|"
+    + _AMT
+    + r"\s*(?:u\$\s?s|u\$d|us\$|usd|dolares))"
 )
 _ESTADO_VENTA = re.compile(r"\b(reservad[oa]|vendid[oa]|senad[oa])\b")
 
@@ -1247,7 +1257,7 @@ def detect_anticipo(price, text):
     (o una estimación con el % de anticipo o las cuotas), 0 si no se
     sabe.
     """
-    if not price or ("anticipo" not in text and "adelanto" not in text):
+    if not price or not _ANTI_WORD.search(text):
         return None
     ams = _amounts(text)
     tol = max(10, price * 0.01)
@@ -1260,7 +1270,8 @@ def detect_anticipo(price, text):
                 v
                 for a, _, v in ams
                 if 0 <= a - m.end() <= 45
-                and not re.search(r"[\n;]|anticipo|adelanto|cuota|saldo", text[m.end() : a])
+                and not re.search(r"[\n;]|cuota|saldo", text[m.end() : a])
+                and not _ANTI_WORD.search(text[m.end() : a])
             ),
             None,
         )
@@ -1268,16 +1279,17 @@ def detect_anticipo(price, text):
             totals.append(v)
     if any(abs(v - price) <= tol for v in totals):
         return None  # el aviso dice que el total es el precio publicado
-    for a, _, v in ams:
+    for a, b, v in ams:
         if (
             abs(v - price) <= tol
-            and re.search(r"(precio|valor)\b[^.\n]{0,12}$", text[max(0, a - 30) : a])
-            and not re.search(r"anticipo|adelanto|cuota|saldo", text[max(0, a - 40) : a])
+            and re.search(r"(precio|valor)\b[^.\n]{0,20}$", text[max(0, a - 30) : a])
+            and not re.search(r"cuota|saldo", text[max(0, a - 40) : a])
+            and not _ANTI_WORD.search(text[max(0, a - 40) : b + 30])
         ):
             return None  # "Precio: USD X" con X = el precio publicado
     anti = bool(_ANTI_EXPL.search(text))
     if not anti:
-        for m in re.finditer(r"anticipo|adelanto", text):
+        for m in _ANTI_WORD.finditer(text):
             for a, b, v in ams:
                 if abs(v - price) > tol:
                     continue
@@ -1304,8 +1316,8 @@ def detect_anticipo(price, text):
             return round(price * 100 / pct, -2), True
     m = _CUOTAS.search(text)
     if m:
-        n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2)))
-        if 2 <= n <= 120 and n * c <= 10 * price:
+        n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2) or m.group(3)))
+        if 2 <= n <= 180 and n * c <= 12 * price:
             return round(price + n * c, -2), True
     return 0, False
 

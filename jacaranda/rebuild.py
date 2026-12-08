@@ -22,7 +22,7 @@ from .common import now_iso
 from .dedup import attach, cluster
 from .normalize import DOLAR_DEFAULT, normalize
 
-NORM_VERSION = 16  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 17  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):

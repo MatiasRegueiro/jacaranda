@@ -122,6 +122,12 @@ class NormalizarTest(unittest.TestCase):
         self.assertEqual(detect_anticipo(55000, texto), (163000, False))
         # el precio publicado es el total
         self.assertIsNone(detect_anticipo(163000, texto))
+        ingreso = fold(
+            "Ingreso con 15.000 dólares y el saldo en hasta 150 cuotas de 1.000 dólares"
+        )
+        self.assertEqual(detect_anticipo(15000, ingreso), (165000, True))
+        valor = fold("Empezá a pagar en 2027. Valor de la unidad: USD 95.946. Reserva: USD 10.000")
+        self.assertIsNone(detect_anticipo(95946, valor))
 
     def test_estrenar_que_es_pozo(self):
         """Pozo, obra o entrega futura; no lo ya entregado."""
