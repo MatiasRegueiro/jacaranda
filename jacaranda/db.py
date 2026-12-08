@@ -228,13 +228,14 @@ def details_plan(con, source, only_with_price=False, refresh_days=120, refresh_m
 
     Primero las que no tienen ficha (las de avisos únicos antes que las
     de avisos que también están en otro portal), después algunas viejas
-    para refrescar. Se saltean los avisos cuyo departamento ya tiene
-    ficha en otro portal; una vieja se refresca salvo que otro portal
-    tenga una reciente. Devuelve (lista, uids salteados).
+    para refrescar (las más viejas primero). Se saltean los avisos cuyo
+    departamento ya tiene ficha en otro portal; una vieja se refresca
+    salvo que otro portal tenga una reciente. Devuelve (lista, uids
+    salteados).
     """
     cutoff = f"-{int(refresh_days)} days"
     rows = con.execute(
-        """SELECT l.uid, l.url, l.detail_at IS NOT NULL AS has,
+        """SELECT l.uid, l.url, l.detail_at, l.detail_at IS NOT NULL AS has,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
                          AND o.source <> l.source AND o.active = 1) AS dup,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
@@ -254,7 +255,8 @@ def details_plan(con, source, only_with_price=False, refresh_days=120, refresh_m
         (cutoff, source, cutoff, 1 if only_with_price else 0),
     ).fetchall()
     new = [r for r in rows if not r["has"] and not r["covered"]]
-    old = [r for r in rows if r["has"] and not r["fresh"]][:refresh_max]
+    old = sorted((r for r in rows if r["has"] and not r["fresh"]), key=lambda r: r["detail_at"])
+    old = old[:refresh_max]
     # los únicos primero: los duplicados quizás los cubre otro portal
     # mientras tanto
     new.sort(key=lambda r: r["dup"])
@@ -279,21 +281,39 @@ def covered_elsewhere(con, uids):
     }
 
 
+# De una ficha vieja que se olvida queda solo dónde está: sin eso, el
+# aviso deja de juntarse con el mismo departamento en otro portal
+_KEEP_LOCATION = ("lat", "lng", "address", "crumbs", "ld_region", "loc_chain")
+
+
 def drop_stale_details(con, uids):
     """Olvida las fichas viejas de avisos que se saltearon.
 
     Después de "Volver a bajar las fichas", un aviso cuyo departamento
-    ya tiene ficha nueva en otro portal no se baja de nuevo: su ficha
-    vieja se descarta para que no mezcle fotos o datos viejos.
+    ya tiene ficha nueva en otro portal no se baja de nuevo: de su ficha
+    vieja queda solo la ubicación, para que no mezcle fotos o datos
+    viejos pero se siga juntando con el mismo departamento.
     """
     for i in range(0, len(uids), 500):
         part = uids[i : i + 500]
         q = ",".join("?" * len(part))  # solo signos "?": los datos van aparte
-        con.execute(
-            f"UPDATE listings SET detail_json=NULL, dirty=dirty+1 WHERE uid IN ({q}) "  # nosec B608
+        rows = con.execute(
+            f"SELECT uid, detail_json FROM listings WHERE uid IN ({q}) "  # nosec B608
             "AND detail_at IS NULL AND detail_json IS NOT NULL",
             part,
-        )
+        ).fetchall()
+        for uid, raw in rows:
+            try:
+                old = json.loads(raw)
+            except ValueError:
+                old = {}
+            keep = {k: old[k] for k in _KEEP_LOCATION if isinstance(old, dict) and old.get(k)}
+            if keep == old:
+                continue  # ya era solo la ubicación
+            con.execute(
+                "UPDATE listings SET detail_json=?, dirty=dirty+1 WHERE uid=?",
+                (json.dumps(keep, ensure_ascii=False) if keep else None, uid),
+            )
 
 
 def days_since(iso, calendar=False):

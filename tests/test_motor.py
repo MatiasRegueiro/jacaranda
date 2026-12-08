@@ -7,6 +7,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
+from jacaranda import db as dbm
 from jacaranda import perfiles, programa, publicar
 from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold
 
@@ -136,6 +137,29 @@ class NormalizarTest(unittest.TestCase):
         self.assertIsNone(obra("Entrega inmediata. Saldo en 12 cuotas ajustadas por CAC"))
         self.assertIsNone(obra("Edificio en obra con entrega en enero 2026"))
         self.assertIsNone(obra("Living luminoso con pozo de aire y luz"))
+
+
+class BaseTest(unittest.TestCase):
+    """Operaciones sobre la base."""
+
+    def test_ficha_vieja_conserva_la_ubicacion(self):
+        """De una ficha vieja olvidada queda dónde está."""
+        con = sqlite3.connect(":memory:")
+        con.executescript(dbm.SCHEMA)
+        det = {"ok": True, "lat": -34.6, "lng": -58.4, "photos": ["a.jpg"], "description": "x"}
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, detail_json) VALUES(?,?,?,?)",
+            ("ar:1", "argenprop", "1", json.dumps(det)),
+        )
+        dbm.drop_stale_details(con, ["ar:1"])
+        row = con.execute("SELECT detail_json FROM listings WHERE uid='ar:1'").fetchone()
+        self.assertEqual(json.loads(row[0]), {"lat": -34.6, "lng": -58.4})
+
+    def test_dias_del_calendario(self):
+        """Ayer a cualquier hora es un día."""
+        ayer = (dbm.now() - programa.timedelta(days=1)).replace(hour=23, minute=59)
+        self.assertEqual(dbm.days_since(ayer.isoformat(), calendar=True), 1)
+        self.assertEqual(dbm.days_since("no es fecha", calendar=True), 9999)
 
 
 if __name__ == "__main__":

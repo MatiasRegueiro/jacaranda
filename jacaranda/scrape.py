@@ -111,12 +111,11 @@ PAGE_SIZE = {"zonaprop": 30, "argenprop": 20, "cabaprop": 24, "mercadolibre": 48
 BOGUS = (
     20000  # si un barrio devuelve más que esto, su código está mal (el portal ignora el filtro)
 )
-# fichas viejas que se vuelven a bajar: cada cuántos días y cuántas por
-# búsqueda
-REFRESH_DAYS, REFRESH_MAX = (
-    120,
-    300,
-)
+# Fichas que se vuelven a bajar: las de más de una semana, las más
+# viejas primero, unos 2 minutos y medio por portal en cada búsqueda.
+# Así se renuevan fotos y datos y se ven los avisos finalizados que el
+# portal todavía muestra en sus listados (la ficha responde 410).
+REFRESH_DAYS, REFRESH_SECONDS = 7, 150
 
 
 class Stop(Exception):  # noqa: N818 (no es un error: es la forma de cortar la búsqueda)
@@ -824,7 +823,7 @@ class Portal:
             self.src,
             only_with_price=only_price,
             refresh_days=REFRESH_DAYS,
-            refresh_max=REFRESH_MAX,
+            refresh_max=int(self.rate * REFRESH_SECONDS),
         )
         if skipped:
             with dbm.tx(self.con):
