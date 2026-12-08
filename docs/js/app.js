@@ -358,8 +358,9 @@ function oddData(x, ref) {
   if (x.mo === 'dudosa') q.push('El aviso dice que el precio está en pesos, pero el número parece en dólares (así lo tomamos).');
   if (x.aq && !x.aq[1]) q.push('El precio publicado es solo el anticipo y el aviso no dice el total.');
   if (x.alq) q.push('El título dice “alquiler”: puede ser un error del aviso o que se venda con inquilino.');
-  if (x.p && !x.aq && x.p < 20000) q.push(`Precio muy bajo para un departamento (USD ${fmt(x.p)}).`);
-  if (x.m2 && ref) {
+  if (x._ant) q.push(`Pozo a USD ${fmt(x.m2)} por m², menos de la mitad de lo común en ${x.b} (USD ${fmt(x._ant)}): el precio parece ser solo el anticipo.`);
+  else if (x.p && !x.aq && x.p < 20000) q.push(`Precio muy bajo para un departamento (USD ${fmt(x.p)}).`);
+  if (x.m2 && ref && !x._ant) {
     if (x.m2 < ref.med * 0.45) q.push(`USD ${fmt(x.m2)} por m² es menos de la mitad de lo que piden otros parecidos en ${x.b} (USD ${fmt(ref.med)}): revisá el precio y la superficie.`);
     else if (x.m2 > ref.med * 2.2) q.push(`USD ${fmt(x.m2)} por m² es más del doble de lo que piden otros parecidos en ${x.b} (USD ${fmt(ref.med)}): revisá el precio y la superficie.`);
   }
@@ -403,8 +404,17 @@ function analyze() {
     return g;
   };
   for (const x of S.items) x._sk = simKeys(x);  // grupos de "parecidos" (barrio, ambientes, antigüedad)
+  // 0) pozos con un precio por m² de menos de la mitad del barrio: casi seguro publican solo el anticipo sin decirlo
+  //    (x._ant: lo común en el barrio). No cuentan para comparar.
+  const byBarrio = new Map();
+  for (const x of S.items) if (x.m2 && x.b && !x.alq && !x.aq) push(byBarrio, x.b, x.m2);
+  const barrioMed = new Map([...byBarrio].map(([b, a]) => [b, a.length >= MIN_PARECIDOS ? Math.round(median(a)) : null]));
+  for (const x of S.items) {
+    const med = x.m2 && x.b ? barrioMed.get(x.b) : null;
+    x._ant = med && (enObra(x) || pozoDudoso(x)) && !x.aq && x.m2 < med * 0.45 ? med : 0;
+  }
   // 1) con todos los avisos con precio por m², para detectar valores fuera de escala
-  const base = x => x.m2 && x.b && !x.alq && !x.aq;
+  const base = x => x.m2 && x.b && !x.alq && !x.aq && !x._ant;
   const all = grouped(base), allMeds = new Map();
   for (const x of S.items) x._q = oddData(x, x.m2 && x.b ? similar(x, all, allMeds, base(x)) : null);
   S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo);
@@ -443,6 +453,7 @@ function priceNote(x) {
     if (x.aq[1] === 'e') return `<div class="pnote">Total estimado con la forma de pago del aviso, que publica solo el anticipo (${a})</div>`;
     return `<div class="pnote">Precio total según la descripción; el aviso publica solo el anticipo (${a})</div>`;
   }
+  if (x._ant) return `<div class="pnote warn">Muy barato para un pozo en ${esc(x.b)}: puede ser solo el anticipo</div>`;
   if (x.mo === 'pesos') return `<div class="pnote">Publicado en pesos ($ ${fmt(x.ars)}), pasado a dólares al MEP</div>`;
   return '';
 }
