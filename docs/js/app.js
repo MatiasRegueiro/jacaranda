@@ -17,11 +17,14 @@ const listingUrl = u => (PORTALES.test(u || '') ? u : '#');
 const safeImg = u => (/^https?:\/\//i.test(u || '') ? u.replace(/^http:/i, 'https:') : '');
 // La misma foto puede venir con y sin "?algo" al final (Zonaprop marca así la primera)
 const photoKey = u => String(u || '').replace(/[?#].*$/, '');
-// Textos escritos todo en mayúsculas (direcciones, inmobiliarias, títulos): en minúsculas con iniciales
+// Textos escritos todo en mayúsculas (direcciones, inmobiliarias, títulos): en minúsculas con iniciales.
+// Con nombre: true, también los escritos todo en minúsculas ("matias santoro")
 const SIGLAS = new Set(['PH', 'SUM', 'CABA', 'GBA', 'USD', 'UF', 'SA', 'SAS', 'SRL', 'CUIT', 'CUCICBA', 'CPI']);
 const MENORES = new Set(['de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'al', 'en', 'con', 'a', 'por', 'para', 'sin']);
-const tidy = s => {
-  if (!s || /\p{Ll}/u.test(s) || !/\p{Lu}{3}/u.test(s)) return s || '';
+const tidy = (s, nombre = false) => {
+  if (!s) return '';
+  const caps = !/\p{Ll}/u.test(s) && /\p{Lu}{3}/u.test(s);
+  if (!caps && !(nombre && !/\p{Lu}/u.test(s))) return s;
   return s.toLowerCase().replace(/[\p{L}\d]+/gu, (w, i) => {
     if (SIGLAS.has(w.toUpperCase())) return w.toUpperCase();
     if (i > 0 && MENORES.has(w)) return w;
@@ -1087,7 +1090,8 @@ function renderList(reset) {
 
 function placeHTML(x) {
   const b = x.b || 'Barrio sin dato', z = x.zo;
-  if (!z || fold(z).startsWith(fold(b)) || fold(b).startsWith(fold(z))) return esc(placeName(x));
+  // (en un partido, la zona es la localidad: "Olivos, Vicente López")
+  if (!z || isPartido(b) || fold(z).startsWith(fold(b)) || fold(b).startsWith(fold(z))) return esc(placeName(x));
   return `${esc(b)} <small class="zo" title="El portal lo publicó como ${esc(z)}; según el mapa queda en ${esc(b)}">(el aviso dice ${esc(z)})</small>`;
 }
 const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1095,6 +1099,7 @@ const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '
 const placeName = x => {
   const b = x.b || 'Barrio sin dato', z = x.zo;
   if (!z || z.toLowerCase() === b.toLowerCase()) return b;
+  if (isPartido(b)) return `${z}, ${b}`;
   return z.toLowerCase().startsWith(b.toLowerCase()) ? z : `${b}, ${z}`;
 };
 // Nombre de cada portal donde está publicado; si un portal tiene el mismo departamento dos veces (avisos repetidos),
@@ -1685,7 +1690,8 @@ function descriptions(det) {
     if (!key) continue;
     const same = out.find(o => o.key.includes(key) || key.includes(o.key));
     if (same) { if (!same.labels.includes(d.label)) same.labels.push(d.label); }
-    else out.push({ key, text, labels: [d.label] });
+    // (de los avisos repetidos del mismo portal, una sola descripción: la más larga)
+    else if (!out.some(o => o.labels.includes(d.label))) out.push({ key, text, labels: [d.label] });
   }
   return out;
 }
@@ -1777,7 +1783,7 @@ function detailHTML(x, det) {
         ${row('Sup. cubierta', x.sc ? fmt(x.sc) + ' m²' : null)}${row('Sup. total', x.st ? fmt(x.st) + ' m²' : null)}
         ${row('Antigüedad', antig, true)}${row('Posesión', x.po)}
         ${row('Tipo', x.su && !['Estándar', 'Monoambiente'].includes(x.su) ? x.su : null)}${row('Disposición', x.di)}${row('Orientación', x.or ? ORIENT[x.or] : null)}
-        ${row('Barrio', x.b)}${row('Comuna', x.cm)}${row('Zona según el aviso', sameZone ? null : x.zo)}
+        ${isPartido(x.b) ? row('Partido', x.b) + row('Localidad según el aviso', sameZone ? null : x.zo) : row('Barrio', x.b) + row('Comuna', x.cm) + row('Zona según el aviso', sameZone ? null : x.zo)}
         ${row('Publicado', pubDate ? dmy(pubDate) : null)}${row('Lo vimos por primera vez', dmy(x.fs))}
       </dl>
       ${envSection(x)}
@@ -1792,7 +1798,7 @@ function detailHTML(x, det) {
         : `<p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`}
       </div>
       <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
-        ${sourceRows(det).map(({ d, more }) => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>
+        ${sourceRows(det).map(({ d, more }) => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher, true))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>
           ${more.length ? `<div class="d-src-more">La inmobiliaria lo publicó ${more.length + 1} veces en ${esc(d.label)}: ${more.map((m, i) => `<a href="${esc(listingUrl(m.url))}" target="_blank" rel="noopener noreferrer">aviso ${i + 2}</a>`).join(' · ')}</div>` : ''}`).join('')
           || x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer"><span>${esc(srcNames(x)[i])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
       </div></div>
@@ -1954,7 +1960,9 @@ async function startUpdate(full = false, borrar = 'nada') {
     S.running = true;
     S.runHidden = false;
     if (!r.ok) toast('Ya hay una búsqueda en curso.');
-    renderRun({ state: 'corriendo', mensaje: 'Pidiéndole la búsqueda a la PC de casa…', portals: {} });
+    // (sin el avance de la búsqueda anterior, que diría "Terminando la búsqueda…")
+    S.progress = { state: 'corriendo', mensaje: 'Pidiéndole la búsqueda a la PC de casa…', portals: {} };
+    renderRun(S.progress);
     updateStatus();
     clearTimeout(pollStatus.t);
     pollStatus.t = setTimeout(pollStatus, 8000);

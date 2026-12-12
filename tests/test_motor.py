@@ -10,6 +10,7 @@ from pathlib import Path
 
 from jacaranda import db as dbm
 from jacaranda import dedup, perfiles, programa, publicar
+from jacaranda.lista import short_address
 from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold, plain_text
 
 
@@ -161,6 +162,24 @@ class NormalizarTest(unittest.TestCase):
             "URBA ZAPIOLA\nEstado: EN POZO\nEntrega: 2028\n\nExpensas $[dato oculto] aprox.",
         )
         self.assertEqual(plain_text("Sup. < 50 m² y > 30"), "Sup. < 50 m² y > 30")
+
+    def test_direccion_corta(self):
+        """Sin la ciudad, el país, el código postal ni el barrio."""
+        casos = [
+            (
+                "Luis Viale 717, C1416 Villa Crespo, Cdad. Autónoma de Buenos Aires",
+                "Luis Viale 717",
+            ),
+            ("Hidalgo al 1700 Villa Crespo Caba", "Hidalgo al 1700"),
+            ("Cabrera al 3300, Palermo - Caba", "Cabrera al 3300"),
+            ("11 De Septiembre De 1888 3300", "11 De Septiembre De 1888 3300"),
+            ("Muñiz 559 Depto 7 B", "Muñiz 559 Depto 7 B"),
+            ("Saavedra", "Saavedra"),  # una calle, en otro barrio
+            ("Capital Federal", None),
+            ("0", None),
+        ]
+        for addr, esperada in casos:
+            self.assertEqual(short_address(addr, "Villa Crespo"), esperada, addr)
 
 
 class BaseTest(unittest.TestCase):

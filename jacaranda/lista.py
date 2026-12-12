@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from datetime import date
 
 from . import db as dbm
+from . import normalize as nz
 from .common import SOURCES
 from .geo import COMUNA_DE, PARTIDOS
 from .normalize import FEATURES, fold
@@ -272,6 +273,60 @@ def canonical_zones(items):
             it["zo"] = name[zone_words(it["zo"])]
 
 
+# Lo que la dirección agrega y ya figura en la tarjeta: la ciudad, el
+# país, el código postal, la comuna y el barrio
+_CIUDAD = re.compile(
+    r"(capital federal|c\.?a\.?b\.?a\.?|(cdad\.?|ciudad) (autonoma )?de buenos aires"
+    r"|((provincia|pcia\.?) de )?buenos aires|gba( norte)?|argentina( 0)?|bs\.? ?as\.?"
+    r"|comuna \d{1,2})"
+)
+_POSTAL = re.compile(r"^[a-z]\d{4}[a-z]{0,3}\b\s*")
+_LUGARES = {
+    fold(n)
+    for n in [*COMUNA_DE, *PARTIDOS, *nz.SHARED_LOCALITIES]
+    + [loc for locs in nz.PARTIDOS.values() for loc in locs]
+}
+
+
+def _es_lugar(texto, lugares):
+    """True si el pedazo de dirección es solo la ciudad o un barrio."""
+    t = _POSTAL.sub("", fold(texto).strip(" .-/|"))
+    partes = [p.strip(" .") for p in re.split(r"\s*[-/|]\s*", t)]
+    return all(not p or _CIUDAD.fullmatch(p) or p in lugares for p in partes)
+
+
+def short_address(addr, barrio=None, zona=None):
+    """La dirección para mostrar, sin la ciudad ni el barrio.
+
+    "Luis Viale 717, C1416 Villa Crespo, Cdad. Autónoma de Buenos
+    Aires" -> "Luis Viale 717".
+    """
+    if not addr:
+        return None
+    propios = {fold(barrio), fold(zona)} - {""}
+    lugares = _LUGARES | propios
+    partes = [p.strip() for p in str(addr).split(",")]
+    # (la primera puede ser una calle con nombre de barrio: "Saavedra")
+    partes = [p for i, p in enumerate(partes) if p and not _es_lugar(p, lugares if i else propios)]
+    if not partes:
+        return None
+    # "Hidalgo al 1700 Villa Crespo Caba" -> "Hidalgo al 1700"
+    words = partes[-1].split()
+    cambio = True
+    while cambio and len(words) > 1:
+        cambio = False
+        for k in range(min(4, len(words) - 1), 0, -1):
+            head, tail = words[:-k], " ".join(words[-k:])
+            sep = head[-1][-1] in "-/|," or tail[0] in "-/|"
+            ciudad = _CIUDAD.fullmatch(_POSTAL.sub("", fold(tail).strip(" .-/|")))
+            if _es_lugar(tail, lugares) and (ciudad or sep or head[-1][-1].isdigit()):
+                words, cambio = head, True
+                break
+    partes[-1] = " ".join(words).rstrip(" -/|,")
+    out = ", ".join(p for p in partes if p)
+    return out if re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}", out) else None
+
+
 def _item(cid, uids, recs, hist, base, gone):
     """Un departamento para la página, con claves cortas.
 
@@ -327,7 +382,7 @@ def _item(cid, uids, recs, hist, base, gone):
         "b": m.get("barrio"),
         "zo": m.get("zona"),
         "cm": m.get("comuna"),
-        "a": m.get("address"),
+        "a": short_address(m.get("address"), m.get("barrio"), m.get("zona")),
         "la": rnd(located.get("lat"), 6),
         "lo": rnd(located.get("lng"), 6),
         "am": m.get("ambientes"),
