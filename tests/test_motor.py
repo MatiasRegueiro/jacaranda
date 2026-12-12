@@ -137,6 +137,9 @@ class NormalizarTest(unittest.TestCase):
         self.assertEqual(detect_anticipo(15000, ingreso), (165000, True))
         valor = fold("Empezá a pagar en 2027. Valor de la unidad: USD 95.946. Reserva: USD 10.000")
         self.assertIsNone(detect_anticipo(95946, valor))
+        # el precio publicado es el anticipo y no dice el total
+        cuotas = fold("--VALOR DE ANTICIPO PUBLICADO + 84 CUOTAS FIJAS EN DOLARES--")
+        self.assertEqual(detect_anticipo(95000, cuotas)[0], 0)
 
     def test_estrenar_que_es_pozo(self):
         """Pozo, obra o entrega futura; no lo ya entregado."""
@@ -302,6 +305,41 @@ class DuplicadosTest(unittest.TestCase):
         ]
         for a, b, same in casos:
             self.assertEqual(dedup.same_street(k(a), k(b)), same, (a, b))
+
+    def test_edificios_vecinos(self):
+        """Otra calle y solo el precio parecido: dos edificios."""
+        cp = {"uid": "ca:1", "source": "cabaprop", "address": "Moldes 800", "price_usd": 102500}
+        cp.update(lat=-34.5711, lng=-58.4480, sup_cubierta=30, sup_total=35)
+        zp = {"uid": "zo:2", "source": "zonaprop", "address": "Amenábar 1001", "price_usd": 101900}
+        zp.update(lat=-34.570768, lng=-58.448878, ambientes=3)
+        self.assertEqual(len(set(dedup.cluster([cp, zp]).values())), 2)
+
+    def test_misma_unidad_varias_inmobiliarias(self):
+        """Tres inmobiliarias con la misma unidad en cuatro portales."""
+        base = {"price_usd": 69000, "ambientes": 1, "banos": 1, "lat": -34.61491, "lng": -58.38289}
+        avisos = [
+            ("ca:1", "cabaprop", "SALTA al 500", "GOPOL PROPIEDADES", {"dormitorios": 0}),
+            ("ar:2", "argenprop", "Salta 500", "Angelica Bravo", {"sup_cubierta": 36}),
+            (
+                "zo:3",
+                "zonaprop",
+                "SALTA 500. Entre Mexico",
+                "Gopol Propiedades",
+                {"sup_cubierta": 36},
+            ),
+            ("ar:4", "argenprop", "Salta 500", "Red Inmobiliaria", {"sup_cubierta": 36}),
+            ("ca:5", "cabaprop", "Salta 500", "ANGELICA BRAVO", {"sup_cubierta": 36}),
+            ("me:6", "mercadolibre", "Salta 500", "Red Inmobiliaria", {"sup_cubierta": 36}),
+        ]
+        recs = [
+            dict(base, uid=u, source=s, address=a, publisher=p, **extra)
+            for u, s, a, p, extra in avisos
+        ]
+        self.assertEqual(len(set(dedup.cluster(recs).values())), 1)
+        # dos unidades de una inmobiliaria en un portal siguen aparte
+        recs[3]["publisher"] = recs[1]["publisher"] = "Tovado"
+        recs[3]["sup_cubierta"] = 33
+        self.assertGreater(len(set(dedup.cluster(recs).values())), 1)
 
     def test_lejos_en_otro_barrio(self):
         """Dos portales con el punto en barrios lejanos: dos deptos."""

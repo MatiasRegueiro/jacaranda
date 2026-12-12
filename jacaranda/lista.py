@@ -13,6 +13,7 @@ import json
 import re
 from collections import Counter, defaultdict
 from datetime import date
+from statistics import median_high
 
 from . import db as dbm
 from . import normalize as nz
@@ -333,6 +334,22 @@ def _item(cid, uids, recs, hist, base, gone):
     La página completa las claves al recibirlas.
     """
     m = {k: next((n.get(k) for _, n in recs if n.get(k) not in (None, "")), None) for k in SCALARS}
+    # Un edificio en obra no tiene años: si un aviso dice que está en
+    # construcción, o la descripción da una entrega, manda eso sobre el
+    # "1 año" de otro portal
+    if (m.get("antiguedad") or 0) <= 1:
+        obra = next(
+            (
+                n["estado_obra"]
+                for _, n in recs
+                if n.get("estado_obra") in ("En pozo", "En construcción")
+            ),
+            None,
+        )
+        if obra:
+            m["estado_obra"], m["antiguedad"] = obra, 0
+        elif m.get("estado_obra") == "Terminado" and any(n.get("obra_desc") for _, n in recs):
+            m["antiguedad"] = 0
     feats = merge_features(recs)
     srcs, prices, drop = [], [], None
     for r, n in recs:
@@ -364,17 +381,27 @@ def _item(cid, uids, recs, hist, base, gone):
     first = min(r["first_seen"] for r, _ in recs)
     is_new = is_new_dept(recs, base, pub, first)
     a_estrenar = m.get("estado_obra") == "Terminado" and m.get("antiguedad") == 0
-    # el punto del mapa: mejor el que da un portal que uno ubicado por
-    # la dirección; el barrio, el de ese mismo punto. Uno ubicado por
-    # la dirección de un aviso que no dice el barrio no vale si otro lo
-    # dice (se buscó en la Ciudad y podía ser de un partido).
+    # El punto del mapa, en este orden: el que da un portal; uno ubicado
+    # por la dirección; uno del portal que cae lejos del barrio de su
+    # aviso y falta confirmar con la dirección. Uno ubicado por la
+    # dirección de un aviso que no dice el barrio no vale si otro lo
+    # dice (se buscó en la Ciudad y podía ser de un partido). El barrio,
+    # el de ese mismo punto.
     said = any(n.get("barrio_aviso") for _, n in recs)
-    located = next(
-        (n for _, n in recs if n.get("lat") is not None and not n.get("coord_aprox")), None
-    ) or next(
-        (n for _, n in recs if n.get("lat") is not None and (n.get("barrio_aviso") or not said)),
-        {},
+    spots = [
+        n
+        for _, n in recs
+        if n.get("lat") is not None
+        and (not n.get("coord_aprox") or n.get("barrio_aviso") or not said)
+    ]
+    located = min(
+        spots,
+        key=lambda n: 2 if n.get("coord_check") else 1 if n.get("coord_aprox") else 0,
+        default={},
     )
+    # las expensas que dicen más portales (Salta 500: $ 4.000 en uno y
+    # $ 95.000 en otros dos)
+    exps = [n["expensas_ars"] for _, n in recs if n.get("expensas_ars")]
     if located.get("barrio_geo"):
         m["barrio"], m["comuna"] = located.get("barrio"), located.get("comuna")
     return {
@@ -384,7 +411,7 @@ def _item(cid, uids, recs, hist, base, gone):
         "t": m.get("title") or "",
         "p": rnd(price),
         "pc": None if price else (srcs[0][2], srcs[0][3]),
-        "ex": m.get("expensas_ars"),
+        "ex": median_high(exps) if exps else None,
         "b": m.get("barrio"),
         "zo": m.get("zona"),
         "cm": m.get("comuna"),

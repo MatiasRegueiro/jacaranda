@@ -22,7 +22,7 @@ from .common import now_iso
 from .dedup import attach, cluster
 from .normalize import DOLAR_DEFAULT, normalize
 
-NORM_VERSION = 20  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 21  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
@@ -53,6 +53,9 @@ def drop_coords(n, why):
 
 FAR_M = 400  # metros: más lejos que esto, el punto y la dirección no son el mismo lugar
 BORDE_M = 300  # metros: un punto apenas afuera del barrio que dice el aviso se usa igual
+# metros: un punto en otro barrio pero a esta distancia del que dice el
+# aviso está bien (los portales usan límites distintos)
+CERCA_M = 500
 
 
 def far(a, b):
@@ -66,7 +69,7 @@ def check_point(n, idx, cache):
     """Revisa un punto del portal que cae lejos del barrio del aviso.
 
     Si el portal pone el punto en un barrio que no es el que dice el
-    mismo aviso ni uno vecino (Av. Jujuy 1000, San Cristóbal, puesto en
+    mismo aviso ni queda cerca (Av. Jujuy 1000, San Cristóbal, puesto en
     Núñez), manda la dirección: si la dirección cae cerca del punto, el
     punto está bien (el que se equivocó es el barrio del aviso); si cae
     en otro lado, se usa la dirección. Mientras la dirección no esté
@@ -82,10 +85,14 @@ def check_point(n, idx, cache):
         or not said
         or said == b
         or not idx.has(said)
-        # un barrio vecino está bien, salvo que el punto cruce la
-        # General Paz (el aviso dice Núñez y el punto cae en Vicente
-        # López, o al revés)
-        or (b in idx.neighbors(said) and geo.is_partido(b) == geo.is_partido(said))
+        # cerca del barrio del aviso está bien, salvo que el punto cruce
+        # la General Paz (el aviso dice Núñez y el punto cae en Vicente
+        # López, o al revés). Lejos, no: Córdoba 3400, Palermo, puesto
+        # en Córdoba 400, San Nicolás.
+        or (
+            geo.is_partido(b) == geo.is_partido(said)
+            and idx.distance(said, n["lat"], n["lng"], CERCA_M) <= CERCA_M
+        )
     ):
         changed = bool(n.pop("coord_check", None))
         return changed
@@ -232,7 +239,12 @@ def rebuild(con, log=print, full=False):
             hit = cache.get(geo.addr_query(n.get("address"), said))
             if hit:
                 b, c = idx.locate(*hit)
-                if b and (not said or b == said or b in idx.neighbors(said)):
+                if b and (
+                    not said
+                    or b == said
+                    or not idx.has(said)
+                    or idx.distance(said, *hit, CERCA_M) <= CERCA_M
+                ):
                     n["lat"], n["lng"], n["coord_aprox"] = hit[0], hit[1], True
                     n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
                     touched.add(uid)

@@ -248,27 +248,6 @@ class Index:
         """Dice si hay límites para ese barrio (o partido)."""
         return any(it[0] == name for it in self.items)
 
-    def neighbors(self, name):
-        """Barrios vecinos de un barrio (aproximado).
-
-        Barrios vecinos (aproximado: los rectángulos que los contienen
-        se tocan).
-        """
-        if not hasattr(self, "_nb"):
-            self._nb = {}
-            pad = 0.002
-            for a, _, _, (ax0, ay0, ax1, ay1) in self.items:
-                self._nb[a] = {
-                    b
-                    for b, _, _, (bx0, by0, bx1, by1) in self.items
-                    if b != a
-                    and ax0 - pad <= bx1
-                    and bx0 - pad <= ax1
-                    and ay0 - pad <= by1
-                    and by0 - pad <= ay1
-                }
-        return self._nb.get(name, set())
-
     @staticmethod
     def _in_ring(x, y, ring):
         inside = False
@@ -282,12 +261,21 @@ class Index:
             j = i
         return inside
 
-    def distance(self, name, lat, lng):
-        """Metros desde un punto hasta el borde de un barrio."""
+    def distance(self, name, lat, lng, limit=math.inf):
+        """Metros desde un punto hasta el borde de un barrio.
+
+        Con limit, si está más lejos que eso devuelve inf sin calcular
+        (alcanza con mirar el rectángulo que lo contiene).
+        """
         k = 111_320 * math.cos(math.radians(lat))
         best = math.inf
         for it in self.items:
             if it[0] != name:
+                continue
+            x0, y0, x1, y1 = it[3]
+            dx = max(x0 - lng, 0, lng - x1) * k
+            dy = max(y0 - lat, 0, lat - y1) * 111_320
+            if math.hypot(dx, dy) > limit:
                 continue
             for poly in it[2]:
                 ring = poly[0]

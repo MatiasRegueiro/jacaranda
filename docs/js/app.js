@@ -485,7 +485,7 @@ function priceHTML(x) {
 function priceNote(x) {
   if (x.aq) {
     const a = `USD ${fmt(x.aq[0])}`;
-    if (!x.aq[1]) return `<div class="pnote warn">Es solo el anticipo de un pozo: el aviso no dice el precio total</div>`;
+    if (!x.aq[1]) return `<div class="pnote warn">Es solo el anticipo: el aviso no dice el precio total</div>`;
     if (x.aq[1] === 'e') return `<div class="pnote">Total estimado con la forma de pago del aviso, que publica solo el anticipo (${a})</div>`;
     return `<div class="pnote">Precio total según la descripción; el aviso publica solo el anticipo (${a})</div>`;
   }
@@ -678,7 +678,7 @@ function renderFilters() {
   let h = group('precio', 'Precio y gastos', `
     ${sub('Precio (USD)', rangeInputs('price'))}
     <div class="row2">${sub('Expensas hasta ($)', numInput('expmax', 'Ej: 150.000'))}${sub('USD por m², hasta', numInput('m2max', 'Ej: 2.500'))}</div>
-    ${sub('Avisos sin precio (“a consultar” o solo el anticipo de un pozo)', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
+    ${sub('Avisos sin precio (“a consultar” o solo el anticipo)', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
 
   h += group('barrios', 'Ubicación', `
     ${chips(mine.map(barrioChip))}

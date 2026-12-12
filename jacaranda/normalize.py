@@ -1242,6 +1242,8 @@ _ANTI_EXPL = re.compile(
     r"(corresponde|pertenece|es|refiere|equivale|representa|hace referencia)\s+(solo |solamente "
     r"|unicamente )?"
     r"(al|a un|a el|del|el)\s+(posible\s+)?(anticipo|adelanto)"
+    # "valor de anticipo publicado + 84 cuotas"
+    r"|\b(anticipo|adelanto) publicado\b"
 )
 # Otras formas de decir "anticipo": "ingreso con USD 15.000 y
 # cuotas", "a pagar en USD 15.000 y cuotas"
@@ -1458,7 +1460,8 @@ def normalize(source, lst, det, dolar=None):
         re.search(r"\b(en alquiler|se alquila|alquilo|para alquilar ya)\b", title_f)
     )
     r["expensas_ars"] = num(r.get("expensas_ars"))
-    if r.get("expensas_ars") is not None and r["expensas_ars"] <= 0:
+    # (menos de $ 1.000 no son expensas: "$ 1" es un dato de relleno)
+    if r.get("expensas_ars") is not None and r["expensas_ars"] < 1000:
         r["expensas_ars"] = None
 
     # Barrio: el oficial se recalcula por coordenadas al reconstruir;
@@ -1495,13 +1498,17 @@ def normalize(source, lst, det, dolar=None):
     if r.get("ambientes") is not None and not (1 <= r["ambientes"] <= 15):
         r["ambientes"] = None
     if r.get("ambientes") is None:
-        m = re.search(r"\b(\d)\s*amb", title_f) or re.search(
-            r"\b(\d)\s*amb(ientes)?\b", desc_f[:400]
-        )
+        # el título primero; en la descripción, no una lista de las
+        # unidades del edificio ("departamentos de 1, 2 o 3 ambientes")
+        m = re.search(r"\b(\d)\s*amb", title_f)
         if m:
             r["ambientes"] = int(m.group(1))
         elif re.search(r"monoambiente", title_f):
             r["ambientes"] = 1
+        elif m := re.search(
+            r"(?<![\d,] )(?<![\d,])(?<!\b[oy] )\b(\d)\s*amb(ientes)?\b", desc_f[:400]
+        ):
+            r["ambientes"] = int(m.group(1))
 
     # Antigüedad / estado de obra
     antig, estado_ant = parse_antiguedad(r.pop("_antig_raw", None))
