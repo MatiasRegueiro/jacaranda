@@ -163,10 +163,18 @@ def finish_run(con, run_id, status, stats):
     con.commit()
 
 
+# Un aviso cuya ficha dijo que se finalizó (410) pero que el portal
+# sigue mostrando en sus listados (Zonaprop lo hace): no vuelve hasta
+# que pasen estos días, y entonces se vuelve a abrir su ficha
+RECHECK_GONE_DAYS = 7
+
+
 def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     """Guarda un aviso visto en un listado.
 
-    Devuelve 'nuevo', 'base', 'baja', 'precio' o None.
+    Devuelve 'nuevo', 'base', 'baja', 'precio', 'revisar' (volvió a
+    aparecer un aviso que su ficha daba por finalizado: hay que abrirla
+    de nuevo) o None.
 
     baseline=True: es la primera vez que se recorre ese barrio; no se lo
     marca como "nuevo". seg: la búsqueda (barrio o zona) donde apareció;
@@ -174,7 +182,13 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     """
     src, sid = item["source"], item["id"]
     uid = f"{src[:2]}:{sid}"
-    row = con.execute("SELECT uid, list_json, active FROM listings WHERE uid=?", (uid,)).fetchone()
+    row = con.execute(
+        "SELECT uid, list_json, active, detail_error, gone_at FROM listings WHERE uid=?", (uid,)
+    ).fetchone()
+    if row and not row["active"] and row["detail_error"] == "baja":
+        if days_since(row["gone_at"]) < RECHECK_GONE_DAYS:
+            return None  # el listado lo muestra, pero su ficha dice que se finalizó
+        con.execute("UPDATE listings SET detail_error=NULL WHERE uid=?", (uid,))
     payload = json.dumps(item, ensure_ascii=False)
     day = now_iso()  # fecha y hora: dos corridas el mismo día no se pisan
     result = None
@@ -204,6 +218,8 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
             "seg=COALESCE(?, seg), dirty=dirty+? WHERE uid=?"
         )
         con.execute(sql, (item.get("url"), payload, day, run_id, seg, 1 if changed else 0, uid))
+        if not row["active"] and row["detail_error"] == "baja":
+            result = "revisar"
     price = item.get("price")
     if price:
         last = con.execute(

@@ -519,6 +519,8 @@ class Portal:
                 r = dbm.upsert_list_item(self.con, self.run_id, it, baseline or above, seg)
                 if r in ("nuevo", "base"):
                     fresh += 1
+                if r == "revisar":
+                    self.to_verify.add(f"{self.src[:2]}:{it['id']}")
                 if r == "nuevo":
                     self.stats["nuevos"] += 1
                 elif r == "baja":
@@ -835,6 +837,15 @@ class Portal:
         # los que faltaron en el listado van primero; si su ficha no
         # dice que se finalizó, no se guarda (salvo que hiciera falta)
         verify, planned = set(), {uid for uid, _ in todo}
+        # también los que su ficha daba por finalizados y volvieron por
+        # el listado antes de que existiera RECHECK_GONE_DAYS
+        self.to_verify.update(
+            r[0]
+            for r in self.con.execute(
+                "SELECT uid FROM listings WHERE source=? AND active=1 AND detail_error='baja'",
+                (self.src,),
+            )
+        )
         if self.to_verify:
             # SQLite acepta hasta 32.766 valores por consulta
             uids = sorted(self.to_verify)[:30000]
@@ -919,7 +930,13 @@ class Portal:
                         if isinstance(det, dict) and det.get("gone"):
                             finished += 1
                         elif uid in verify and uid not in planned:
-                            continue  # sigue publicado y no necesitaba ficha
+                            # sigue publicado y no necesitaba ficha
+                            self.con.execute(
+                                "UPDATE listings SET detail_error=NULL "
+                                "WHERE uid=? AND detail_error='baja'",
+                                (uid,),
+                            )
+                            continue
                         dbm.save_detail(self.con, uid, det if isinstance(det, dict) else None)
                         ok += 1 if isinstance(det, dict) and det.get("ok") else 0
                 for c in chal:  # los pocos frenados se reintentan al final (hasta 2 veces)

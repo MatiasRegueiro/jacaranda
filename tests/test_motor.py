@@ -162,6 +162,25 @@ class BaseTest(unittest.TestCase):
         row = con.execute("SELECT detail_json FROM listings WHERE uid='ar:1'").fetchone()
         self.assertEqual(json.loads(row[0]), {"lat": -34.6, "lng": -58.4})
 
+    def test_finalizado_que_sigue_en_el_listado(self):
+        """Ficha con 410: el listado no lo revive hasta revisarla."""
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.executescript(dbm.SCHEMA)
+        hace = (dbm.now() - programa.timedelta(days=2)).isoformat(timespec="seconds")
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, active, detail_error, gone_at) "
+            "VALUES('zo:1', 'zonaprop', '1', 0, 'baja', ?)",
+            (hace,),
+        )
+        item = {"source": "zonaprop", "id": "1", "price": 90000, "currency": "USD"}
+        self.assertIsNone(dbm.upsert_list_item(con, 5, item))
+        self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 0)
+        viejo = (dbm.now() - programa.timedelta(days=10)).isoformat(timespec="seconds")
+        con.execute("UPDATE listings SET gone_at=?", (viejo,))
+        self.assertEqual(dbm.upsert_list_item(con, 6, item), "revisar")
+        self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 1)
+
     def test_dias_del_calendario(self):
         """Ayer a cualquier hora es un día."""
         ayer = (dbm.now() - programa.timedelta(days=1)).replace(hour=23, minute=59)
