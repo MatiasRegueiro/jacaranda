@@ -119,7 +119,7 @@ function defaultState() {
     unknown: false, useDesc: true, sort: 'score', sort2: '', view: 'split', q: '', inBounds: false,
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
     noPrice: 'show', near: null, nearR: 800, pubFrom: null, compare: [], v: 2,
-    onlyDeal: false, hideOdd: false, hideSold: false, avoidFlood: false, maxNoise: null, noBoliche: false,
+    onlyDeal: false, hideOdd: false, sold: 'show', avoidFlood: false, maxNoise: null, noBoliche: false,
     open: {},
   };
 }
@@ -231,6 +231,9 @@ function normalizeState(saved) {
   st.open = saved?.v >= 2 ? (saved.open || {}) : {};
   st.rng = Object.assign(defaultState().rng, saved?.rng || {});
   st.compare = Array.isArray(saved?.compare) ? saved.compare : [];
+  // antes era una casilla: "Ocultar los que dicen reservado o vendido"
+  if ('hideSold' in st) { if (st.hideSold) st.sold = 'hide'; delete st.hideSold; }
+  if (!['show', 'hide', 'only'].includes(st.sold)) st.sold = 'show';
   if (!(saved?.v >= 2)) {  // versión anterior: "sin dato" contaba como cumple (por eso aparecían falsos "A estrenar")
     st.unknown = false;
     st.v = 2;
@@ -651,7 +654,6 @@ const barrioChip = b => chip(barrioKey(b), b, barrioCount(b), isOfficial(b) ? un
 
 // Las características más buscadas van a la vista; el resto, en "Más características"
 const TOP_FEATS = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'ascensor', 'luminoso', 'lavadero', 'lavarropas', 'mascotas', 'aire', 'pileta', 'horno', 'solo_anafe'];
-const FEAT_TITLES = { Propiedad: 'De la propiedad', Ambientes: 'Adentro del departamento', Edificio: 'Edificio y amenities', Servicios: 'Servicios' };
 const NOISE_OPTS = [[0, 'Sin límite'], [75, 'Sin avenidas (menos de 75 dBA)'], [70, 'Calles tranquilas (menos de 70 dBA)'], [65, 'Muy tranquilas (menos de 65 dBA)']];
 const PUB_OPTS = [[0, 'Cualquier fecha'], [1, 'Hoy o ayer'], [7, 'Última semana'], [15, 'Últimos 15 días'], [30, 'Último mes'], [45, 'Últimos 45 días']];
 const MARK_OPTS = [['all', 'Todos'], ['visited', 'Los que visité'], ['contacted', 'Los que contacté'], ['note', 'Con nota'], ['discard', 'Los descartados']];
@@ -698,14 +700,13 @@ function renderFilters() {
     ${sub('O elegí los años', `<div class="range antig">${numInput('antig.min', 'Desde')}<span>a</span>${numInput('antig.max', 'Hasta')}<span>años</span></div>`,
       '0 es a estrenar. Pozo y construcción van aparte: para sumarlos, marcá también su opción.')}`);
 
-  const top = TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean);
-  const restF = S.meta.features.filter(f => !TOP_FEATS.includes(f.key));
-  const byGroup = {};
-  for (const f of restF) (byGroup[f.group] ||= []).push(f);
+  // en orden alfabético, para encontrarlas fácil
+  const abc = list => list.slice().sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const top = abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean));
+  const restF = abc(S.meta.features.filter(f => !TOP_FEATS.includes(f.key)));
   h += group('caract', 'Características', `
     ${fchips(top)}
-    ${more(`Más características (${restF.length})`, restF.some(f => st.tri['f:' + f.key]),
-      Object.entries(byGroup).map(([g, list]) => sub(FEAT_TITLES[g] || g, fchips(list))).join(''))}
+    ${more(`Más características (${restF.length})`, restF.some(f => st.tri['f:' + f.key]), fchips(restF))}
     ${more('Tipo, disposición y orientación', anyOn('su', 'di', 'or'),
       sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`);
 
@@ -718,12 +719,13 @@ function renderFilters() {
   h += group('pub', 'Publicación y portales', `
     ${sub('Publicados', `${radios('pub', PUB_OPTS, st.pubFrom ? null : st.pub)}
       <label class="date-from">o desde el <input type="date" id="pubFrom" value="${esc(st.pubFrom || '')}" max="${todayISO()}"></label>`)}
+    ${sub('Reservados o vendidos', radios('sold', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.sold),
+      'Los que dicen “reservado” o “vendido” en el título o la descripción pero siguen publicados.')}
     ${sub('Portales', dimChips('src'))}`);
 
   h += group('avanzado', 'Mis marcas y otras opciones', `
     ${sub('Mostrar', radios('marks', MARK_OPTS, st.marks))}
     ${toggle('hideDiscarded', 'Ocultar los que descarté')}
-    ${toggle('hideSold', 'Ocultar los que dicen “reservado” o “vendido”')}
     ${toggle('hideOdd', 'Ocultar los que tienen datos para revisar (precio o superficie raros, precio en pesos o solo el anticipo)')}
     ${toggle('unknown', 'Si un aviso no informa un dato que marqué como obligatorio, mostrarlo igual')}
     ${toggle('useDesc', 'Contar las características que solo aparecen en la descripción')}`);
@@ -775,11 +777,11 @@ function groupSummary(id) {
     if (st.maxNoise) out.push(`ruido de día menor a ${st.maxNoise} dBA`);
   } else if (id === 'pub') {
     if (pubTxt(st)) out.push(pubTxt(st));
+    if (st.sold !== 'show') out.push(st.sold === 'hide' ? 'sin reservados ni vendidos' : 'solo reservados o vendidos');
     out.push(...triTxt(['src']));
   } else if (id === 'avanzado') {
     if (st.marks !== 'all') out.push(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks);
     if (!st.hideDiscarded) out.push('con descartados');
-    if (st.hideSold) out.push('sin reservados ni vendidos');
     if (st.hideOdd) out.push('sin datos para revisar');
     if (st.unknown) out.push('incluye los sin dato');
     if (!st.useDesc) out.push('sin contar la descripción');
@@ -804,8 +806,8 @@ function updateBadges() {
   add('tamano', rngN('am') + rngN('do') + rngN('ba') + rngN('co') + [st.supc.min, st.supc.max, st.supt.min, st.supt.max].filter(set).length);
   add('antig', [st.antig.min, st.antig.max].filter(set).length);
   add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0));
-  add('pub', st.pub || st.pubFrom ? 1 : 0);
-  add('avanzado', (st.marks !== 'all' ? 1 : 0) + (st.unknown ? 1 : 0) + (st.hideSold ? 1 : 0) + (st.hideOdd ? 1 : 0) + (st.hideDiscarded ? 0 : 1) + (st.useDesc ? 0 : 1));
+  add('pub', (st.pub || st.pubFrom ? 1 : 0) + (st.sold !== 'show' ? 1 : 0));
+  add('avanzado', (st.marks !== 'all' ? 1 : 0) + (st.unknown ? 1 : 0) + (st.hideOdd ? 1 : 0) + (st.hideDiscarded ? 0 : 1) + (st.useDesc ? 0 : 1));
   $$('[data-badge]').forEach(b => {
     const n = per[b.dataset.badge] || 0;
     b.hidden = !n;
@@ -899,7 +901,8 @@ function evaluate(x, C, ctx) {
   if (st.onlyDrop && !x.dr) return null;
   if (st.onlyDeal && !isDeal(x)) return null;
   if (st.hideOdd && x._q.length) return null;
-  if (st.hideSold && x.ev) return null;
+  if (st.sold === 'hide' && x.ev) return null;
+  if (st.sold === 'only' && !x.ev) return null;
   if (st.avoidFlood && isFlood(x)) return null;
   if (st.maxNoise && dayEq(x) >= st.maxNoise) return null;
   if (st.noBoliche && nearBoliche(x)) return null;
@@ -1038,7 +1041,8 @@ function renderActive() {
   if (st.onlyNew) add('Solo nuevos', () => { st.onlyNew = false; });
   if (st.onlyDrop) add('Solo bajas de precio', () => { st.onlyDrop = false; });
   if (st.onlyDeal) add('Más baratos que parecidos', () => { st.onlyDeal = false; });
-  if (st.hideSold) add('Sin reservados ni vendidos', () => { st.hideSold = false; });
+  if (st.sold === 'hide') add('Sin reservados ni vendidos', () => { st.sold = 'show'; });
+  if (st.sold === 'only') add('Solo reservados o vendidos', () => { st.sold = 'show'; });
   if (st.hideOdd) add('Sin datos para revisar', () => { st.hideOdd = false; });
   if (st.avoidFlood) add('Sin zonas inundables', () => { st.avoidFlood = false; });
   if (st.maxNoise) add(`Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
@@ -2171,6 +2175,7 @@ function wireUI() {
       changed();
     }
     else if (el.name === 'noPrice') { S.state.noPrice = el.value; changed(); }
+    else if (el.name === 'sold') { S.state.sold = el.value; changed(); }
     else if (el.name === 'maxNoise') { S.state.maxNoise = Number(el.value) || null; changed(); }
     else if (el.id === 'nearVal' || el.id === 'nearUnit') { const r = nearRadius(); if (r) setNearRadius(r); }
     else if (el.name === 'pub') { S.state.pub = Number(el.value); S.state.pubFrom = null; $('#pubFrom').value = ''; changed(); }

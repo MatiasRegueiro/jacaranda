@@ -239,15 +239,20 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     return result
 
 
-def details_plan(con, source, only_with_price=False, refresh_days=120, refresh_max=300):
+def details_plan(
+    con, source, only_with_price=False, refresh_days=120, refresh_max=300, fill_max=0
+):
     """Fichas para bajar de un portal, en orden.
 
-    Primero las que no tienen ficha (las de avisos únicos antes que las
-    de avisos que también están en otro portal), después algunas viejas
-    para refrescar (las más viejas primero). Se saltean los avisos cuyo
-    departamento ya tiene ficha en otro portal; una vieja se refresca
-    salvo que otro portal tenga una reciente. Devuelve (lista, uids
-    salteados).
+    Primero las que no tienen ficha y cuyo departamento no tiene ficha
+    en otro portal (las de avisos únicos antes que las de avisos que
+    también están en otro portal); después, hasta fill_max, las que no
+    tienen ficha aunque otro portal sí (sin la ficha propia el aviso
+    tiene pocos datos y se junta peor: faltan dormitorios, superficie
+    total, orientación, el punto exacto); por último algunas viejas para
+    refrescar (las más viejas primero; una vieja se refresca salvo que
+    otro portal tenga una reciente). Devuelve (lista, uids que quedan
+    para otra búsqueda).
     """
     cutoff = f"-{int(refresh_days)} days"
     rows = con.execute(
@@ -271,13 +276,14 @@ def details_plan(con, source, only_with_price=False, refresh_days=120, refresh_m
         (cutoff, source, cutoff, 1 if only_with_price else 0),
     ).fetchall()
     new = [r for r in rows if not r["has"] and not r["covered"]]
+    covered = [r for r in rows if not r["has"] and r["covered"]]
     old = sorted((r for r in rows if r["has"] and not r["fresh"]), key=lambda r: r["detail_at"])
     old = old[:refresh_max]
     # los únicos primero: los duplicados quizás los cubre otro portal
     # mientras tanto
     new.sort(key=lambda r: r["dup"])
-    skipped = [r["uid"] for r in rows if r["covered"] and not r["has"]]
-    return [(r["uid"], r["url"]) for r in new + old], skipped
+    fill, later = covered[:fill_max], [r["uid"] for r in covered[fill_max:]]
+    return [(r["uid"], r["url"]) for r in new + fill + old], later
 
 
 def covered_elsewhere(con, uids):

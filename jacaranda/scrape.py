@@ -116,6 +116,10 @@ BOGUS = (
 # Así se renuevan fotos y datos y se ven los avisos finalizados que el
 # portal todavía muestra en sus listados (la ficha responde 410).
 REFRESH_DAYS, REFRESH_SECONDS = 7, 150
+# Fichas de avisos cuyo departamento ya tiene ficha en otro portal: unos
+# 7 minutos por portal en cada búsqueda, hasta tenerlas todas (antes no
+# se bajaban, y sin la ficha propia el aviso se juntaba peor)
+FILL_SECONDS = 420
 
 
 class Stop(Exception):  # noqa: N818 (no es un error: es la forma de cortar la búsqueda)
@@ -831,13 +835,12 @@ class Portal:
             only_with_price=only_price,
             refresh_days=REFRESH_DAYS,
             refresh_max=int(self.rate * REFRESH_SECONDS),
+            fill_max=int(self.rate * FILL_SECONDS),
         )
         if skipped:
-            with dbm.tx(self.con):
-                dbm.drop_stale_details(self.con, skipped)
             self.log(
-                f"  {self.label}: {plural(len(skipped), 'ficha no hace', 'fichas no hacen')} "
-                "falta (ese departamento ya tiene ficha en otro portal)"
+                f"  {self.label}: {plural(len(skipped), 'ficha queda', 'fichas quedan')} para "
+                "las próximas búsquedas (ese departamento ya tiene ficha en otro portal)"
             )
         # los que faltaron en el listado van primero; si su ficha no
         # dice que se finalizó, no se guarda (salvo que hiciera falta)
@@ -868,6 +871,9 @@ class Portal:
             todo = [tuple(c) for c in check] + [t for t in todo if t[0] not in verify]
         if limit:
             todo = todo[:limit]
+        # las que se piden aunque otro portal ya tenga ficha (ver
+        # FILL_SECONDS): no se saltean en el camino
+        wanted = dbm.covered_elsewhere(self.con, [u for u, _ in todo][:30000])
         total = len(todo)
         if not total:
             self.prog.portal(
@@ -900,7 +906,7 @@ class Portal:
             size = max(self.conc * 2, int(self.rate * 8))
             block = todo[i : i + size]
             # otro portal la bajó mientras tanto
-            covered = dbm.covered_elsewhere(self.con, [u for u, _ in block]) - verify
+            covered = dbm.covered_elsewhere(self.con, [u for u, _ in block]) - verify - wanted
             if covered:
                 with dbm.tx(self.con):
                     dbm.drop_stale_details(self.con, list(covered))

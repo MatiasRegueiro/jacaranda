@@ -1,25 +1,36 @@
-"""Agrupa el mismo departamento publicado en distintos portales.
+"""Agrupa los avisos que son el mismo departamento.
 
-Dos avisos de portales DISTINTOS se consideran el mismo depto si:
-  - están a menos de 150 m (o tienen la misma calle y altura: se
-    reconoce aunque esté mal escrita, pero compartir un nombre de pila
-    no alcanza), y
-  - no los ubican en dos barrios lejanos (cada uno en el que dice su
-    aviso), y
-  - el precio difiere menos de 6 %, y
-  - coinciden ambientes y dormitorios (cuando ambos lo informan), y
-  - la superficie difiere menos de 12 % (o 3 m²) cuando ambos la
-    informan, y
-  - no se contradicen en varios datos a la vez (calle, antigüedad,
-    baños, frente o contrafrente, orientación, expensas), salvo que
-    sean de la misma calle y pidan casi el mismo precio (entonces lo
-    que no coincide son errores de carga).
-Dos avisos del mismo portal se juntan solo si son gemelos: la misma
-inmobiliaria, la misma cuadra y exactamente el mismo precio, ambientes,
-dormitorios, baños, superficies y lo propio de la unidad (balcón,
-terraza, patio, cochera…) (el mismo aviso repetido, por ejemplo
-con un título para cada barrio vecino, o unidades iguales del mismo
-edificio, que para elegir dan lo mismo). Nunca se juntan dos grupos si
+Para cada par de avisos cercanos (en el mapa o en la misma cuadra) hay
+tres preguntas:
+
+1. ¿Pueden ser el mismo? (contradict). No, si:
+   - el precio difiere más de 6 %;
+   - no coinciden los ambientes o los dormitorios, la superficie
+     difiere más de 12 % (y de 3 m²), o la dirección dice otra unidad
+     (otra UF, otro piso, otro depto);
+   - dos portales los ubican en barrios lejanos, cada uno en el que dice
+     su aviso;
+   - se contradicen en varios datos a la vez (calle, antigüedad, baños,
+     frente o contrafrente, orientación, expensas). Cada aviso suele
+     tener algún dato mal cargado, así que uno solo no alcanza; y si
+     son de la misma calle y piden casi el mismo precio, lo que no
+     coincide son errores de carga.
+2. En portales distintos, ¿hay pruebas de que lo son? (match_score):
+   estar a menos de 150 m o en la misma calle y cuadra (aunque esté mal
+   escrita; compartir un nombre de pila no alcanza) y, si son calles
+   distintas, coincidir en algo más que el precio (ambientes, superficie
+   o inmobiliaria).
+3. En el mismo portal (same_listing): la misma cuadra (o el mismo
+   punto), el mismo precio, ambientes y superficie, y nada que muestre
+   que es otra unidad (frente y contrafrente, orientaciones opuestas,
+   una con patio y otra con terraza). Si es la misma inmobiliaria, es
+   el aviso vuelto a publicar o una unidad igual a otra del mismo
+   edificio, que para elegir dan lo mismo; si es otra inmobiliaria, la
+   misma unidad publicada por dos, y se junta solo si una inmobiliaria
+   la une con otro portal.
+
+Después se juntan de a pares, primero los del mismo aviso en un portal
+y después del más parecido al menos, sin juntar nunca dos grupos si
 algún aviso de uno contradice a alguno del otro.
 """
 
@@ -29,57 +40,15 @@ from collections import defaultdict
 
 from .normalize import fold
 
-STOP = {
-    "avenida",
-    "avda",
-    "av",
-    "bv",
-    "boulevard",
-    "pje",
-    "teniente",
-    "tte",
-    "cnel",
-    "pte",
-    "intendente",
-    "mariscal",
-    "almirante",
-    "comodoro",
-    "fray",
-    "profesor",
-    "calle",
-    "pasaje",
-    "doctor",
-    "dr",
-    "general",
-    "gral",
-    "presidente",
-    "pres",
-    "coronel",
-    "capitan",
-    "ingeniero",
-    "ing",
-    "santa",
-    "san",
-    "del",
-    "de",
-    "la",
-    "las",
-    "los",
-    "el",
-    "y",
-    "e",
-    "al",
-    "piso",
-    "depto",
-    "dto",
-    "entre",
-    "esquina",
-    "casi",
-    "altura",
-    "nro",
-    "numero",
-}
+# -- direcciones -------------------------------------------------------
 
+STOP = frozenset({
+    "avenida", "avda", "av", "bv", "boulevard", "pje", "pasaje", "calle", "teniente", "tte",
+    "cnel", "coronel", "capitan", "pte", "presidente", "pres", "intendente", "mariscal",
+    "almirante", "comodoro", "fray", "profesor", "doctor", "dr", "general", "gral",
+    "ingeniero", "ing", "santa", "san", "del", "de", "la", "las", "los", "el", "y", "e", "al",
+    "piso", "depto", "dto", "entre", "esquina", "casi", "altura", "nro", "numero",
+})  # fmt: skip
 
 # Nombres de pila: que dos calles los compartan no las hace la misma
 # ("San Martín" y "Remedios de Escalada de San Martín", "San Juan" y
@@ -90,6 +59,24 @@ GIVEN = frozenset({
     "angel", "mariano", "domingo", "esteban", "tomas", "andres", "pablo", "rafael",
     "ignacio", "nicolas", "alberto", "eduardo", "fernando", "ricardo", "roberto",
 })  # fmt: skip
+
+
+def addr_key(addr):
+    """Calle y cuadra de una dirección, para comparar."""
+    if not addr:
+        return None
+    f = fold(addr)
+    f = re.sub(r"\b(piso|depto|dto|uf|unidad)\b.*$", "", f)
+    m = re.search(r"\b(\d{2,5})\b", f)
+    if not m:
+        return None
+    n = int(m.group(1)) // 100
+    found = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if w not in STOP]
+    # las palabras cortas, solo si no hay otras: "Santa Fe", "Paz"
+    words = [w for w in found if len(w) >= 4] or [w for w in found if len(w) >= 2]
+    if not words:
+        return None
+    return frozenset(words), n
 
 
 def _skeleton(w):
@@ -125,27 +112,6 @@ def _typo(a, b):
     return any(b[:k] + b[k + 1 :] == a for k in range(len(b)))
 
 
-# Palabras que no distinguen a una inmobiliaria ("Remax", "Propiedades")
-_PUB_STOP = frozenset(
-    {"propiedades", "inmobiliaria", "inmobiliarios", "negocios", "bienes", "raices", "re",
-     "max", "remax", "century", "c21", "21", "sa", "srl", "sas", "group", "grupo"}
-)  # fmt: skip
-
-
-def _pub_words(n):
-    return set(re.sub(r"[^a-z0-9]+", " ", fold(n.get("publisher") or "")).split()) - _PUB_STOP
-
-
-def same_publisher(a, b):
-    """Si los publica la misma inmobiliaria, escrita de cualquier forma.
-
-    "RE/MAX Vita RE/MAX Vita" y "Remax Vita": las palabras de uno están
-    en el otro.
-    """
-    sa, sb = _pub_words(a), _pub_words(b)
-    return bool(sa and sb) and (sa <= sb or sb <= sa)
-
-
 def same_street(ka, kb):
     """Si dos direcciones son de la misma calle (None: falta una)."""
     if not ka or not kb:
@@ -160,22 +126,72 @@ def same_street(ka, kb):
     return bool(ka[0] & kb[0]) and not xa and not xb
 
 
-def addr_key(addr):
-    """Calle y cuadra de una dirección, para comparar."""
-    if not addr:
-        return None
-    f = fold(addr)
-    f = re.sub(r"\b(piso|depto|dto|uf|unidad)\b.*$", "", f)
-    m = re.search(r"\b(\d{2,5})\b", f)
-    if not m:
-        return None
-    n = int(m.group(1)) // 100
-    found = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if w not in STOP]
-    # las palabras cortas, solo si no hay otras: "Santa Fe", "Paz"
-    words = [w for w in found if len(w) >= 4] or [w for w in found if len(w) >= 2]
-    if not words:
-        return None
-    return frozenset(words), n
+def same_block(ka, kb):
+    """Si dos direcciones son de la misma calle y cuadra."""
+    return bool(ka and kb and ka[1] == kb[1] and same_street(ka, kb))
+
+
+_UNIT = {
+    "uf": re.compile(r"\b(?:uf|u\.f\.|unidad funcional|unidad)\s*(?:n[°º]?\s*)?(\d{1,4}[a-z]?)\b"),
+    "piso": re.compile(r"\bpiso\s*(\d{1,2})\b|\b(\d{1,2})\s*[°º]\s*(?:piso\b)?"),
+    "dto": re.compile(r"\b(?:depto|dpto|dto|departamento)\.?\s*([a-z]|\d{1,3}\s?[a-z]?)\b"),
+}
+
+
+def unit_key(addr):
+    """La unidad que dice la dirección: {"uf": "705", "piso": "7"…}."""
+    f = fold(addr or "")
+    out = {}
+    for k, rx in _UNIT.items():
+        m = rx.search(f)
+        if m:
+            out[k] = re.sub(r"\s", "", next(g for g in m.groups() if g)).lstrip("0") or "0"
+    return out
+
+
+# -- inmobiliarias -----------------------------------------------------
+
+# Palabras que no distinguen a una inmobiliaria ("Remax", "Propiedades")
+_PUB_STOP = frozenset({
+    "propiedades", "inmobiliaria", "inmobiliarios", "negocios", "bienes", "raices", "re",
+    "max", "remax", "century", "c21", "21", "sa", "srl", "sas", "group", "grupo",
+})  # fmt: skip
+
+
+def _pub_words(n):
+    return [
+        w
+        for w in re.sub(r"[^a-z0-9]+", " ", fold(n.get("publisher") or "")).split()
+        if w not in _PUB_STOP
+    ]
+
+
+def _pub_compact(words):
+    s = "".join(words)
+    for w in sorted(_PUB_STOP, key=len, reverse=True):
+        if len(w) > 3:
+            s = s.replace(w, "")
+    return s
+
+
+def same_publisher(a, b):
+    """Si los publica la misma inmobiliaria, escrita de cualquier forma.
+
+    "RE/MAX Vita RE/MAX Vita" y "Remax Vita": las palabras de uno están
+    en el otro. "LEBRIQUEPROPIEDADES" y "Le Brique Propiedades": todo
+    junto, uno está dentro del otro.
+    """
+    wa, wb = _pub_words(a), _pub_words(b)
+    if not wa or not wb:
+        return False
+    sa, sb = set(wa), set(wb)
+    if sa <= sb or sb <= sa:
+        return True
+    ca, cb = _pub_compact(wa), _pub_compact(wb)
+    return min(len(ca), len(cb)) >= 5 and (ca in cb or cb in ca)
+
+
+# -- números -----------------------------------------------------------
 
 
 def dist_m(a, b):
@@ -200,17 +216,29 @@ def _sup_ok(a, b):
     return _close(a.get(key), b.get(key), 0.12, 3)
 
 
+_COMPASS = ("N", "NE", "E", "SE", "S", "SO", "O", "NO")
+
+
+def _orient_gap(x, y):
+    """Pasos de la rosa de los vientos entre dos orientaciones."""
+    if x not in _COMPASS or y not in _COMPASS:
+        return 0 if x == y else 4
+    d = abs(_COMPASS.index(x) - _COMPASS.index(y))
+    return min(d, 8 - d)
+
+
+# -- 1. ¿pueden ser el mismo? ------------------------------------------
+
+
 def _differences(a, b):
     """Cuánto se contradicen dos avisos en datos secundarios.
 
-    Cada uno suele tener algún dato mal cargado, así que uno solo no
-    alcanza: calle, antigüedad, baños y frente/contrafrente valen 1;
-    orientación y expensas, 0,5. Calles distintas a más de 100 m (con
-    las dos ubicaciones exactas) suman 1 más: en una esquina, las dos
-    direcciones quedan cerca; a esa distancia suelen ser calles
-    paralelas. Expensas de más del doble, también 1.
-
-    Devuelve (por el lugar, por los demás datos).
+    Calle, antigüedad, baños y frente/contrafrente valen 1; orientación
+    (si no son vecinas, como norte y noreste) y expensas, 0,5. Calles
+    distintas a más de 100 m (con las dos ubicaciones exactas) suman 1
+    más: en una esquina, las dos direcciones quedan cerca; a esa
+    distancia suelen ser calles paralelas. Expensas de más del doble,
+    también 1. Devuelve (por el lugar, por los demás datos).
     """
     place = total = 0.0
     if same_street(a.get("_ak"), b.get("_ak")) is False:
@@ -226,7 +254,8 @@ def _differences(a, b):
     da, db = a.get("disposicion"), b.get("disposicion")
     if da and db and da != db and "Lateral" not in (da, db):
         total += 1
-    if a.get("orientacion") and b.get("orientacion") and a["orientacion"] != b["orientacion"]:
+    oa, ob = a.get("orientacion"), b.get("orientacion")
+    if oa and ob and _orient_gap(oa, ob) > 1:
         total += 0.5
     ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
     if ea and eb and not _close(ea, eb, 0.2):
@@ -259,14 +288,25 @@ def _far_apart(a, b):
     )
 
 
-def _contradict(a, b):
+def _other_unit(a, b):
+    """Si la dirección dice otra unidad (otra UF, piso o depto)."""
+    ua, ub = a.get("_uk") or {}, b.get("_uk") or {}
+    return any(ua[k] != ub[k] for k in ua.keys() & ub.keys())
+
+
+def contradict(a, b):
     """Si dos avisos no pueden ser el mismo departamento."""
     pa, pb = a.get("price_usd"), b.get("price_usd")
-    if not pa or not pb or not _close(pa, pb, 0.06) or _far_apart(a, b):
+    if not pa or not pb or not _close(pa, pb, 0.06) or _far_apart(a, b) or _other_unit(a, b):
         return True
-    for k in ("ambientes", "dormitorios"):
-        if a.get(k) is not None and b.get(k) is not None and a[k] != b[k]:
-            return True
+    aa, ab = a.get("ambientes"), b.get("ambientes")
+    if aa is not None and ab is not None and aa != ab:
+        return True
+    da, db = a.get("dormitorios"), b.get("dormitorios")
+    # en un monoambiente, 0 o 1 dormitorio (dividido) es lo mismo
+    mono = (aa or ab) == 1 and {da, db} == {0, 1}
+    if da is not None and db is not None and da != db and not mono:
+        return True
     if _sup_ok(a, b) is False:
         return True
     place, data = _differences(a, b)
@@ -279,65 +319,22 @@ def _contradict(a, b):
     return not (place == 0 or (data == 0 and _sup_ok(a, b)))
 
 
-# Lo que distingue una unidad de otra igual en el mismo edificio
-_UNIT_FEATURES = ("balcon", "terraza", "patio", "jardin", "cochera", "baulera", "amoblado")
-
-
-def twins(a, b):
-    """Si dos avisos del mismo portal son el mismo (ver arriba)."""
-    if a["source"] != b["source"] or not a.get("price_usd"):
-        return False
-    pa, pb = a.get("publisher"), b.get("publisher")
-    if not pa or not pb or fold(pa) != fold(pb) or not a.get("_ak") or a["_ak"] != b.get("_ak"):
-        return False
-    keys = ("price_usd", "ambientes", "dormitorios", "banos", "sup_cubierta", "sup_total")
-    fa, fb = a.get("features") or {}, b.get("features") or {}
-    return (
-        all(a.get(k) == b.get(k) for k in keys)
-        and all(fa.get(k) == fb.get(k) for k in _UNIT_FEATURES)
-        and _differences(a, b) == (0, 0)
-    )
-
-
-def _same_unit(a, b):
-    """Si dos avisos del mismo portal pueden ser el mismo departamento.
-
-    Dos inmobiliarias publican la misma unidad en un portal: la misma
-    cuadra, el mismo precio, los mismos ambientes y la misma superficie.
-    Dos avisos de la misma inmobiliaria en un portal son dos unidades
-    (si son iguales en todo ya se juntaron como gemelos).
-    """
-    ka, kb = a.get("_ak"), b.get("_ak")
-    if not (ka and kb and ka[1] == kb[1] and same_street(ka, kb)) or same_publisher(a, b):
-        return False
-    for k in ("sup_cubierta", "sup_total"):
-        if a.get(k) and b.get(k) and abs(a[k] - b[k]) > 1:
-            return False
-    if not _close(a.get("price_usd"), b.get("price_usd"), 0.005) or not a.get("ambientes"):
-        return False
-    for k in ("ambientes", "dormitorios", "banos"):
-        if a.get(k) and b.get(k) and a[k] != b[k]:
-            return False
-    return (
-        a.get("ambientes") == b.get("ambientes")
-        and _sup_ok(a, b) is not False
-        and (_differences(a, b) == (0, 0))
-    )
+# -- 2. entre portales: ¿hay pruebas? ----------------------------------
 
 
 def match_score(a, b):
-    """Puntaje de parecido entre dos avisos.
+    """Puntaje de parecido entre dos avisos de portales distintos.
 
     None si no son el mismo; si no, un puntaje (más alto = más
     parecido).
     """
-    if a["source"] == b["source"] or _contradict(a, b):
+    if a["source"] == b["source"] or contradict(a, b):
         return None
     pa, pb = a["price_usd"], b["price_usd"]
     sup_ok = _sup_ok(a, b)
     d = dist_m(a, b)
     ka, kb = a.get("_ak"), b.get("_ak")
-    same_addr = bool(ka and kb and ka[1] == kb[1] and same_street(ka, kb))
+    same_addr = same_block(ka, kb)
     if not same_addr and (d is None or d > 150):
         return None
     # En otra calle (cerca), además del precio tiene que coincidir algo
@@ -362,6 +359,53 @@ def match_score(a, b):
     ):
         score += 1
     return score
+
+
+# -- 3. en el mismo portal ---------------------------------------------
+
+# Lo que distingue una unidad de otra igual en el mismo edificio
+_UNIT_FEATURES = ("balcon", "terraza", "patio", "jardin", "cochera", "baulera", "amoblado")
+
+
+def _unit_features(n):
+    f = n.get("features") or {}
+    return {k for k in _UNIT_FEATURES if (f.get(k) or 0) > 0}
+
+
+def same_listing(a, b):
+    """Si dos avisos del mismo portal son el mismo depto (ver arriba).
+
+    Lo que falta en uno no cuenta (un aviso sin ficha trae pocos datos);
+    lo que está en los dos tiene que coincidir.
+    """
+    if a["source"] != b["source"] or not a.get("price_usd"):
+        return False
+    ka, kb = a.get("_ak"), b.get("_ak")
+    d = dist_m(a, b)
+    if not same_block(ka, kb) and not (not ka and not kb and d is not None and d <= 30):
+        return False
+    if contradict(a, b) or not _close(a["price_usd"], b.get("price_usd"), 0.005):
+        return False
+    if not a.get("ambientes") or a["ambientes"] != b.get("ambientes"):
+        return False
+    for k in ("sup_cubierta", "sup_total", "banos"):
+        if a.get(k) and b.get(k) and abs(a[k] - b[k]) > 1:
+            return False
+    da, db = a.get("disposicion"), b.get("disposicion")
+    if da and db and da != db:
+        return False
+    oa, ob = a.get("orientacion"), b.get("orientacion")
+    if oa and ob and _orient_gap(oa, ob) > 1:
+        return False
+    # una con patio y otra con terraza: dos unidades (una con más datos
+    # que la otra, no)
+    fa, fb = _unit_features(a), _unit_features(b)
+    if fa and fb and not (fa <= fb or fb <= fa):
+        return False
+    return _differences(a, b) == (0, 0)
+
+
+# -- agrupar -----------------------------------------------------------
 
 
 class _Near:
@@ -394,24 +438,40 @@ class _Near:
         return cands
 
 
+def _prepare(records):
+    for r in records:
+        r["_ak"] = addr_key(r.get("address"))
+        r["_uk"] = unit_key(r.get("address"))
+
+
+def _cleanup(records):
+    for r in records:
+        r.pop("_ak", None)
+        r.pop("_uk", None)
+
+
 def cluster(records):
     """Agrupa los avisos que son el mismo departamento.
 
     records: lista de dicts con uid, source y campos normalizados.
     Devuelve {uid: cluster_id}.
     """
-    for r in records:
-        r["_ak"] = addr_key(r.get("address"))
+    _prepare(records)
     near = _Near(records)
-    pairs, twin_pairs = [], []
+    pairs, same_pub, other_pub = [], [], set()
     for i, a in enumerate(records):
         for j in near.candidates(a):
             if j <= i:
                 continue
-            if twins(a, records[j]):
-                twin_pairs.append((i, j))
+            b = records[j]
+            if a["source"] == b["source"]:
+                if same_listing(a, b):
+                    if same_publisher(a, b):
+                        same_pub.append((i, j))
+                    else:
+                        other_pub.add((i, j))
                 continue
-            s = match_score(a, records[j])
+            s = match_score(a, b)
             if s is not None:
                 pairs.append((s, i, j))
     pairs.sort(reverse=True)
@@ -426,48 +486,50 @@ def cluster(records):
             x = parent[x]
         return x
 
-    # primero los gemelos del mismo portal, después los demás
-    for i, j in twin_pairs:
-        ri, rj = find(i), find(j)
-        if ri != rj:
-            parent[rj] = ri
-            members[ri] += members[rj]
-    # Dos grupos con avisos del mismo portal se juntan solo al final
-    # (así no cambian los demás grupos), si la misma inmobiliaria une
-    # los dos y esos avisos son la misma unidad publicada por dos
-    # inmobiliarias (Salta 500: Gopol, Angélica Bravo y Red
-    # Inmobiliaria en cuatro portales)
-    for shared, (_, i, j) in [(False, p) for p in pairs] + [(True, p) for p in pairs]:
+    def join(i, j, shared_ok):
         ri, rj = find(i), find(j)
         if ri == rj:
-            continue
+            return
         if sources[ri] & sources[rj] and not (
-            shared
-            and same_publisher(records[i], records[j])
+            shared_ok
             and all(
-                _same_unit(records[x], records[y])
+                (min(x, y), max(x, y)) in other_pub or same_listing(records[x], records[y])
                 for x in members[ri]
                 for y in members[rj]
                 if records[x]["source"] == records[y]["source"]
             )
         ):
-            continue
-        if any(_contradict(records[x], records[y]) for x in members[ri] for y in members[rj]):
-            continue
+            return
+        if any(contradict(records[x], records[y]) for x in members[ri] for y in members[rj]):
+            return
         parent[rj] = ri
         sources[ri] |= sources[rj]
         members[ri] += members[rj]
+
+    # 1. el mismo aviso (o una unidad igual) de una inmobiliaria en un
+    # portal
+    for i, j in same_pub:
+        join(i, j, True)
+    # 2. entre portales, del más parecido al menos
+    for _, i, j in pairs:
+        join(i, j, False)
+    # 3. al final (así no cambian los demás grupos), dos grupos con
+    # avisos del mismo portal: si la misma inmobiliaria los une y esos
+    # avisos son la misma unidad publicada por dos inmobiliarias (Salta
+    # 500: Gopol, Angélica Bravo y Red Inmobiliaria en cuatro portales)
+    for _, i, j in pairs:
+        if same_publisher(records[i], records[j]):
+            join(i, j, True)
 
     groups = defaultdict(list)
     for i in range(len(records)):
         groups[find(i)].append(records[i]["uid"])
     out = {}
-    for members in groups.values():
-        cid = min(members)
-        for u in members:
+    for uids in groups.values():
+        cid = min(uids)
+        for u in uids:
             out[u] = cid
-    for r in records:
-        r.pop("_ak", None)
+    _cleanup(records)
     return out
 
 
@@ -482,8 +544,7 @@ def attach(extra, records, clusters):
     """
     if not extra:
         return {}
-    for r in records + extra:
-        r["_ak"] = addr_key(r.get("address"))
+    _prepare(records + extra)
     near = _Near(records)
     out = {}
     for g in extra:
@@ -492,6 +553,5 @@ def attach(extra, records, clusters):
         out[g["uid"]] = (
             clusters.get(records[best[1]]["uid"], records[best[1]]["uid"]) if best else g["uid"]
         )
-    for r in records + extra:
-        r.pop("_ak", None)
+    _cleanup(records + extra)
     return out

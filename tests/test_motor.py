@@ -263,6 +263,35 @@ class DuplicadosTest(unittest.TestCase):
         a["features"], b["features"] = {"patio": 1}, {"terraza": 1}
         self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
 
+    def test_aviso_vuelto_a_publicar(self):
+        """El mismo aviso dos veces en un portal (uno, sin ficha)."""
+        full = {"uid": "me:1", "source": "mercadolibre", "address": "Quito 4035"}
+        full.update(price_usd=110000, ambientes=4, dormitorios=3, banos=2, sup_cubierta=65)
+        full.update(sup_total=68, orientacion="N", disposicion="Contrafrente")
+        full.update(lat=-34.61695, lng=-58.42621, publisher="LEBRIQUEPROPIEDADES")
+        full["features"] = {"balcon": 2}
+        poor = {"uid": "me:2", "source": "mercadolibre", "address": "Quito 4035"}
+        poor.update(price_usd=110000, ambientes=4, banos=2, sup_cubierta=65, coord_aprox=True)
+        poor.update(lat=-34.61683, lng=-58.42336, publisher="Le Brique Propiedades")
+        poor["features"] = {"balcon": 1}
+        zp = dict(poor, uid="zo:3", source="zonaprop", orientacion="NE", publisher="Le Brique")
+        self.assertEqual(len(set(dedup.cluster([full, poor, zp]).values())), 1)
+        # sin calle en la dirección: el mismo punto y la misma unidad
+        a = {"uid": "me:4", "source": "mercadolibre", "address": "2 Ambientes - UF 705 - Frente"}
+        a.update(price_usd=110000, ambientes=2, sup_cubierta=44, lat=-34.62, lng=-58.44)
+        a["publisher"] = "NEMOVI"
+        b = dict(a, uid="me:5")
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        b["address"] = "2 Ambientes - UF 706 - Frente"
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+
+    def test_otro_piso(self):
+        """La dirección dice otro piso: otra unidad."""
+        base = dict(self.BASE, source="argenprop", publisher="R Crucitta")
+        a = dict(base, uid="ar:1", address="Murguiondo 3800, Piso 2")
+        b = dict(base, uid="ar:2", address="Murguiondo 3800, Piso 3")
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+
     def test_calles_paralelas(self):
         """Dos parejas en calles paralelas no se juntan entre sí."""
         zp = {"uid": "zo:1", "source": "zonaprop", "address": "Combate de Los Pozos 700"}
