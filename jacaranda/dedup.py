@@ -5,9 +5,14 @@ Dos avisos de portales DISTINTOS se consideran el mismo depto si:
   - el precio difiere menos de 6 %, y
   - coinciden ambientes y dormitorios (cuando ambos lo informan), y
   - la superficie difiere menos de 12 % (o 3 m²) cuando ambos la
-    informan.
+    informan, y
+  - no se contradicen en varios datos a la vez (calle, antigüedad,
+    baños, frente o contrafrente, orientación, expensas), salvo que
+    sean de la misma calle y pidan casi el mismo precio (entonces lo
+    que no coincide son errores de carga).
 Nunca se juntan dos avisos del mismo portal (podrían ser unidades
-distintas del mismo edificio).
+distintas del mismo edificio), ni dos grupos si algún aviso de uno
+contradice a alguno del otro.
 """
 
 import math
@@ -87,35 +92,66 @@ def _close(x, y, rel, absol=0):
     return abs(x - y) <= max(absol, rel * max(x, y))
 
 
+def _sup_ok(a, b):
+    """Si las superficies coinciden (None si falta alguna)."""
+    key = "sup_cubierta" if a.get("sup_cubierta") and b.get("sup_cubierta") else "sup_total"
+    return _close(a.get(key), b.get(key), 0.12, 3)
+
+
+def _differences(a, b):
+    """Cuánto se contradicen dos avisos en datos secundarios.
+
+    Cada uno suele tener algún dato mal cargado, así que uno solo no
+    alcanza: calle, antigüedad, baños y frente/contrafrente valen 1;
+    orientación y expensas, 0,5.
+    """
+    total = 0.0
+    ka, kb = a.get("_ak"), b.get("_ak")
+    if ka and kb and not ka[0] & kb[0]:
+        total += 1
+    aa, ab = a.get("antiguedad"), b.get("antiguedad")
+    if aa and ab and abs(aa - ab) > max(10, 0.4 * max(aa, ab)):
+        total += 1
+    if a.get("banos") and b.get("banos") and a["banos"] != b["banos"]:
+        total += 1
+    da, db = a.get("disposicion"), b.get("disposicion")
+    if da and db and da != db and "Lateral" not in (da, db):
+        total += 1
+    if a.get("orientacion") and b.get("orientacion") and a["orientacion"] != b["orientacion"]:
+        total += 0.5
+    ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
+    if ea and eb and not _close(ea, eb, 0.2):
+        total += 0.5
+    return total
+
+
+def _contradict(a, b):
+    """Si dos avisos no pueden ser el mismo departamento."""
+    pa, pb = a.get("price_usd"), b.get("price_usd")
+    if not pa or not pb or not _close(pa, pb, 0.06):
+        return True
+    for k in ("ambientes", "dormitorios"):
+        if a.get(k) is not None and b.get(k) is not None and a[k] != b[k]:
+            return True
+    if _sup_ok(a, b) is False:
+        return True
+    if _differences(a, b) < 2:
+        return False
+    ka, kb = a.get("_ak"), b.get("_ak")
+    same_street = bool(ka and kb and ka[0] & kb[0])
+    return not (same_street and _close(pa, pb, 0.01))
+
+
 def match_score(a, b):
     """Puntaje de parecido entre dos avisos.
 
     None si no son el mismo; si no, un puntaje (más alto = más
     parecido).
     """
-    if a["source"] == b["source"]:
+    if a["source"] == b["source"] or _contradict(a, b):
         return None
-    pa, pb = a.get("price_usd"), b.get("price_usd")
-    if not pa or not pb:
-        return None
-    if not _close(pa, pb, 0.06):
-        return None
-    for k in ("ambientes", "dormitorios"):
-        if a.get(k) is not None and b.get(k) is not None and a[k] != b[k]:
-            return None
-    sa = (
-        a.get("sup_cubierta")
-        if a.get("sup_cubierta") and b.get("sup_cubierta")
-        else a.get("sup_total")
-    )
-    sb = (
-        b.get("sup_cubierta")
-        if a.get("sup_cubierta") and b.get("sup_cubierta")
-        else b.get("sup_total")
-    )
-    sup_ok = _close(sa, sb, 0.12, 3)
-    if sup_ok is False:
-        return None
+    pa, pb = a["price_usd"], b["price_usd"]
+    sup_ok = _sup_ok(a, b)
     d = dist_m(a, b)
     ka, kb = a.get("_ak"), b.get("_ak")
     same_addr = bool(ka and kb and ka[1] == kb[1] and (ka[0] & kb[0]))
@@ -186,6 +222,7 @@ def cluster(records):
 
     parent = list(range(len(records)))
     sources = [{r["source"]} for r in records]
+    members = [[i] for i in range(len(records))]
 
     def find(x):
         while parent[x] != x:
@@ -197,8 +234,11 @@ def cluster(records):
         ri, rj = find(i), find(j)
         if ri == rj or (sources[ri] & sources[rj]):
             continue
+        if any(_contradict(records[x], records[y]) for x in members[ri] for y in members[rj]):
+            continue
         parent[rj] = ri
         sources[ri] |= sources[rj]
+        members[ri] += members[rj]
 
     groups = defaultdict(list)
     for i in range(len(records)):

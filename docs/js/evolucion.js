@@ -17,7 +17,8 @@ const EV_NOTES = [
   'Los puntos huecos son el promedio de los avisos que juntó Jacarandá ese día, con la misma medida (precio dividido por la superficie cubierta), sin el 10 % más caro ni el 10 % más barato. Como tu búsqueda tiene un precio máximo, suele dar más bajo que el del instituto. Se guarda uno por cada día en que se buscan novedades, así que con el tiempo muestra hacia dónde va el precio entre un informe y el siguiente.',
 ];
 
-const evSegName = seg => `${seg[0]} ${seg[0] === '1' ? 'ambiente' : 'ambientes'} ${seg[1] === 'e' ? 'a estrenar' : seg[0] === '1' ? 'usado' : 'usados'}`;
+// "usados de 1 ambiente", "a estrenar de 2 ambientes": siempre después de "departamentos"
+const evSegName = seg => `${seg[1] === 'e' ? 'a estrenar' : 'usados'} de ${seg[0]} ${seg[0] === '1' ? 'ambiente' : 'ambientes'}`;
 const qX = q => { const [y, n] = q.split('-').map(Number); return y + (n - 1) / 4 + 0.125; };  // mitad del trimestre
 const qName = q => { const [y, n] = q.split('-'); return `${n}º trimestre de ${y}`; };
 const qShort = q => { const [y, n] = q.split('-'); return `${n}º trim. ${y}`; };
@@ -132,11 +133,11 @@ function evInner() {
     ${facts}
     ${empty}
     ${ser || ownAny ? `${legend}
-    <div class="ev-chart" id="evChart" tabindex="0" role="img" aria-label="Gráfico del precio del m² de ${esc(evSegName(EV.seg))} por trimestre. Los valores están en la tabla de abajo."></div>` : ''}
+    <div class="ev-chart" id="evChart" tabindex="0" role="img" aria-label="Gráfico del precio del m² de departamentos ${esc(evSegName(EV.seg))} por trimestre. Los valores están en la tabla de abajo."></div>` : ''}
     ${evTable()}
     <h3>Cómo leer el gráfico</h3>
     <ul class="steps">${EV_NOTES.map(n => `<li>${n}</li>`).join('')}</ul>
-    ${ser ? `<p class="src">Fuente: Instituto de Estadística y Censos de la Ciudad de Buenos Aires, <a href="${esc(safeUrl(ser.pagina))}" target="_blank" rel="noopener">precio promedio de publicación del m² de departamentos de ${esc(evSegName(EV.seg))} en venta, por barrio</a>${EV.data.oficial.fecha ? ` (consultado el ${dmy(EV.data.oficial.fecha)})` : ''}.</p>` : ''}`;
+    ${ser ? `<p class="src">Fuente: Instituto de Estadística y Censos de la Ciudad de Buenos Aires, <a href="${esc(safeUrl(ser.pagina))}" target="_blank" rel="noopener">precio promedio de publicación del m² de departamentos ${esc(evSegName(EV.seg))} en venta, por barrio</a>${EV.data.oficial.fecha ? ` (consultado el ${dmy(EV.data.oficial.fecha)})` : ''}.</p>` : ''}`;
 }
 
 function evTable() {
@@ -378,10 +379,10 @@ function evTrendHTML(x) {
     const same = st.y1 != null && dir(st.y1) && dir(st.y1) === dir(st.y5);  // "subió 2 % en un año y 3 % en cinco"
     changes.push(same ? `${Math.abs(Math.round(st.y5))} % en cinco` : `${verb(st.y5)} en cinco años`);
   }
-  const own = x.p && x.sc ? x.p / x.sc : null;
+  const own = totalPrice(x) && x.sc ? totalPrice(x) / x.sc : null;
   const diff = own ? evPct(own, st.v) : null;
   return `<h3>El m² del barrio en el tiempo</h3>
-    <p>En ${esc(x.b)}, el m² de los departamentos de ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} se publicaba a <b>USD ${fmt(st.v)}</b> en el ${qName(q)}${ser.provisorios?.includes(q) ? ' (dato provisorio)' : ''}${changes.length ? `: ${changes.join(' y ')}` : ''}.
+    <p>En ${esc(x.b)}, el m² de los departamentos ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} se publicaba a <b>USD ${fmt(st.v)}</b> en el ${qName(q)}${ser.provisorios?.includes(q) ? ' (dato provisorio)' : ''}${changes.length ? `: ${changes.join(' y ')}` : ''}.
       ${diff != null ? `Este departamento pide USD ${fmt(own)} por m² cubierto, ${Math.abs(diff) < 3 ? 'parecido al promedio' : `un ${Math.abs(Math.round(diff))} % ${diff > 0 ? 'más' : 'menos'} que el promedio`}.` : ''}</p>
     <p><button class="link" data-evopen="${esc(x.b)}|${seg}">Ver la evolución en un gráfico</button></p>
     <p class="hint">Fuente: Instituto de Estadística y Censos de la Ciudad (promedio de los precios publicados).</p>`;

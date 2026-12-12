@@ -65,7 +65,11 @@ def search_words(text):
 
 
 def listing_detail(con, cid):
-    """Los avisos de un departamento, con su historial de precios."""
+    """Los avisos de un departamento, con su historial de precios.
+
+    Solo lo que muestra la ficha de la página (de lo normalizado, las
+    características: el resto ya está en la lista).
+    """
     rows = con.execute("SELECT * FROM listings WHERE cluster=? OR uid=?", (cid, cid)).fetchall()
     res = []
     for r in rows:
@@ -83,10 +87,7 @@ def listing_detail(con, cid):
                 "label": SOURCE_LABEL.get(r["source"]),
                 "url": r["url"],
                 "active": r["active"],
-                "first_seen": r["first_seen"],
-                "last_seen": r["last_seen"],
                 "description": n.get("description"),
-                "title": n.get("title"),
                 "raw_features": n.get("raw_features"),
                 "photos": n.get("photos"),
                 "publisher": n.get("publisher"),
@@ -94,7 +95,7 @@ def listing_detail(con, cid):
                 "price": n.get("price"),
                 "currency": n.get("currency"),
                 "history": hist,
-                "norm": n,
+                "features": n.get("features") or {},
             }
         )
     return res

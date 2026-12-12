@@ -3,12 +3,13 @@
 import json
 import sqlite3
 import tempfile
+import typing
 import unittest
 from datetime import datetime
 from pathlib import Path
 
 from jacaranda import db as dbm
-from jacaranda import perfiles, programa, publicar
+from jacaranda import dedup, perfiles, programa, publicar
 from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold
 
 
@@ -166,6 +167,34 @@ class BaseTest(unittest.TestCase):
         ayer = (dbm.now() - programa.timedelta(days=1)).replace(hour=23, minute=59)
         self.assertEqual(dbm.days_since(ayer.isoformat(), calendar=True), 1)
         self.assertEqual(dbm.days_since("no es fecha", calendar=True), 9999)
+
+
+class DuplicadosTest(unittest.TestCase):
+    """Cuándo dos avisos son el mismo departamento."""
+
+    BASE: typing.ClassVar = {
+        "price_usd": 68000,
+        "ambientes": 1,
+        "sup_cubierta": 35,
+        "lat": -34.61904,
+        "lng": -58.44167,
+    }
+
+    def test_vecinos_distintos(self):
+        """A 30 m, mismo precio y tamaño, pero contradicen mucho."""
+        ml = dict(self.BASE, uid="me:1", source="mercadolibre", address="Yerbal 600 - 900")
+        ml.update(antiguedad=10, orientacion="N", expensas_ars=200000, dormitorios=1, banos=1)
+        zp = dict(self.BASE, uid="zo:2", source="zonaprop", address="Rojas al 100", lng=-58.44200)
+        zp.update(price_usd=69000, antiguedad=40, orientacion="O", expensas_ars=160000)
+        self.assertEqual(len(set(dedup.cluster([ml, zp]).values())), 2)
+
+    def test_mismo_con_datos_mal_cargados(self):
+        """Misma calle y precio: lo demás son errores de carga."""
+        a = dict(self.BASE, uid="me:1", source="mercadolibre", address="Pacheco 3000")
+        a.update(antiguedad=30, orientacion="E", disposicion="Frente")
+        b = dict(self.BASE, uid="zo:2", source="zonaprop", address="Pacheco 3038")
+        b.update(antiguedad=15, orientacion="O", disposicion="Contrafrente")
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
 
 
 if __name__ == "__main__":

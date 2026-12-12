@@ -470,6 +470,14 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .lightbox .lb-prev { left: 10px; }
 .lightbox .lb-next { right: 10px; }
 .lightbox .lb-close { top: 0; right: 10px; font-size: 16px; }
+.lightbox .lb-n { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 14px; opacity: .8; }
+/* fotos que el portal ya borró (ver wireUI) */
+img.broken { visibility: hidden; }
+.ph:has(> img.broken)::after, .lightbox:has(> img.broken)::after { content: 'Foto no disponible'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: var(--ink-3); pointer-events: none; }
+.lightbox:has(> img.broken)::after { color: #fff; font-size: 15px; }
+.d-more { margin-top: 10px; }
+.d-more summary { cursor: pointer; color: var(--jaca-ink); font-size: 14px; font-weight: 600; }
+.d-more .d-desc { margin-top: 8px; }
 
 /* ---------- Comparar ---------- */
 .compare-bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 35; background: var(--surface); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 14px 40px rgba(20, 30, 25, .22); padding: 8px 10px 8px 12px; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px); }
