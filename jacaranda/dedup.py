@@ -107,12 +107,20 @@ def _differences(a, b):
 
     Cada uno suele tener algún dato mal cargado, así que uno solo no
     alcanza: calle, antigüedad, baños y frente/contrafrente valen 1;
-    orientación y expensas, 0,5.
+    orientación y expensas, 0,5. Calles distintas a más de 100 m (con
+    las dos ubicaciones exactas) suman 1 más: en una esquina, las dos
+    direcciones quedan cerca; a esa distancia suelen ser calles
+    paralelas. Expensas de más del doble, también 1.
+
+    Devuelve (por el lugar, por los demás datos).
     """
-    total = 0.0
+    place = total = 0.0
     ka, kb = a.get("_ak"), b.get("_ak")
     if ka and kb and not ka[0] & kb[0]:
-        total += 1
+        place += 1
+        exact = not a.get("coord_aprox") and not b.get("coord_aprox")
+        if exact and (dist_m(a, b) or 0) > 100:
+            place += 1
     aa, ab = a.get("antiguedad"), b.get("antiguedad")
     if aa and ab and abs(aa - ab) > max(10, 0.4 * max(aa, ab)):
         total += 1
@@ -125,8 +133,8 @@ def _differences(a, b):
         total += 0.5
     ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
     if ea and eb and not _close(ea, eb, 0.2):
-        total += 0.5
-    return total
+        total += 1 if max(ea, eb) > 2 * min(ea, eb) else 0.5
+    return place, total
 
 
 def _contradict(a, b):
@@ -139,11 +147,14 @@ def _contradict(a, b):
             return True
     if _sup_ok(a, b) is False:
         return True
-    if _differences(a, b) < 2:
+    place, data = _differences(a, b)
+    if place + data < 2:
         return False
-    ka, kb = a.get("_ak"), b.get("_ak")
-    same_street = bool(ka and kb and ka[0] & kb[0])
-    return not (same_street and _close(pa, pb, 0.01))
+    # casi el mismo precio: si es la misma calle, lo que no coincide son
+    # errores de carga; si no, una esquina (todo lo demás igual)
+    if not _close(pa, pb, 0.01):
+        return True
+    return not (place == 0 or (data == 0 and _sup_ok(a, b)))
 
 
 # Lo que distingue una unidad de otra igual en el mismo edificio
@@ -162,7 +173,7 @@ def twins(a, b):
     return (
         all(a.get(k) == b.get(k) for k in keys)
         and all(fa.get(k) == fb.get(k) for k in _UNIT_FEATURES)
-        and not _differences(a, b)
+        and _differences(a, b) == (0, 0)
     )
 
 

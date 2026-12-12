@@ -10,7 +10,7 @@ from pathlib import Path
 
 from jacaranda import db as dbm
 from jacaranda import dedup, perfiles, programa, publicar
-from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold
+from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold, plain_text
 
 
 class FichaBucketTest(unittest.TestCase):
@@ -144,6 +144,23 @@ class NormalizarTest(unittest.TestCase):
         self.assertIsNone(obra("Entrega inmediata. Saldo en 12 cuotas ajustadas por CAC"))
         self.assertIsNone(obra("Edificio en obra con entrega en enero 2026"))
         self.assertIsNone(obra("Living luminoso con pozo de aire y luz"))
+        # la aclaración legal que algunas inmobiliarias ponen en todos
+        self.assertIsNone(
+            obra("En el caso de tratarse de un inmueble en construcción, la fecha de entrega")
+        )
+
+    def test_descripcion_en_html(self):
+        """Sin etiquetas, con los saltos y sin el botón "Ver datos"."""
+        html = (
+            "<p>URBA <b>ZAPIOLA</b></p><div>Estado: EN POZO<div>Entrega: 2028</div>"
+            "<div><br></div></div><p>Expensas&nbsp; $<span class='descripcionDatos"
+            "Anunciante'><button href='#'>Ver datos</button></span>aprox.</p>"
+        )
+        self.assertEqual(
+            plain_text(html),
+            "URBA ZAPIOLA\nEstado: EN POZO\nEntrega: 2028\n\nExpensas $[dato oculto] aprox.",
+        )
+        self.assertEqual(plain_text("Sup. < 50 m² y > 30"), "Sup. < 50 m² y > 30")
 
 
 class BaseTest(unittest.TestCase):
@@ -215,6 +232,26 @@ class DuplicadosTest(unittest.TestCase):
         # otra unidad del edificio: una con patio, otra con terraza
         a["features"], b["features"] = {"patio": 1}, {"terraza": 1}
         self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+
+    def test_calles_paralelas(self):
+        """Dos parejas en calles paralelas no se juntan entre sí."""
+        zp = {"uid": "zo:1", "source": "zonaprop", "address": "Combate de Los Pozos 700"}
+        zp.update(lat=-34.6171026, lng=-58.393056, price_usd=69900, ambientes=2, dormitorios=1)
+        zp.update(
+            banos=1, sup_cubierta=39, sup_total=49, disposicion="Interno", expensas_ars=176000
+        )
+        ml = {"uid": "me:2", "source": "mercadolibre", "address": "Combate De Los Pozos 700"}
+        ml.update(lat=-34.616845, lng=-58.393142, coord_aprox=True, price_usd=69900, ambientes=2)
+        ml.update(banos=1, sup_cubierta=39)
+        ap = {"uid": "ar:3", "source": "argenprop", "address": "Avenida Entre Ríos 700, Piso 3"}
+        ap.update(lat=-34.61746, lng=-58.39154, price_usd=68000, ambientes=2, dormitorios=1)
+        ap.update(sup_cubierta=37, sup_total=37, disposicion="Lateral", expensas_ars=65000)
+        cp = {"uid": "ca:4", "source": "cabaprop", "address": "ENTRE RIOS 700", "price_usd": 68000}
+        cp.update(ambientes=2, dormitorios=1, sup_cubierta=37, sup_total=37, expensas_ars=65000)
+        groups = dedup.cluster([zp, ml, ap, cp])
+        self.assertEqual(groups["zo:1"], groups["me:2"])
+        self.assertEqual(groups["ar:3"], groups["ca:4"])
+        self.assertNotEqual(groups["zo:1"], groups["ar:3"])
 
     def test_mismo_con_datos_mal_cargados(self):
         """Misma calle y precio: lo demás son errores de carga."""

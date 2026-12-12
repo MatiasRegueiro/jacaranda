@@ -1071,6 +1071,16 @@ def detect_subtipo(tipo_unidad, title_f, desc_f, ambientes):
     return "Estándar"
 
 
+# "En el caso de tratarse de un inmueble en construcción...": aclaración
+# que algunas inmobiliarias ponen en todos sus avisos
+_ACLARACION = re.compile(r"\b(tratarse|que se trate) de un inmueble en (pozo|construccion)")
+
+
+def _sin_aclaracion(t):
+    """Saca esa aclaración (con espacios: no corre las posiciones)."""
+    return _ACLARACION.sub(lambda m: " " * len(m[0]), t)
+
+
 def detect_estado_obra(flags, estado, desc_f, title_f):
     """Estado de la obra: terminado, en pozo o en obra."""
     fl = " ".join(fold(x) for x in (flags or [])) + " " + fold(estado)
@@ -1078,7 +1088,7 @@ def detect_estado_obra(flags, estado, desc_f, title_f):
         return "En pozo"
     if "construcc" in fl:
         return "En construcción"
-    t = title_f + " " + desc_f[:800]
+    t = _sin_aclaracion(title_f + " " + desc_f[:800])
     if re.search(r"\b(en|desde el) pozo\b", t):
         return "En pozo"
     if re.search(r"\ben (plena )?construccion\b", t) and not re.search(
@@ -1157,7 +1167,7 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
     mostrarlo) o None.
     """
     now = now or now_local()
-    t = title_f + " \n " + desc_f
+    t = _sin_aclaracion(title_f + " \n " + desc_f)
     found, past = None, False
     for m in _OBRA_FECHA.finditer(t):
         year = int(m["anio"])
@@ -1377,6 +1387,30 @@ def set_price(r, title_f, desc_f, dolar):
 
 
 # ----------------------------------------------------------------------
+# Zonaprop esconde en la descripción teléfonos y algunos montos detrás
+# de un botón "Ver datos"; Cabaprop la manda en HTML
+_OCULTO = re.compile(
+    r"<span class=['\"]descripcionDatosAnunciante['\"]>.*?</span>", re.DOTALL | re.IGNORECASE
+)
+_SALTO = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_BLOQUE = re.compile(r"(?:\s*</?(?:p|div|li|ul|ol|tr|h\d)\b[^<>]*>\s*)+", re.IGNORECASE)
+_TAG = re.compile(r"</?[a-z][^<>]*>", re.IGNORECASE)
+
+
+def plain_text(v):
+    """Texto sin etiquetas HTML ni espacios de más."""
+    if not isinstance(v, str):
+        return v
+    if "<" in v:
+        v = _BLOQUE.sub("\n", _OCULTO.sub("[dato oculto] ", v))
+        v = _TAG.sub("", _SALTO.sub("\n", v))
+    if "&" in v:
+        v = html.unescape(v)
+    v = re.sub(r"[ \t\u00a0]+", " ", v)
+    v = re.sub(r" ?\n ?", "\n", v)
+    return re.sub(r"\n{3,}", "\n\n", v).strip()
+
+
 _FROM = {
     "zonaprop": _from_zonaprop,
     "argenprop": _from_argenprop,
@@ -1394,7 +1428,10 @@ def normalize(source, lst, det, dolar=None):
         for _ in range(2):
             if isinstance(v, str) and "&" in v:
                 v = html.unescape(v)
+        if isinstance(v, str) and k != "description":
+            v = " ".join(v.split()) or None
         r[k] = v
+    r["description"] = plain_text(r.get("description"))
 
     desc_f = fold(r.get("description"))
     title_f = fold(r.get("title"))

@@ -1690,6 +1690,17 @@ function descriptions(det) {
   return out;
 }
 
+// Los avisos repetidos (mismo portal, inmobiliaria, precio y estado) van en una sola fila: los demás, como enlaces
+function sourceRows(det) {
+  const rows = new Map();
+  for (const d of det) {
+    const key = [d.label, fold(d.publisher || ''), d.price, d.currency, d.active].join('|');
+    if (rows.has(key)) rows.get(key).more.push(d);
+    else rows.set(key, { d, more: [] });
+  }
+  return [...rows.values()];
+}
+
 function detailHTML(x, det) {
   const mk = markFor(x);
   const photos = [], keys = new Set();
@@ -1712,8 +1723,7 @@ function detailHTML(x, det) {
     if (v == null) continue;
     // Qué dice cada portal (el mismo departamento puede estar en varios y no todos cargan lo mismo)
     const says = { 1: [], 2: [], '-1': [] };
-    // (las fichas publicadas antes de diciembre de 2026 traían las características dentro de "norm")
-    const featOf = d => (d.features || d.norm?.features || {})[f.key];
+    const featOf = d => (d.features || {})[f.key];
     // (sin repetir el portal: puede tener el mismo departamento en dos avisos)
     for (const d of det) { const fv = featOf(d); if (fv != null && says[fv] && !says[fv].includes(d.label)) says[fv].push(d.label); }
     const silent = [...new Set(det.filter(d => featOf(d) == null).map(d => d.label))].filter(l => !says[1].includes(l) && !says[2].includes(l));
@@ -1730,10 +1740,18 @@ function detailHTML(x, det) {
   for (const d of det) {
     if ((d.history || []).length < 2) continue;
     const key = JSON.stringify(d.history.map(h => [h.day, h.price]));
-    if (histMap.has(key)) histMap.get(key).label += ', ' + d.label; else histMap.set(key, { label: d.label, h: d.history });
+    const same = histMap.get(key);
+    if (!same) histMap.set(key, { label: d.label, h: d.history });
+    else if (!same.label.split(', ').includes(d.label)) same.label += ', ' + d.label;
   }
   const hist = [...histMap.values()];
   const pubDate = det.map(d => d.published_at).filter(Boolean).sort()[0];
+  // los datos sueltos de cada portal, sin repetir (avisos repetidos) ni vacíos
+  const raw = [];
+  for (const d of det) {
+    const text = (d.raw_features || []).join(' · ');
+    if (text && !raw.some(r => r.label === d.label && r.text === text)) raw.push({ label: d.label, text });
+  }
   return `${CLOSE_BTN}
     ${photos.length ? `<div class="d-gallery n${Math.min(photos.length, 3)}">${photos.slice(0, 3).map((p, i) => `<img src="${esc(safeImg(p))}" alt="Foto ${i + 1}" data-lb="${i}" referrerpolicy="no-referrer">`).join('')}
       ${photos.length > 1 ? `<button class="d-allph" data-lb="0">Ver las ${photos.length} fotos</button>` : ''}</div>` : ''}
@@ -1751,7 +1769,7 @@ function detailHTML(x, det) {
         Puede estar en pozo o en construcción: confirmalo con la inmobiliaria.</p></div>` : ''}
       ${x.gn ? `<div class="d-sec d-odd"><h3>Ya no está publicado</h3><p>Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.</p></div>` : ''}
       ${x._q.length ? `<div class="d-sec d-odd"><h3>Datos para revisar</h3><ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-        <p class="hint">Suelen ser errores de carga del aviso. Confirmalos con la inmobiliaria antes de decidir.</p></div>` : ''}
+        <p class="hint">Pueden ser errores de carga o cosas que el aviso no aclara. Confirmalos con la inmobiliaria antes de decidir.</p></div>` : ''}
       <div class="d-sec"><h3>Mis notas</h3><textarea id="noteBox" data-id="${esc(x.id)}" placeholder="Ej: llamar a la inmobiliaria, expensas incluyen agua, visitar el sábado…">${esc(mk.note || '')}</textarea></div>
       <dl class="d-grid">
         ${row('Ambientes', x.am === 1 ? (x.do > 0 ? 'Monoambiente dividido' : 'Monoambiente') : x.am)}${row('Dormitorios', x.am === 1 && !x.do ? null : x.do)}
@@ -1774,15 +1792,16 @@ function detailHTML(x, det) {
         : `<p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`}
       </div>
       <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
-        ${det.map(d => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>`).join('')
+        ${sourceRows(det).map(({ d, more }) => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>
+          ${more.length ? `<div class="d-src-more">La inmobiliaria lo publicó ${more.length + 1} veces en ${esc(d.label)}: ${more.map((m, i) => `<a href="${esc(listingUrl(m.url))}" target="_blank" rel="noopener noreferrer">aviso ${i + 2}</a>`).join(' · ')}</div>` : ''}`).join('')
           || x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer"><span>${esc(srcNames(x)[i])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
       </div></div>
       ${hist.length ? `<div class="d-sec hist"><h3>Historial de precio</h3>${hist.map(h => `<div class="lab">${esc(h.label)}</div>${histSVG(h.h)}`).join('')}</div>` : ''}
       ${Object.keys(groups).length ? `<div class="d-sec"><h3>Características</h3>${Object.entries(groups).map(([g, l]) => `<div class="featgroup-title">${esc(g)}</div><div class="fl">${l.join('')}</div>`).join('')}
-        <p class="hint">Con borde punteado: mencionado solo en la descripción. Tachado: la descripción dice que no.${det.length > 1 ? ' Si está en varios portales, al lado figura cuál lo dice (pasá el mouse para ver el detalle); “dudoso”: un portal dice que sí y otro que no.' : ''}</p></div>` : ''}
+        <p class="hint">Con borde punteado: mencionado solo en la descripción. Tachado: la descripción dice que no.${multi ? ' Si está en varios portales, al lado figura cuál lo dice (pasá el mouse para ver el detalle); “dudoso”: un portal dice que sí y otro que no.' : ''}</p></div>` : ''}
       <div class="d-sec"><h3>Descripción</h3>${descs.length > 1 ? `<p class="hint">Según ${esc(listY(descs[0].labels))}.</p>` : ''}<div class="d-desc">${esc(descs[0]?.text) || '<span class="dim">El aviso no tiene descripción.</span>'}</div>
         ${descs.slice(1).map(d => `<details class="d-more"><summary>Ver la descripción de ${esc(listY(d.labels))}</summary><div class="d-desc">${esc(d.text)}</div></details>`).join('')}</div>
-      ${det.length ? `<details class="d-sec"><summary>Datos tal como los publica cada portal</summary>${det.map(d => `<p><b>${esc(d.label)}:</b> ${esc((d.raw_features || []).join(' · '))}</p>`).join('')}</details>` : ''}
+      ${raw.length ? `<details class="d-sec"><summary>Datos tal como los publica cada portal</summary>${raw.map(r => `<p><b>${esc(r.label)}:</b> ${esc(r.text)}</p>`).join('')}</details>` : ''}
     </div>`;
 }
 
