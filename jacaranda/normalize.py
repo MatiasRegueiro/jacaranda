@@ -1406,6 +1406,7 @@ def plain_text(v):
         v = _TAG.sub("", _SALTO.sub("\n", v))
     if "&" in v:
         v = html.unescape(v)
+    v = v.replace("Ver datos", "[dato oculto]")  # el botón, ya sin etiquetas
     v = re.sub(r"[ \t\u00a0]+", " ", v)
     v = re.sub(r" ?\n ?", "\n", v)
     return re.sub(r"\n{3,}", "\n\n", v).strip()

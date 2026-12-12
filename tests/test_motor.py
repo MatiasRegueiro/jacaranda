@@ -162,6 +162,7 @@ class NormalizarTest(unittest.TestCase):
             "URBA ZAPIOLA\nEstado: EN POZO\nEntrega: 2028\n\nExpensas $[dato oculto] aprox.",
         )
         self.assertEqual(plain_text("Sup. < 50 m² y > 30"), "Sup. < 50 m² y > 30")
+        self.assertEqual(plain_text("Oficina: Ver datos"), "Oficina: [dato oculto]")
 
     def test_direccion_corta(self):
         """Sin la ciudad, el país, el código postal ni el barrio."""
