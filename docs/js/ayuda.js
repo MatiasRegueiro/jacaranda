@@ -220,7 +220,7 @@ function helpComunas() {
       <li>Jacarandá ubica cada departamento en su barrio oficial según el punto del mapa, aunque el aviso diga otra cosa. Por eso un aviso que dice “Palermo” puede figurar en Colegiales o Villa Crespo.</li>
       <li>Si el aviso escribe el barrio de otra forma (“Boca”, “Pompeya”, “San Cristobal” sin tilde), cuenta como el barrio oficial. Una misma zona escrita de varias formas (con o sin tilde, “Palermo Las Cañitas” o “Las Cañitas”) aparece una sola vez.</li>
       <li>Cada comuna tiene su sede comunal, donde se hacen trámites del barrio.</li>
-      ${S.meta.partidos?.length ? `<li>Jacarandá también busca en ${esc(listY(S.meta.partidos))}, partidos de la Provincia de Buenos Aires (en Filtros, “Gran Buenos Aires”). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura en “Zona según el aviso”.</li>` : ''}
+      ${S.meta.partidos?.length ? `<li>Jacarandá también busca en ${esc(listY(S.meta.partidos))}, partidos de la Provincia de Buenos Aires (en Filtros, “Gran Buenos Aires”). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura al lado del partido y, en Filtros, en “Zona según el aviso”.</li>` : ''}
     </ul>
     <p class="src">Fuente: <a href="https://buenosaires.gob.ar/gcaba_historico/gobierno/gestion-comunal/comunas" target="_blank" rel="noopener">Gobierno de la Ciudad, comunas</a>.</p>`;
 }
