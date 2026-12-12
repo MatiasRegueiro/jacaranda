@@ -145,7 +145,7 @@ def cmd_estado(args):
 
 
 def cmd_programa(_args):
-    """Lanza la búsqueda automática si toca (corre cada hora)."""
+    """Lanza la búsqueda automática si toca (corre cada 15 minutos)."""
     log = cm.Log("programa")
     client = gh.from_env()
     if not client:

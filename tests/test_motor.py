@@ -207,6 +207,15 @@ class DuplicadosTest(unittest.TestCase):
         zp.update(price_usd=69000, antiguedad=40, orientacion="O", expensas_ars=160000)
         self.assertEqual(len(set(dedup.cluster([ml, zp]).values())), 2)
 
+    def test_repetido_en_el_mismo_portal(self):
+        """El mismo aviso dos veces en un portal va junto."""
+        base = dict(self.BASE, source="zonaprop", address="Quesada al 3200", publisher="Val-Jor")
+        a, b = dict(base, uid="zo:1"), dict(base, uid="zo:2")
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        # otra unidad del edificio: una con patio, otra con terraza
+        a["features"], b["features"] = {"patio": 1}, {"terraza": 1}
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+
     def test_mismo_con_datos_mal_cargados(self):
         """Misma calle y precio: lo demás son errores de carga."""
         a = dict(self.BASE, uid="me:1", source="mercadolibre", address="Pacheco 3000")

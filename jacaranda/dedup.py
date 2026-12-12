@@ -10,9 +10,13 @@ Dos avisos de portales DISTINTOS se consideran el mismo depto si:
     baños, frente o contrafrente, orientación, expensas), salvo que
     sean de la misma calle y pidan casi el mismo precio (entonces lo
     que no coincide son errores de carga).
-Nunca se juntan dos avisos del mismo portal (podrían ser unidades
-distintas del mismo edificio), ni dos grupos si algún aviso de uno
-contradice a alguno del otro.
+Dos avisos del mismo portal se juntan solo si son gemelos: la misma
+inmobiliaria, la misma cuadra y exactamente el mismo precio, ambientes,
+dormitorios, baños, superficies y lo propio de la unidad (balcón,
+terraza, patio, cochera…) (el mismo aviso repetido, por ejemplo
+con un título para cada barrio vecino, o unidades iguales del mismo
+edificio, que para elegir dan lo mismo). Nunca se juntan dos grupos si
+algún aviso de uno contradice a alguno del otro.
 """
 
 import math
@@ -142,6 +146,26 @@ def _contradict(a, b):
     return not (same_street and _close(pa, pb, 0.01))
 
 
+# Lo que distingue una unidad de otra igual en el mismo edificio
+_UNIT_FEATURES = ("balcon", "terraza", "patio", "jardin", "cochera", "baulera", "amoblado")
+
+
+def twins(a, b):
+    """Si dos avisos del mismo portal son el mismo (ver arriba)."""
+    if a["source"] != b["source"] or not a.get("price_usd"):
+        return False
+    pa, pb = a.get("publisher"), b.get("publisher")
+    if not pa or not pb or fold(pa) != fold(pb) or not a.get("_ak") or a["_ak"] != b.get("_ak"):
+        return False
+    keys = ("price_usd", "ambientes", "dormitorios", "banos", "sup_cubierta", "sup_total")
+    fa, fb = a.get("features") or {}, b.get("features") or {}
+    return (
+        all(a.get(k) == b.get(k) for k in keys)
+        and all(fa.get(k) == fb.get(k) for k in _UNIT_FEATURES)
+        and not _differences(a, b)
+    )
+
+
 def match_score(a, b):
     """Puntaje de parecido entre dos avisos.
 
@@ -210,10 +234,13 @@ def cluster(records):
     for r in records:
         r["_ak"] = addr_key(r.get("address"))
     near = _Near(records)
-    pairs = []
+    pairs, twin_pairs = [], []
     for i, a in enumerate(records):
         for j in near.candidates(a):
             if j <= i:
+                continue
+            if twins(a, records[j]):
+                twin_pairs.append((i, j))
                 continue
             s = match_score(a, records[j])
             if s is not None:
@@ -230,6 +257,12 @@ def cluster(records):
             x = parent[x]
         return x
 
+    # primero los gemelos del mismo portal, después los demás
+    for i, j in twin_pairs:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+            members[ri] += members[rj]
     for _, i, j in pairs:
         ri, rj = find(i), find(j)
         if ri == rj or (sources[ri] & sources[rj]):

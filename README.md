@@ -17,7 +17,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
                        ├─ datos/ajustes.json      tope de precio y hora de la búsqueda automática
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
-                       └─ GitHub Actions          la búsqueda (buscar.yml) y, cada hora, si toca
+                       └─ GitHub Actions          la búsqueda (buscar.yml) y, cada 15 min, si toca
                                                   la automática (programa.yml); GitHub se las pasa a…
                                    │
                                    ▼

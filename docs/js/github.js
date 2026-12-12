@@ -259,6 +259,7 @@ export class GitHub {
       estado: String(x.status ?? ""), // queued, in_progress, completed…
       resultado: x.conclusion ? String(x.conclusion) : null, // success, failure, cancelled…
       evento: String(x.event ?? ""),
+      creada: String(x.created_at ?? ""),
       inicio: String(x.run_started_at ?? x.created_at ?? ""),
       fin: x.status === "completed" ? String(x.updated_at ?? "") : null,
       url: String(x.html_url ?? ""),

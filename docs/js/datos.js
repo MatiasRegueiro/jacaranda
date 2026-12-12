@@ -66,6 +66,17 @@ export function leerPrograma(ajustes) {
   return { supported: true, enabled: p?.activo !== false, hora };
 }
 
+/** Milisegundos de la última vez que fue la hora "HH:MM" de Buenos Aires (UTC−3, sin horario de verano). */
+export function ultimaHora(hora, ahora = Date.now()) {
+  const [h, m] = hora.split(":").map(Number);
+  const local = new Date(ahora - 3 * 3600_000); // la hora de Buenos Aires en los campos UTC
+  const hoy = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h + 3, m);
+  return hoy <= ahora ? hoy : hoy - 86_400_000;
+}
+
+// Margen para que la PC la lance sola antes que la página
+const MARGEN_PROGRAMA = 30 * 60_000;
+
 export class Datos {
   #gh;
   #repo;
@@ -391,7 +402,7 @@ export class Datos {
   /**
    * Cambia la búsqueda automática. Se guarda en los ajustes (y no en el
    * flujo de GitHub): así el token no necesita permiso para cambiar lo que
-   * corre en la PC. Cada hora, la PC se fija si toca buscar.
+   * corre en la PC. Cada 15 minutos, la PC se fija si toca buscar.
    */
   async guardarPrograma(enabled, hora) {
     if (!HORA.test(hora)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00.");
@@ -443,6 +454,21 @@ export class Datos {
     return { running, progress, run, version };
   }
 
+
+  /**
+   * Si la búsqueda de todos los días no se hizo, la pide y devuelve true. La pide la PC (programa.yml), pero
+   * GitHub lanza las tareas programadas cuando puede: a veces con horas de atraso o nunca.
+   */
+  async buscarSiFalta(ahora = Date.now()) {
+    const { enabled, hora } = await this.programa();
+    const desde = ultimaHora(hora, ahora);
+    if (!enabled || ahora - desde < MARGEN_PROGRAMA) return false;
+    const [run] = await this.#gh.corridas(this.#repo, 1);
+    if (run && (run.estado !== "completed" || Date.parse(run.creada) >= desde)) return false;
+    await this.#gh.lanzar(this.#repo, { completa: "false", borrar: "nada" });
+    this.#ultimaCorrida = null;
+    return true;
+  }
 
   /** Lanza una búsqueda (completa, o borrando antes "fichas" o "todo"). */
   async buscarNovedades({ completa = false, borrar = "nada" } = {}) {

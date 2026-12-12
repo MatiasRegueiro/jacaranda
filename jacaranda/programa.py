@@ -1,6 +1,9 @@
 """Búsqueda automática: decide si toca buscar y, si toca, la pide.
 
-Corre cada hora en la PC (flujo programa.yml del repositorio de datos).
+Corre en la PC cada 15 minutos, cuando GitHub la lanza (flujo
+programa.yml del repositorio de datos; GitHub lanza las tareas
+programadas con atraso o se las saltea, y si la PC está apagada quedan
+en espera). Si igual no se hizo, la pide la página al abrirse.
 Lee la hora elegida en la página (datos/ajustes.json, "programa") y,
 si desde esa hora no hubo ninguna búsqueda, lanza una (buscar.yml). Así,
 si a esa hora la PC estaba apagada, busca apenas se prende.

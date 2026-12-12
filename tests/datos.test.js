@@ -1,7 +1,7 @@
 // Pruebas de la página (node --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { combinarMarcas, grupoDeFicha, leerPrograma } from "../docs/js/datos.js";
+import { combinarMarcas, grupoDeFicha, leerPrograma, ultimaHora } from "../docs/js/datos.js";
 import { claveDeArchivo } from "../docs/js/texto.js";
 
 test("el archivo de fichas coincide con publicar.py", () => {
@@ -27,4 +27,13 @@ test("al combinar marcas gana la cambiada más tarde", () => {
   assert.deepEqual(res["zo:1"], propias["zo:1"]);
   assert.deepEqual(res["zo:2"], ajenas["zo:2"]);
   assert.ok(res["zo:3"]);
+});
+
+test("la última hora programada es la de Buenos Aires", () => {
+  // 11/12/2026 08:00 en Buenos Aires = 11:00 UTC: las 09:00 de hoy todavía no llegaron
+  assert.equal(new Date(ultimaHora("09:00", Date.UTC(2026, 11, 11, 11))).toISOString(), "2026-12-10T12:00:00.000Z");
+  // a las 09:30 de Buenos Aires ya pasaron
+  assert.equal(new Date(ultimaHora("09:00", Date.UTC(2026, 11, 11, 12, 30))).toISOString(), "2026-12-11T12:00:00.000Z");
+  // 22:00 en Buenos Aires ya es el día siguiente en UTC
+  assert.equal(new Date(ultimaHora("21:30", Date.UTC(2026, 11, 12, 1))).toISOString(), "2026-12-12T00:30:00.000Z");
 });

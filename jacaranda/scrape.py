@@ -662,13 +662,18 @@ class Portal:
                     out = [{"page": p, "error": "page"} for p in chunk]
                 failed = [r["page"] for r in out if r.get("error")]
                 chal = sum(1 for r in out if r.get("error") == "challenge")
-                fresh = 0
+                fresh = read = 0
                 for r in out:
                     if not r.get("error"):
                         fresh += self.store(r.get("items") or [], seg_seen, base, seg["key"])
                         seg_skip += r.get("skipped") or 0
-                if quick and not fresh:
-                    pages = []  # estas páginas ya no traen nada nuevo: corto acá
+                        read += len(r.get("items") or [])
+                # Ya no traen nada nuevo: corto acá. Uno o dos sueltos
+                # no cuentan: son avisos viejos que recién entran (por
+                # ejemplo, bajaron de precio); no hace falta leer todo
+                # el listado por ellos, los ve la completa del día.
+                if quick and fresh < max(2, read // 100):
+                    pages = []
                 seen |= seg_seen
                 self.prog.portal(self.src, avisos=len(seen), nuevos=self.stats["nuevos"])
                 if chal > len(chunk) / 3:

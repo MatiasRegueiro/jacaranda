@@ -137,7 +137,7 @@ const DIMS = {
   an: { label: 'Antigüedad', group: 'antig', values: ANT, get: antBucket },
   di: { label: 'Disposición', group: 'caract', values: ['Frente', 'Contrafrente', 'Interno', 'Lateral'], get: x => x.di },
   or: { label: 'Orientación', group: 'caract', values: Object.keys(ORIENT), get: x => x.or, fmt: v => ORIENT[v] || v },
-  src: { label: 'Portal', group: 'pub', values: ['zonaprop', 'argenprop', 'cabaprop', 'mercadolibre'], multi: true, get: x => x.s.map(s => s[0]), fmt: v => (S.meta?.sources?.[v] || v) },
+  src: { label: 'Portal', group: 'pub', values: ['zonaprop', 'argenprop', 'cabaprop', 'mercadolibre'], multi: true, get: x => [...new Set(x.s.map(s => s[0]))], fmt: v => (S.meta?.sources?.[v] || v) },
 };
 
 const cocheras = x => (x.co != null ? x.co : (x.f.cochera === 1 || (x.f.cochera === 2 && S.state.useDesc)) ? 1 : x.f.cochera === -1 ? 0 : null);
@@ -187,6 +187,12 @@ async function boot() {
   }
   updateStatus();
   pollStatus();
+  // Si GitHub no lanzó la búsqueda de todos los días, la pide la página
+  J().buscarSiFalta().then(ok => {
+    if (!ok) return;
+    toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
+    pollStatus();
+  }).catch(() => {});
   if (!maybeStartWizard()) maybeStartTour();
   setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
 }
@@ -1091,6 +1097,16 @@ const placeName = x => {
   if (!z || z.toLowerCase() === b.toLowerCase()) return b;
   return z.toLowerCase().startsWith(b.toLowerCase()) ? z : `${b}, ${z}`;
 };
+// Nombre de cada portal donde está publicado; si un portal tiene el mismo departamento dos veces (avisos repetidos),
+// "Zonaprop 1", "Zonaprop 2"
+function srcNames(x) {
+  const total = {}, seen = {};
+  for (const s of x.s) total[s[0]] = (total[s[0]] || 0) + 1;
+  return x.s.map(s => {
+    const name = S.meta.sources[s[0]] || s[0];
+    return total[s[0]] > 1 ? `${name} ${(seen[s[0]] = (seen[s[0]] || 0) + 1)}` : name;
+  });
+}
 const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'luminoso', 'lavadero', 'lavarropas', 'suite', 'pileta', 'parrilla', 'sum', 'gimnasio', 'aire', 'calefaccion', 'mascotas', 'apto_profesional'];
 const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
 
@@ -1130,7 +1146,8 @@ function card(x) {
       .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
   }
   const meter = ev.max ? `<div class="match" title="Cuántas de las opciones que marcaste como deseables tiene"><span class="meter">${Array.from({ length: Math.min(ev.max, 14) }, (_, i) => `<i class="${i < Math.round(ev.score * Math.min(ev.max, 14) / ev.max) ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span></div>` : '';
-  const srcs = x.s.map(s => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(S.meta.sources[s[0]] || s[0])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
+  const names = srcNames(x);
+  const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
   return `<article class="card${S.selected === x.id ? ' sel' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
     <div class="ph" data-i="0">
       ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
@@ -1667,7 +1684,7 @@ function descriptions(det) {
     const key = fold(text).replace(/[^a-z0-9]+/g, '');
     if (!key) continue;
     const same = out.find(o => o.key.includes(key) || key.includes(o.key));
-    if (same) same.labels.push(d.label);
+    if (same) { if (!same.labels.includes(d.label)) same.labels.push(d.label); }
     else out.push({ key, text, labels: [d.label] });
   }
   return out;
@@ -1689,7 +1706,7 @@ function detailHTML(x, det) {
     : x.an === 0 ? 'A estrenar' + (pozoDudoso(x) ? ' <em class="obra-q">¿en pozo?</em>' : '') : `${x.an} año${x.an === 1 ? '' : 's'}`;
   const sameZone = !x.zo || fold(x.zo) === fold(x.b);
   const groups = {};
-  const multi = det.length > 1;
+  const multi = new Set(det.map(d => d.label)).size > 1;
   for (const f of S.meta.features) {
     const v = x.f[f.key];
     if (v == null) continue;
@@ -1697,8 +1714,9 @@ function detailHTML(x, det) {
     const says = { 1: [], 2: [], '-1': [] };
     // (las fichas publicadas antes de diciembre de 2026 traían las características dentro de "norm")
     const featOf = d => (d.features || d.norm?.features || {})[f.key];
-    for (const d of det) { const fv = featOf(d); if (fv != null && says[fv]) says[fv].push(d.label); }
-    const silent = det.filter(d => featOf(d) == null).map(d => d.label);
+    // (sin repetir el portal: puede tener el mismo departamento en dos avisos)
+    for (const d of det) { const fv = featOf(d); if (fv != null && says[fv] && !says[fv].includes(d.label)) says[fv].push(d.label); }
+    const silent = [...new Set(det.filter(d => featOf(d) == null).map(d => d.label))].filter(l => !says[1].includes(l) && !says[2].includes(l));
     const parts = [];
     if (says[1].length) parts.push(`Lo dice ${listY(says[1])}`);
     if (says[2].length) parts.push(`Lo menciona la descripción en ${listY(says[2])}`);
@@ -1757,7 +1775,7 @@ function detailHTML(x, det) {
       </div>
       <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
         ${det.map(d => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>`).join('')
-          || x.s.map(s => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer"><span>${esc(S.meta.sources[s[0]] || s[0])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
+          || x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer"><span>${esc(srcNames(x)[i])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
       </div></div>
       ${hist.length ? `<div class="d-sec hist"><h3>Historial de precio</h3>${hist.map(h => `<div class="lab">${esc(h.label)}</div>${histSVG(h.h)}`).join('')}</div>` : ''}
       ${Object.keys(groups).length ? `<div class="d-sec"><h3>Características</h3>${Object.entries(groups).map(([g, l]) => `<div class="featgroup-title">${esc(g)}</div><div class="fl">${l.join('')}</div>`).join('')}
@@ -2403,7 +2421,7 @@ function compareHTML() {
         return `<tr><th>${label}</th>${xs.map(x => { const v = show(x); const win = b != null && val(x) === b; return `<td class="${win ? 'win' : ''}">${v == null || v === '' ? '<span class="dim">Sin dato</span>' : v}</td>`; }).join('')}</tr>`;
       }).join('')}
       ${featRows.map(k => `<tr><th>${esc(featLabel(k))}</th>${xs.map(x => `<td>${yes(x.f[k])}</td>`).join('')}</tr>`).join('')}
-      <tr><th>Publicado en</th>${xs.map(x => `<td>${x.s.map(s => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer">${esc(S.meta.sources[s[0]] || s[0])}</a>`).join(', ')}</td>`).join('')}</tr>
+      <tr><th>Publicado en</th>${xs.map(x => { const names = srcNames(x); return `<td>${x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer">${esc(names[i])}</a>`).join(', ')}</td>`; }).join('')}</tr>
       <tr><th>Mi nota</th>${xs.map(x => `<td class="note-cell">${esc(markFor(x).note || '')}</td>`).join('')}</tr>
       </tbody></table></div>`;
 }
