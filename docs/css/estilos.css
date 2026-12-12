@@ -286,7 +286,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .count { font-size: 15px; }
 .count strong { font: 400 24px var(--serif); font-variant-numeric: tabular-nums; }
 .results-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-#sort { max-width: 240px; }
+#sort, #sort2 { max-width: 240px; }
+#sort2:not(.on) { color: var(--ink-2); }
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: var(--surface); }
 .seg button { display: grid; place-items: center; padding: 5px 9px; color: var(--ink-2); }
 .seg button + button { border-left: 1px solid var(--line-2); }
@@ -420,10 +421,16 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .d-fav { background: var(--jaca); }
 .d-seen { background: var(--seen); }
 .d-hot { background: var(--hot); }
+.d-stack { background: var(--ink); box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--ink); opacity: .85; }
 .leaflet-popup-content { margin: 10px 12px; font: 13px/1.4 var(--sans); }
 .pop .price { font-size: 17px; }
 .pop img { width: 220px; height: 130px; object-fit: cover; border-radius: 6px; display: block; margin-bottom: 6px; }
 .pop button { margin-top: 6px; }
+.pop-list { max-height: 260px; overflow-y: auto; margin-top: 6px; border-top: 1px solid var(--line); }
+.pop .pop-row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; margin: 0; padding: 6px 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pop .pop-row:hover, .pop .pop-row:focus-visible { background: var(--soft); }
+.pop .pop-row .price { font-size: 14px; font-weight: 600; }
+.pop .pop-row.seen .price { color: var(--ink-2); font-weight: 500; }
 .glabel { background: transparent; border: 0; box-shadow: none; font: 600 11px var(--sans); color: var(--jaca-ink); text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 3px #fff; padding: 0; }
 .glabel::before { display: none; }
 .glabel.com { color: var(--ink); font-size: 12.5px; }

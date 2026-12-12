@@ -22,7 +22,7 @@ from .common import now_iso
 from .dedup import attach, cluster
 from .normalize import DOLAR_DEFAULT, normalize
 
-NORM_VERSION = 19  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 20  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
@@ -52,6 +52,7 @@ def drop_coords(n, why):
 
 
 FAR_M = 400  # metros: más lejos que esto, el punto y la dirección no son el mismo lugar
+BORDE_M = 300  # metros: un punto apenas afuera del barrio que dice el aviso se usa igual
 
 
 def far(a, b):
@@ -88,6 +89,13 @@ def check_point(n, idx, cache):
     ):
         changed = bool(n.pop("coord_check", None))
         return changed
+    if idx.distance(said, n["lat"], n["lng"]) <= BORDE_M:
+        # sobre el límite (en la General Paz): el punto sirve y el
+        # barrio es el del aviso
+        n.pop("coord_check", None)
+        n.pop("barrio_geo", None)
+        n["barrio"], n["comuna"], n["borde"] = said, geo.COMUNA_DE.get(said), True
+        return True
     hit = cache.get(geo.addr_query(n.get("address"), said))
     if not hit:
         if geo.is_partido(b) != geo.is_partido(said):
@@ -166,8 +174,14 @@ def rebuild(con, log=print, full=False):
             n["barrio_aviso"] = n.get("barrio")
             if idx and n.get("lat") is not None:  # barrio oficial según el punto del mapa
                 b, c = idx.locate(n["lat"], n["lng"])
+                said = n["barrio_aviso"]
                 if b:
                     n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
+                elif said and idx.distance(said, n["lat"], n["lng"]) <= BORDE_M:
+                    # apenas del otro lado del límite (Italia 300,
+                    # Munro: en San Martín, a dos cuadras): el punto
+                    # sirve para el mapa y queda en el barrio del aviso
+                    n["borde"] = True
                 else:
                     # en el río, en otra ciudad o en otra provincia: el
                     # portal lo ubicó mal
@@ -210,8 +224,10 @@ def rebuild(con, log=print, full=False):
         if idx and check_point(n, idx, cache):
             touched.add(uid)
         # sin coordenadas: por la dirección, si cae en ese barrio o en
-        # uno vecino
-        if idx and n.get("lat") is None:
+        # uno vecino. Sin barrio pero con una zona que no se reconoce
+        # ("Barrio San Pedro"), tampoco: podría ser de otro partido y la
+        # dirección se buscaría en la Ciudad.
+        if idx and n.get("lat") is None and (n.get("barrio_aviso") or not n.get("zona")):
             said = n.get("barrio_aviso")
             hit = cache.get(geo.addr_query(n.get("address"), said))
             if hit:

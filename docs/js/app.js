@@ -116,7 +116,7 @@ function defaultState() {
     price: { min: null, max: null }, m2max: null, expmax: null,
     supc: { min: null, max: null }, supt: { min: null, max: null }, antig: { min: null, max: null },
     tri: {}, pub: 0, onlyNew: false, onlyDrop: false, marks: 'all', hideDiscarded: true,
-    unknown: false, useDesc: true, sort: 'score', view: 'split', q: '', inBounds: false,
+    unknown: false, useDesc: true, sort: 'score', sort2: '', view: 'split', q: '', inBounds: false,
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
     noPrice: 'show', near: null, nearR: 800, pubFrom: null, compare: [], v: 2,
     onlyDeal: false, hideOdd: false, hideSold: false, avoidFlood: false, maxNoise: null, noBoliche: false,
@@ -265,6 +265,16 @@ function normalizeState(saved) {
 // ----------------------------------------------------------------------------
 // Mis filtros: un juego de filtros guardado para volver a él con un clic
 // ----------------------------------------------------------------------------
+// Los dos selectores del orden: en el segundo no se ofrece el mismo que en el primero
+function syncSort() {
+  const s1 = $('#sort'), s2 = $('#sort2');
+  s1.value = S.state.sort;
+  if (S.state.sort2 === S.state.sort) S.state.sort2 = '';
+  for (const o of s2.options) o.hidden = !!o.value && o.value === S.state.sort;
+  s2.value = S.state.sort2 || '';
+  s2.classList.toggle('on', !!S.state.sort2);
+}
+
 const PRESET_SKIP = ['view', 'open', 'compare', 'mapLayers', 'preset', 'presetAt', 'v', 'q', 'inBounds', 'wiz'];
 const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v ?? null))]));
 // Comparación que no depende del orden de las claves ni de vacíos (null, 0, false): "sin filtro" de varias formas
@@ -289,7 +299,7 @@ function loadPreset() {
   $('#q').value = '';
   if ($('#inBounds')) $('#inBounds').checked = false;
   S.favView = false;
-  $('#sort').value = S.state.sort;
+  syncSort();
   renderFilters();
   renderNear();
   saveState();
@@ -980,9 +990,11 @@ function refresh(keepScroll = false) {
 }
 
 // Orden de la lista. Se calcula la clave de cada aviso una sola vez y se compara con < y > (con funciones y
-// localeCompare dentro del sort tardaba 4 a 6 veces más con 30.000 avisos).
+// localeCompare dentro del sort tardaba 4 a 6 veces más con 30.000 avisos). Con un segundo orden, los que
+// empatan en el primero (por ejemplo, los que tienen 4 de 5 deseables) se ordenan por el segundo; los que
+// siguen empatados, por los más nuevos y los más baratos.
 const SORT_KEYS = {  // [valor, descendente]
-  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true], [x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]],
+  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true]],
   new: x => [[x.pu || x.fs, true], [x.fs, true]],
   price_asc: x => [[totalPrice(x) ?? 1e12, false]],
   price_desc: x => [[totalPrice(x) ?? -1, true]],
@@ -992,9 +1004,12 @@ const SORT_KEYS = {  // [valor, descendente]
   deal: x => [[x._c?.d ?? 1e6, false]],
   near: x => [[x._d ?? 1e12, false]],
 };
+const SORT_TIE = x => [[x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]];
+const sortMode = k => (k === 'near' && !S.state.near ? null : SORT_KEYS[k] ? k : null);
 function sortItems(arr) {
-  const mode = S.state.sort === 'near' && !S.state.near ? 'score' : SORT_KEYS[S.state.sort] ? S.state.sort : 'score';
-  const keyOf = SORT_KEYS[mode], ev = S.evals;
+  const mode = sortMode(S.state.sort) || 'score', then = sortMode(S.state.sort2);
+  const ev = S.evals;
+  const keyOf = (x, e) => [...SORT_KEYS[mode](x, e), ...(then && then !== mode ? SORT_KEYS[then](x, e) : []), ...SORT_TIE(x)];
   const rows = arr.map(x => ({ x, k: keyOf(x, ev.get(x.id)) }));
   rows.sort((a, b) => {
     for (let i = 0; i < a.k.length; i++) {
@@ -1287,7 +1302,7 @@ function initMap() {
     if (id) $(`.card[data-id="${CSS.escape(id)}"]`)?.classList.add('hover');
     updateHot();
   };
-  S.points.onClick = id => { selectItem(id, true); openPointPopup(S.byId.get(id)); };
+  S.points.onClick = id => { selectItem(id, true); openPointPopup(S.byId.get(id), true); };
   S.map.getContainer().addEventListener('click', e => {
     const o = e.target.closest('.pop [data-open]');
     if (o) openDetail(o.dataset.open);
@@ -1320,7 +1335,7 @@ async function loadGeo(kind) {
       onEachFeature: (f, layer) => {
         const p = f.properties || {};
         const label = isB ? p.nombre : `Comuna ${p.comuna}`;
-        if (label) layer.bindTooltip(label, { permanent: true, direction: 'center', className: isB ? 'glabel' : 'glabel com' });
+        if (label) layer.bindTooltip(esc(label), { permanent: true, direction: 'center', className: isB ? 'glabel' : 'glabel com' });
       },
     }).addTo(grp);
     grp._loaded = true;
@@ -1360,7 +1375,7 @@ async function loadEnv(kind) {
         .bindTooltip(`Sitio de anegamiento por lluvias (2019): ${z.c === 'c' ? 'sector crítico' : 'a monitorear'}`, { sticky: true }).addTo(grp));
     } else if (kind === 'arroyos') {
       d.arroyos.forEach(a => L.polyline(lonlat(a.l), { pane, color: '#1d5f9e', weight: 3, opacity: 0.8, dashArray: '8 6' })
-        .bindTooltip(`${a.n} (entubado)`, { sticky: true }).addTo(grp));
+        .bindTooltip(`${esc(a.n)} (entubado)`, { sticky: true }).addTo(grp));
     } else if (kind === 'boliches') {
       d.boliches.forEach(b => L.circleMarker([b.la, b.lo], { pane, radius: 6, color: '#fff', weight: 1.5, fillColor: '#c2185b', fillOpacity: 0.95 })
         .bindTooltip(`<b>${esc(b.n)}</b><br>${esc(b.d)}${b.cap ? `<br>Capacidad: ${fmt(b.cap)} personas` : ''}`).addTo(grp));
@@ -1393,7 +1408,7 @@ function renderNear(fit = true) {
   if (!n) return;
   const c = L.circle([n.lat, n.lng], { radius: n.r, color: '#7656c8', weight: 2, fillColor: '#7656c8', fillOpacity: 0.07, interactive: false }).addTo(S.nearLayer);
   L.circleMarker([n.lat, n.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#b2462e', fillOpacity: 1 })
-    .bindTooltip(n.label, { direction: 'top' }).addTo(S.nearLayer);
+    .bindTooltip(esc(n.label), { direction: 'top' }).addTo(S.nearLayer);
   if (fit) S.map.fitBounds(c.getBounds(), { padding: [30, 30] });
 }
 
@@ -1449,7 +1464,15 @@ function createPointsLayer() {
       map.off('moveend resize', this.redraw, this).off('zoomstart', this.leave, this).off('mousemove', this.onMove, this)
         .off('click', this.onTap, this).off('mouseout', this.leave, this);
     },
-    setItems(items) { this.items = items; this.proj = null; this.redraw(); },
+    setItems(items) {
+      this.items = items; this.proj = null;
+      // varios departamentos en el mismo punto (un edificio con muchas unidades): se dibujan con un aro y al
+      // tocarlos se listan todos (si no, solo se podía abrir el de arriba)
+      this.stacks = new Map();
+      for (const x of items) { const k = spotKey(x), s = this.stacks.get(k); if (s) s.push(x); else this.stacks.set(k, [x]); }
+      this.redraw();
+    },
+    stackOf(x) { return this.stacks?.get(spotKey(x)) || [x]; },
     restyle() { this.styles.clear(); this.redraw(); },  // cambiaron marcas, vistos o el modo claro/oscuro
     redraw() {  // una vez por cuadro aunque se pida muchas veces seguidas
       if (!this._map || this.frame) return;
@@ -1473,7 +1496,7 @@ function createPointsLayer() {
       ctx.clearRect(0, 0, w, h);
       const org = map.getPixelOrigin(), ox = corner.x + org.x, oy = corner.y + org.y;
       const shiftX = size.x * PAD, shiftY = size.y * PAD;  // del canvas a la pantalla
-      const batches = new Map();
+      const batches = new Map(), rings = new Map();
       this.grid = new Map();
       this.drawn = [];
       for (let i = 0; i < this.items.length; i++) {
@@ -1486,6 +1509,7 @@ function createPointsLayer() {
         let b = batches.get(key);
         if (!b) batches.set(key, b = { st, pts: [] });
         b.pts.push(px, py);
+        if (this.stacks.get(spotKey(x)).length > 1) rings.set(spotKey(x), [px, py]);
         const sx = px - shiftX, sy = py - shiftY, k = Math.floor(sx / CELL) * 100003 + Math.floor(sy / CELL);
         const cell = this.grid.get(k);
         if (cell) cell.push(this.drawn.length); else this.grid.set(k, [this.drawn.length]);
@@ -1504,6 +1528,12 @@ function createPointsLayer() {
         for (let j = 0; j < pts.length; j += 2) { ctx.moveTo(pts[j] + st.radius, pts[j + 1]); ctx.arc(pts[j], pts[j + 1], st.radius, 0, 6.2832); }
         ctx.fill();
       }
+      ctx.globalAlpha = 0.75;
+      ctx.strokeStyle = pal().base;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (const [px, py] of rings.values()) { ctx.moveTo(px + 9.5, py); ctx.arc(px, py, 9.5, 0, 6.2832); }
+      ctx.stroke();
       ctx.globalAlpha = 1;
     },
     find(cp) {  // el punto más cercano bajo el mouse (el de más arriba si se encimaban)
@@ -1524,7 +1554,7 @@ function createPointsLayer() {
       if (x === this.over) return;
       this.over = x;
       this._map.getContainer().classList.toggle('on-point', !!x);
-      if (x) this._map.openTooltip(this.tip.setLatLng([x.la, x.lo]).setContent(tipText(x)));
+      if (x) this._map.openTooltip(this.tip.setLatLng([x.la, x.lo]).setContent(stackTip(this.stackOf(x))));
       else this._map.closeTooltip(this.tip);
       this.onHover?.(x ? x.id : null);
     },
@@ -1549,6 +1579,16 @@ function updateHot() {
 }
 
 const tipText = x => [priceHTML(x), x.am ? (x.am === 1 ? 'monoambiente' : x.am + ' amb.') : '', x.sc ? fmt(x.sc) + ' m²' : ''].filter(Boolean).join(', ');
+const spotKey = x => `${x.la},${x.lo}`;
+const byPrice = (a, b) => (a.p ?? Infinity) - (b.p ?? Infinity);
+
+// Lo que dice el punto al pasar el mouse: el departamento o, si hay varios en el mismo lugar, cuántos y desde cuánto
+function stackTip(st) {
+  if (st.length === 1) return tipText(st[0]);
+  const ps = st.map(x => x.p).filter(Boolean);
+  const range = ps.length ? `: USD ${fmt(Math.min(...ps))}${Math.max(...ps) > Math.min(...ps) ? ` a ${fmt(Math.max(...ps))}` : ''}` : '';
+  return `${st.length} departamentos en el mismo lugar${range}`;
+}
 
 function renderMarkers() {
   if (!S.points) return;
@@ -1567,9 +1607,24 @@ function redrawPoints() {
   updateHot();
 }
 
-function openPointPopup(x) {
+// stack: tocado en el mapa (si hay varios en ese punto, se listan todos)
+function openPointPopup(x, stack = false) {
   if (!x || !S.map || !hasSpot(x)) return;
-  L.popup({ maxWidth: 260, offset: [0, -4] }).setLatLng([x.la, x.lo]).setContent(popupHTML(x)).openOn(S.map);
+  const st = stack ? S.points.stackOf(x) : [x];
+  L.popup({ maxWidth: 280, offset: [0, -4] }).setLatLng([x.la, x.lo])
+    .setContent(st.length > 1 ? stackPopupHTML(st) : popupHTML(x)).openOn(S.map);
+}
+
+function stackPopupHTML(st) {
+  const x = st[0];
+  const rows = [...st].sort(byPrice).map(y => {
+    const mk = markFor(y);
+    return `<button class="pop-row${isSeen(y) ? ' seen' : ''}" data-open="${esc(y.id)}"><span class="price">${mk.fav ? '♥ ' : ''}${priceHTML(y)}</span>
+      <span class="dim">${esc([y.am ? (y.am === 1 ? 'monoambiente' : y.am + ' amb.') : '', y.sc ? fmt(y.sc) + ' m²' : '', y.a !== x.a ? tidy(y.a) : ''].filter(Boolean).join(' · '))}</span></button>`;
+  }).join('');
+  return `<div class="pop"><div><b>${st.length} departamentos en el mismo lugar</b></div>
+    <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${st.some(y => y.ca) ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
+    <div class="pop-list">${rows}</div></div>`;
 }
 
 function popupHTML(x) {
@@ -1613,14 +1668,28 @@ async function openDetail(id) {
   if (S.map && hasSpot(x) && S.state.view !== 'list') S.map.panTo([x.la, x.lo]);
 }
 
+// Para Google Maps: el punto exacto o, si se ubicó por la dirección, la dirección (Google la ubica mejor)
+const gmapsQuery = x => (x.ca && x.a && /\d/.test(x.a)
+  ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`)
+  : `${Number(x.la)},${Number(x.lo)}`);
+
 // Mapa chico de la zona dentro del detalle
 function initDetailMap(x) {
   if (S.dmap) { S.dmap.remove(); S.dmap = null; }
   const el = $('#dMap');
   if (!el || !window.L) return;
   S.dmap = L.map(el, { scrollWheelZoom: false }).setView([x.la, x.lo], 16);
-  streetLayer().addTo(S.dmap);
-  if (x.ca) L.circle([x.la, x.lo], { radius: 120, color: pal().hot, weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(S.dmap);
+  const base = streetLayer().addTo(S.dmap);
+  // si OpenStreetMap no responde (y el mapa grande todavía no se dio cuenta), el de Esri
+  let ok = 0, bad = 0;
+  base.on('tileload', () => { ok++; });
+  base.on('tileerror', () => {
+    if (++bad !== 3 || ok || !S.dmap) return;
+    S.dmap.removeLayer(base);
+    esriLayer('World_Street_Map').addTo(S.dmap);
+  });
+  // ubicado por la dirección: suele quedar a menos de 200 m del lugar real
+  if (x.ca) L.circle([x.la, x.lo], { radius: 200, color: pal().hot, weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(S.dmap);
   L.circleMarker([x.la, x.lo], { radius: 8, color: pal().ring, weight: 2.5, fillColor: pal().hot, fillOpacity: 1 }).addTo(S.dmap);
   setTimeout(() => S.dmap && S.dmap.invalidateSize(), 260);  // el panel termina de abrirse
 }
@@ -1793,7 +1862,7 @@ function detailHTML(x, det) {
       <div class="d-sec"><h3>Ubicación</h3>
         ${hasSpot(x) ? `<div class="d-map" id="dMap" aria-label="Mapa de la zona"></div>
           <div class="row-btns d-map-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
-          <a class="ghost small" href="https://www.google.com/maps/search/?api=1&amp;query=${Number(x.la)},${Number(x.lo)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></div>
+          <a class="ghost small" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></div>
           ${x.ca ? '<p class="hint">Ubicación aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.</p>' : ''}`
         : `<p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`}
       </div>
@@ -1977,7 +2046,7 @@ function applyView() {
   const v = S.state.view;
   $('#layout').dataset.view = v;
   $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  $('#sort').value = S.state.sort;
+  syncSort();
   $('#inBounds').checked = !!S.state.inBounds;
   if (S.map) setTimeout(() => S.map.invalidateSize(), 50);
 }
@@ -2120,7 +2189,7 @@ function wireUI() {
   $('#hideFilters').addEventListener('click', () => setFiltersHidden(true));
   $$('[data-showfilters]').forEach(b => b.addEventListener('click', () => { setFiltersHidden(false); $('#filters').scrollTop = 0; }));
   $('#resetFilters').addEventListener('click', () => {
-    const keep = { view: S.state.view, sort: S.state.sort, open: S.state.open, compare: S.state.compare, mapLayers: S.state.mapLayers,
+    const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapLayers: S.state.mapLayers,
       preset: S.state.preset, presetAt: S.state.presetAt, wiz: S.state.wiz };  // "Limpiar todo" no borra los filtros guardados
     const pmax = S.state.price.max;
     S.state = Object.assign(defaultState(), keep);
@@ -2145,7 +2214,8 @@ function wireUI() {
     changed();
   }, 350));
 
-  $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; changed(); });
+  $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
+  $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; changed(); });
   $$('.seg button').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
   $('#inBounds').addEventListener('change', e => { S.state.inBounds = e.target.checked; changed(); });
 

@@ -365,10 +365,16 @@ def _item(cid, uids, recs, hist, base, gone):
     is_new = is_new_dept(recs, base, pub, first)
     a_estrenar = m.get("estado_obra") == "Terminado" and m.get("antiguedad") == 0
     # el punto del mapa: mejor el que da un portal que uno ubicado por
-    # la dirección; el barrio, el de ese mismo punto
+    # la dirección; el barrio, el de ese mismo punto. Uno ubicado por
+    # la dirección de un aviso que no dice el barrio no vale si otro lo
+    # dice (se buscó en la Ciudad y podía ser de un partido).
+    said = any(n.get("barrio_aviso") for _, n in recs)
     located = next(
         (n for _, n in recs if n.get("lat") is not None and not n.get("coord_aprox")), None
-    ) or next((n for _, n in recs if n.get("lat") is not None), {})
+    ) or next(
+        (n for _, n in recs if n.get("lat") is not None and (n.get("barrio_aviso") or not said)),
+        {},
+    )
     if located.get("barrio_geo"):
         m["barrio"], m["comuna"] = located.get("barrio"), located.get("comuna")
     return {

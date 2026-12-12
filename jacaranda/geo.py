@@ -4,7 +4,9 @@ Los límites de la Ciudad vienen de Buenos Aires Data; los de los
 partidos del Gran Buenos Aires, del Instituto Geográfico Nacional.
 """
 
+import itertools
 import json
+import math
 import re
 import time
 import unicodedata
@@ -279,6 +281,24 @@ class Index:
                 inside = not inside
             j = i
         return inside
+
+    def distance(self, name, lat, lng):
+        """Metros desde un punto hasta el borde de un barrio."""
+        k = 111_320 * math.cos(math.radians(lat))
+        best = math.inf
+        for it in self.items:
+            if it[0] != name:
+                continue
+            for poly in it[2]:
+                ring = poly[0]
+                for (x1, y1), (x2, y2) in itertools.pairwise(ring):
+                    # el punto más cercano del segmento, en metros
+                    ax, ay = (x1 - lng) * k, (y1 - lat) * 111_320
+                    bx, by = (x2 - lng) * k, (y2 - lat) * 111_320
+                    dx, dy = bx - ax, by - ay
+                    t = max(0.0, min(1.0, -(ax * dx + ay * dy) / ((dx * dx + dy * dy) or 1e-9)))
+                    best = min(best, math.hypot(ax + t * dx, ay + t * dy))
+        return best
 
     def locate(self, lat, lng):
         """Barrio y comuna oficiales de un punto."""

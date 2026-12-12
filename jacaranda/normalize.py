@@ -542,7 +542,23 @@ OFFICIAL_RULES = [
     ("colegiales", "Colegiales"),
     ("coghlan", "Coghlan"),
     ("villa crespo", "Villa Crespo"),
+    # como los escribe Argenprop: "Pompeya", "Paternal", "Flores Norte"…
+    ("pompeya", "Nueva Pompeya"),
+    ("paternal", "La Paternal"),
+    ("boca", "La Boca"),
+    ("santa rita", "Villa Santa Rita"),
+    ("villa gral mitre", "Villa General Mitre"),
+    ("urquiza", "Villa Urquiza"),
+    ("floresta", "Floresta"),
+    ("flores", "Flores"),
+    ("plaza san martin", "Retiro"),
+    ("barrio naon", "Mataderos"),
 ]
+
+
+def _place_words(name):
+    """El nombre en minúsculas, sin tildes ni signos: "munro este"."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", fold(name)).split())
 
 
 def official_barrio(name):
@@ -551,14 +567,14 @@ def official_barrio(name):
     Nombre que usa el portal -> barrio oficial de la Ciudad (o None si
     no se reconoce).
     """
-    f = fold(name).strip()
+    f = _place_words(name)
     if not f:
         return None
     for b in COMUNA_DE:
-        if fold(b) == f:
+        if _place_words(b) == f:
             return b
     for pref, b in OFFICIAL_RULES:
-        if f.startswith(pref) or f" {pref}" in f" {f}":
+        if re.search(rf"\b{pref}\b", f):
             return b
     return None
 
@@ -589,13 +605,12 @@ def partido_locality(name):
     Isidro" -> ("San Isidro", "San Isidro"); (None, None) si no es de un
     partido que se busca.
     """
-    f = fold(name).strip()
-    f = f.removeprefix("partido de ")
+    f = _place_words(name).removeprefix("partido de ")
     if not f:
         return None, None
     for partido, locs in PARTIDOS.items():
         for loc in locs:  # "Florida Oeste" va antes que "Florida"
-            lf = fold(loc)
+            lf = _place_words(loc)
             if f == lf or f.startswith(lf + " "):
                 return partido, loc
     return None, None

@@ -1,7 +1,11 @@
 """Agrupa el mismo departamento publicado en distintos portales.
 
 Dos avisos de portales DISTINTOS se consideran el mismo depto si:
-  - están a menos de 150 m (o tienen la misma calle y altura), y
+  - están a menos de 150 m (o tienen la misma calle y altura: se
+    reconoce aunque esté mal escrita, pero compartir un nombre de pila
+    no alcanza), y
+  - no los ubican en dos barrios lejanos (cada uno en el que dice su
+    aviso), y
   - el precio difiere menos de 6 %, y
   - coinciden ambientes y dormitorios (cuando ambos lo informan), y
   - la superficie difiere menos de 12 % (o 3 m²) cuando ambos la
@@ -27,7 +31,21 @@ from .normalize import fold
 
 STOP = {
     "avenida",
+    "avda",
     "av",
+    "bv",
+    "boulevard",
+    "pje",
+    "teniente",
+    "tte",
+    "cnel",
+    "pte",
+    "intendente",
+    "mariscal",
+    "almirante",
+    "comodoro",
+    "fray",
+    "profesor",
     "calle",
     "pasaje",
     "doctor",
@@ -38,7 +56,6 @@ STOP = {
     "pres",
     "coronel",
     "capitan",
-    "teniente",
     "ingeniero",
     "ing",
     "santa",
@@ -64,6 +81,64 @@ STOP = {
 }
 
 
+# Nombres de pila: que dos calles los compartan no las hace la misma
+# ("San Martín" y "Remedios de Escalada de San Martín", "San Juan" y
+# "Juan Bautista Alberdi")
+GIVEN = frozenset({
+    "juan", "jose", "maria", "mario", "martin", "manuel", "carlos", "pedro", "luis",
+    "francisco", "antonio", "bautista", "enrique", "jorge", "ramon", "miguel", "felix",
+    "angel", "mariano", "domingo", "esteban", "tomas", "andres", "pablo", "rafael",
+    "ignacio", "nicolas", "alberto", "eduardo", "fernando", "ricardo", "roberto",
+})  # fmt: skip
+
+
+def _skeleton(w):
+    """La palabra sin letras dobles ni sonidos repetidos (v y b...)."""
+    w = w.replace("qu", "k").replace("ch", "k").replace("v", "b").replace("z", "s")
+    return re.sub(r"(.)\1+", r"\1", w)
+
+
+def _typo(a, b):
+    """Si dos palabras son la misma mal escrita ("Pelegrini", "Gardel").
+
+    Una letra de diferencia (o dos cambiadas de lugar) después de
+    sacar las letras dobles: "Lavalle" y "Lavalleja" o "Bolívar" y
+    "Bolivia" siguen siendo distintas.
+    """
+    if a == b:
+        return True
+    a, b = _skeleton(a), _skeleton(b)
+    if a == b:
+        return True
+    if min(len(a), len(b)) < 5 or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        diff = [k for k in range(len(a)) if a[k] != b[k]]
+        return len(diff) == 1 or (
+            len(diff) == 2
+            and diff[1] == diff[0] + 1
+            and a[diff[0]] == b[diff[1]]
+            and a[diff[1]] == b[diff[0]]
+        )
+    if len(a) > len(b):
+        a, b = b, a
+    return any(b[:k] + b[k + 1 :] == a for k in range(len(b)))
+
+
+def same_street(ka, kb):
+    """Si dos direcciones son de la misma calle (None: falta una)."""
+    if not ka or not kb:
+        return None
+    if ka[0] == kb[0]:
+        return True
+    xa, xb = ka[0] - GIVEN, kb[0] - GIVEN
+    if xa and xb:
+        return any(_typo(x, y) for x in xa for y in xb)
+    # calles con nombres de pila nada más: "San Martín" es "General José
+    # de San Martín", pero no "Remedios de Escalada de San Martín"
+    return bool(ka[0] & kb[0]) and not xa and not xb
+
+
 def addr_key(addr):
     """Calle y cuadra de una dirección, para comparar."""
     if not addr:
@@ -74,7 +149,9 @@ def addr_key(addr):
     if not m:
         return None
     n = int(m.group(1)) // 100
-    words = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if len(w) >= 4 and w not in STOP]
+    found = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if w not in STOP]
+    # las palabras cortas, solo si no hay otras: "Santa Fe", "Paz"
+    words = [w for w in found if len(w) >= 4] or [w for w in found if len(w) >= 2]
     if not words:
         return None
     return frozenset(words), n
@@ -115,8 +192,7 @@ def _differences(a, b):
     Devuelve (por el lugar, por los demás datos).
     """
     place = total = 0.0
-    ka, kb = a.get("_ak"), b.get("_ak")
-    if ka and kb and not ka[0] & kb[0]:
+    if same_street(a.get("_ak"), b.get("_ak")) is False:
         place += 1
         exact = not a.get("coord_aprox") and not b.get("coord_aprox")
         if exact and (dist_m(a, b) or 0) > 100:
@@ -137,10 +213,35 @@ def _differences(a, b):
     return place, total
 
 
+# metros entre dos puntos exactos de portales distintos (en la misma
+# calle, un punto mal puesto suele caer en el barrio de al lado)
+FAR_M, FAR_SAME_STREET_M = 1000, 5000
+
+
+def _far_apart(a, b):
+    """Si dos portales ubican el aviso en dos barrios lejanos.
+
+    Los dos puntos son exactos, están lejos y cada uno cae en el barrio
+    que dice su aviso: no es un punto mal puesto, son dos lugares
+    (Anchorena 1300 en Recoleta y en Vicente López).
+    """
+    if a["source"] == b["source"] or a.get("coord_aprox") or b.get("coord_aprox"):
+        return False
+    d = dist_m(a, b)
+    same = same_street(a.get("_ak"), b.get("_ak"))
+    return bool(
+        d
+        and d > (FAR_SAME_STREET_M if same else FAR_M)
+        and a.get("barrio") != b.get("barrio")
+        and a.get("barrio") == a.get("barrio_aviso")
+        and b.get("barrio") == b.get("barrio_aviso")
+    )
+
+
 def _contradict(a, b):
     """Si dos avisos no pueden ser el mismo departamento."""
     pa, pb = a.get("price_usd"), b.get("price_usd")
-    if not pa or not pb or not _close(pa, pb, 0.06):
+    if not pa or not pb or not _close(pa, pb, 0.06) or _far_apart(a, b):
         return True
     for k in ("ambientes", "dormitorios"):
         if a.get(k) is not None and b.get(k) is not None and a[k] != b[k]:
@@ -189,7 +290,7 @@ def match_score(a, b):
     sup_ok = _sup_ok(a, b)
     d = dist_m(a, b)
     ka, kb = a.get("_ak"), b.get("_ak")
-    same_addr = bool(ka and kb and ka[1] == kb[1] and (ka[0] & kb[0]))
+    same_addr = bool(ka and kb and ka[1] == kb[1] and same_street(ka, kb))
     if not same_addr and (d is None or d > 150):
         return None
     score = 0.0

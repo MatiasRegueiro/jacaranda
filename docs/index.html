@@ -156,6 +156,19 @@
           <option value="deal">Más baratos que parecidos</option>
           <option value="near">Más cerca de la dirección</option>
         </select>
+        <label class="sr" for="sort2">Y después</label>
+        <select id="sort2" title="Para los que empatan en el primer orden (por ejemplo, los que tienen la misma cantidad de deseables)">
+          <option value="">Sin segundo orden</option>
+          <option value="score">y después, más deseables</option>
+          <option value="new">y después, más nuevos</option>
+          <option value="price_asc">y después, menor precio</option>
+          <option value="price_desc">y después, mayor precio</option>
+          <option value="m2_asc">y después, menor precio por m²</option>
+          <option value="sup_desc">y después, más grandes</option>
+          <option value="drop">y después, mayor baja de precio</option>
+          <option value="deal">y después, más baratos que parecidos</option>
+          <option value="near">y después, más cerca de la dirección</option>
+        </select>
         <button class="link qmark" data-helpopen="orden" title="¿Cómo se ordena?" aria-label="¿Cómo se ordena?">?</button>
         <div class="seg" role="group" aria-label="Vista">
           <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
@@ -190,6 +203,7 @@
       <span><i class="dot d-fav"></i>Favorito</span>
       <span><i class="dot d-seen"></i>Ya lo viste</span>
       <span><i class="dot d-hot"></i>El que estás mirando</span>
+      <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
     </div>
   </section>
 </main>

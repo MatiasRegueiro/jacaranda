@@ -53,6 +53,7 @@ const helpLista = () => `
       <li><i class="dot d-fav"></i><b>Favorito.</b></li>
       <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su detalle alguna vez.</li>
       <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
+      <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
       <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta.</li>
     </ul>
     <h3>Avisos para mirar con cuidado</h3>
@@ -108,7 +109,7 @@ const helpOrden = () => `
     <p>Las opciones <b>obligatorias</b> y <b>excluidas</b> deciden qué departamentos aparecen. Las <b>deseables</b> no sacan a ninguno: deciden el orden.</p>
     <ol class="steps">
       <li>Primero van los que cumplen una mayor parte de tus deseables. Si marcaste 5 y un departamento tiene 4, está más arriba que uno que tiene 2. Cada tarjeta dice “Tiene 4 de 5 deseables” y muestra cuáles tiene (en violeta) y cuáles no (tachadas).</li>
-      <li>Si empatan, va primero el publicado más recientemente.</li>
+      <li>Si empatan, va primero el publicado más recientemente (o lo que elijas en “y después”, ver abajo).</li>
       <li>Si siguen empatados, el más barato.</li>
     </ol>
     <p>Si no marcaste ninguna deseable, este orden es igual a “Más nuevos”.</p>
@@ -121,7 +122,9 @@ const helpOrden = () => `
       <li><b>Mayor baja de precio:</b> los que más bajaron desde que Jacarandá los vio por primera vez.</li>
       <li><b>Más baratos que parecidos:</b> compara el precio por m² de cada departamento con el de otros parecidos: mismo barrio, misma cantidad de ambientes y antigüedad parecida (si no hay al menos 8 así, compara solo por barrio y ambientes, y si tampoco, con todo el barrio). Se usa el valor del medio: la mitad pide menos y la mitad, más. La tarjeta dice “15 % más barato que parecidos” cuando pide al menos un 15 % menos. No cuenta los avisos con datos para revisar ni los anticipos de pozos. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
       <li><b>Más cerca de la dirección:</b> funciona cuando elegiste una dirección en “Cerca de una dirección o lugar”.</li>
-    </ul>`;
+    </ul>
+    <h3>Combinar dos órdenes</h3>
+    <p>Al lado del orden hay un segundo selector, “y después”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “y después, más grandes” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`;
 
 // --- Precio del m² por barrio: informe de mercado (precios-m2.json) + avisos de Jacarandá ---
 const M2 = { ref: null, scope: 'mine', sort: 'm2', dir: -1 };

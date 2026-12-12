@@ -11,7 +11,14 @@ from pathlib import Path
 from jacaranda import db as dbm
 from jacaranda import dedup, perfiles, programa, publicar
 from jacaranda.lista import short_address
-from jacaranda.normalize import detect_anticipo, detect_obra_desc, fold, plain_text
+from jacaranda.normalize import (
+    detect_anticipo,
+    detect_obra_desc,
+    fold,
+    official_barrio,
+    partido_locality,
+    plain_text,
+)
 
 
 class FichaBucketTest(unittest.TestCase):
@@ -280,6 +287,57 @@ class DuplicadosTest(unittest.TestCase):
         b = dict(self.BASE, uid="zo:2", source="zonaprop", address="Pacheco 3038")
         b.update(antiguedad=15, orientacion="O", disposicion="Contrafrente")
         self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+
+    def test_misma_calle(self):
+        """Nombres de pila compartidos y errores de tipeo."""
+        k = dedup.addr_key
+        casos = [
+            ("Remedios Escalada de San Martín al 900", "San Martin 900", False),
+            ("General José De San Martin 2200", "Avenida San Martín 2087", True),
+            ("Juan B. Justo 2300", "Juan Bautista Alberdi 2300", False),
+            ("Carlos Pelegrini 900", "Carlos Pellegrini 900", True),
+            ("Pasaje Carlos Cardel 3100", "Carlos Gardel al 3100", True),
+            ("Lavalle 1500", "Lavalleja 1500", False),
+            ("Avda. Santa Fe al 2500", "Santa Fe 2500", True),
+        ]
+        for a, b, same in casos:
+            self.assertEqual(dedup.same_street(k(a), k(b)), same, (a, b))
+
+    def test_lejos_en_otro_barrio(self):
+        """Dos portales con el punto en barrios lejanos: dos deptos."""
+        zp = dict(self.BASE, uid="zo:1", source="zonaprop", address="Anchorena 1300")
+        zp.update(lat=-34.5957, lng=-58.4010, barrio="Recoleta", barrio_aviso="Recoleta")
+        ap = dict(self.BASE, uid="ar:2", source="argenprop", address="Tomás Anchorena 1300")
+        ap.update(lat=-34.5293, lng=-58.4891, barrio="Vicente López", barrio_aviso="Vicente López")
+        self.assertEqual(len(set(dedup.cluster([zp, ap]).values())), 2)
+        # un punto mal puesto (no cae en el barrio que dice el aviso)
+        ap["barrio_aviso"] = "Recoleta"
+        self.assertEqual(len(set(dedup.cluster([zp, ap]).values())), 1)
+
+
+class BarriosTest(unittest.TestCase):
+    """Los nombres de barrios y localidades de los portales."""
+
+    def test_barrios(self):
+        """Como los escribe cada portal."""
+        casos = {
+            "Pompeya": "Nueva Pompeya",
+            "Paternal": "La Paternal",
+            "Boca": "La Boca",
+            "Villa Gral. Mitre": "Villa General Mitre",
+            "Flores Norte": "Flores",
+            "Floresta Sur": "Floresta",
+            "Palermo-Hollywood": "Palermo",
+            "Bocacalle": None,
+        }
+        for nombre, barrio in casos.items():
+            self.assertEqual(official_barrio(nombre), barrio, nombre)
+
+    def test_localidades(self):
+        """Con guiones y barras ("Munro-Este")."""
+        self.assertEqual(partido_locality("Munro-Este"), ("Vicente López", "Munro"))
+        self.assertEqual(partido_locality("Beccar-Vías/Rolon"), ("San Isidro", "Béccar"))
+        self.assertEqual(partido_locality("Villa Adelina"), (None, None))
 
 
 if __name__ == "__main__":
