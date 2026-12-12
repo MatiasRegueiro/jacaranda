@@ -425,11 +425,11 @@
     let r;
     try { r = await getText(ml.url(Object.assign({}, o, { page }))); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status !== 200) return { error: ml.blocked(r.status, r.text) ? 'challenge' : 'http ' + r.status };
-    // Un barrio que MercadoLibre no conoce redirige a una búsqueda por palabra ("capital-federal-xxx"): no sirve
+    // Un barrio que Mercado Libre no conoce redirige a una búsqueda por palabra ("capital-federal-xxx"): no sirve
     if (r.url && !new URL(r.url).pathname.startsWith(ml.path(o.slug)) && !ml.blocked(r.status, r.text)) return { error: 'codigo' };
     const st = ((ml.ctx(r.text) || {}).appProps || {}).pageProps;
     const s = st && st.initialState;
-    // Sin resultados (por ejemplo, ningún departamento de ese barrio por debajo del tope) MercadoLibre muestra otra
+    // Sin resultados (por ejemplo, ningún departamento de ese barrio por debajo del tope) Mercado Libre muestra otra
     // página, sin la lista: es una búsqueda vacía, no un error.
     if (!s && /"event_data",\{[^}]*"total":0[,}]/.test(r.text) && r.text.includes('ui-search-rescue')) {
       return { total: 0, totalPages: 0, page, items: [], skipped: 0 };

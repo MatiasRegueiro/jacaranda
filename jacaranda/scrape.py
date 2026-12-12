@@ -68,7 +68,7 @@ START = {
     "cabaprop": "https://cabaprop.com.ar/",
     "mercadolibre": "https://inmuebles.mercadolibre.com.ar/departamentos/venta/capital-federal/",
 }
-# MercadoLibre sirve las fichas desde otro dominio: se bajan desde una
+# Mercado Libre sirve las fichas desde otro dominio: se bajan desde una
 # ficha (la portada de ese dominio pide iniciar sesión)
 DETAIL_ON_ITEM = {"mercadolibre"}
 # Avisos que faltaron en el listado y se verifican abriendo su
@@ -91,7 +91,7 @@ READY_JS = """() =>
 # revisa cada ~10 s y bloquea hasta que el conteo baja. Por eso, si
 # frena, se esperan 5 minutos. Medido: Zonaprop aguanta >15/s; Argenprop
 # corta cerca de 5/s sostenidos (protección de Amazon); Cabaprop cerca
-# de 8/s; MercadoLibre anduvo bien a 5/s (cada página tarda ~1 s, por
+# de 8/s; Mercado Libre anduvo bien a 5/s (cada página tarda ~1 s, por
 # eso más pedidos simultáneos). Cuando un portal frena, se guarda un
 # "techo" (90 % del ritmo que lo hizo frenar) que no se vuelve a pasar.
 DEFAULTS = {
@@ -317,9 +317,7 @@ class Portal:
             and dbm.days_since(last_full, calendar=True) < FULL_EVERY_DAYS
         )
         self.code, self.label = CODES[src], SOURCE_LABEL[src]
-        o = dict(DEFAULTS[src])
-        nav = cfg.get("navegador", {})
-        o.update((nav.get("por_portal", {}) or {}).get(src, {}) or {})
+        o = DEFAULTS[src]
         self.rate_max = float(o["ritmo_max"])
         self.ceiling = min(
             self.rate_max, float(dbm.meta_get(con, f"techo_{src}") or self.rate_max)
@@ -478,7 +476,7 @@ class Portal:
 
         Devuelve [(código, zona)]. La primera es el barrio; las demás,
         zonas que el portal publica aparte (Congreso y Once en
-        Balvanera, Palermo Soho en MercadoLibre…).
+        Balvanera, Palermo Soho en Mercado Libre…).
         """
         v = b.get(self.src)
         if self.src == "cabaprop":
@@ -562,7 +560,7 @@ class Portal:
         # alguna parte falló (para saber qué se dio de baja)
         segs = {s["key"]: {"seen": set(), "total": 0, "skip": 0, "failed": False} for s in queue}
         skipped = (
-            0  # avisos que el portal muestra pero no se guardan (emprendimientos en MercadoLibre)
+            0  # avisos que el portal muestra pero no se guardan (emprendimientos en Mercado Libre)
         )
         # barrios ya recorridos alguna vez
         known = set(dbm.meta_get(self.con, f"barrios_{self.src}") or [])
@@ -765,7 +763,7 @@ class Portal:
         búsquedas completas seguidas. Devuelve cuántos se dieron de
         baja.
         """
-        # búsqueda -> última corrida leída entera
+        # búsqueda → última corrida leída entera
         ok_runs = dbm.meta_get(self.con, f"segok_{self.src}") or {}
         now, bajas = dbm.now_iso(), 0
         for key, s in segs.items():

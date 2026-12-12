@@ -71,7 +71,7 @@ def barrio_name(name):
 
 
 def _col(ref):
-    """Número de columna de una celda ("B4" -> 2, "AA7" -> 27)."""
+    """Número de columna de una celda ("B4" → 2, "AA7" → 27)."""
     n = 0
     for ch in re.match(r"[A-Z]+", ref).group(0):
         n = n * 26 + ord(ch) - 64

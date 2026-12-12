@@ -12,12 +12,10 @@ La búsqueda solo lee las marcas, para no perder de vista los avisos
 marcados aunque dejen de publicarse.
 """
 
-import json
 import re
-import sqlite3
 from pathlib import Path
 
-from .common import DB_PATH, REPO_DATOS, now_iso, read_json, slugify, write_json
+from .common import REPO_DATOS, read_json
 
 MARK_KEYS = ("fav", "discard", "visited", "contacted")
 UID = re.compile(r"^[a-z]{2}:[A-Za-z0-9._-]{1,60}$")
@@ -59,42 +57,3 @@ def load_all(repo=None):
 def marks_by_profile(repo=None):
     """{nombre: marcas} de todos los perfiles."""
     return {name: clean_marks(p.get("marcas")) for name, p in load_all(repo).items()}
-
-
-def export_from_db(repo, db=DB_PATH):
-    """Pasa los perfiles y las marcas de la base a archivos.
-
-    Para la mudanza desde la versión de escritorio (que los guardaba en
-    la base). Devuelve cuántos perfiles escribió.
-    """
-    con = sqlite3.connect(f"{Path(db).resolve().as_uri()}?mode=ro", uri=True)
-    con.row_factory = sqlite3.Row
-    try:
-        has = con.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='profiles'"
-        ).fetchone()
-        rows = con.execute("SELECT * FROM profiles ORDER BY ord, name").fetchall() if has else []
-        marks = {}
-        for r in con.execute("SELECT * FROM marks"):
-            marks.setdefault(r["profile"], {})[r["uid"]] = dict(r)
-    finally:
-        con.close()
-    names = [r["name"] for r in rows] or sorted(marks)
-    states = {r["name"]: r["state"] for r in rows}
-    for i, name in enumerate(names):
-        try:
-            state = json.loads(states.get(name) or "{}")
-        except ValueError:
-            state = {}
-        write_json(
-            folder(repo) / f"{slugify(name) or f'perfil-{i + 1}'}.json",
-            {
-                "version": 1,
-                "nombre": name,
-                "orden": i,
-                "estado": state if isinstance(state, dict) else {},
-                "marcas": clean_marks(marks.get(name)),
-                "actualizado": now_iso(),
-            },
-        )
-    return len(names)

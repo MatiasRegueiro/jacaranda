@@ -662,35 +662,6 @@
     "bajar_sin_precio": false
   },
   "navegador": {
-    "canal": "auto",
-    "por_portal": {
-      "zonaprop": {
-        "ritmo": 14,
-        "ritmo_max": 22,
-        "simultaneos": 12,
-        "espera_si_frena_seg": 90
-      },
-      "argenprop": {
-        "ritmo": 4.5,
-        "ritmo_max": 4.8,
-        "simultaneos": 6,
-        "espera_si_frena_seg": 300
-      },
-      "cabaprop": {
-        "ritmo": 6,
-        "ritmo_max": 7.5,
-        "simultaneos": 8,
-        "espera_si_frena_seg": 120
-      },
-      "mercadolibre": {
-        "ritmo": 4,
-        "ritmo_max": 6,
-        "simultaneos": 8,
-        "espera_si_frena_seg": 120
-      }
-    }
-  },
-  "mapa": {
-    "carto_api_key": ""
+    "canal": "auto"
   }
 }

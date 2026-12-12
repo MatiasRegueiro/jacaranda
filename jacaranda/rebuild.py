@@ -22,7 +22,7 @@ from .common import now_iso
 from .dedup import attach, cluster
 from .normalize import DOLAR_DEFAULT, normalize
 
-NORM_VERSION = 21  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 22  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
@@ -85,17 +85,20 @@ def check_point(n, idx, cache):
         or not said
         or said == b
         or not idx.has(said)
-        # cerca del barrio del aviso está bien, salvo que el punto cruce
-        # la General Paz (el aviso dice Núñez y el punto cae en Vicente
-        # López, o al revés). Lejos, no: Córdoba 3400, Palermo, puesto
-        # en Córdoba 400, San Nicolás.
-        or (
-            geo.is_partido(b) == geo.is_partido(said)
-            and idx.distance(said, n["lat"], n["lng"], CERCA_M) <= CERCA_M
-        )
+        or n.get("cerca")
     ):
-        changed = bool(n.pop("coord_check", None))
-        return changed
+        return bool(n.pop("coord_check", None))
+    # Cerca del barrio del aviso está bien, salvo que el punto cruce la
+    # General Paz (el aviso dice Núñez y el punto cae en Vicente López,
+    # o al revés). Lejos, no: Córdoba 3400, Palermo, puesto en Córdoba
+    # 400, San Nicolás. Se anota, para no volver a medirlo.
+    if (
+        geo.is_partido(b) == geo.is_partido(said)
+        and idx.distance(said, n["lat"], n["lng"], CERCA_M) <= CERCA_M
+    ):
+        n.pop("coord_check", None)
+        n["cerca"] = True
+        return True
     if idx.distance(said, n["lat"], n["lng"]) <= BORDE_M:
         # sobre el límite (en la General Paz): el punto sirve y el
         # barrio es el del aviso
@@ -128,6 +131,112 @@ def check_point(n, idx, cache):
     return True
 
 
+def place_point(n, idx):
+    """Barrio oficial según el punto del mapa (recién normalizado)."""
+    # el que dice el portal (el oficial sale del punto en el mapa)
+    n["barrio_aviso"] = said = n.get("barrio")
+    if not idx or n.get("lat") is None:
+        return
+    b, c = idx.locate(n["lat"], n["lng"])
+    if b:
+        n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
+    elif said and idx.distance(said, n["lat"], n["lng"]) <= BORDE_M:
+        # apenas del otro lado del límite (Italia 300, Munro: en San
+        # Martín, a dos cuadras): el punto sirve para el mapa y queda en
+        # el barrio del aviso
+        n["borde"] = True
+    else:
+        # en el río, en otra ciudad o en otra provincia: el portal lo
+        # ubicó mal
+        drop_coords(n, "fuera")
+
+
+def drop_wildcards(recs):
+    """Saca los puntos "comodín" de los portales. Devuelve los uids.
+
+    Un mismo punto para avisos de 4 calles distintas o más es un punto
+    comodín del portal (el centro del barrio o de la Ciudad), no la
+    ubicación real. Cuentan también los que ya se sacaron por eso (si
+    no, un aviso nuevo en ese punto quedaría solo y se aceptaría).
+    """
+    spots = defaultdict(set)
+    for n in recs:
+        if n.get("coord_mala") == "comodin" and n.get("coord_orig"):
+            pt = tuple(n["coord_orig"])
+        elif n.get("lat") is not None and not n.get("coord_aprox"):
+            pt = (round(n["lat"], 5), round(n["lng"], 5))
+        else:
+            continue
+        k = geo.street_key(geo.street_and_number(n.get("address")))
+        if k:
+            spots[pt].add(k)
+    fake = {k for k, v in spots.items() if len(v) >= 4}
+    out = set()
+    for n in recs:
+        if (
+            n.get("lat") is not None
+            and not n.get("coord_aprox")
+            and (round(n["lat"], 5), round(n["lng"], 5)) in fake
+        ):
+            drop_coords(n, "comodin")
+            out.add(n["uid"])
+    return out
+
+
+def locate_by_address(n, idx, cache):
+    """Ubica por la dirección un aviso sin punto. True si lo ubicó.
+
+    Solo si cae en el barrio del aviso o cerca. Sin barrio pero con una
+    zona que no se reconoce ("Barrio San Pedro"), no: podría ser de otro
+    partido y la dirección se buscaría en la Ciudad.
+    """
+    said = n.get("barrio_aviso")
+    if n.get("lat") is not None or (not said and n.get("zona")):
+        return False
+    hit = cache.get(geo.addr_query(n.get("address"), said))
+    if not hit:
+        return False
+    b, c = idx.locate(*hit)
+    if not b or not (
+        not said or b == said or not idx.has(said) or idx.distance(said, *hit, CERCA_M) <= CERCA_M
+    ):
+        return False
+    n["lat"], n["lng"], n["coord_aprox"] = hit[0], hit[1], True
+    n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
+    return True
+
+
+def _normalize_changed(rows, full, rate, idx, log):
+    """Normaliza lo que cambió.
+
+    Lo que cambió, los precios en pesos (dependen del dólar) y lo que
+    nunca se normalizó. Devuelve (fichas, uids rehechos, [(uid, dirty)]
+    de los que se rehicieron por un cambio, cuántas se normalizaron).
+    """
+    recs, redone, done, n_norm = [], set(), [], 0
+    for r in rows:
+        stored = json.loads(r["norm_json"]) if r["norm_json"] else None
+        n = stored
+        redo = full or stored is None or r["dirty"] or stored.get("moneda") == "pesos"
+        if redo:
+            try:
+                lst = json.loads(r["list_json"]) if r["list_json"] else {}
+                det = json.loads(r["detail_json"]) if r["detail_json"] else None
+                n = normalize(r["source"], lst, det, rate)
+                n_norm += 1
+            except Exception as e:  # un aviso raro no debe frenar todo
+                log(f"  ! no pude normalizar {r['uid']}: {e}")
+                if n is None:
+                    continue
+            place_point(n, idx)
+            redone.add(r["uid"])
+            if r["dirty"]:
+                done.append((r["uid"], r["dirty"]))
+        n["uid"], n["source"] = r["uid"], r["source"]
+        recs.append(n)
+    return recs, redone, done, n_norm
+
+
 def rebuild(con, log=print, full=False):
     """Normaliza lo que cambió, ubica y agrupa los avisos."""
     idx = geo.Index()
@@ -138,116 +247,28 @@ def rebuild(con, log=print, full=False):
         or dbm.meta_get(con, "norm_version") != NORM_VERSION
         or idx.signature() != dbm.meta_get(con, "geo_ok")
     )
-    rate = dolar(con)
     cache = {
         r[0]: (r[1], r[2])
         for r in con.execute("SELECT q, lat, lng FROM geocache WHERE lat IS NOT NULL")
     }
-    # Lo que hay que normalizar: lo que cambió, los precios en pesos
-    # (depende del dólar) y lo que nunca se normalizó
-    rows = con.execute(
-        "SELECT uid, source, list_json, detail_json, norm_json, dirty, active, cluster FROM "
-        "listings"
-    ).fetchall()
-    # touched: avisos a guardar de nuevo
-    recs, updates, done, orig, touched = (
-        [],
-        [],
-        [],
-        {},
-        set(),
-    )
-    n_norm = 0
-    for r in rows:
-        n = None
-        stored = json.loads(r["norm_json"]) if r["norm_json"] else None
-        redo = full or stored is None or r["dirty"] or stored.get("moneda") == "pesos"
-        if redo:
-            try:
-                lst = json.loads(r["list_json"]) if r["list_json"] else {}
-                det = json.loads(r["detail_json"]) if r["detail_json"] else None
-                n = normalize(r["source"], lst, det, rate)
-                n_norm += 1
-            except Exception as e:  # un aviso raro no debe frenar todo
-                log(f"  ! no pude normalizar {r['uid']}: {e}")
-                n = stored
-                if n is None:
-                    continue
-        else:
-            n = stored
-        if redo:
-            # el que dice el portal (el oficial sale después del punto
-            # en el mapa)
-            n["barrio_aviso"] = n.get("barrio")
-            if idx and n.get("lat") is not None:  # barrio oficial según el punto del mapa
-                b, c = idx.locate(n["lat"], n["lng"])
-                said = n["barrio_aviso"]
-                if b:
-                    n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
-                elif said and idx.distance(said, n["lat"], n["lng"]) <= BORDE_M:
-                    # apenas del otro lado del límite (Italia 300,
-                    # Munro: en San Martín, a dos cuadras): el punto
-                    # sirve para el mapa y queda en el barrio del aviso
-                    n["borde"] = True
-                else:
-                    # en el río, en otra ciudad o en otra provincia: el
-                    # portal lo ubicó mal
-                    drop_coords(n, "fuera")
-        n["uid"], n["source"] = r["uid"], r["source"]
-        recs.append(n)
-        orig[r["uid"]] = r["norm_json"]
-        if redo:
-            touched.add(r["uid"])
-        if redo and r["dirty"]:
-            done.append((r["uid"], r["dirty"]))
-    # Un mismo punto para avisos de 4 calles distintas o más: es un
-    # punto "comodín" del portal (el centro del barrio o de la Ciudad),
-    # no la ubicación real. Cuentan también los que ya se sacaron por
-    # eso (si no, un aviso nuevo en ese punto quedaría solo y se
-    # aceptaría).
+    rows = [
+        dict(r)
+        for r in con.execute(
+            "SELECT uid, source, list_json, detail_json, norm_json, dirty, active, cluster "
+            "FROM listings"
+        )
+    ]
+    recs, touched, done, n_norm = _normalize_changed(rows, full, dolar(con), idx, log)
+    orig = {r["uid"]: r["norm_json"] for r in rows}
+    updates = []
     if idx:
-        spots = defaultdict(set)
-        for n in recs:
-            if n.get("coord_mala") == "comodin" and n.get("coord_orig"):
-                pt = tuple(n["coord_orig"])
-            elif n.get("lat") is not None and not n.get("coord_aprox"):
-                pt = (round(n["lat"], 5), round(n["lng"], 5))
-            else:
-                continue
-            k = geo.street_key(geo.street_and_number(n.get("address")))
-            if k:
-                spots[pt].add(k)
-        fake = {k for k, v in spots.items() if len(v) >= 4}
-        for n in recs:
-            if (
-                n.get("lat") is not None
-                and not n.get("coord_aprox")
-                and (round(n["lat"], 5), round(n["lng"], 5)) in fake
-            ):
-                drop_coords(n, "comodin")
-                touched.add(n["uid"])
+        touched |= drop_wildcards(recs)
     for n in recs:
         uid = n["uid"]
         if idx and check_point(n, idx, cache):
             touched.add(uid)
-        # sin coordenadas: por la dirección, si cae en ese barrio o en
-        # uno vecino. Sin barrio pero con una zona que no se reconoce
-        # ("Barrio San Pedro"), tampoco: podría ser de otro partido y la
-        # dirección se buscaría en la Ciudad.
-        if idx and n.get("lat") is None and (n.get("barrio_aviso") or not n.get("zona")):
-            said = n.get("barrio_aviso")
-            hit = cache.get(geo.addr_query(n.get("address"), said))
-            if hit:
-                b, c = idx.locate(*hit)
-                if b and (
-                    not said
-                    or b == said
-                    or not idx.has(said)
-                    or idx.distance(said, *hit, CERCA_M) <= CERCA_M
-                ):
-                    n["lat"], n["lng"], n["coord_aprox"] = hit[0], hit[1], True
-                    n["barrio"], n["comuna"], n["barrio_geo"] = b, c, True
-                    touched.add(uid)
+        if idx and locate_by_address(n, idx, cache):
+            touched.add(uid)
         if uid in touched:
             js = json.dumps(n, ensure_ascii=False)
             if js != orig[uid]:
@@ -261,8 +282,11 @@ def rebuild(con, log=print, full=False):
     clusters.update(
         attach([x for x in recs if x["uid"] in marked and x["uid"] not in active], live, clusters)
     )
-    old = {r["uid"]: r["cluster"] for r in rows}
-    moves = [(clusters.get(u, u), u) for u in old if old[u] != clusters.get(u, u)]
+    moves = [
+        (clusters.get(r["uid"], r["uid"]), r["uid"])
+        for r in rows
+        if r["cluster"] != clusters.get(r["uid"], r["uid"])
+    ]
     with dbm.tx(con):
         con.executemany("UPDATE listings SET norm_json=? WHERE uid=?", updates)
         # si el aviso volvió a cambiar mientras se normalizaba, queda
@@ -275,9 +299,8 @@ def rebuild(con, log=print, full=False):
         dbm.meta_set(con, "geo_ok", idx.signature())
     n_groups = len({clusters.get(u, u) for u in active})
     log(
-        f"Fichas normalizadas: {n_norm} de {len(recs)}{' (todas)' if full else ''} · activas: "
-        f"{len(active)} · "
-        f"departamentos únicos: {n_groups}"
+        f"Fichas normalizadas: {n_norm} de {len(recs)}{' (todas)' if full else ''} · "
+        f"activas: {len(active)} · departamentos únicos: {n_groups}"
     )
     return {
         "fichas": len(recs),

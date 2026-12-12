@@ -53,7 +53,7 @@ FEAT_IDX = {k: str(i) for i, (k, *_) in enumerate(FEATURES)}
 def rnd(v, d=0):
     """Redondea los decimales que no hacen falta.
 
-    85000.0 -> 85000; las coordenadas, a 6 decimales (~10 cm).
+    85000.0 → 85000; las coordenadas, a 6 decimales (~10 cm).
     """
     if not isinstance(v, float):
         return v
@@ -285,7 +285,7 @@ _POSTAL = re.compile(r"^[a-z]\d{4}[a-z]{0,3}\b\s*")
 _LUGARES = {
     fold(n)
     for n in [*COMUNA_DE, *PARTIDOS, *nz.SHARED_LOCALITIES]
-    + [loc for locs in nz.PARTIDOS.values() for loc in locs]
+    + [loc for locs in nz.LOCALIDADES.values() for loc in locs]
 }
 
 
@@ -300,7 +300,7 @@ def short_address(addr, barrio=None, zona=None):
     """La dirección para mostrar, sin la ciudad ni el barrio.
 
     "Luis Viale 717, C1416 Villa Crespo, Cdad. Autónoma de Buenos
-    Aires" -> "Luis Viale 717".
+    Aires" → "Luis Viale 717".
     """
     if not addr:
         return None
@@ -311,7 +311,7 @@ def short_address(addr, barrio=None, zona=None):
     partes = [p for i, p in enumerate(partes) if p and not _es_lugar(p, lugares if i else propios)]
     if not partes:
         return None
-    # "Hidalgo al 1700 Villa Crespo Caba" -> "Hidalgo al 1700"
+    # "Hidalgo al 1700 Villa Crespo Caba" → "Hidalgo al 1700"
     words = partes[-1].split()
     cambio = True
     while cambio and len(words) > 1:

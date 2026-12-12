@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS listings(
 );
 CREATE INDEX IF NOT EXISTS ix_listings_source ON listings(source, active);
 CREATE INDEX IF NOT EXISTS ix_listings_cluster ON listings(cluster);
-CREATE TABLE IF NOT EXISTS geocache(  -- dirección -> coordenadas (o NULL si no se encontró)
+CREATE TABLE IF NOT EXISTS geocache(  -- dirección → coordenadas (o NULL si no se encontró)
   q TEXT PRIMARY KEY,
   lat REAL,
   lng REAL,

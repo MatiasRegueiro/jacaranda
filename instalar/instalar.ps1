@@ -1,12 +1,11 @@
-﻿# Pasa Jacarandá a la versión web (una sola vez).
+﻿# Instala el buscador de Jacarandá en esta PC (una sola vez).
 #
-# 1. Copia tu base de avisos a %LOCALAPPDATA%\Jacaranda\datos (fuera de
-#    OneDrive, que no se lleva bien con una base que cambia seguido).
-# 2. Pasa tus perfiles (filtros, favoritos y notas) a la carpeta "perfiles".
-# 3. Saca el ícono y la búsqueda diaria de la versión vieja.
-# 4. Instala el "runner" de GitHub: el programa que recibe las búsquedas
-#    que se piden desde jacaranda.dev.ar y las hace en esta PC. Arranca
-#    solo al prender la compu, sin ventana.
+# Instala el "runner" de GitHub: el programa que recibe las búsquedas que
+# se piden desde jacaranda.dev.ar y las hace en esta PC. Arranca solo al
+# prender la compu, sin ventana. La base de avisos se guarda en
+# %LOCALAPPDATA%\Jacaranda\datos (fuera de OneDrive, que no se lleva bien
+# con una base que cambia seguido); en una PC nueva, la primera búsqueda
+# trae la última copia guardada en GitHub.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest baja mucho más rápido
 
@@ -18,38 +17,13 @@ $Sha256   = 'a1f17aa987fc8158bc7521d284912267a0d01b7c2c4684b33c86783b5e8221cc'
 $Base     = Join-Path $env:LOCALAPPDATA 'Jacaranda'
 $Datos    = Join-Path $Base 'datos'
 $Runner   = Join-Path $Base 'runner'
-$Aca      = $PSScriptRoot
 
 function Paso($texto) { Write-Host ''; Write-Host "  $texto" -ForegroundColor Cyan }
 
 try {
     New-Item -ItemType Directory -Force -Path $Datos, $Runner | Out-Null
 
-    Paso '1/4  Copiando tu base de avisos...'
-    $db = Join-Path $Aca 'data\buscador.db'
-    if (Test-Path (Join-Path $Datos 'buscador.db')) {
-        Write-Host '       Ya estaba copiada.'
-    } elseif (Test-Path $db) {
-        Copy-Item $db $Datos
-        $geo = Join-Path $Aca 'data\geo'
-        if (Test-Path $geo) { Copy-Item $geo $Datos -Recurse -Force }
-        Write-Host "       Lista: $Datos"
-    } else {
-        Write-Host '       No encontré data\buscador.db: la primera búsqueda baja todo.'
-    }
-
-    Paso '2/4  Pasando tus perfiles (filtros, favoritos y notas)...'
-    if (Test-Path $db) {
-        & py -3 -I (Join-Path $Aca 'pasar_a_la_web.py') $db (Join-Path $Aca 'perfiles')
-        if ($LASTEXITCODE -ne 0) { throw 'No se pudieron leer los perfiles.' }
-    }
-
-    Paso '3/4  Sacando el ícono y la búsqueda diaria de la versión vieja...'
-    Unregister-ScheduledTask -TaskName 'Jacaranda' -Confirm:$false -ErrorAction SilentlyContinue
-    $icono = Join-Path ([Environment]::GetFolderPath('Desktop')) ('Jacarand' + [char]0xE1 + '.lnk')
-    Remove-Item -LiteralPath $icono -ErrorAction SilentlyContinue
-
-    Paso '4/4  Instalando el programa que busca en esta PC (runner de GitHub)...'
+    Paso 'Instalando el programa que busca en esta PC (runner de GitHub)...'
     if (Test-Path (Join-Path $Runner '.runner')) {
         Write-Host '       Ya estaba instalado.'
     } else {

@@ -1,0 +1,205 @@
+"""Pruebas de lo que se publica para la página y de las herramientas.
+
+Usan una base en memoria con los avisos de tests/datos/avisos.json:
+Combate de los Pozos 700 en Zonaprop y Mercado Libre, y Entre Ríos 700
+en Argenprop y Cabaprop.
+"""
+
+import io
+import json
+import sqlite3
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from datetime import timedelta
+from pathlib import Path
+from unittest import mock
+
+from jacaranda import db as dbm
+from jacaranda import geo, lista, publicar
+from jacaranda.__main__ import main
+from jacaranda.normalize import normalize
+from jacaranda.rebuild import NORM_VERSION, rebuild
+
+AVISOS = json.loads((Path(__file__).parent / "datos" / "avisos.json").read_text("utf-8"))
+GRUPOS = {
+    "zo:59428722": "me:MLA1847954027",
+    "me:MLA1847954027": "me:MLA1847954027",
+    "ar:20436126": "ar:20436126",
+    "ca:6aa315a33e6a16a1804ba38d": "ar:20436126",
+}
+
+
+def base(con=None):
+    """Una base con los cuatro avisos normalizados y agrupados."""
+    con = con or sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript(dbm.SCHEMA)
+    hace = (dbm.now() - timedelta(days=3)).isoformat(timespec="seconds")
+    for uid, a in AVISOS.items():
+        n = normalize(a["source"], a["list"], a["detail"], 1450)
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, url, list_json, detail_json, "
+            "detail_at, norm_json, cluster, first_seen, first_run) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,1)",
+            (
+                uid,
+                a["source"],
+                uid.split(":", 1)[1],
+                a["list"]["url"],
+                json.dumps(a["list"]),
+                a["detail"] and json.dumps(a["detail"]),
+                a["detail"] and hace,
+                json.dumps(n),
+                GRUPOS[uid],
+                hace,
+            ),
+        )
+    con.execute("INSERT INTO prices VALUES('zo:59428722', '2026-11-01', 75000, 'USD')")
+    con.execute("INSERT INTO prices VALUES('zo:59428722', '2026-12-01', 69900, 'USD')")
+    con.commit()
+    return con
+
+
+class ReconstruirTest(unittest.TestCase):
+    """De los avisos bajados a los departamentos agrupados."""
+
+    def test_normaliza_y_agrupa(self):
+        """Normaliza todo y junta los avisos de cada departamento."""
+        con = base()
+        con.execute("UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=1")
+        log = []
+        with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):  # sin límites
+            res = rebuild(con, log.append)
+        self.assertEqual(res, {"fichas": 4, "normalizadas": 4, "activas": 4, "unicos": 2})
+        grupos = dict(con.execute("SELECT uid, cluster FROM listings"))
+        self.assertEqual(grupos, GRUPOS)
+        self.assertEqual(dbm.meta_get(con, "norm_version"), NORM_VERSION)
+        self.assertFalse(con.execute("SELECT 1 FROM listings WHERE dirty=1").fetchone())
+        # otra vez: no hay nada que rehacer
+        with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):
+            self.assertEqual(rebuild(con, log.append)["normalizadas"], 0)
+
+
+class ListaTest(unittest.TestCase):
+    """La lista de departamentos de la página."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Arma la lista una vez."""
+        items, cls.textos = lista.build(base())
+        cls.items = {it["id"]: it for it in items}
+
+    def test_un_departamento_por_grupo(self):
+        """Dos departamentos, cada uno con sus dos portales."""
+        self.assertEqual(set(self.items), {"me:MLA1847954027", "ar:20436126"})
+        portales = {k: sorted(s[0] for s in it["s"]) for k, it in self.items.items()}
+        self.assertEqual(portales["ar:20436126"], ["argenprop", "cabaprop"])
+
+    def test_datos_del_mas_completo(self):
+        """Cada dato del aviso más completo que lo tenga."""
+        it = self.items["me:MLA1847954027"]
+        self.assertEqual((it["am"], it["do"], it["ba"], it["sc"], it["st"]), (2, 1, 1, 39, 49))
+        self.assertEqual(
+            (it["p"], it["ex"], it["b"], it["a"]),
+            (69900, 176000, "Balvanera", "Combate de Los Pozos 700"),
+        )
+        self.assertNotIn("ba", self.items["ar:20436126"])  # nadie dice los baños
+
+    def test_punto_del_portal(self):
+        """El punto de un portal, no uno ubicado por la dirección."""
+        it = self.items["ar:20436126"]
+        self.assertAlmostEqual(it["la"], -34.61746, places=4)
+        self.assertNotIn("ca", it)
+
+    def test_baja_de_precio(self):
+        """La última baja de precio y el precio anterior."""
+        it = self.items["me:MLA1847954027"]
+        self.assertEqual((it["dr"], it["pp"]), (6.8, 75000))
+
+    def test_textos_para_buscar(self):
+        """Para buscar: título, dirección, inmobiliaria, descripción."""
+        texto = self.textos["ar:20436126"]
+        self.assertIn("PROPIEDADES DEL SUR", texto)
+        self.assertIn("LATERAL", texto)
+
+    def test_expensas_que_dicen_mas_portales(self):
+        """Las expensas de la mayoría, no las de un aviso mal hecho."""
+        recs = [
+            ({"uid": u, "source": s, "url": "", "first_seen": "2026-12-01", "first_run": 1}, n)
+            for u, s, n in (
+                ("zo:1", "zonaprop", {"expensas_ars": 4000}),
+                ("ar:1", "argenprop", {"expensas_ars": 95000}),
+                ("me:1", "mercadolibre", {"expensas_ars": 95000}),
+            )
+        ]
+        self.assertEqual(lista._item("zo:1", ["zo:1"], recs, {}, {}, None)["ex"], 95000)
+
+
+class FichaTest(unittest.TestCase):
+    """El detalle de un departamento (se pide aparte)."""
+
+    def test_avisos_con_historial(self):
+        """Los avisos del grupo, cada uno con su historial."""
+        res = {d["uid"]: d for d in publicar.listing_detail(base(), "me:MLA1847954027")}
+        self.assertEqual(set(res), {"zo:59428722", "me:MLA1847954027"})
+        zo = res["zo:59428722"]
+        self.assertEqual([h["price"] for h in zo["history"]], [75000, 69900])
+        self.assertEqual((zo["label"], zo["publisher"]), ("Zonaprop", "Norte Inmobiliaria"))
+        self.assertTrue(zo["description"].startswith("Oportunidad para inversores"))
+
+
+class FichasParaBajarTest(unittest.TestCase):
+    """Qué fichas se bajan primero."""
+
+    def test_orden(self):
+        """Únicas primero; con ficha en otro portal, hasta fill_max."""
+        con = base()
+        # Cabaprop no tiene ficha, pero su departamento sí (Argenprop)
+        plan, later = dbm.details_plan(con, "cabaprop")
+        self.assertEqual((plan, later), ([], ["ca:6aa315a33e6a16a1804ba38d"]))
+        plan, later = dbm.details_plan(con, "cabaprop", fill_max=1)
+        self.assertEqual(([u for u, _ in plan], later), (["ca:6aa315a33e6a16a1804ba38d"], []))
+        # sin el otro portal, es única: va primero
+        con.execute("UPDATE listings SET cluster=uid")
+        plan, _ = dbm.details_plan(con, "cabaprop")
+        self.assertEqual(len(plan), 1)
+
+
+class CompararTest(unittest.TestCase):
+    """python -m jacaranda comparar (para depurar duplicados)."""
+
+    def correr(self, *avisos):
+        """Corre el comando y devuelve (código, salida)."""
+        carpeta = Path(tempfile.mkdtemp())
+        base(sqlite3.connect(carpeta / "buscador.db")).close()
+        out = io.StringIO()
+        with mock.patch.object(dbm, "DB_PATH", carpeta / "buscador.db"), redirect_stdout(out):
+            code = main(["comparar", *avisos])
+        return code, out.getvalue()
+
+    def test_por_uid_y_por_link(self):
+        """Acepta el uid o el link, y explica la decisión."""
+        code, out = self.correr(
+            "zo:59428722",
+            "https://departamento.mercadolibre.com.ar/MLA-1847954027-departamento-_JM",
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("junto con: me:MLA1847954027", out)
+        self.assertIn("=> portales distintos: pueden ser el mismo", out)
+
+    def test_por_que_no(self):
+        """Calles paralelas a 144 m: dice qué se contradice."""
+        _, out = self.correr("zo:59428722", "ar:20436126")
+        self.assertIn("diferencias: otra calle (1), a más de 100 m (1), expensas", out)
+        self.assertIn("=> NO pueden ser el mismo: demasiadas diferencias", out)
+
+    def test_no_esta(self):
+        """Un aviso que no está en la base."""
+        code, out = self.correr("zo:1")
+        self.assertEqual(code, 1)
+        self.assertIn("no está en la base", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

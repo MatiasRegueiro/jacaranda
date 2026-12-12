@@ -2,11 +2,9 @@
 
 import json
 import sqlite3
-import tempfile
 import typing
 import unittest
 from datetime import datetime
-from pathlib import Path
 
 from jacaranda import db as dbm
 from jacaranda import dedup, perfiles, programa, publicar
@@ -54,27 +52,6 @@ class MarcasTest(unittest.TestCase):
         self.assertEqual(set(res), {"zo:123", "ar:1"})
         self.assertEqual(res["zo:123"]["note"], "linda")
         self.assertEqual(len(res["ar:1"]["note"]), perfiles.MAX_NOTE)
-
-    def test_exporta_desde_la_base(self):
-        """Los perfiles de la versión de escritorio pasan a archivos."""
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Path(tmp) / "b.db"
-            con = sqlite3.connect(db)
-            con.executescript(
-                "CREATE TABLE profiles(name TEXT, ord INTEGER, state TEXT, updated TEXT);"
-                "CREATE TABLE marks(profile TEXT, uid TEXT, fav INTEGER, discard INTEGER,"
-                " visited INTEGER, contacted INTEGER, note TEXT, updated TEXT);"
-                "INSERT INTO profiles VALUES('Matías', 0, '{\"sort\": \"price\"}', '');"
-                "INSERT INTO marks VALUES('Matías', 'zo:1', 1, 0, 0, 0, 'ver', '2026-01-01');"
-            )
-            con.commit()
-            con.close()
-            self.assertEqual(perfiles.export_from_db(tmp, db), 1)
-            data = json.loads((Path(tmp) / "datos" / "perfiles" / "matias.json").read_text())
-            self.assertEqual(data["nombre"], "Matías")
-            self.assertEqual(data["estado"], {"sort": "price"})
-            self.assertEqual(data["marcas"]["zo:1"]["note"], "ver")
-            self.assertEqual(perfiles.marks_by_profile(tmp)["Matías"]["zo:1"]["fav"], 1)
 
 
 class ProgramaTest(unittest.TestCase):

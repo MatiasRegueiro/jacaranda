@@ -2,6 +2,8 @@ __pycache__/
 *.pyc
 .venv/
 node_modules
-data/
-datos/
 .ruff_cache/
+.coverage
+# datos locales del buscador (JACARANDA_DATA) y una copia de jacaranda-datos
+/data/
+/datos/

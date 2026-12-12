@@ -124,7 +124,6 @@ def meta(con, cfg):
         "partidos": [
             b["nombre"] for b in barrios if b.get("partido") and geo.is_partido(b["nombre"])
         ],
-        "carto_key": (cfg.get("mapa") or {}).get("carto_api_key") or "",
         "sources": {s: SOURCE_LABEL[s] for s in SOURCES},
         "portales": {s: (cfg.get("portales") or {}).get(s, True) for s in SOURCES},
         "last_ok": dict(last_ok) if last_ok else None,

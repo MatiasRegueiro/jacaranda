@@ -196,7 +196,7 @@ def _wkt_coords(txt):
 def wkt_polygons(wkt):
     """Convierte POLYGON o MULTIPOLYGON en listas.
 
-    MULTIPOLYGON / POLYGON -> [[anillo, huecos...], ...]
+    MULTIPOLYGON / POLYGON → [[anillo, huecos...], ...]
     """
     body = wkt[wkt.index("(") :]
     polys = []
@@ -210,7 +210,7 @@ def wkt_polygons(wkt):
 def wkt_lines(wkt):
     """Convierte LINESTRING o MULTILINESTRING en listas.
 
-    LINESTRING / MULTILINESTRING -> [[[lng, lat], ...], ...]
+    LINESTRING / MULTILINESTRING → [[[lng, lat], ...], ...]
     """
     if wkt.strip().upper().startswith("MULTI"):
         return [_wkt_coords(p) for p in re.findall(r"\(([^()]*)\)", wkt)]
@@ -379,7 +379,7 @@ def locate_boliches(items, con, log=print):
     return out
 
 
-# --- mapa de ruido -> grilla ------------------------------------------
+# --- mapa de ruido → grilla ------------------------------------------
 def _features(text):
     """Recorre los features de un GeoJSON enorme.
 

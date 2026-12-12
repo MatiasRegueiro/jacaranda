@@ -37,6 +37,7 @@ algún aviso de uno contradice a alguno del otro.
 import math
 import re
 from collections import defaultdict
+from functools import lru_cache
 
 from .normalize import fold
 
@@ -85,6 +86,7 @@ def _skeleton(w):
     return re.sub(r"(.)\1+", r"\1", w)
 
 
+@lru_cache(maxsize=200_000)
 def _typo(a, b):
     """Si dos palabras son la misma mal escrita ("Pelegrini", "Gardel").
 
@@ -112,6 +114,7 @@ def _typo(a, b):
     return any(b[:k] + b[k + 1 :] == a for k in range(len(b)))
 
 
+@lru_cache(maxsize=200_000)
 def same_street(ka, kb):
     """Si dos direcciones son de la misma calle (None: falta una)."""
     if not ka or not kb:
@@ -158,20 +161,17 @@ _PUB_STOP = frozenset({
 })  # fmt: skip
 
 
-def _pub_words(n):
-    return [
-        w
-        for w in re.sub(r"[^a-z0-9]+", " ", fold(n.get("publisher") or "")).split()
-        if w not in _PUB_STOP
-    ]
+_PUB_LONG = sorted((w for w in _PUB_STOP if len(w) > 3), key=len, reverse=True)
 
 
-def _pub_compact(words):
-    s = "".join(words)
-    for w in sorted(_PUB_STOP, key=len, reverse=True):
-        if len(w) > 3:
-            s = s.replace(w, "")
-    return s
+@lru_cache(maxsize=50_000)
+def _publisher(name):
+    """Palabras de una inmobiliaria y todas juntas, sin las comunes."""
+    words = [w for w in re.sub(r"[^a-z0-9]+", " ", fold(name)).split() if w not in _PUB_STOP]
+    compact = "".join(words)
+    for w in _PUB_LONG:
+        compact = compact.replace(w, "")
+    return frozenset(words), compact
 
 
 def same_publisher(a, b):
@@ -181,13 +181,12 @@ def same_publisher(a, b):
     en el otro. "LEBRIQUEPROPIEDADES" y "Le Brique Propiedades": todo
     junto, uno está dentro del otro.
     """
-    wa, wb = _pub_words(a), _pub_words(b)
-    if not wa or not wb:
+    sa, ca = _publisher(a.get("publisher") or "")
+    sb, cb = _publisher(b.get("publisher") or "")
+    if not sa or not sb:
         return False
-    sa, sb = set(wa), set(wb)
     if sa <= sb or sb <= sa:
         return True
-    ca, cb = _pub_compact(wa), _pub_compact(wb)
     return min(len(ca), len(cb)) >= 5 and (ca in cb or cb in ca)
 
 
@@ -230,37 +229,59 @@ def _orient_gap(x, y):
 # -- 1. ¿pueden ser el mismo? ------------------------------------------
 
 
-def _differences(a, b):
-    """Cuánto se contradicen dos avisos en datos secundarios.
+def _yes(value):
+    return {True: "sí", False: "no"}.get(value, "sin datos")
 
-    Calle, antigüedad, baños y frente/contrafrente valen 1; orientación
-    (si no son vecinas, como norte y noreste) y expensas, 0,5. Calles
-    distintas a más de 100 m (con las dos ubicaciones exactas) suman 1
-    más: en una esquina, las dos direcciones quedan cerca; a esa
-    distancia suelen ser calles paralelas. Expensas de más del doble,
-    también 1. Devuelve (por el lugar, por los demás datos).
+
+def _num(x):
+    """1234567 → "1.234.567"."""
+    return f"{x or 0:,.0f}".replace(",", ".")
+
+
+def _difference_items(a, b):
+    """Los datos secundarios en que se contradicen dos avisos.
+
+    [(lugar o datos, peso, qué)]. Cada aviso suele tener algún dato mal
+    cargado, así que uno solo no alcanza: calle, antigüedad, baños y
+    frente/contrafrente valen 1; orientación (si no son vecinas, como
+    norte y noreste) y expensas, 0,5. Calles distintas a más de 100 m
+    (con las dos ubicaciones exactas) suman 1 más: en una esquina, las
+    dos direcciones quedan cerca; a esa distancia suelen ser calles
+    paralelas. Expensas de más del doble, también 1.
     """
-    place = total = 0.0
+    out = []
     if same_street(a.get("_ak"), b.get("_ak")) is False:
-        place += 1
+        out.append(("lugar", 1, "otra calle"))
         exact = not a.get("coord_aprox") and not b.get("coord_aprox")
         if exact and (dist_m(a, b) or 0) > 100:
-            place += 1
+            out.append(("lugar", 1, "a más de 100 m"))
     aa, ab = a.get("antiguedad"), b.get("antiguedad")
     if aa and ab and abs(aa - ab) > max(10, 0.4 * max(aa, ab)):
-        total += 1
+        out.append(("datos", 1, f"antigüedad {aa} y {ab}"))
     if a.get("banos") and b.get("banos") and a["banos"] != b["banos"]:
-        total += 1
+        out.append(("datos", 1, f"baños {a['banos']} y {b['banos']}"))
     da, db = a.get("disposicion"), b.get("disposicion")
     if da and db and da != db and "Lateral" not in (da, db):
-        total += 1
+        out.append(("datos", 1, f"{da} y {db}"))
     oa, ob = a.get("orientacion"), b.get("orientacion")
     if oa and ob and _orient_gap(oa, ob) > 1:
-        total += 0.5
+        out.append(("datos", 0.5, f"orientación {oa} y {ob}"))
     ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
     if ea and eb and not _close(ea, eb, 0.2):
-        total += 1 if max(ea, eb) > 2 * min(ea, eb) else 0.5
-    return place, total
+        peso = 1 if max(ea, eb) > 2 * min(ea, eb) else 0.5
+        out.append(("datos", peso, f"expensas $ {_num(ea)} y $ {_num(eb)}"))
+    return out
+
+
+def _differences(a, b):
+    """Cuánto se contradicen: (por el lugar, por los demás datos)."""
+    place = data = 0.0
+    for kind, peso, _ in _difference_items(a, b):
+        if kind == "lugar":
+            place += peso
+        else:
+            data += peso
+    return place, data
 
 
 # metros entre dos puntos exactos de portales distintos (en la misma
@@ -294,29 +315,38 @@ def _other_unit(a, b):
     return any(ua[k] != ub[k] for k in ua.keys() & ub.keys())
 
 
-def contradict(a, b):
-    """Si dos avisos no pueden ser el mismo departamento."""
+def contradiction(a, b):
+    """Por qué dos avisos no pueden ser el mismo ("" si pueden)."""
     pa, pb = a.get("price_usd"), b.get("price_usd")
-    if not pa or not pb or not _close(pa, pb, 0.06) or _far_apart(a, b) or _other_unit(a, b):
-        return True
+    if not pa or not pb or not _close(pa, pb, 0.06):
+        return "el precio difiere más de 6 %"
     aa, ab = a.get("ambientes"), b.get("ambientes")
     if aa is not None and ab is not None and aa != ab:
-        return True
+        return "otros ambientes"
     da, db = a.get("dormitorios"), b.get("dormitorios")
     # en un monoambiente, 0 o 1 dormitorio (dividido) es lo mismo
     mono = (aa or ab) == 1 and {da, db} == {0, 1}
     if da is not None and db is not None and da != db and not mono:
-        return True
+        return "otros dormitorios"
     if _sup_ok(a, b) is False:
-        return True
+        return "otra superficie"
+    if _other_unit(a, b):
+        return "otra unidad (UF, piso o depto)"
+    if _far_apart(a, b):
+        return "en dos barrios lejanos"
     place, data = _differences(a, b)
     if place + data < 2:
-        return False
+        return ""
     # casi el mismo precio: si es la misma calle, lo que no coincide son
     # errores de carga; si no, una esquina (todo lo demás igual)
-    if not _close(pa, pb, 0.01):
-        return True
-    return not (place == 0 or (data == 0 and _sup_ok(a, b)))
+    if not _close(pa, pb, 0.01) or not (place == 0 or (data == 0 and _sup_ok(a, b))):
+        return "demasiadas diferencias"
+    return ""
+
+
+def contradict(a, b):
+    """Si dos avisos no pueden ser el mismo departamento."""
+    return bool(contradiction(a, b))
 
 
 # -- 2. entre portales: ¿hay pruebas? ----------------------------------
@@ -328,15 +358,15 @@ def match_score(a, b):
     None si no son el mismo; si no, un puntaje (más alto = más
     parecido).
     """
-    if a["source"] == b["source"] or contradict(a, b):
+    if a["source"] == b["source"]:
         return None
-    pa, pb = a["price_usd"], b["price_usd"]
-    sup_ok = _sup_ok(a, b)
     d = dist_m(a, b)
     ka, kb = a.get("_ak"), b.get("_ak")
     same_addr = same_block(ka, kb)
-    if not same_addr and (d is None or d > 150):
+    if (not same_addr and (d is None or d > 150)) or contradict(a, b):
         return None
+    pa, pb = a["price_usd"], b["price_usd"]
+    sup_ok = _sup_ok(a, b)
     # En otra calle (cerca), además del precio tiene que coincidir algo
     # más: los ambientes, la superficie o la inmobiliaria. Moldes 800 y
     # Amenábar 1001 son dos edificios a una cuadra, con precio parecido.
@@ -408,33 +438,54 @@ def same_listing(a, b):
 # -- agrupar -----------------------------------------------------------
 
 
-class _Near:
-    """Índice de avisos cercanos, para compararlos.
+# Escalones de precio de 7 %: dos avisos con precios a menos de 6 %
+# caen en el mismo escalón o en uno vecino
+_PRICE_STEP = math.log(1.07)
 
-    Índice para comparar cada aviso solo con los que están cerca (en el
-    mapa o en la misma cuadra).
+
+def _price_step(r):
+    p = r.get("price_usd")
+    return int(math.log(p) / _PRICE_STEP) if p and p > 0 else None
+
+
+class _Near:
+    """Índice de avisos parecidos, para compararlos.
+
+    Para comparar cada aviso solo con los que están cerca (en el mapa,
+    a unos 150 m, o en la misma cuadra) y piden un precio parecido: con
+    67.000 avisos, compararlos todos con todos tardaría horas.
     """
 
     def __init__(self, records):
         self.grid = defaultdict(list)
         self.by_addr = defaultdict(list)
         for i, r in enumerate(records):
+            p = _price_step(r)
+            if p is None:
+                continue  # sin precio no se compara con nada
             if r.get("lat") is not None:
-                self.grid[(round(r["lat"] / 0.0015), round(r["lng"] / 0.0015))].append(i)
+                self.grid[(round(r["lat"] / 0.0015), round(r["lng"] / 0.0015), p)].append(i)
             if r["_ak"]:
                 for w in r["_ak"][0]:
-                    self.by_addr[(w, r["_ak"][1])].append(i)
+                    self.by_addr[(w, r["_ak"][1], p)].append(i)
 
     def candidates(self, a):
+        """Los avisos cercanos y de precio parecido."""
         cands = set()
+        p = _price_step(a)
+        if p is None:
+            return cands
+        steps = (p - 1, p, p + 1)
         if a.get("lat") is not None:
             gx, gy = round(a["lat"] / 0.0015), round(a["lng"] / 0.0015)
             for dx in (-1, 0, 1):
                 for dy in (-1, 0, 1):
-                    cands.update(self.grid.get((gx + dx, gy + dy), ()))
+                    for s in steps:
+                        cands.update(self.grid.get((gx + dx, gy + dy, s), ()))
         if a["_ak"]:
             for w in a["_ak"][0]:
-                cands.update(self.by_addr.get((w, a["_ak"][1]), ()))
+                for s in steps:
+                    cands.update(self.by_addr.get((w, a["_ak"][1], s), ()))
         return cands
 
 
@@ -460,10 +511,15 @@ def cluster(records):
     near = _Near(records)
     pairs, same_pub, other_pub = [], [], set()
     for i, a in enumerate(records):
+        pa = a.get("price_usd")
+        if not pa:
+            continue  # sin precio no se puede comparar con nada
         for j in near.candidates(a):
-            if j <= i:
-                continue
             b = records[j]
+            pb = b.get("price_usd")
+            # el precio primero: descarta casi todos los pares sin más
+            if j <= i or not pb or abs(pa - pb) > 0.06 * max(pa, pb):
+                continue
             if a["source"] == b["source"]:
                 if same_listing(a, b):
                     if same_publisher(a, b):
@@ -555,3 +611,53 @@ def attach(extra, records, clusters):
         )
     _cleanup(records + extra)
     return out
+
+
+def explain(a, b):
+    """Por qué dos avisos se juntan o no, en palabras (para depurar)."""
+    _prepare([a, b])
+    pa, pb = a.get("price_usd"), b.get("price_usd")
+    d = dist_m(a, b)
+    gap = f" ({abs(pa - pb) / max(pa, pb):.0%} de diferencia)" if pa and pb else ""
+    dist = f"{_num(d)} m" if d is not None else "sin punto"
+    if a.get("coord_aprox") or b.get("coord_aprox"):
+        dist += " (alguno ubicado por la dirección)"
+    diffs = ", ".join(f"{t} ({p:g})" for _, p, t in _difference_items(a, b))
+    lines = [
+        f"precio: USD {_num(pa)} y USD {_num(pb)}{gap}",
+        f"dirección: {a.get('address')!r} y {b.get('address')!r}",
+        f"misma calle: {_yes(same_street(a['_ak'], b['_ak']))}",
+        f"misma cuadra: {_yes(same_block(a['_ak'], b['_ak']))}",
+        f"unidad: {a['_uk'] or '-'} y {b['_uk'] or '-'}",
+        f"distancia: {dist}",
+        f"inmobiliaria: {a.get('publisher')!r} y {b.get('publisher')!r}",
+        f"la misma inmobiliaria: {_yes(same_publisher(a, b))}",
+        *(
+            f"{k}: {a.get(k)} y {b.get(k)}"
+            for k in ("ambientes", "dormitorios", "sup_cubierta", "sup_total")
+        ),
+        f"diferencias: {diffs or 'ninguna'}",
+    ]
+    if why := contradiction(a, b):
+        verdict = f"NO pueden ser el mismo: {why}"
+    elif a["source"] == b["source"]:
+        if not same_listing(a, b):
+            verdict = "mismo portal: dos unidades distintas"
+        elif same_publisher(a, b):
+            verdict = "mismo portal: el mismo aviso o una unidad igual"
+        else:
+            verdict = (
+                "mismo portal, dos inmobiliarias: se juntan solo si una de ellas los une "
+                "con otro portal"
+            )
+    else:
+        s = match_score(a, b)
+        verdict = (
+            f"portales distintos: pueden ser el mismo (puntaje {s:.1f})"
+            if s is not None
+            else "portales distintos: no hay pruebas (lejos, o en otra calle sin nada más "
+            "que coincida)"
+        )
+    lines.append("=> " + verdict)
+    _cleanup([a, b])
+    return lines

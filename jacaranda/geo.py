@@ -136,7 +136,7 @@ def path(kind):
 def ensure(log=print, browser_fetch=None, max_age_days=180):
     """Baja los GeoJSON oficiales si faltan.
 
-    browser_fetch(url) -> texto, como plan B.
+    browser_fetch(url) → texto, como plan B.
     """
     GEO_DIR.mkdir(parents=True, exist_ok=True)
     ok = True
@@ -449,10 +449,10 @@ def addr_query(addr, said=None):
 
 
 def street_and_number(addr):
-    """'Av.
+    """Calle y altura de una dirección.
 
-    Santa Fe al 3000, Piso 2, Palermo' -> 'Santa Fe 3000'. None si no
-    hay calle y altura.
+    "Av. Santa Fe al 3000, Piso 2, Palermo" → "Santa Fe 3000"; una
+    esquina, "Thames y Honduras". None si no hay ni una cosa ni la otra.
     """
     if not addr:
         return None
@@ -515,9 +515,9 @@ _STREET_STOP = {
 
 
 def street_key(q):
-    """Palabra principal del nombre de la calle ("Av.
+    """Palabra principal del nombre de la calle.
 
-    Pres. Figueroa Alcorta 3000" -> "figueroa"): sirve para contar
+    "Av. Pres. Figueroa Alcorta 3000" → "figueroa": sirve para contar
     calles distintas aunque estén escritas de varias formas.
     """
     if not q:

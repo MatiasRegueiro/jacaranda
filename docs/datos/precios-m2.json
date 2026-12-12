@@ -1,0 +1,570 @@
+{
+ "fuente": "Mudafy",
+ "titulo": "Informe de mercado, noviembre de 2026",
+ "fecha": "1 de noviembre de 2026",
+ "url": "https://mudafy.com.ar/prensa/precio-m2-caba-noviembre-2026",
+ "caba": {
+  "m2": 2667,
+  "precio": 155000,
+  "avisos": 72906,
+  "cierre": -4,
+  "p25": 106000,
+  "p75": 250000,
+  "venta2": 125000,
+  "alquiler2": 790000,
+  "anios2": 20.2,
+  "renta2": 4.9
+ },
+ "por_ambientes": [
+  {
+   "amb": 1,
+   "precio": 98000,
+   "m2": 2907
+  },
+  {
+   "amb": 2,
+   "precio": 125000,
+   "m2": 2786
+  },
+  {
+   "amb": 3,
+   "precio": 165000,
+   "m2": 2500
+  },
+  {
+   "amb": 4,
+   "precio": 245000,
+   "m2": 2491
+  }
+ ],
+ "barrios": [
+  {
+   "barrio": "Puerto Madero",
+   "m2": 6061,
+   "precio": 530000,
+   "p25": 320000,
+   "p75": 1158000,
+   "avisos": 1410,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Núñez",
+   "m2": 3636,
+   "precio": 192000,
+   "p25": 138000,
+   "p75": 305000,
+   "avisos": 2727,
+   "venta2": 175500,
+   "alquiler2": 990000,
+   "anios2": 22.7
+  },
+  {
+   "barrio": "Palermo",
+   "m2": 3509,
+   "precio": 199000,
+   "p25": 135000,
+   "p75": 330000,
+   "avisos": 10800,
+   "venta2": 170000,
+   "alquiler2": 900000,
+   "anios2": 24.2
+  },
+  {
+   "barrio": "Belgrano",
+   "m2": 3395,
+   "precio": 221340,
+   "p25": 145000,
+   "p75": 370000,
+   "avisos": 5604,
+   "venta2": 169000,
+   "alquiler2": 850000,
+   "anios2": 25.4
+  },
+  {
+   "barrio": "Colegiales",
+   "m2": 3107,
+   "precio": 178585,
+   "p25": 125000,
+   "p75": 270000,
+   "avisos": 1354,
+   "venta2": 150000,
+   "alquiler2": 850000,
+   "anios2": 22.6
+  },
+  {
+   "barrio": "Coghlan",
+   "m2": 2959,
+   "precio": 150000,
+   "p25": 115000,
+   "p75": 218000,
+   "avisos": 524,
+   "venta2": 149000,
+   "alquiler2": 795000,
+   "anios2": 24.0
+  },
+  {
+   "barrio": "Saavedra",
+   "m2": 2938,
+   "precio": 156600,
+   "p25": 115000,
+   "p75": 220000,
+   "avisos": 1129,
+   "venta2": 145354,
+   "alquiler2": 950000,
+   "anios2": 19.6
+  },
+  {
+   "barrio": "Villa Urquiza",
+   "m2": 2894,
+   "precio": 155000,
+   "p25": 115000,
+   "p75": 225000,
+   "avisos": 2532,
+   "venta2": 130000,
+   "alquiler2": 850000,
+   "anios2": 19.6
+  },
+  {
+   "barrio": "Chacarita",
+   "m2": 2857,
+   "precio": 136910,
+   "p25": 99000,
+   "p75": 202700,
+   "avisos": 520,
+   "venta2": 135350,
+   "alquiler2": 820000,
+   "anios2": 21.1
+  },
+  {
+   "barrio": "Recoleta",
+   "m2": 2843,
+   "precio": 208000,
+   "p25": 128000,
+   "p75": 335000,
+   "avisos": 6104,
+   "venta2": 130000,
+   "alquiler2": 750000,
+   "anios2": 22.2
+  },
+  {
+   "barrio": "Villa Devoto",
+   "m2": 2815,
+   "precio": 180000,
+   "p25": 120300,
+   "p75": 280125,
+   "avisos": 1497,
+   "venta2": 127000,
+   "alquiler2": 800000,
+   "anios2": 20.3
+  },
+  {
+   "barrio": "Villa Ortúzar",
+   "m2": 2786,
+   "precio": 150000,
+   "p25": 105000,
+   "p75": 224500,
+   "avisos": 492,
+   "venta2": 140000,
+   "alquiler2": 850000,
+   "anios2": 21.1
+  },
+  {
+   "barrio": "Villa Crespo",
+   "m2": 2594,
+   "precio": 138000,
+   "p25": 99900,
+   "p75": 190000,
+   "avisos": 2085,
+   "venta2": 125000,
+   "alquiler2": 790000,
+   "anios2": 20.2
+  },
+  {
+   "barrio": "Caballito",
+   "m2": 2491,
+   "precio": 159000,
+   "p25": 114000,
+   "p75": 238000,
+   "avisos": 4757,
+   "venta2": 120000,
+   "alquiler2": 780000,
+   "anios2": 19.7
+  },
+  {
+   "barrio": "Retiro",
+   "m2": 2484,
+   "precio": 168500,
+   "p25": 94018,
+   "p75": 345000,
+   "avisos": 1027,
+   "venta2": 95000,
+   "alquiler2": 750000,
+   "anios2": 16.2
+  },
+  {
+   "barrio": "Parque Chas",
+   "m2": 2481,
+   "precio": 126500,
+   "p25": 95000,
+   "p75": 189675,
+   "avisos": 299,
+   "venta2": 118000,
+   "alquiler2": 800000,
+   "anios2": 18.9
+  },
+  {
+   "barrio": "Villa del Parque",
+   "m2": 2434,
+   "precio": 141500,
+   "p25": 105000,
+   "p75": 195000,
+   "avisos": 1224,
+   "venta2": 120000,
+   "alquiler2": 750000,
+   "anios2": 20.5
+  },
+  {
+   "barrio": "Villa Pueyrredón",
+   "m2": 2400,
+   "precio": 140000,
+   "p25": 107500,
+   "p75": 190000,
+   "avisos": 568,
+   "venta2": 115000,
+   "alquiler2": 750000,
+   "anios2": 19.6
+  },
+  {
+   "barrio": "Agronomía",
+   "m2": 2347,
+   "precio": 135000,
+   "p25": 88500,
+   "p75": 181000,
+   "avisos": 139,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Almagro",
+   "m2": 2300,
+   "precio": 125000,
+   "p25": 90000,
+   "p75": 166000,
+   "avisos": 3101,
+   "venta2": 108000,
+   "alquiler2": 700000,
+   "anios2": 19.7
+  },
+  {
+   "barrio": "Villa Luro",
+   "m2": 2200,
+   "precio": 125000,
+   "p25": 95000,
+   "p75": 175000,
+   "avisos": 803,
+   "venta2": 106000,
+   "alquiler2": 750000,
+   "anios2": 18.1
+  },
+  {
+   "barrio": "Monte Castro",
+   "m2": 2192,
+   "precio": 131410,
+   "p25": 97500,
+   "p75": 170000,
+   "avisos": 475,
+   "venta2": 110000,
+   "alquiler2": 800000,
+   "anios2": 17.6
+  },
+  {
+   "barrio": "Villa Santa Rita",
+   "m2": 2128,
+   "precio": 115000,
+   "p25": 85500,
+   "p75": 155000,
+   "avisos": 419,
+   "venta2": 98000,
+   "alquiler2": 700000,
+   "anios2": 17.9
+  },
+  {
+   "barrio": "Liniers",
+   "m2": 2111,
+   "precio": 120000,
+   "p25": 85000,
+   "p75": 155000,
+   "avisos": 781,
+   "venta2": 100000,
+   "alquiler2": 750000,
+   "anios2": 17.1
+  },
+  {
+   "barrio": "San Telmo",
+   "m2": 2100,
+   "precio": 115000,
+   "p25": 82600,
+   "p75": 159000,
+   "avisos": 1168,
+   "venta2": 100700,
+   "alquiler2": 700000,
+   "anios2": 18.4
+  },
+  {
+   "barrio": "Boedo",
+   "m2": 2099,
+   "precio": 110000,
+   "p25": 80000,
+   "p75": 154499,
+   "avisos": 816,
+   "venta2": 95000,
+   "alquiler2": 700000,
+   "anios2": 17.4
+  },
+  {
+   "barrio": "Barracas",
+   "m2": 2098,
+   "precio": 130000,
+   "p25": 90000,
+   "p75": 192125,
+   "avisos": 1248,
+   "venta2": 109000,
+   "alquiler2": 767500,
+   "anios2": 18.2
+  },
+  {
+   "barrio": "Parque Chacabuco",
+   "m2": 2086,
+   "precio": 129000,
+   "p25": 90000,
+   "p75": 171500,
+   "avisos": 641,
+   "venta2": 100000,
+   "alquiler2": 775000,
+   "anios2": 16.5
+  },
+  {
+   "barrio": "Villa Real",
+   "m2": 2057,
+   "precio": 132000,
+   "p25": 105000,
+   "p75": 159600,
+   "avisos": 96,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Versalles",
+   "m2": 1999,
+   "precio": 135000,
+   "p25": 102000,
+   "p75": 176500,
+   "avisos": 140,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "La Paternal",
+   "m2": 1984,
+   "precio": 122000,
+   "p25": 95000,
+   "p75": 170000,
+   "avisos": 342,
+   "venta2": 110000,
+   "alquiler2": 730000,
+   "anios2": 19.3
+  },
+  {
+   "barrio": "Villa General Mitre",
+   "m2": 1974,
+   "precio": 120000,
+   "p25": 85021,
+   "p75": 159750,
+   "avisos": 266,
+   "venta2": 89000,
+   "alquiler2": 650000,
+   "anios2": 17.5
+  },
+  {
+   "barrio": "San Cristóbal",
+   "m2": 1928,
+   "precio": 98890,
+   "p25": 73000,
+   "p75": 137500,
+   "avisos": 1066,
+   "venta2": 88000,
+   "alquiler2": 685000,
+   "anios2": 16.4
+  },
+  {
+   "barrio": "Flores",
+   "m2": 1923,
+   "precio": 120000,
+   "p25": 88200,
+   "p75": 180000,
+   "avisos": 2150,
+   "venta2": 89900,
+   "alquiler2": 700000,
+   "anios2": 16.4
+  },
+  {
+   "barrio": "Mataderos",
+   "m2": 1892,
+   "precio": 120000,
+   "p25": 85000,
+   "p75": 164600,
+   "avisos": 721,
+   "venta2": 90600,
+   "alquiler2": 750000,
+   "anios2": 15.5
+  },
+  {
+   "barrio": "Monserrat",
+   "m2": 1840,
+   "precio": 98000,
+   "p25": 75000,
+   "p75": 137000,
+   "avisos": 1227,
+   "venta2": 80000,
+   "alquiler2": 670000,
+   "anios2": 15.3
+  },
+  {
+   "barrio": "Vélez Sársfield",
+   "m2": 1814,
+   "precio": 115000,
+   "p25": 85000,
+   "p75": 145000,
+   "avisos": 185,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Parque Patricios",
+   "m2": 1773,
+   "precio": 105000,
+   "p25": 78500,
+   "p75": 143755,
+   "avisos": 502,
+   "venta2": 87000,
+   "alquiler2": 750000,
+   "anios2": 14.8
+  },
+  {
+   "barrio": "San Nicolás",
+   "m2": 1758,
+   "precio": 100000,
+   "p25": 70000,
+   "p75": 145000,
+   "avisos": 1066,
+   "venta2": 79000,
+   "alquiler2": 680000,
+   "anios2": 14.9
+  },
+  {
+   "barrio": "Balvanera",
+   "m2": 1735,
+   "precio": 105000,
+   "p25": 74900,
+   "p75": 154975,
+   "avisos": 3578,
+   "venta2": 75000,
+   "alquiler2": 680000,
+   "anios2": 14.1
+  },
+  {
+   "barrio": "Floresta",
+   "m2": 1700,
+   "precio": 105000,
+   "p25": 77000,
+   "p75": 140000,
+   "avisos": 644,
+   "venta2": 77125,
+   "alquiler2": 650000,
+   "anios2": 15.2
+  },
+  {
+   "barrio": "Villa Riachuelo",
+   "m2": 1611,
+   "precio": 86450,
+   "p25": 74250,
+   "p75": 120000,
+   "avisos": 28,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Parque Avellaneda",
+   "m2": 1598,
+   "precio": 100000,
+   "p25": 85000,
+   "p75": 139000,
+   "avisos": 277,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "La Boca",
+   "m2": 1436,
+   "precio": 81450,
+   "p25": 62250,
+   "p75": 121350,
+   "avisos": 270,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Villa Lugano",
+   "m2": 1332,
+   "precio": 82000,
+   "p25": 58900,
+   "p75": 120000,
+   "avisos": 498,
+   "venta2": 85000,
+   "alquiler2": 750000,
+   "anios2": 14.5
+  },
+  {
+   "barrio": "Constitución",
+   "m2": 1317,
+   "precio": 69000,
+   "p25": 49725,
+   "p75": 105000,
+   "avisos": 452,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Nueva Pompeya",
+   "m2": 1153,
+   "precio": 89000,
+   "p25": 60000,
+   "p75": 129750,
+   "avisos": 175,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  },
+  {
+   "barrio": "Villa Soldati",
+   "m2": 1077,
+   "precio": 75000,
+   "p25": 55000,
+   "p75": 120000,
+   "avisos": 65,
+   "venta2": null,
+   "alquiler2": null,
+   "anios2": null
+  }
+ ]
+}

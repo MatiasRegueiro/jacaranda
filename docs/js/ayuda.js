@@ -66,8 +66,7 @@ const helpLista = () => `
     </ul>
     <h3>El mapa</h3>
     <p>El botón <b>Capas</b> (arriba a la derecha del mapa) cambia el mapa de fondo (calles, gris o satélite) y muestra los límites de barrios, partidos y comunas, las zonas inundables, el ruido y los boliches. Si el mapa de calles de OpenStreetMap no responde, Jacarandá pasa solo al de Esri. “Solo lo que se ve en el mapa” deja en la lista únicamente lo que entra en la parte del mapa que estás mirando.</p>
-    <p>Cada departamento va donde lo ubica el portal. Si el portal no trae la ubicación, o la que trae cae fuera de la zona de búsqueda (en el río, en otra ciudad) o es un punto genérico que usa para muchos avisos, Jacarandá lo ubica por la dirección: en la Ciudad, con su mapa oficial (o con el servicio nacional de direcciones, si no responde); en Vicente López y San Isidro, con el servicio nacional. Esos figuran como “ubicación aproximada”; los que no tienen una dirección que se pueda encontrar dicen “sin ubicación en el mapa”.</p>
-    <p>Si el punto del portal cae lejos del barrio que dice el mismo aviso (por ejemplo, un aviso de San Cristóbal con el punto en Núñez), manda la dirección: si la dirección queda cerca del punto, el punto está bien; si no, el departamento pasa al lugar de la dirección.</p>
+    <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae fuera de la zona (en el río, en otra ciudad), o es un punto genérico que usa para muchos avisos, o queda lejos del barrio que dice el mismo aviso, Jacarandá lo ubica por la dirección (con el mapa oficial de la Ciudad o el servicio nacional de direcciones). Esos dicen “ubicación aproximada”; si la dirección no se encuentra, “sin ubicación en el mapa”.</p>
     <p>En el detalle de cada departamento hay un mapa chico de la zona y el botón “Ver en el mapa grande”.</p>
     <h3>Paneles</h3>
     <p>Arrastrá los bordes entre los filtros, la lista y el mapa para cambiar su ancho; con doble clic sobre un borde vuelve al ancho original. La flecha junto a “Filtros” oculta ese panel: para volver a verlo, tocá “Filtros” arriba de la lista (o arriba del mapa, si estás viendo solo el mapa). En la vista de solo mapa, los botones de arriba del mapa te devuelven a la lista.</p>`;
@@ -88,10 +87,16 @@ function helpMarcas() {
 
 const helpNovedades = () => `
     <h3>Cómo busca</h3>
-    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y MercadoLibre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, hasta el precio que elegiste en <b>Ajustes</b>. Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
+    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, hasta el precio que elegiste en <b>Ajustes</b>. Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
     <p>Si un portal pide confirmar que no sos un robot, en la PC de casa aparece la ventana de Chrome para tildar la casilla; si nadie la tilda, ese portal queda para la próxima búsqueda.</p>
-    <p>Para ir rápido y que los portales no frenen las consultas, en Zonaprop y Argenprop lee cada listado solo hasta donde empiezan los avisos que ya conoce. Y si un departamento está en varios portales, baja la ficha de uno solo.</p>
-    <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o la inmobiliaria lo haya publicado varias veces en el mismo (entonces abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”). Dos avisos se toman como el mismo departamento si están en el mismo lugar, piden casi lo mismo y no se contradicen en los demás datos.</p>
+    <p>Para ir rápido y que los portales no frenen las consultas, en Zonaprop y Argenprop lee cada listado solo hasta donde empiezan los avisos que ya conoce. Primero baja las fichas de los avisos nuevos; las de los departamentos que ya tienen ficha en otro portal las completa de a poco, en cada búsqueda.</p>
+    <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o se haya publicado varias veces en el mismo (abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”).</p>
+    <h3>Cuándo dos avisos son el mismo departamento</h3>
+    <ul class="steps">
+      <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo (menos de 6 % de diferencia).</li>
+      <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y la dirección no dice otra unidad (otra UF u otro piso). Un dato distinto suele ser un error de carga; varios a la vez, no.</li>
+      <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo.</li>
+    </ul>
     <h3>Qué cuenta como nuevo</h3>
     <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque subiste el precio máximo ni lo que se baja después de “Borrar todo”.</p>
     <h3>Búsqueda completa</h3>
@@ -678,7 +683,7 @@ const TOUR = [
   { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para ver todas las fotos, anotar cosas y ver el historial de precio.' },
   { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
   { sel: '.gutter[data-gutter=map]', alt: '.gutter[data-gutter=filters]', title: 'Paneles a tu medida', text: 'Arrastrá los bordes entre los filtros, la lista y el mapa para hacerlos más anchos o más angostos. La flecha junto a “Filtros” los oculta para ganar lugar.' },
-  { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y MercadoLibre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el precio máximo que busca.' },
+  { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el precio máximo que busca.' },
   { sel: '#helpBtn', title: 'Ayuda', text: 'Acá está todo esto y más: precio del m² por barrio, la calculadora de gastos de compra, orientación y luz, y qué revisar antes de comprar. La luna de al lado pasa a modo oscuro.' },
 ];
 

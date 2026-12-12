@@ -177,7 +177,7 @@ export class Datos {
       barrios: [],
       barrios_resto: [],
       partidos: [],
-      sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", cabaprop: "Cabaprop", mercadolibre: "MercadoLibre" },
+      sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", cabaprop: "Cabaprop", mercadolibre: "Mercado Libre" },
       last_ok: null,
       completa: { ultima: null, cada: 1 },
       vacio: true,
@@ -477,7 +477,6 @@ export class Datos {
     this.#ultimaCorrida = null;
     return { ok: true, running: true };
   }
-
 
   /** Direcciones o lugares para "Cerca de…": [{ label, lat, lng }]. */
   geocode(texto) {

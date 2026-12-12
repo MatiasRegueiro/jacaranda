@@ -35,7 +35,7 @@ SOURCE_LABEL = {
     "zonaprop": "Zonaprop",
     "argenprop": "Argenprop",
     "cabaprop": "Cabaprop",
-    "mercadolibre": "MercadoLibre",
+    "mercadolibre": "Mercado Libre",
 }
 # Búsqueda rápida: en estos portales se lee cada listado (ordenado por
 # más nuevos) hasta donde empiezan los avisos conocidos. La primera

@@ -2,7 +2,7 @@
 
 Buscador de departamentos en venta en la Ciudad de Buenos Aires, Vicente López
 y San Isidro, en **https://jacaranda.dev.ar**. Junta los avisos de Zonaprop,
-Argenprop, Cabaprop y MercadoLibre, une los repetidos y permite filtrar,
+Argenprop, Cabaprop y Mercado Libre, une los repetidos y permite filtrar,
 ordenar, marcar favoritos y comparar. Se abre desde cualquier compu o celular
 (aunque la PC de casa esté apagada) y solo entran las personas que tienen
 usuario y contraseña.
@@ -28,7 +28,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Sin servidor propio y gratis**: GitHub guarda la página y los datos y
   organiza las búsquedas (todos los días a la hora elegida, o cuando tocás
   «Buscar novedades»).
-- **La búsqueda corre en la PC de casa**: Zonaprop, Argenprop y MercadoLibre
+- **La búsqueda corre en la PC de casa**: Zonaprop, Argenprop y Mercado Libre
   no dejan buscar desde los servidores de GitHub (se probó: solo anda
   Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y
   arranca sola cuando se prende. Una vez por semana se guarda una copia de la
@@ -44,6 +44,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 | `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas) |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
 | `tests/` | pruebas del buscador y de la página |
+| `instalar/` | instala el buscador en la PC de casa (una sola vez) |
 
 ## Instalación (una sola vez)
 
@@ -84,13 +85,12 @@ minutos a 48 horas), en **Settings → Pages** marcá **Enforce HTTPS**.
 
 ### 4. Que la PC de casa busque
 
-En la PC (Windows, con Python y Chrome o Edge), abrí **Pasar a la web.bat**
-(está en la carpeta `instalar`; va junto a la carpeta `data` de la versión vieja)
-con doble clic. Copia la base de avisos a `%LOCALAPPDATA%\Jacaranda`, pasa los
-perfiles a archivos, saca el ícono y la búsqueda diaria de la versión vieja e
-instala el *runner* de GitHub: en un momento abre una página de GitHub y pide
-pegar el código que aparece después de `--token`. Desde ahí arranca solo al
-prender la compu, sin ventana.
+En la PC (Windows, con Python y Chrome o Edge), abrí **Instalar en esta
+PC.bat** (carpeta `instalar`) con doble clic. Instala el *runner* de GitHub: en
+un momento abre una página de GitHub y pide pegar el código que aparece después
+de `--token`. Desde ahí arranca solo al prender la compu, sin ventana, y guarda
+la base de avisos en `%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera
+búsqueda trae la última copia guardada en GitHub).
 
 ### 5. Configuración inicial
 
@@ -168,16 +168,29 @@ token. Las demás solo pueden cambiar su contraseña.
 
 ```sh
 pip install --require-hashes -r requirements.txt
-ruff format jacaranda tests instalar && ruff check jacaranda tests instalar  # PEP 8 y 257
+ruff format jacaranda tests && ruff check jacaranda tests  # PEP 8 y 257
 bandit -c pyproject.toml -r jacaranda && pip-audit -r requirements.txt
 python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
 
-El flujo `revisar.yml` corre todo eso en cada cambio. El buscador también se
-puede probar a mano: `python -m jacaranda buscar` (en Linux, dentro de
-`xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver los archivos que
-lee la página.
+El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
+están en `tests/test_*.py` (por tema: portales, ubicación, duplicados, lo que
+se publica) y usan avisos reales recortados, con otro nombre de inmobiliaria
+(`tests/datos/avisos.json`); las de la página, en `tests/*.test.js`.
+
+El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
+Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver
+los archivos que lee la página. Para entender por qué dos avisos aparecen
+juntos (o separados), con la base a mano (`JACARANDA_DATA` = su carpeta):
+
+```sh
+python -m jacaranda comparar zo:60147074 https://departamento.mercadolibre.com.ar/MLA-2090591021-...
+```
+
+muestra los datos de cada uno, con quién está agrupado y, para cada par, qué
+coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
+«portales distintos: pueden ser el mismo (puntaje 4.7)»…).
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`

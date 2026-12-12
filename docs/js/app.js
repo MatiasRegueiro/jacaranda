@@ -662,12 +662,13 @@ function renderFilters() {
   const st = S.state;
   const byCount = dim => Object.keys(S.counts[dim] || {}).sort((a, b) => (S.counts[dim][b] || 0) - (S.counts[dim][a] || 0));
   const comunaTitle = c => Object.entries(S.meta.comunas || {}).filter(([, n]) => String(n) === c).map(([b]) => b).join(', ');
-  const mine = myBarrios();
+  const abcName = (a, b) => a.localeCompare(b, 'es');
+  const mine = myBarrios().slice().sort(abcName);
   // El resto de la Ciudad: los barrios sumados a la búsqueda y cualquier otro que aparezca en los avisos
   const resto = [...new Set([...(S.meta.barrios_resto || []), ...byCount('b').filter(b => !mine.includes(b) && !isPartido(b))])].sort((a, b) => a.localeCompare(b, 'es'));
   const gba = S.meta.partidos || [];
   const comunas = DIMS.cm.values;
-  const zonas = byCount('zo').filter(z => !isOfficial(z));  // los barrios oficiales ya están arriba
+  const zonas = byCount('zo').filter(z => !isOfficial(z)).sort(abcName);  // los barrios oficiales ya están arriba
   const anyOn = (...dims) => Object.keys(st.tri).some(k => st.tri[k] && dims.includes(k.slice(0, k.indexOf(':'))));
   const more = (title, on, body, hint) => `<details class="more-b"${on ? ' open' : ''}><summary>${title}</summary>
       ${hint ? `<p class="hint">${hint}</p>` : ''}${body}</details>`;
@@ -1242,7 +1243,6 @@ const streetLayer = () => (S.osmBlocked ? esriLayer('World_Street_Map')
 function initMap() {
   if (!window.L) { $('#map').innerHTML = '<div class="empty" style="margin:20px">El mapa necesita conexión a internet.</div>'; return; }
   S.map = L.map('map', { preferCanvas: true, zoomControl: true }).setView([-34.598, -58.43], 13);
-  const osmAttr = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
   const esri = esriLayer;
   const bases = {
     'Calles': streetLayer(),
@@ -1262,10 +1262,6 @@ function initMap() {
       toast('El mapa de OpenStreetMap no respondió: se muestra el de Esri (podés cambiarlo en Capas)', 6000);
     }
   });
-  if (S.meta.carto_key) {
-    bases['Voyager (CARTO)'] = L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(S.meta.carto_key)}`,
-      { maxZoom: 19, subdomains: 'abcd', attribution: osmAttr + ' &copy; <a href="https://carto.com/">CARTO</a>' });
-  }
   const ml = S.state.mapLayers || {};
   if (ml.base === 'Gris claro') ml.base = 'Gris';  // se llamaba así antes del modo oscuro
   (bases[ml.base] || bases['Calles']).addTo(S.map);

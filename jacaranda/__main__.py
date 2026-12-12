@@ -4,20 +4,23 @@
     python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
     python -m jacaranda programa
     python -m jacaranda publicar CARPETA
-    python -m jacaranda importar CARPETA_DEL_REPO_DE_DATOS
+    python -m jacaranda comparar AVISO [AVISO ...]
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
 la base en GitHub y publica los archivos de la página; «programa» lanza
-la búsqueda automática si toca; «publicar» solo
-los arma en una carpeta; «importar» pasa los perfiles y las marcas de
-la versión de escritorio a archivos del repositorio de datos.
+la búsqueda automática si toca; «publicar» solo los arma en una
+carpeta; «comparar» explica por qué unos avisos se juntan o no (para
+depurar; AVISO es el uid, como zo:60147074, o el link del aviso).
 
 En el flujo, las opciones de «buscar» llegan también por variables de
 entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo.
 """
 
 import argparse
+import itertools
+import json
 import os
+import re
 import sys
 
 from . import (
@@ -35,6 +38,7 @@ from . import (
 )
 from . import common as cm
 from . import db as dbm
+from .dedup import explain
 from .dolar import update_dolar
 from .rebuild import needs_rebuild, rebuild
 
@@ -161,11 +165,60 @@ def cmd_publicar(args):
     return 0
 
 
-def cmd_importar(args):
-    """Pasa perfiles y marcas de la base al repositorio de datos."""
-    n = perfiles.export_from_db(args.repo)
-    print(f"Perfiles pasados: {n}")
-    return 0
+def _uid(con, text):
+    """El uid de un aviso a partir del uid o de su link."""
+    text = text.strip()
+    row = con.execute("SELECT uid FROM listings WHERE uid=? OR url=?", (text, text)).fetchone()
+    if row:
+        return row[0]
+    # el número del link (en Mercado Libre, MLA-12 es el aviso MLA12)
+    for w in sorted(re.findall(r"[0-9a-f]*\d[0-9a-f]*", text), key=len, reverse=True):
+        row = con.execute(
+            "SELECT uid FROM listings WHERE source_id IN (?, ?)", (w, "MLA" + w)
+        ).fetchone()
+        if row:
+            return row[0]
+    return None
+
+
+def cmd_comparar(args):
+    """Muestra los datos de cada aviso y por qué se juntan o no."""
+    con = dbm.connect()
+    try:
+        recs = []
+        for text in args.avisos:
+            uid = _uid(con, text)
+            row = (
+                uid
+                and con.execute(
+                    "SELECT uid, source, active, cluster, norm_json FROM listings WHERE uid=?",
+                    (uid,),
+                ).fetchone()
+            )
+            if not row or not row["norm_json"]:
+                print(f"{text}: no está en la base (o falta normalizarlo).")
+                return 1
+            n = json.loads(row["norm_json"])
+            n["uid"], n["source"] = row["uid"], row["source"]
+            grupo = [
+                r[0]
+                for r in con.execute(
+                    "SELECT uid FROM listings WHERE cluster=? AND uid<>? AND active=1",
+                    (row["cluster"], uid),
+                )
+            ]
+            print(f"{uid} ({'activo' if row['active'] else 'dado de baja'})")
+            for k in ("address", "barrio", "price", "currency", "ambientes", "sup_cubierta"):
+                print(f"  {k}: {n.get(k)}")
+            print(f"  junto con: {', '.join(grupo) or 'ninguno'}")
+            recs.append(n)
+        for a, b in itertools.combinations(recs, 2):
+            print(f"\n{a['uid']} y {b['uid']}:")
+            for line in explain(a, b):
+                print("  " + line)
+        return 0
+    finally:
+        con.close()
 
 
 def main(argv=None):
@@ -201,9 +254,9 @@ def main(argv=None):
     p = sub.add_parser("publicar", help="armar los archivos de la página")
     p.add_argument("carpeta")
     p.set_defaults(fn=cmd_publicar)
-    i = sub.add_parser("importar", help="pasar perfiles y marcas de la base al repo de datos")
-    i.add_argument("repo")
-    i.set_defaults(fn=cmd_importar)
+    c = sub.add_parser("comparar", help="explicar por qué unos avisos se juntan o no")
+    c.add_argument("avisos", nargs="+", metavar="AVISO", help="uid o link del aviso")
+    c.set_defaults(fn=cmd_comparar)
     args = ap.parse_args(argv)
     return args.fn(args)
 

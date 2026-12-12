@@ -1,0 +1,265 @@
+{
+ "zo:59428722": {
+  "source": "zonaprop",
+  "list": {
+   "source": "zonaprop",
+   "id": "59428722",
+   "url": "https://www.zonaprop.com.ar/propiedades/clasificado/veclapin-2-ambientes-con-2-patios-congreso-ideal-inversor-59428722.html",
+   "kind": "PROPERTY",
+   "title": "2 Ambientes con 2 Patios (Congreso) - Ideal Inversor",
+   "generated_title": "Departamento · 39m² · 2 Ambientes",
+   "description": "Oportunidad para inversores. Departamento de 2 ambientes en planta baja. La unidad cuenta con una superficie total de 49, 47 m2, distribuidos en un cómodo living-comedor. con salida al patio principal, dormitorio de excelentes dimensiones, cocina independiente con. muebles bajo mesada y alacenas, y baño completo. Dispone de dos patios, uno de ellos ideal como espacio de expansión y el segundo destinado al. sector de lavadero, con espacio para lavarropas. El departamento se encuentra en muy buen estado de conservación, recientemente pintado y con. los pisos de parquet completamente plastificados en living y dormitorio, aportando calidez y. excelente presentación. Características destacadas: - Planta baja. - 2 ambientes. - 2 patios. - Cocina independiente. - Lavadero. - Pisos de parquet plastificados. - Recién pintado. - Muy buena ventilación. - Rejas de seguridad. - Listo para continuar generando renta. Ideal inversor. Consultanos para más información y coordinar una visita. Corredor responsable: Pablo Emanuel Norte cuciba9371. Las descripciones, medidas y superficies consignadas, incluidos los montos de expensas y tasas son aproximadas y pueden variar de acuerdo a la fecha en la que se obtuvo la información, sólo se muestran a modo orientativo. Los agentes/gestores no ejercen el corretaje inmobiliario. Todas las operaciones inmobiliarias son objeto de intermediación y conclusión por parte del corredor público inmobiliario responsable de la presente publicación.",
+   "price": 69900,
+   "currency": "USD",
+   "expensas": 176000,
+   "expensas_currency": "$",
+   "address": "Combate de Los Pozos 700",
+   "loc_chain": [
+    "Congreso",
+    "Capital Federal",
+    "Argentina"
+   ],
+   "lat": -34.6171026,
+   "lng": -58.39305599999999,
+   "features": [],
+   "flags": [],
+   "photos": [
+    "https://imgar.zonapropcdn.com/avisos/1/00/59/42/87/22/720x532/2060985088.jpg?isFirstImage=true",
+    "https://imgar.zonapropcdn.com/avisos/1/00/59/42/87/22/720x532/2060985086.jpg"
+   ],
+   "publisher": "Norte Inmobiliaria",
+   "reserved": false,
+   "modified_at": "2026-11-13T00:00:00-0500",
+   "ambientes": 2,
+   "dormitorios": 1,
+   "banos": 1,
+   "toilettes": null,
+   "cocheras": null,
+   "sup_total": 49,
+   "sup_cubierta": 39,
+   "antiguedad_raw": "1",
+   "disposicion": "Interno",
+   "orientacion": "E",
+   "luminosidad": "Luminoso"
+  },
+  "detail": {
+   "ok": true,
+   "description": "Oportunidad para inversores. Departamento de 2 ambientes en planta baja.\nLa unidad cuenta con una superficie total de 49,47 m2, distribuidos en un cómodo living-comedor\ncon salida al patio principal, dormitorio de excelentes dimensiones, cocina independiente con\nmuebles bajo mesada y alacenas, y baño completo.\nDispone de dos patios, uno de ellos ideal como espacio de expansión y el segundo destinado al\nsector de lavadero, con espacio para lavarropas.\nEl departamento se encuentra en muy buen estado de conservación, recientemente pintado y con\nlos pisos de parquet completamente plastificados en living y dormitorio, aportando calidez y\nexcelente presentación.\nCaracterísticas destacadas:\n- Planta baja.\n- 2 ambientes.\n- 2 patios.\n- Cocina independiente.\n- Lavadero.\n- Pisos de parquet plastificados.\n- Recién pintado.\n- Muy buena ventilación.\n- Rejas de seguridad.\n- Listo para continuar generando renta.\n\nIdeal inversor\nConsultanos para más información y coordinar una visita.\n\nCorredor responsable: Pablo Emanuel Norte CUCIBA9371. Las descripciones, medidas y superficies consignadas, incluidos los montos de expensas y tasas son aproximadas y pueden variar de acuerdo a la fecha en la que se obtuvo la información, sólo se muestran a modo orientativo.\nLos agentes/gestores no ejercen el corretaje inmobiliario. Todas las operaciones inmobiliarias son objeto de intermediación y conclusión por parte del corredor público inmobiliario responsable de la presente publicación.",
+   "title": "2 Ambientes con 2 Patios (Congreso) - Ideal Inversor",
+   "features": [
+    "Características generales » Apto crédito",
+    "Características generales » Departamentos por piso: 2",
+    "Características generales » Cantidad pisos en edificio: 10",
+    "Características generales » Cantidad plantas: 1",
+    "Características generales » Superficie Semicubierta (m²): 1",
+    "Ambientes » Cocina",
+    "Ambientes » Comedor",
+    "Ambientes » Lavadero",
+    "Ambientes » Patio"
+   ],
+   "flags": [
+    "Apto crédito"
+   ],
+   "lat": -34.6171026,
+   "lng": -58.39305599999999,
+   "address": "Combate de Los Pozos 700",
+   "loc_chain": [
+    "Congreso",
+    "Capital Federal",
+    "Argentina"
+   ],
+   "published_at": "2026-06-20T11:23:01Z",
+   "status": "ONLINE",
+   "reserved": false,
+   "price": 69900,
+   "currency": "USD",
+   "photos": [
+    "https://imgar.zonapropcdn.com/avisos/1/00/59/42/87/22/720x532/2060985088.jpg?isFirstImage=true",
+    "https://imgar.zonapropcdn.com/avisos/1/00/59/42/87/22/720x532/2060985086.jpg"
+   ],
+   "ambientes": 2,
+   "dormitorios": 1,
+   "banos": 1,
+   "toilettes": null,
+   "cocheras": null,
+   "sup_total": 49,
+   "sup_cubierta": 39,
+   "antiguedad_raw": "1",
+   "disposicion": "Interno",
+   "orientacion": "E",
+   "luminosidad": "Luminoso"
+  }
+ },
+ "ar:20436126": {
+  "source": "argenprop",
+  "list": {
+   "source": "argenprop",
+   "id": "20436126",
+   "url": "https://www.argenprop.com/departamento-en-venta-en-congreso-2-ambientes--20436126",
+   "kind": "PROPERTY",
+   "title": "Departamento 2 ambientes - congreso, capital federal",
+   "description": "Excelente ubicacion. Muy buen edificio. Lateral, buena cocina y baño, ademas cuenta con lavadero independiente. Dormitorio con placard. Recien pintado. En muy buen estado. Superficie total uso propio uf: 37 m2 categoría del edificio: muy buena oferta provista por sistema som - codigo: rga1312",
+   "price": 68000,
+   "currency": "USD",
+   "expensas": 65000,
+   "expensas_currency": "ARS",
+   "address": "Avenida Entre Ríos 700, Piso 3, Congreso",
+   "ap_barrio_id": "12",
+   "ap_subbarrio_id": "",
+   "card_features": [
+    "37 m² cubie.",
+    "1 dorm.",
+    "2 ambientes",
+    "Muy Bueno",
+    "Lateral"
+   ],
+   "photos": [
+    "https://www.argenprop.com/static-content/62163402/0f518d3c-e7e7-4e97-9a25-173bc4f97dfc.jpg",
+    "https://www.argenprop.com/static-content/62163402/ec0f6562-e57f-411d-a3cc-a340b02a84b4.jpg"
+   ],
+   "publisher": "PROPIEDADES DEL SUR",
+   "ambientes": 2,
+   "dormitorios": 1,
+   "sup_cubierta": 37
+  },
+  "detail": {
+   "ok": true,
+   "sections": {
+    "Características": [
+     "Cant. Ambientes: 2",
+     "Cant. Dormitorios: 1",
+     "Estado: Muy Bueno",
+     "Disposición: Lateral",
+     "Expensas: $ 65.000"
+    ],
+    "Datos básicos": [
+     "Tipo de operación: Venta",
+     "Precio: USD 68.000"
+    ],
+    "Superficie": [
+     "Sup. Cubierta: 37 m2",
+     "Sup. Total: 37 m2"
+    ]
+   },
+   "main": [
+    {
+     "t": "Departamento",
+     "title": null
+    },
+    {
+     "t": "37 m² Cubierta",
+     "title": "Sup. cubierta"
+    },
+    {
+     "t": "1 dormitorio",
+     "title": "Dormitorios"
+    },
+    {
+     "t": "2 ambientes",
+     "title": "Ambientes"
+    },
+    {
+     "t": "Muy Bueno",
+     "title": "Estado"
+    },
+    {
+     "t": "Lateral",
+     "title": "Disposición"
+    }
+   ],
+   "crumbs": [
+    "Argenprop",
+    "Argenprop",
+    "... Departamento Venta",
+    "...",
+    "Departamento",
+    "Departamento",
+    "Venta",
+    "Venta",
+    "Departamento",
+    "Departamento",
+    "Venta",
+    "Venta",
+    "CABA",
+    "CABA",
+    "Congreso",
+    "Congreso",
+    "Moderno departamento lateral de 2 ambientes en congreso, capital federal"
+   ],
+   "lat": -34.61746,
+   "lng": -58.39154,
+   "description": "EXCELENTE UBICACION. MUY BUEN EDIFICIO. LATERAL, BUENA COCINA Y BAÑO, ADEMAS CUENTA CON LAVADERO INDEPENDIENTE. DORMITORIO CON PLACARD. RECIEN PINTADO. EN MUY BUEN ESTADO.\n Superficie total uso propio UF: 37 m2\n Categoría del edificio: MUY BUENA \n OFERTA PROVISTA POR SISTEMA SOM - CODIGO: RGA1312",
+   "title": "Departamento 2 ambientes - congreso, capital federal",
+   "address": "Avenida Entre Ríos 700, Piso 3",
+   "ld_region": "Congreso",
+   "gallery": [
+    "https://www.argenprop.com/static-content/62163402/0f518d3c-e7e7-4e97-9a25-173bc4f97dfc.jpg",
+    "https://www.argenprop.com/static-content/62163402/ec0f6562-e57f-411d-a3cc-a340b02a84b4.jpg",
+    "https://www.argenprop.com/static-content/62163402/32dfd314-749c-47c3-9339-099b1fe43662.jpg",
+    "https://www.argenprop.com/static-content/62163402/0eacd248-d6a6-4aa0-9d33-af12bafa6c22.jpg",
+    "https://www.argenprop.com/static-content/62163402/e1fe80bc-64ff-42e6-97c5-d7b5a880b853.jpg"
+   ]
+  }
+ },
+ "ca:6aa315a33e6a16a1804ba38d": {
+  "source": "cabaprop",
+  "list": {
+   "source": "cabaprop",
+   "id": "6aa315a33e6a16a1804ba38d",
+   "url": "https://cabaprop.com.ar/propiedad/6aa315a33e6a16a1804ba38d/departamento-2-ambientes-congreso-capital-federal",
+   "kind": "PROPERTY",
+   "title": "DEPARTAMENTO 2 AMBIENTES - CONGRESO, CAPITAL FEDERAL",
+   "description": "EXCELENTE UBICACION. MUY BUEN EDIFICIO. LATERAL, BUENA COCINA Y BAÑO, ADEMAS CUENTA CON LAVADERO INDEPENDIENTE. DORMITORIO CON PLACARD. RECIEN PINTADO. EN MUY BUEN ESTADO.\n\nLiving: 3X3.65 | Cocina: 2X2.34 | Dormitorio: 3X3 | Lavadero: 1.40X1.70\n\n\n\nOFERTA PROVISTA POR TOPINMOBILIARIO.COM - CODIGO: RGA1312",
+   "price": 68000,
+   "currency": "USD",
+   "expensas": 65000,
+   "expensas_currency": "ARS",
+   "address": "ENTRE RIOS 700",
+   "cp_barrio_id": 7,
+   "ambientes": 2,
+   "dormitorios": 1,
+   "banos": 0,
+   "cocheras": 0,
+   "sup_total": 37,
+   "sup_cubierta": 37,
+   "photos": [
+    "https://wsdatos.som.com.ar/Imagenes/Grande/9e/9eafa9dd-3c17-4763-a402-a92aa96bae1c.jpg",
+    "https://wsdatos.som.com.ar/Imagenes/Grande/40/40531c55-3dc8-4864-afbf-f7d148ca420f.jpg"
+   ],
+   "publisher": "PROPIEDADES DEL SUR",
+   "published_at": "2026-09-10T20:40:03.237000Z",
+   "status": "published"
+  },
+  "detail": null
+ },
+ "me:MLA1847954027": {
+  "source": "mercadolibre",
+  "list": {
+   "source": "mercadolibre",
+   "id": "MLA1847954027",
+   "url": "https://departamento.mercadolibre.com.ar/MLA-1847954027-2-ambientes-con-2-patios-congreso-ideal-inversor-_JM",
+   "kind": "PROPERTY",
+   "title": "2 Ambientes Con 2 Patios (congreso) - Ideal Inversor",
+   "description": null,
+   "price": 69900,
+   "currency": "USD",
+   "address": "Combate De Los Pozos 700",
+   "ml_barrio": "Congreso",
+   "ml_loc": [
+    "Combate De Los Pozos 700",
+    "Congreso",
+    "Capital Federal"
+   ],
+   "ambientes": 2,
+   "dormitorios": null,
+   "banos": 1,
+   "sup_cubierta": 39,
+   "sup_total": null,
+   "photos": [
+    "https://http2.mlstatic.com/D_NQ_NP_822621-MLA113554166137_062026-O.webp"
+   ],
+   "publisher": "NORTE INMOBILIARIA"
+  },
+  "detail": null
+ }
+}

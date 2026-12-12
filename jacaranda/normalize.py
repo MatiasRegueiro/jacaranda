@@ -481,7 +481,7 @@ def num(v):
         return None
     if isinstance(v, (int, float)):
         return None if math.isnan(v) else float(v)
-    m = re.search(r"-?\d[\d.,]*", str(v))  # el primer número ("41 m2" -> 41, no 412)
+    m = re.search(r"-?\d[\d.,]*", str(v))  # el primer número ("41 m2" → 41, no 412)
     if not m:
         return None
     t = m.group(0).rstrip(".,")
@@ -561,28 +561,28 @@ def _place_words(name):
     return " ".join(re.sub(r"[^a-z0-9]+", " ", fold(name)).split())
 
 
+_OFFICIAL_EXACT = {_place_words(b): b for b in COMUNA_DE}
+_OFFICIAL_RX = [(re.compile(rf"\b{pref}\b"), b) for pref, b in OFFICIAL_RULES]
+
+
 def official_barrio(name):
     """Barrio oficial de la Ciudad para un nombre del portal.
 
-    Nombre que usa el portal -> barrio oficial de la Ciudad (o None si
+    Nombre que usa el portal → barrio oficial de la Ciudad (o None si
     no se reconoce).
     """
     f = _place_words(name)
     if not f:
         return None
-    for b in COMUNA_DE:
-        if _place_words(b) == f:
-            return b
-    for pref, b in OFFICIAL_RULES:
-        if re.search(rf"\b{pref}\b", f):
-            return b
-    return None
+    if f in _OFFICIAL_EXACT:
+        return _OFFICIAL_EXACT[f]
+    return next((b for rx, b in _OFFICIAL_RX if rx.search(f)), None)
 
 
 # Partidos del Gran Buenos Aires que se buscan y sus localidades (las
 # del municipio). Villa Adelina queda afuera: está repartida entre los
 # dos; ahí manda el punto en el mapa.
-PARTIDOS = {
+LOCALIDADES = {
     "Vicente López": [
         "Vicente López",
         "Olivos",
@@ -601,14 +601,14 @@ SHARED_LOCALITIES = ["Villa Adelina"]  # repartida entre Vicente López y San Is
 def partido_locality(name):
     """Partido y localidad de un nombre del portal.
 
-    "Olivos Maipú/Uzal" -> ("Vicente López", "Olivos"); "Partido de San
-    Isidro" -> ("San Isidro", "San Isidro"); (None, None) si no es de un
+    "Olivos Maipú/Uzal" → ("Vicente López", "Olivos"); "Partido de San
+    Isidro" → ("San Isidro", "San Isidro"); (None, None) si no es de un
     partido que se busca.
     """
     f = _place_words(name).removeprefix("partido de ")
     if not f:
         return None, None
-    for partido, locs in PARTIDOS.items():
+    for partido, locs in LOCALIDADES.items():
         for loc in locs:  # "Florida Oeste" va antes que "Florida"
             lf = _place_words(loc)
             if f == lf or f.startswith(lf + " "):
@@ -712,7 +712,7 @@ def _photos(*lists):
 
 
 # ----------------------------------------------------------------------
-# Extracción por portal -> diccionario base + lista de "textos de
+# Extracción por portal → diccionario base + lista de "textos de
 # características"
 # ----------------------------------------------------------------------
 
@@ -821,7 +821,7 @@ def _from_argenprop(lst, det):
     r["_antig_raw"] = lst.get("antiguedad_raw")
     for t in lst.get("card_features") or []:
         if re.search(r"pozo|construcc", fold(t)):
-            r["_antig_raw"] = t  # "En pozo" / "En construcción" -> estado de obra
+            r["_antig_raw"] = t  # "En pozo" / "En construcción" → estado de obra
         elif not r.get("disposicion") and norm_disposicion(t):
             r["disposicion"] = t
     texts = []
@@ -984,7 +984,7 @@ def _from_mercadolibre(lst, det):
         else:
             r[kk] = num(val)
     if r.get("cocheras") == 0:
-        r["cocheras"] = None  # MercadoLibre pone 0 cuando no se cargó
+        r["cocheras"] = None  # Mercado Libre pone 0 cuando no se cargó
     if r.get("dormitorios") == 0 and (r.get("ambientes") or 0) > 1:
         r["dormitorios"] = None
     r["disposicion"] = norm_disposicion(r.get("disposicion"))
@@ -1437,11 +1437,9 @@ _FROM = {
 }
 
 
-def normalize(source, lst, det, dolar=None):
-    """Ficha normalizada de un aviso, juntando listado y ficha."""
-    lst = lst or {}
-    r, texts = _FROM[source](lst, det or {})
-    for k in ("title", "description", "address", "publisher"):  # "56 m&sup2;" -> "56 m²"
+def _clean_texts(r):
+    """Título, descripción, dirección e inmobiliaria, sin HTML."""
+    for k in ("title", "description", "address", "publisher"):  # "56 m&sup2;" → "56 m²"
         v = r.get(k)
         for _ in range(2):
             if isinstance(v, str) and "&" in v:
@@ -1451,21 +1449,12 @@ def normalize(source, lst, det, dolar=None):
         r[k] = v
     r["description"] = plain_text(r.get("description"))
 
-    desc_f = fold(r.get("description"))
-    title_f = fold(r.get("title"))
 
-    set_price(r, title_f, desc_f, dolar)
-    r["estado_venta"] = detect_estado_venta(title_f, desc_f, r.pop("reserved", False))
-    r["alquiler"] = bool(
-        re.search(r"\b(en alquiler|se alquila|alquilo|para alquilar ya)\b", title_f)
-    )
-    r["expensas_ars"] = num(r.get("expensas_ars"))
-    # (menos de $ 1.000 no son expensas: "$ 1" es un dato de relleno)
-    if r.get("expensas_ars") is not None and r["expensas_ars"] < 1000:
-        r["expensas_ars"] = None
+def _set_place(r):
+    """Barrio, zona y comuna que dice el portal.
 
-    # Barrio: el oficial se recalcula por coordenadas al reconstruir;
-    # acá queda el que dice el portal
+    El barrio oficial se recalcula por coordenadas al reconstruir.
+    """
     barrio_raw, sub_raw = r.pop("_barrio_raw", None), r.pop("_sub_raw", None)
     gba = r.pop("_gba", None)  # el portal dice Gran Buenos Aires (None: no se sabe)
     if sub_raw and barrio_raw and fold(sub_raw) == fold(barrio_raw):
@@ -1487,7 +1476,9 @@ def normalize(source, lst, det, dolar=None):
         r["barrio"] = None if gba else official_barrio(sub_raw) or official_barrio(barrio_raw)
     r["comuna"] = COMUNA_DE.get(r["barrio"])
 
-    # Números enteros
+
+def _set_sizes(r, title_f, desc_f):
+    """Ambientes, dormitorios, baños y superficies."""
     for k in ("ambientes", "dormitorios", "banos", "toilettes", "cocheras"):
         r[k] = intval(r.get(k))
     for k in ("sup_total", "sup_cubierta"):
@@ -1500,17 +1491,25 @@ def normalize(source, lst, det, dolar=None):
     if r.get("ambientes") is None:
         # el título primero; en la descripción, no una lista de las
         # unidades del edificio ("departamentos de 1, 2 o 3 ambientes")
-        m = re.search(r"\b(\d)\s*amb", title_f)
+        m = re.search(r"\b([1-9])\s*amb", title_f)
         if m:
             r["ambientes"] = int(m.group(1))
         elif re.search(r"monoambiente", title_f):
             r["ambientes"] = 1
         elif m := re.search(
-            r"(?<![\d,] )(?<![\d,])(?<!\b[oy] )\b(\d)\s*amb(ientes)?\b", desc_f[:400]
+            r"(?<![\d,] )(?<![\d,])(?<!\b[oy] )\b([1-9])\s*amb(ientes)?\b", desc_f[:400]
         ):
             r["ambientes"] = int(m.group(1))
+    # 0 es un dato sin cargar: todo departamento tiene baño y, con dos
+    # ambientes o más, algún dormitorio
+    if r.get("banos") == 0:
+        r["banos"] = None
+    if r.get("dormitorios") == 0 and (r.get("ambientes") or 0) >= 2:
+        r["dormitorios"] = None
 
-    # Antigüedad / estado de obra
+
+def _set_age(r, title_f, desc_f):
+    """Antigüedad, estado de la obra, posesión y tipo de depto."""
     antig, estado_ant = parse_antiguedad(r.pop("_antig_raw", None))
     r["antiguedad_desc"] = False
     if antig is None:
@@ -1545,16 +1544,17 @@ def normalize(source, lst, det, dolar=None):
     r["subtipo"] = detect_subtipo(r.pop("_tipo_unidad", None), title_f, desc_f, r.get("ambientes"))
     r.pop("_kind", None)
 
-    # Disposición / orientación desde la descripción si faltan
+
+def _set_layout(r, title_f, desc_f):
+    """Disposición y orientación (si faltan, de la descripción)."""
     r["disposicion_desc"] = False
+    text = desc_f + " " + title_f
     if not r.get("disposicion"):
-        if re.search(r"contra ?frente", desc_f + " " + title_f):
+        if re.search(r"contra ?frente", text):
             r["disposicion"] = "Contrafrente"
-        elif re.search(r"\b(al|a la) frente\b|\bfrente a la calle\b", desc_f + " " + title_f):
+        elif re.search(r"\b(al|a la) frente\b|\bfrente a la calle\b", text):
             r["disposicion"] = "Frente"
-        elif re.search(
-            r"\b(interno|unidad interna|departamento interno)\b", desc_f + " " + title_f
-        ):
+        elif re.search(r"\b(interno|unidad interna|departamento interno)\b", text):
             r["disposicion"] = "Interno"
         if r.get("disposicion"):
             r["disposicion_desc"] = True
@@ -1567,7 +1567,9 @@ def normalize(source, lst, det, dolar=None):
         if m:
             r["orientacion"] = norm_orientacion(m.group(1))
 
-    # Características
+
+def _set_features(r, texts, title_f, desc_f):
+    """Características (balcón, cochera, luminoso…)."""
     feats = detect_features(texts, desc_f, title_f)
     lum = r.pop("_lum", None)
     if lum is True:
@@ -1595,13 +1597,36 @@ def normalize(source, lst, det, dolar=None):
     if re.search(r"sin cochera", desc_f) and feats.get("cochera") != 1:
         feats["cochera"] = -1
     r["features"] = feats
+    r["raw_features"] = sorted({t for t in texts if t})[:80]
 
-    # Precio por m2
+
+def normalize(source, lst, det, dolar=None):
+    """Ficha normalizada de un aviso, juntando listado y ficha."""
+    r, texts = _FROM[source](lst or {}, det or {})
+    _clean_texts(r)
+    desc_f = fold(r.get("description"))
+    title_f = fold(r.get("title"))
+
+    set_price(r, title_f, desc_f, dolar)
+    r["estado_venta"] = detect_estado_venta(title_f, desc_f, r.pop("reserved", False))
+    r["alquiler"] = bool(
+        re.search(r"\b(en alquiler|se alquila|alquilo|para alquilar ya)\b", title_f)
+    )
+    r["expensas_ars"] = num(r.get("expensas_ars"))
+    # (menos de $ 1.000 no son expensas: "$ 1" es un dato de relleno)
+    if r.get("expensas_ars") is not None and r["expensas_ars"] < 1000:
+        r["expensas_ars"] = None
+
+    _set_place(r)
+    _set_sizes(r, title_f, desc_f)
+    _set_age(r, title_f, desc_f)
+    _set_layout(r, title_f, desc_f)
+    _set_features(r, texts, title_f, desc_f)
+
+    # precio por m² (si es solo el anticipo, el m² no dice nada)
     sup = r.get("sup_cubierta") or r.get("sup_total")
-    # solo el anticipo: el m2 no dice nada
     sin_total = r.get("anticipo_usd") and r["price_usd"] == r["anticipo_usd"]
     r["usd_m2"] = (
         round(r["price_usd"] / sup) if r.get("price_usd") and sup and not sin_total else None
     )
-    r["raw_features"] = sorted({t for t in texts if t})[:80]
     return r
