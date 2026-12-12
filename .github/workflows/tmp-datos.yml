@@ -1,0 +1,36 @@
+# Temporal: baja los datos del entorno para probar el procesamiento (se borra después)
+name: Datos del entorno (temporal)
+on:
+  push:
+    branches: [tmp-datos-entorno]
+permissions:
+  contents: read
+jobs:
+  bajar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bajar
+        run: |
+          set -x
+          mkdir d && cd d
+          B=https://cdn.buenosaires.gob.ar/datosabiertos/datasets
+          curl -fsSL -o subte.csv $B/sbase/subte-estaciones/estaciones_de_subte.csv
+          curl -fsSL -o premetro.geojson $B/sbase/premetro/estaciones_de_premetro.geojson
+          curl -fsSL -o metrobus.csv $B/transporte-y-obras-publicas/metrobus/estaciones-de-metrobus.csv
+          curl -fsSL -o trenes.csv $B/transporte-y-obras-publicas/estaciones-ferrocarril/estaciones_ferroviarias.csv
+          curl -fsSL -o verdes.csv $B/secretaria-de-desarrollo-urbano/espacios-verdes/espacio_verde_publico.csv
+          curl -fsSL -o escuelas.csv $B/ministerio-de-educacion/establecimientos-educativos/establecimientos_educativos.csv
+          curl -fsSL -o escuelas.xlsx $B/ministerio-de-educacion/establecimientos-educativos/establecimientos_educativos.xlsx
+          curl -fsSL -o delitos_2025.csv $B/ministerio-de-justicia-y-seguridad/delitos/delitos_2025.csv
+          curl -fsSL -o arbolado.csv $B/atencion-ciudadana/arbolado-publico-lineal/arbolado-publico-lineal-2017-2018.csv
+          curl -fsSL -o arbolado_ev.csv $B/ministerio-de-espacio-publico-e-higiene-urbana/arbolado-espacios-verdes/arbolado-en-espacios-verdes.csv
+          curl -fsSL -o pba.json "https://catalogo.datos.gba.gob.ar/api/3/action/package_show?id=establecimientos-educativos"
+          U=$(jq -r '.result.resources[] | select(.format=="CSV") | .url' pba.json | head -1)
+          curl -fsSL -o escuelas_pba.csv "$U" || true
+          curl -fsSI $B/ministerio-de-justicia-y-seguridad/delitos/delitos_2026.csv > delitos_2026.head || true
+          ls -la
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: datos
+          path: d
+          retention-days: 1
