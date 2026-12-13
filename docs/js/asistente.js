@@ -59,12 +59,12 @@ const WIZ_STEPS = [
   {
     id: 'entorno', title: '¿Y el entorno?',
     lead: 'Lo que querés tener cerca y lo que preferís evitar, con mapas oficiales.',
-    body: () => `${sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, S.state.cercaR)}
-        <div class="chips">${['tp', 'es', 'pv'].flatMap(d => DIMS[d].values.map(v => chip(`${d}:${v}`, DIMS[d].fmt(v), S.counts[d]?.[v] || 0))).join('')}</div>`)}
+    body: () => `${S.ent?.estaciones?.length ? sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, S.state.cercaR)}
+        <div class="chips">${['tp', 'es', 'pv'].flatMap(d => DIMS[d].values.map(v => chip(`${d}:${v}`, DIMS[d].fmt(v), S.counts[d]?.[v] || 0))).join('')}</div>`) : ''}
       <label class="toggle big"><input type="checkbox" data-bool="avoidFlood"${S.state.avoidFlood ? ' checked' : ''}> Evitar zonas inundables</label>
       <label class="toggle big"><input type="checkbox" data-bool="noBoliche"${S.state.noBoliche ? ' checked' : ''}> Sin boliches a menos de 300 m</label>
       ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, S.state.maxNoise || 0))}
-      ${sub('Robos y hurtos denunciados', radios('maxCrime', CRIME_OPTS, S.state.maxCrime || 0))}`,
+      ${S.meta.delitos_anio ? sub('Robos y hurtos denunciados', radios('maxCrime', CRIME_OPTS, S.state.maxCrime || 0)) : ''}`,
   },
   {
     id: 'fin', title: 'Listo',

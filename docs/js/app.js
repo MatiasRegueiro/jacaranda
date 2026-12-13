@@ -602,10 +602,10 @@ const JACA_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" class="jaca-i">'
 function envSection(x) {
   if (!hasSpot(x)) return '';
   const rows = [];
-  const tr = transitList(x), sc = schoolList(x);
-  rows.push(['Transporte', tr.length ? tr.join('<br>') : 'Ni subte, ni tren, ni Metrobús a menos de 1 km']);
-  if (!isPartido(x.b)) rows.push(['Plaza o parque', greenText(x)]);
-  rows.push(['Escuelas', sc.length ? sc.join('<br>') : 'Ninguna a menos de 1 km']);
+  const tr = transitList(x), sc = schoolList(x), has = k => !!S.ent?.[k]?.length;  // sin datos todavía, ni se dice
+  if (has('estaciones')) rows.push(['Transporte', tr.length ? tr.join('<br>') : 'Ni subte, ni tren, ni Metrobús a menos de 1 km']);
+  if (has('verdes') && !isPartido(x.b)) rows.push(['Plaza o parque', greenText(x)]);
+  if (has('escuelas')) rows.push(['Escuelas', sc.length ? sc.join('<br>') : 'Ninguna a menos de 1 km']);
   if (isPartido(x.b)) {
     return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
       <p class="hint">Plazas, ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
@@ -782,15 +782,15 @@ function renderFilters() {
       sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`);
 
   h += group('entorno', 'Entorno', `
-    ${sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, st.cercaR)}
+    ${S.ent?.estaciones?.length ? sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, st.cercaR)}
       <div class="near-k"><span>Transporte</span>${dimChips('tp')}</div>
       <div class="near-k"><span>Escuela</span>${dimChips('es')}</div>
-      <div class="near-k"><span>Verde</span>${dimChips('pv')}</div>`)}
+      <div class="near-k"><span>Verde</span>${dimChips('pv')}</div>`) : ''}
     ${toggle('avoidFlood', 'Evitar zonas inundables')}
     ${toggle('noBoliche', 'Sin boliches a menos de 300 m')}
     ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
-    ${sub(`Robos y hurtos denunciados${S.meta.delitos_anio ? ` (${S.meta.delitos_anio})` : ''}`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
-      'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.')}
+    ${S.meta.delitos_anio ? sub(`Robos y hurtos denunciados (${S.meta.delitos_anio})`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
+      'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.') : ''}
     <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`);
 
   h += group('pub', 'Publicación y portales', `
@@ -2624,9 +2624,9 @@ function compareHTML() {
     ['Cochera', null, x => (cocheras(x) ? 'Sí' : cocheras(x) === 0 ? 'No' : null)],
     ['Datos para revisar', null, x => (x._q.length ? `<span class="no" title="${esc(x._q.join('\n'))}">${x._q.length === 1 ? '1 dato' : x._q.length + ' datos'}</span>` : 'Ninguno')],
     ['Estado', null, x => (x.ev ? `<span class="no">${esc(x.ev)}</span>` : 'Disponible')],
-    ['Subte o tren', x => nearRail(x)?.[1], x => { const t = nearRail(x); return t ? `${esc(lineName(station(t[0])))}, ${fmtDist(t[1])}` : hasSpot(x) ? 'Más de 1 km' : null; }, true],
-    ['Plaza o parque', x => x.pv?.[1], x => (x.pv ? fmtDist(x.pv[1]) : hasSpot(x) && !isPartido(x.b) ? 'Más de 1 km' : null), true],
-    ['Escuela primaria', x => x.es?.p?.[1], x => (x.es?.p ? fmtDist(x.es.p[1]) : hasSpot(x) ? 'Más de 1 km' : null), true],
+    ['Subte o tren', x => nearRail(x)?.[1], x => { const t = nearRail(x); return t ? `${esc(lineName(station(t[0])))}, ${fmtDist(t[1])}` : hasSpot(x) && S.ent?.estaciones?.length ? 'Más de 1 km' : null; }, true],
+    ['Plaza o parque', x => x.pv?.[1], x => (x.pv ? fmtDist(x.pv[1]) : hasSpot(x) && !isPartido(x.b) && S.ent?.verdes?.length ? 'Más de 1 km' : null), true],
+    ['Escuela primaria', x => x.es?.p?.[1], x => (x.es?.p ? fmtDist(x.es.p[1]) : hasSpot(x) && S.ent?.escuelas?.length ? 'Más de 1 km' : null), true],
     ['Robos y hurtos', x => x.dl?.[1], x => (x.dl ? `${crimeWord(x.dl[1])} de la Ciudad` : null), true],
     ['Ruido de día', x => dayDb(x), x => (dayDb(x) ? noiseBand(dayDb(x)) : null), true],
     ['Ruido de noche', x => x.rn, x => (x.rn ? noiseBand(x.rn) : null), true],
