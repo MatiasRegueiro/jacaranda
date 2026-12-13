@@ -182,7 +182,8 @@ export class Datos {
       completa: { ultima: null, cada: 1 },
       vacio: true,
     };
-    return { ...base, precio_max: ajustes.contenido.precio_max_usd ?? base.precio_max ?? null };
+    const { precio_max_usd: max, precio_min_usd: min } = ajustes.contenido;
+    return { ...base, precio_max: max ?? base.precio_max ?? null, precio_min: min ?? base.precio_min ?? null };
   }
 
   async lista() {
@@ -393,10 +394,13 @@ export class Datos {
     }
   }
 
-  /** Cambia el tope de precio de "Buscar novedades". */
-  async guardarTope(tope) {
+  /** Cambia el rango de precios de "Buscar novedades" (minimo: null o 0 para no tener piso). */
+  async guardarRango(minimo, maximo) {
     const { contenido, sha } = await this.#ajustes();
-    await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, precio_max_usd: tope }, sha, "Tope de precio");
+    const nuevo = { ...contenido, precio_max_usd: maximo };
+    if (minimo) nuevo.precio_min_usd = minimo;
+    else delete nuevo.precio_min_usd;
+    await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, "Rango de precios");
   }
 
   /** Búsqueda automática: { supported, enabled, hora } (hora de Buenos Aires). */

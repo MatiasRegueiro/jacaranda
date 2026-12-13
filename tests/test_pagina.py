@@ -15,8 +15,8 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from jacaranda import common, geo, lista, publicar
 from jacaranda import db as dbm
-from jacaranda import geo, lista, publicar
 from jacaranda.__main__ import main
 from jacaranda.normalize import normalize
 from jacaranda.rebuild import NORM_VERSION, rebuild
@@ -164,6 +164,27 @@ class FichasParaBajarTest(unittest.TestCase):
         con.execute("UPDATE listings SET cluster=uid")
         plan, _ = dbm.details_plan(con, "cabaprop")
         self.assertEqual(len(plan), 1)
+
+
+class RangoDePreciosTest(unittest.TestCase):
+    """El rango de precios de la búsqueda (Ajustes en la página)."""
+
+    def config(self, ajustes):
+        """config.json con estos ajustes encima."""
+        with mock.patch.object(common, "settings", return_value=ajustes):
+            return common.load_config()
+
+    def test_rango(self):
+        """Mínimo y máximo de los ajustes."""
+        cfg = self.config({"precio_min_usd": 55000, "precio_max_usd": 115000})
+        self.assertEqual((cfg["precio_min_usd"], cfg["precio_max_usd"]), (55000, 115000))
+
+    def test_sin_minimo_o_raro(self):
+        """Sin mínimo, o uno sin sentido: desde el más barato."""
+        self.assertEqual(self.config({"precio_max_usd": 115000})["precio_min_usd"], 0)
+        cfg = self.config({"precio_min_usd": 120000, "precio_max_usd": 115000})
+        self.assertEqual((cfg["precio_min_usd"], cfg["precio_max_usd"]), (0, 115000))
+        self.assertEqual(self.config({"precio_min_usd": "55000"})["precio_min_usd"], 0)
 
 
 class CompararTest(unittest.TestCase):

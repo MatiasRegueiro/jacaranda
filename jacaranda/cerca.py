@@ -56,7 +56,7 @@ def in_area(lng, lat):
     return AREA[0] <= lng <= AREA[2] and AREA[1] <= lat <= AREA[3]
 
 
-_SMALL = {"de", "del", "la", "las", "los", "el", "y"}
+_SMALL = {"de", "del", "la", "las", "los", "el", "en", "y"}
 _WORD = re.compile(r"[^\W\d_º°ª]+")
 
 

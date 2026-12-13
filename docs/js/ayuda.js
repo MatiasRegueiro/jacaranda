@@ -38,7 +38,7 @@ const helpUso = () => `
     <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
     <p>Cada sección de los filtros se pliega y se despliega tocando su título. Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar” saca todos los filtros, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
-    <p><b>✦ Asistente</b> (arriba de los filtros) arma la búsqueda en pocos pasos: precio, barrios, tamaño, antigüedad, lo que tiene que tener y el entorno. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
+    <p><b>✦ Asistente</b> (arriba de los filtros) arma la búsqueda paso a paso, en el mismo orden que el panel: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora para volver a ellos con un clic después de probar otras cosas.</p>
     <h3>Cuando un aviso no informa un dato</h3>
     <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. En el detalle de cada departamento, lo que falta figura como “Sin dato”.</p>
@@ -87,7 +87,7 @@ function helpMarcas() {
 
 const helpNovedades = () => `
     <h3>Cómo busca</h3>
-    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, hasta el precio que elegiste en <b>Ajustes</b>. Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
+    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))} (Cabaprop es solo de la Ciudad)` : ''}, en el rango de precios que elegiste en <b>Ajustes</b> (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
     <p>Si un portal pide confirmar que no sos un robot, en la PC de casa aparece la ventana de Chrome para tildar la casilla; si nadie la tilda, ese portal queda para la próxima búsqueda.</p>
     <p>Para ir rápido y que los portales no frenen las consultas, en Zonaprop y Argenprop lee cada listado solo hasta donde empiezan los avisos que ya conoce. Primero baja las fichas de los avisos nuevos; las de los departamentos que ya tienen ficha en otro portal las completa de a poco, en cada búsqueda.</p>
     <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o se haya publicado varias veces en el mismo (abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”).</p>
@@ -708,7 +708,7 @@ const TOUR = [
   { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para ver todas las fotos, anotar cosas y ver el historial de precio.' },
   { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
   { sel: '.gutter[data-gutter=map]', alt: '.gutter[data-gutter=filters]', title: 'Paneles a tu medida', text: 'Arrastrá los bordes entre los filtros, la lista y el mapa para hacerlos más anchos o más angostos. La flecha junto a “Filtros” los oculta para ganar lugar.' },
-  { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el precio máximo que busca.' },
+  { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el rango de precios que busca.' },
   { sel: '#helpBtn', title: 'Ayuda', text: 'Acá está todo esto y más: precio del m² por barrio, la calculadora de gastos de compra, orientación y luz, y qué revisar antes de comprar. La luna de al lado pasa a modo oscuro.' },
 ];
 

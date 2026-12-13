@@ -328,6 +328,7 @@ class Portal:
         self.cool = int(o["espera_si_frena_seg"])
         self.page = None
         self.prev_cap = None
+        self.prev_floor = None
         self.start_url = START[src]
         self.blocks = 0
         self.calm_since = time.monotonic()  # último freno (o inicio)
@@ -510,15 +511,16 @@ class Portal:
         fresh = 0
         with dbm.tx(self.con):
             for it in items:
-                # Si se subió el tope de precio, lo que queda entre el
-                # tope viejo y el nuevo ya estaba publicado: no es
-                # "nuevo"
-                above = (
-                    self.prev_cap
-                    and str(it.get("currency") or "").upper() in ("USD", "U$S", "US$", "U$D")
-                    and (it.get("price") or 0) > self.prev_cap
+                # Si se agrandó el rango de precios (tope más alto o
+                # piso más bajo), lo que entra ya estaba publicado: no
+                # es "nuevo"
+                usd = str(it.get("currency") or "").upper() in ("USD", "U$S", "US$", "U$D")
+                price = it.get("price") or 0
+                outside = usd and (
+                    (self.prev_cap and price > self.prev_cap)
+                    or (self.prev_floor and 0 < price < self.prev_floor)
                 )
-                r = dbm.upsert_list_item(self.con, self.run_id, it, baseline or above, seg)
+                r = dbm.upsert_list_item(self.con, self.run_id, it, baseline or outside, seg)
                 if r in ("nuevo", "base"):
                     fresh += 1
                 if r == "revisar":
@@ -536,8 +538,11 @@ class Portal:
     async def run_list(self):
         """Recorre los listados de todos los barrios."""
         pmax = int(self.cfg["precio_max_usd"])
+        pmin = int(self.cfg.get("precio_min_usd") or 0)
         cap = dbm.meta_get(self.con, f"tope_{self.src}")
         self.prev_cap = int(cap) if cap and int(cap) < pmax else None
+        floor = dbm.meta_get(self.con, f"piso_{self.src}")
+        self.prev_floor = int(floor) if floor and int(floor) > pmin else None
         # Una búsqueda por barrio y por cada zona extra del portal.
         # "key" identifica la búsqueda: la primera vez que se recorre,
         # lo que trae no cuenta como "nuevo" (ya estaba publicado antes
@@ -547,7 +552,7 @@ class Portal:
                 "barrio": b,
                 "code": code,
                 "zona": zona,
-                "lo": None,
+                "lo": pmin or None,
                 "hi": pmax,
                 "key": b["nombre"] if not zona else f"{b['nombre']} · {zona}",
             }
@@ -573,7 +578,7 @@ class Portal:
             b = seg["barrio"]
             rng = (
                 f" (USD {seg['lo']:,} a {seg['hi']:,})"
-                if seg["lo"]
+                if seg["lo"] and (seg["lo"] > pmin or seg["hi"] < pmax)
                 else (f" (hasta USD {seg['hi']:,})" if seg["hi"] < pmax else "")
             )
             name = (
@@ -710,8 +715,9 @@ class Portal:
             and len(seen) + skipped >= 0.9 * totals
         )
         dbm.meta_set(self.con, f"barrios_{self.src}", sorted(known | done_names))
-        if not incomplete and not self.quick:  # recorrida completa con este tope
+        if not incomplete and not self.quick:  # recorrida completa con este rango
             dbm.meta_set(self.con, f"tope_{self.src}", pmax)
+            dbm.meta_set(self.con, f"piso_{self.src}", pmin)
         with dbm.tx(self.con):
             self.con.execute(
                 "INSERT OR REPLACE INTO source_runs(run, source, complete, seen, total, new) "

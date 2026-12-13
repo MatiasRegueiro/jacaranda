@@ -114,6 +114,10 @@ def load_config():
     lo, hi = PRICE_CAP_RANGE
     if isinstance(cap, int) and lo <= cap <= hi:
         cfg["precio_max_usd"] = cap
+    # piso opcional: para buscar en un rango (de 55.000 a 115.000)
+    floor = extra.get("precio_min_usd")
+    ok = isinstance(floor, int) and 0 <= floor < cfg["precio_max_usd"]
+    cfg["precio_min_usd"] = floor if ok else int(cfg.get("precio_min_usd") or 0)
     portals = extra.get("portales")
     if isinstance(portals, dict):
         cfg["portales"] = {s: bool(portals.get(s, True)) for s in SOURCES}

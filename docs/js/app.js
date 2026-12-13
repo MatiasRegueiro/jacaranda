@@ -730,86 +730,154 @@ const NOISE_OPTS = [[0, 'Sin límite'], [75, 'Sin avenidas (menos de 75 dBA)'], 
 const PUB_OPTS = [[0, 'Cualquier fecha'], [1, 'Hoy o ayer'], [7, 'Última semana'], [15, 'Últimos 15 días'], [30, 'Último mes'], [45, 'Últimos 45 días']];
 const MARK_OPTS = [['all', 'Todos'], ['visited', 'Los que visité'], ['contacted', 'Los que contacté'], ['note', 'Con nota'], ['discard', 'Los descartados']];
 
-function renderFilters() {
-  const st = S.state;
-  const byCount = dim => Object.keys(S.counts[dim] || {}).sort((a, b) => (S.counts[dim][b] || 0) - (S.counts[dim][a] || 0));
-  const comunaTitle = c => Object.entries(S.meta.comunas || {}).filter(([, n]) => String(n) === c).map(([b]) => b).join(', ');
-  const abcName = (a, b) => a.localeCompare(b, 'es');
-  const mine = myBarrios().slice().sort(abcName);
-  // El resto de la Ciudad: los barrios sumados a la búsqueda y cualquier otro que aparezca en los avisos
-  const resto = [...new Set([...(S.meta.barrios_resto || []), ...byCount('b').filter(b => !mine.includes(b) && !isPartido(b))])].sort((a, b) => a.localeCompare(b, 'es'));
-  const gba = S.meta.partidos || [];
-  const comunas = DIMS.cm.values;
-  const zonas = byCount('zo').filter(z => !isOfficial(z)).sort(abcName);  // los barrios oficiales ya están arriba
-  const anyOn = (...dims) => Object.keys(st.tri).some(k => st.tri[k] && dims.includes(k.slice(0, k.indexOf(':'))));
-  const more = (title, on, body, hint) => `<details class="more-b"${on ? ' open' : ''}><summary>${title}</summary>
-      ${hint ? `<p class="hint">${hint}</p>` : ''}${body}</details>`;
-  const chips = list => `<div class="chips">${list.join('')}</div>`;
-  // Sin las opciones que no tiene ningún aviso (si todavía no hay avisos, se muestran todas)
-  const nonZero = dim => (S.items.length ? DIMS[dim].values.filter(v => S.counts[dim]?.[v] || st.tri[`${dim}:${v}`]) : DIMS[dim].values);
-  const toggle = (key, label) => `<label class="toggle"><input type="checkbox" data-bool="${key}"${st[key] ? ' checked' : ''}> ${label}</label>`;
-  const fchips = list => chips(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0)));
+// Piezas de los filtros que usan el panel y el asistente
+const SHOW_OPTS = [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']];
+const chipRow = list => `<div class="chips">${list.join('')}</div>`;
+const moreBox = (title, on, body, hint) => `<details class="more-b"${on ? ' open' : ''}><summary>${title}</summary>
+    ${hint ? `<p class="hint">${hint}</p>` : ''}${body}</details>`;
+const boolToggle = (key, label) => `<label class="toggle"><input type="checkbox" data-bool="${key}"${S.state[key] ? ' checked' : ''}> ${label}</label>`;
+// ¿Hay algo elegido en estas dimensiones?
+const triOn = (...dims) => Object.keys(S.state.tri).some(k => S.state.tri[k] && dims.includes(k.slice(0, k.indexOf(':'))));
+const byCount = dim => Object.keys(S.counts[dim] || {}).sort((a, b) => (S.counts[dim][b] || 0) - (S.counts[dim][a] || 0));
+const abcName = (a, b) => a.localeCompare(b, 'es');
+// Sin las opciones que no tiene ningún aviso (si todavía no hay avisos, se muestran todas)
+const nonZero = dim => (S.items.length ? DIMS[dim].values.filter(v => S.counts[dim]?.[v] || S.state.tri[`${dim}:${v}`]) : DIMS[dim].values);
+// El resto de la Ciudad: los barrios sumados a la búsqueda y cualquier otro que aparezca en los avisos
+function otherBarrios() {
+  const mine = myBarrios();
+  return [...new Set([...(S.meta.barrios_resto || []), ...byCount('b').filter(b => !mine.includes(b) && !isPartido(b))])].sort(abcName);
+}
+const comunaTitle = c => Object.entries(S.meta.comunas || {}).filter(([, n]) => String(n) === c).map(([b]) => b).join(', ');
+const otherZones = () => byCount('zo').filter(z => !isOfficial(z)).sort(abcName);  // los barrios oficiales ya están arriba
+const zonesHint = () => `Como la nombra el portal: Barrio Norte, Palermo Soho, Las Cañitas${(S.meta.partidos || []).length ? ', Olivos, Martínez' : ', Almagro Norte'}…`;
+// Las características, en orden alfabético para encontrarlas fácil: las más buscadas a la vista y el resto aparte
+function featLists() {
+  const abc = list => list.slice().sort((a, b) => abcName(a.label, b.label));
+  return { top: abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean)), rest: abc(S.meta.features.filter(f => !TOP_FEATS.includes(f.key))) };
+}
+const featChips = list => chipRow(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0)));
 
-  let h = group('precio', 'Precio y gastos', `
+// Las secciones del panel, en orden. El asistente pregunta por las mismas, en el mismo orden.
+const FILTER_GROUPS = [['precio', 'Precio y gastos'], ['barrios', 'Ubicación'], ['tamano', 'Tamaño'], ['antig', 'Antigüedad'],
+  ['caract', 'Características'], ['entorno', 'Entorno'], ['pub', 'Publicación y portales'], ['avanzado', 'Mis marcas y otras opciones']];
+
+const GROUP_BODY = {
+  precio: () => `
     ${sub('Precio (USD)', rangeInputs('price'))}
     <div class="row2">${sub('Expensas hasta ($)', numInput('expmax', 'Ej: 150.000'))}${sub('USD por m², hasta', numInput('m2max', 'Ej: 2.500'))}</div>
-    ${sub('Avisos sin precio (“a consultar” o solo el anticipo)', radios('noPrice', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.noPrice))}`);
+    ${sub('Avisos sin precio (“a consultar” o solo el anticipo)', radios('noPrice', SHOW_OPTS, S.state.noPrice))}`,
 
-  h += group('barrios', 'Ubicación', `
-    ${chips(mine.map(barrioChip))}
-    ${more(`Más barrios de la Ciudad (${resto.length})`, resto.some(b => st.tri[barrioKey(b)]), chips(resto.map(barrioChip)))}
-    ${gba.length ? sub('Gran Buenos Aires', chips(gba.map(barrioChip))) : ''}
-    ${more(`Comunas (${comunas.length})`, anyOn('cm'), chips(comunas.map(v => chip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))}
-    ${zonas.length ? more(`Zona según el aviso (${zonas.length})`, zonas.some(z => st.tri['zo:' + z]), chips(zonas.map(z => chip('zo:' + z, z, S.counts.zo[z]))),
-      `Como la nombra el portal: Barrio Norte, Palermo Soho, Las Cañitas${gba.length ? ', Olivos, Martínez' : ', Almagro Norte'}…`) : ''}
-    ${sub('Cerca de una dirección o lugar', nearHTML())}`);
+  barrios: () => {
+    const st = S.state, resto = otherBarrios(), gba = S.meta.partidos || [], comunas = DIMS.cm.values, zonas = otherZones();
+    return `
+    ${chipRow(myBarrios().slice().sort(abcName).map(barrioChip))}
+    ${moreBox(`Más barrios de la Ciudad (${resto.length})`, resto.some(b => st.tri[barrioKey(b)]), chipRow(resto.map(barrioChip)))}
+    ${gba.length ? sub('Gran Buenos Aires', chipRow(gba.map(barrioChip))) : ''}
+    ${moreBox(`Comunas (${comunas.length})`, triOn('cm'), chipRow(comunas.map(v => chip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))}
+    ${zonas.length ? moreBox(`Zona según el aviso (${zonas.length})`, zonas.some(z => st.tri['zo:' + z]), chipRow(zonas.map(z => chip('zo:' + z, z, S.counts.zo[z]))), zonesHint()) : ''}
+    ${sub('Cerca de una dirección o lugar', nearHTML())}`;
+  },
 
-  h += group('tamano', 'Tamaño', `
+  tamano: () => `
     <div class="rngs">${['am', 'do', 'ba'].map(k => rangeRow(k)).join('')}
-      ${numRow('supc', 'Cubierta (m²)')}${numRow('supt', 'Total (m²)')}</div>`);
+      ${numRow('supc', 'Cubierta (m²)')}${numRow('supt', 'Total (m²)')}</div>`,
 
-  h += group('antig', 'Antigüedad', `
+  antig: () => `
     ${dimChips('an', nonZero('an'))}
     ${sub('O elegí los años', `<div class="range antig">${numInput('antig.min', 'Desde')}<span>a</span>${numInput('antig.max', 'Hasta')}<span>años</span></div>`,
-      '0 es a estrenar. Pozo y construcción van aparte: para sumarlos, marcá también su opción.')}`);
+      '0 es a estrenar. Pozo y construcción van aparte: para sumarlos, marcá también su opción.')}`,
 
-  // en orden alfabético, para encontrarlas fácil
-  const abc = list => list.slice().sort((a, b) => a.label.localeCompare(b.label, 'es'));
-  const top = abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean));
-  const restF = abc(S.meta.features.filter(f => !TOP_FEATS.includes(f.key)));
-  h += group('caract', 'Características', `
-    ${fchips(top)}
-    ${more(`Más características (${restF.length})`, restF.some(f => st.tri['f:' + f.key]), fchips(restF))}
-    ${more('Tipo, disposición y orientación', anyOn('su', 'di', 'or'),
-      sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`);
+  caract: () => {
+    const { top, rest } = featLists();
+    return `
+    ${featChips(top)}
+    ${moreBox(`Más características (${rest.length})`, rest.some(f => S.state.tri['f:' + f.key]), featChips(rest))}
+    ${moreBox('Tipo, disposición y orientación', triOn('su', 'di', 'or'),
+      sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`;
+  },
 
-  h += group('entorno', 'Entorno', `
+  entorno: () => {
+    const st = S.state, gba = S.meta.partidos || [];
+    return `
     ${S.ent?.estaciones?.length ? sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, st.cercaR)}
       <div class="near-k"><span>Transporte</span>${dimChips('tp')}</div>
       <div class="near-k"><span>Escuela</span>${dimChips('es')}</div>
       <div class="near-k"><span>Verde</span>${dimChips('pv')}</div>`) : ''}
-    ${toggle('avoidFlood', 'Evitar zonas inundables')}
-    ${toggle('noBoliche', 'Sin boliches a menos de 300 m')}
+    ${boolToggle('avoidFlood', 'Evitar zonas inundables')}
+    ${boolToggle('noBoliche', 'Sin boliches a menos de 300 m')}
     ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
     ${S.meta.delitos_anio ? sub(`Robos y hurtos denunciados (${S.meta.delitos_anio})`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
       'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.') : ''}
-    <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`);
+    <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`;
+  },
 
-  h += group('pub', 'Publicación y portales', `
+  pub: () => {
+    const st = S.state;
+    return `
     ${sub('Publicados', `${radios('pub', PUB_OPTS, st.pubFrom ? null : st.pub)}
       <label class="date-from">o desde el <input type="date" id="pubFrom" value="${esc(st.pubFrom || '')}" max="${todayISO()}"></label>`)}
-    ${sub('Reservados o vendidos', radios('sold', [['show', 'Mostrar'], ['hide', 'Ocultar'], ['only', 'Solo esos']], st.sold),
+    ${sub('Reservados o vendidos', radios('sold', SHOW_OPTS, st.sold),
       'Los que dicen “reservado” o “vendido” en el título o la descripción pero siguen publicados.')}
-    ${sub('Portales', dimChips('src'))}`);
+    ${sub('Portales', dimChips('src'))}`;
+  },
 
-  h += group('avanzado', 'Mis marcas y otras opciones', `
-    ${sub('Mostrar', radios('marks', MARK_OPTS, st.marks))}
-    ${toggle('hideDiscarded', 'Ocultar los que descarté')}
-    ${toggle('hideOdd', 'Ocultar los que tienen datos para revisar (precio o superficie raros, precio en pesos o solo el anticipo)')}
-    ${toggle('unknown', 'Si un aviso no informa un dato que marqué como obligatorio, mostrarlo igual')}
-    ${toggle('useDesc', 'Contar las características que solo aparecen en la descripción')}`);
-  $('#filterBody').innerHTML = h;
+  avanzado: () => `
+    ${sub('Mostrar', radios('marks', MARK_OPTS, S.state.marks))}
+    ${boolToggle('hideDiscarded', 'Ocultar los que descarté')}
+    ${boolToggle('hideOdd', 'Ocultar los que tienen datos para revisar (precio o superficie raros, precio en pesos o solo el anticipo)')}
+    ${boolToggle('unknown', 'Si un aviso no informa un dato que marqué como obligatorio, mostrarlo igual')}
+    ${boolToggle('useDesc', 'Contar las características que solo aparecen en la descripción')}`,
+};
+
+function renderFilters() {
+  $('#filterBody').innerHTML = FILTER_GROUPS.map(([id, title]) => group(id, title, GROUP_BODY[id]())).join('');
   updateBadges();
+}
+
+// Un cambio en un casillero de los filtros (del panel o del asistente, que se pasa como root). Actualiza S.state y
+// devuelve 'redraw' si hay que redibujar (cambiaron los números o se dio vuelta un rango), 'filter' si alcanza con
+// volver a filtrar y '' si no hace falta nada más (o no era un filtro).
+const FLIPPED = 'El mínimo era más grande que el máximo: los di vuelta';
+function readFilterInput(el, root) {
+  const st = S.state;
+  if (el.dataset.num) {  // mientras se escribe ya se aplicó: acá solo se acomoda
+    readNum(el);
+    const d = el.value.replace(/\D/g, '');
+    el.value = d ? fmt(Number(d)) : '';
+    if (!fixRange(rangeOf(el.dataset.num))) return '';
+    toast(FLIPPED);
+    return 'redraw';
+  }
+  if (el.dataset.bool) {
+    st[el.dataset.bool] = el.checked;
+    if (el.dataset.bool !== 'useDesc') return 'filter';
+    computeCounts();  // cambian los números de las características
+    return 'redraw';
+  }
+  if (el.dataset.rng) {
+    const [k, which] = el.dataset.rng.split('.');
+    st.rng[k][which] = el.value === '' ? null : Number(el.value);
+    if (!fixRange(st.rng[k])) return 'filter';
+    toast(FLIPPED);
+    return 'redraw';
+  }
+  switch (el.name || el.id) {
+    case 'noPrice': case 'sold': case 'marks': st[el.name] = el.value; return 'filter';
+    case 'maxNoise': case 'maxCrime': st[el.name] = Number(el.value) || null; return 'filter';
+    case 'cercaR': st.cercaR = Number(el.value) || 500; computeCounts(); return 'redraw';
+    case 'pub':
+      st.pub = Number(el.value);
+      st.pubFrom = null;
+      root.querySelector('#pubFrom').value = '';
+      return 'filter';
+    case 'pubFrom':
+      st.pubFrom = el.value || null;
+      st.pub = 0;
+      root.querySelectorAll('input[name=pub]').forEach(r => { r.checked = false; });
+      return 'filter';
+    case 'nearVal': case 'nearUnit': { const r = nearRadius(); if (r) setNearRadius(r); return ''; }
+    default: return '';
+  }
 }
 
 // Lo elegido en cada sección, en pocas palabras (se ve con la sección plegada)
@@ -2244,7 +2312,7 @@ function wireUI() {
     if (e.target.closest('#nearGo')) { searchNear(); return; }
     const nb = e.target.closest('[data-near]');
     if (nb) { applyNear(S._nearRes[+nb.dataset.near], $('#nearQ').value.trim()); return; }
-    if (e.target.closest('#nearClear')) { S.state.near = null; renderFilters(); renderNear(); changed(); return; }
+    if (e.target.closest('#nearClear')) { clearNear(); return; }
     const pr = e.target.closest('[data-near-r]');
     if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
     const b = e.target.closest('[data-tri]');
@@ -2272,34 +2340,9 @@ function wireUI() {
     if (el.dataset.num && el.isConnected) { readNum(el); changed(); }
   }, 350));
   $('#filterBody').addEventListener('change', e => {
-    const el = e.target;
-    if (el.dataset.num) {
-      readNum(el);
-      const d = el.value.replace(/\D/g, '');
-      el.value = d ? fmt(Number(d)) : '';
-      if (fixRange(rangeOf(el.dataset.num))) { renderFilters(); changed(); toast('El mínimo era más grande que el máximo: los di vuelta'); }
-      return;
-    }
-    if (el.dataset.bool) {
-      S.state[el.dataset.bool] = el.checked;
-      if (el.dataset.bool === 'useDesc') { computeCounts(); renderFilters(); }  // cambian los números de las características
-      changed();
-    }
-    else if (el.dataset.rng) {
-      const [k, which] = el.dataset.rng.split('.');
-      S.state.rng[k][which] = el.value === '' ? null : Number(el.value);
-      if (fixRange(S.state.rng[k])) { renderFilters(); toast('El mínimo era más grande que el máximo: los di vuelta'); }
-      changed();
-    }
-    else if (el.name === 'noPrice') { S.state.noPrice = el.value; changed(); }
-    else if (el.name === 'sold') { S.state.sold = el.value; changed(); }
-    else if (el.name === 'maxNoise') { S.state.maxNoise = Number(el.value) || null; changed(); }
-    else if (el.name === 'maxCrime') { S.state.maxCrime = Number(el.value) || null; changed(); }
-    else if (el.name === 'cercaR') { S.state.cercaR = Number(el.value) || 500; computeCounts(); renderFilters(); changed(); }
-    else if (el.id === 'nearVal' || el.id === 'nearUnit') { const r = nearRadius(); if (r) setNearRadius(r); }
-    else if (el.name === 'pub') { S.state.pub = Number(el.value); S.state.pubFrom = null; $('#pubFrom').value = ''; changed(); }
-    else if (el.id === 'pubFrom') { S.state.pubFrom = el.value || null; S.state.pub = 0; $$('input[name=pub]').forEach(r => { r.checked = false; }); changed(); }
-    else if (el.name === 'marks') { S.state.marks = el.value; changed(); }
+    const r = readFilterInput(e.target, $('#filterBody'));
+    if (r === 'redraw') renderFilters();
+    if (r) changed();
   });
   $('#filterBody').addEventListener('keydown', e => {
     if (e.target.id === 'nearQ' && e.key === 'Enter') { e.preventDefault(); searchNear(); }
@@ -2398,7 +2441,7 @@ function wireUI() {
     const lb = $('.lightbox');
     if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
     if (e.key !== 'Escape') return;
-    if (W_ACTIVE()) closeWizard(false);
+    if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
     else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else closeDetail();
   });
   $('#drawerBody').addEventListener('click', e => {
@@ -2477,25 +2520,40 @@ function detailActions(x) {
 // ----------------------------------------------------------------------------
 // Cerca de una dirección
 // ----------------------------------------------------------------------------
+// El buscador está en el panel y en el paso "¿Dónde?" del asistente: con el asistente abierto, se usa el suyo
+const nearEl = sel => (W_ACTIVE() && WZ.el.querySelector(sel)) || $(sel);
+
+// Algo cambió en "cerca de": se redibuja el panel (y el asistente, si está abierto), el mapa y la lista
+function nearChanged() {
+  renderFilters();
+  if (W_ACTIVE()) renderWizard(true);
+  renderNear();
+  saveState();
+  refresh();
+  if (W_ACTIVE()) wizCount();
+}
+
+function clearNear() {
+  S.state.near = null;
+  nearChanged();
+}
+
 function nearRadius() {
-  const v = parseFloat(String($('#nearVal')?.value || '').replace(',', '.'));
+  const v = parseFloat(String(nearEl('#nearVal')?.value || '').replace(',', '.'));
   if (!v || v <= 0) return null;
-  const m = $('#nearUnit')?.value === 'km' ? v * 1000 : v;
+  const m = nearEl('#nearUnit')?.value === 'km' ? v * 1000 : v;
   return Math.max(50, Math.min(30000, Math.round(m)));
 }
 
 function setNearRadius(r) {
   S.state.nearR = r;
   if (S.state.near) S.state.near.r = r;
-  renderFilters();
-  renderNear();
-  saveState();
-  if (S.state.near) refresh();
+  nearChanged();
 }
 
 async function searchNear() {
-  const q = $('#nearQ').value.trim();
-  const box = $('#nearResults');
+  const q = nearEl('#nearQ').value.trim();
+  const box = nearEl('#nearResults');
   if (!q) { box.textContent = 'Escribí una dirección, una esquina o un lugar.'; return; }
   box.textContent = 'Buscando…';
   let res = [];
@@ -2513,10 +2571,7 @@ function applyNear(r, q) {
   const radius = nearRadius() || S.state.nearR || 800;
   S.state.nearR = radius;
   S.state.near = { label: r.label, lat: r.lat, lng: r.lng, r: radius, q };
-  renderFilters();
-  renderNear();
-  saveState();
-  refresh();
+  nearChanged();
   toast(`Mostrando lo que está a menos de ${fmtDist(radius)} de ${r.label}`);
 }
 
@@ -2699,8 +2754,9 @@ function settingsHTML() {
   return `
     <section>
       <h3>Buscar novedades</h3>
-      <div class="sch-time"><label for="capVal">Departamentos de hasta USD</label><input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 110000)}" autocomplete="off"><button class="primary small" id="capSave">Guardar</button></div>
-      <p class="hint">Busca en ${where}. Con un tope más alto trae más departamentos, pero cada búsqueda tarda más; los que entran por subirlo no se marcan como nuevos. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El tope es el mismo para todos los perfiles.</p>
+      <div class="sch-time cap-range"><span>Departamentos de USD</span><input type="text" inputmode="numeric" id="capMin" class="num" value="${S.meta.precio_min ? fmt(S.meta.precio_min) : ''}" placeholder="0" aria-label="Precio mínimo (USD)" autocomplete="off">
+        <span>a</span><input type="text" inputmode="numeric" id="capVal" class="num" value="${fmt(S.meta.precio_max || 115000)}" aria-label="Precio máximo (USD)" autocomplete="off"><button class="primary small" id="capSave">Guardar</button></div>
+      <p class="hint">Busca en ${where}, solo en ese rango de precios (el mínimo es opcional: vacío, trae desde el más barato). Un rango más amplio trae más departamentos, pero cada búsqueda tarda más; los que entran por ampliarlo no se marcan como nuevos, y los que quedan afuera dejan de aparecer después de la próxima búsqueda completa. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El rango es el mismo para todos los perfiles.</p>
       <div id="schBox">${schedHTML(S.sched)}</div>
       <p class="hint">En Zonaprop y Argenprop, la primera búsqueda de cada día es una <b>búsqueda completa</b>: lee los listados enteros, así saca los avisos que ya no están publicados y ve los cambios de precio de los viejos. Las demás de ese día son rápidas: leen solo hasta donde empiezan los avisos que ya conoce. ${full.ultima ? `La última fue ${daysText(full.ultima)}.` : 'La próxima búsqueda va a ser completa.'}</p>
       <button class="ghost small" id="fullSearch"${S.running ? ' disabled' : ''}>Hacer una búsqueda completa ahora</button>
@@ -2724,14 +2780,21 @@ function settingsHTML() {
 `;
 }
 
+// El rango de precios de "Buscar novedades" (el mínimo es opcional)
+const capRange = (min, max) => (min ? `de USD ${fmt(min)} a USD ${fmt(max)}` : `de hasta USD ${fmt(max)}`);
+
 async function saveCap() {
-  const el = $('#capVal'), cap = Number(el.value.replace(/\D/g, ''));
-  if (!(cap >= 20000 && cap <= 5000000)) { toast('Tiene que estar entre USD 20.000 y USD 5.000.000', 5000); return; }
-  const j = await attempt(() => J().guardarTope(cap));
+  const num = id => Number($(id).value.replace(/\D/g, '')) || 0;
+  const cap = num('#capVal'), floor = num('#capMin');
+  if (!(cap >= 20000 && cap <= 5000000)) { toast('El máximo tiene que estar entre USD 20.000 y USD 5.000.000', 5000); return; }
+  if (floor >= cap) { toast('El mínimo tiene que ser menor que el máximo', 5000); return; }
+  const j = await attempt(() => J().guardarRango(floor || null, cap));
   if (!j.ok) { toast(j.error || 'No se pudo guardar', 5000); return; }
   S.meta.precio_max = cap;
-  el.value = fmt(cap);
-  toast(`Listo: “Buscar novedades” trae departamentos de hasta USD ${fmt(cap)}${S.running ? ' (desde la próxima búsqueda; la de ahora sigue con el tope anterior)' : ''}`, 6000);
+  S.meta.precio_min = floor || null;
+  $('#capVal').value = fmt(cap);
+  $('#capMin').value = floor ? fmt(floor) : '';
+  toast(`Listo: “Buscar novedades” trae departamentos ${capRange(floor, cap)}${S.running ? ' (desde la próxima búsqueda; la de ahora sigue con el rango anterior)' : ''}`, 6000);
 }
 
 async function clearData(mode, btn) {
@@ -2820,9 +2883,9 @@ function wireExtras() {
   $('#modalBody').addEventListener('change', e => {
     if (e.target.id === 'schOn' || e.target.id === 'schTime') saveSchedule();
     if (e.target.name === 'tema') setTheme(e.target.value);
-    else if (e.target.id === 'capVal') { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; }
+    else if (e.target.id === 'capVal' || e.target.id === 'capMin') { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; }
   });
-  $('#modalBody').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'capVal') saveCap(); });
+  $('#modalBody').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.target.id === 'capVal' || e.target.id === 'capMin')) saveCap(); });
   document.addEventListener('click', e => {
     for (const m of $$('details.menu[open]')) if (!m.contains(e.target) || e.target.closest('.menu-pop button')) m.open = false;
   });

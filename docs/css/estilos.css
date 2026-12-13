@@ -701,6 +701,7 @@ input[type=text][data-num] { width: 100%; font-variant-numeric: tabular-nums; }
 .rng input[type=text] { padding: 5px 8px; }
 
 /* Asistente */
+body.wiz-open .modal-bg { z-index: 65; }
 .wiz-bg { position: fixed; inset: 0; z-index: 60; background: rgba(20, 30, 25, .45); display: grid; place-items: center; padding: 20px; }
 .wiz { background: var(--surface); color: var(--ink); border-radius: 16px; width: min(620px, 100%); max-height: calc(100vh - 40px); display: grid; grid-template-rows: auto 1fr auto; box-shadow: 0 24px 60px rgba(20, 30, 25, .3); overflow: hidden; }
 .wiz-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px 0 26px; }
@@ -743,7 +744,8 @@ input[type=text][data-num] { width: 100%; font-variant-numeric: tabular-nums; }
 [data-theme="dark"] .modal-bg, [data-theme="dark"] .wiz-bg, [data-theme="dark"] .drawer-bg { background: rgba(0, 0, 0, .6); }
 .theme-btn { padding: 6px 7px; }
 .theme-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
-#capVal { width: 120px; font-variant-numeric: tabular-nums; }
+#capVal, #capMin { width: 110px; font-variant-numeric: tabular-nums; }
+.cap-range { flex-wrap: wrap; }
 
 /* Mapa: capas plegadas en un botón "Capas" */
 .leaflet-control-layers-toggle { background-image: none !important; width: auto !important; height: auto !important; padding: 6px 12px; font: 600 13px var(--sans); color: var(--ink); text-decoration: none; display: block; }

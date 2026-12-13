@@ -11,6 +11,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError
 
@@ -217,6 +218,99 @@ class DescargaTest(unittest.TestCase):
             texto = capas._download_text("https://ejemplo/arbolado.csv", big=True)
         self.assertIn("Jacarandá", texto)
         self.assertEqual(list(carpeta.iterdir()), [])  # sin restos
+
+
+class ActualizarTest(unittest.TestCase):
+    """capas.ensure: qué se baja, cuándo se reintenta."""
+
+    ARCHIVOS: ClassVar = {
+        "estaciones_de_subte": "subte.csv",
+        "premetro": "premetro.geojson",
+        "metrobus": "metrobus.csv",
+        "ferroviarias": "trenes.csv",
+        "espacio_verde": "verdes.csv",
+        "padron-establecimientos": "padron.csv",
+        "pba.csv": "escuelas_pba.csv",
+        "arbolado-publico-lineal": "arbolado.csv",
+        "arbolado-en-espacios": "arbolado_ev.csv",
+    }
+
+    def bajar(self, url, **_):
+        """Lo que contestaría cada dirección (archivos de prueba)."""
+        self.pedidos.append(url)
+        if url in self.caidos:
+            raise HTTPError(url, 503, "ocupado", {}, None)
+        if "catalogo.datos.gba" in url:
+            return json.dumps(
+                {"result": {"resources": [{"format": "CSV", "url": "https://x/pba.csv"}]}}
+            )
+        if "delitos_" in url:
+            return (
+                '"tipo","latitud","longitud","anio"\n' + '"Robo","-34.58","-58.42","2025"\n' * 1200
+            )
+        return leer(next(f for k, f in self.ARCHIVOS.items() if k in url))
+
+    def setUp(self):
+        """La Ciudad (un cuadrado) y las capas viejas, al día."""
+        self.dir = Path(tempfile.mkdtemp())
+        self.pedidos, self.caidos = [], set()
+        square = [
+            [
+                [-58.53, -34.71],
+                [-58.33, -34.71],
+                [-58.33, -34.53],
+                [-58.53, -34.53],
+                [-58.53, -34.71],
+            ]
+        ]
+        (self.dir / "barrios.geojson").write_text(
+            json.dumps({"features": [{"geometry": {"type": "Polygon", "coordinates": square}}]})
+        )
+        viejas = ("riesgo", "anegamiento", "arroyos", "boliches")
+        (self.dir / capas.VECTOR_FILE).write_text(
+            json.dumps(
+                {
+                    "fechas": dict.fromkeys(viejas, capas.now_iso()),
+                    # fallaron hace un rato, con la versión anterior
+                    "errores": {"verdes": f"{capas.now_iso()} Error: campo enorme"},
+                }
+            )
+        )
+
+    def actualizar(self):
+        """Corre ensure con las descargas de prueba."""
+        with (
+            mock.patch.object(geo, "GEO_DIR", self.dir),
+            mock.patch.object(capas, "NOISE", ()),
+            mock.patch.object(capas, "_download_text", self.bajar),
+        ):
+            return capas.ensure(None, log=lambda *_: None), json.loads(
+                (self.dir / capas.VECTOR_FILE).read_text()
+            )
+
+    def test_baja_todo_y_despues_nada(self):
+        """La primera vez arma todo; la segunda no baja nada."""
+        changed, data = self.actualizar()
+        self.assertTrue(changed)
+        self.assertEqual(data["errores"], {})
+        for kind in ("estaciones", "verdes", "escuelas", "jacarandas"):
+            self.assertTrue(data["capas"][kind], kind)
+        self.assertEqual(data["delitos"]["total"], 1200)
+        self.assertEqual(data["versiones"]["delitos"], capas.VERSIONS["delitos"])
+        self.pedidos.clear()
+        self.assertEqual(self.actualizar()[0], False)
+        self.assertEqual(self.pedidos, [])
+
+    def test_si_falla_espera_un_rato(self):
+        """Lo que falla con esta versión no se reintenta enseguida."""
+        self.caidos = {capas.URLS["verdes"]}
+        with mock.patch.object(capas.time, "sleep"):
+            _, data = self.actualizar()
+        self.assertIn("HTTPError", data["errores"]["verdes"])
+        self.assertTrue(data["capas"]["estaciones"])  # lo demás, igual
+        self.pedidos.clear()
+        self.actualizar()
+        self.assertNotIn(capas.URLS["verdes"], self.pedidos)
 
 
 class DelitosTest(unittest.TestCase):

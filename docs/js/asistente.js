@@ -6,36 +6,36 @@
 const WIZ_ANT = [['', 'No importa'], ['0', 'A estrenar'], ['10', 'Hasta 10 años'], ['20', 'Hasta 20 años'], ['50', 'Hasta 50 años']];
 const WIZ_POZO = 'an:En pozo o en construcción', WIZ_DUDOSO = 'an:A estrenar, pero parece pozo';
 
+// Los pasos siguen las secciones del panel de filtros (FILTER_GROUPS), en el mismo orden, y usan sus mismas piezas.
+// Ubicación y antigüedad tienen una versión más simple: los barrios se marcan o desmarcan, y los años son opciones.
 const WIZ_STEPS = [
   {
     id: 'precio', title: '¿Cuánto querés gastar?',
     lead: 'En dólares. Si no tenés un mínimo, dejalo vacío.',
-    body: () => `${sub('Precio (USD)', rangeInputs('price'))}
-      ${sub('Expensas, como máximo ($ por mes)', numInput('expmax', 'Ej: 150.000'))}
-      <p class="hint">Jacarandá trae avisos de hasta USD ${fmt(S.meta.precio_max || 110000)}. Ese tope se cambia en Ajustes.</p>`,
+    body: () => `${GROUP_BODY.precio()}
+      <p class="hint">Jacarandá trae avisos ${capRange(S.meta.precio_min, S.meta.precio_max || 115000)}. Ese rango se cambia en Ajustes.</p>`,
   },
   {
-    id: 'barrios', title: '¿En qué barrios?',
-    lead: 'Tocá los que te interesan. Si no marcás ninguno, se muestran todos.',
+    id: 'barrios', title: '¿Dónde?',
+    lead: 'Tocá los barrios que te interesan; si no marcás ninguno, se muestran todos. También podés buscar cerca de un lugar.',
     body: () => {
-      const mine = myBarrios();
-      const resto = (S.meta.barrios_resto || []).slice().sort((a, b) => a.localeCompare(b, 'es'));
-      const wchip = b => {
-        const k = barrioKey(b), on = S.state.tri[k] === 2, n = barrioCount(b);
-        return `<button class="chip s${on ? 2 : 0}${n ? '' : ' zero'}" data-wsel="${esc(k)}" aria-pressed="${on}">${esc(b)} <span class="n">${fmt(n)}</span></button>`;
-      };
-      const gba = S.meta.partidos || [];
-      return `<div class="chips">${mine.map(wchip).join('')}</div>
-        <details class="more-b"${resto.some(b => S.state.tri[barrioKey(b)] === 2) ? ' open' : ''}><summary>Más barrios de la Ciudad (${resto.length})</summary>
-          <div class="chips">${resto.map(wchip).join('')}</div></details>
-        ${gba.length ? `<div><div class="sub">Gran Buenos Aires</div><div class="chips">${gba.map(wchip).join('')}</div></div>` : ''}
-        <p class="hint">¿Querés estar cerca de un lugar (el trabajo, el subte)? Eso se elige después en <b>Filtros → Ubicación</b>.</p>`;
+      const st = S.state, on = k => st.tri[k] === 2;
+      const wchip = (k, label, n, title) => `<button class="chip s${on(k) ? 2 : 0}${n ? '' : ' zero'}" data-wsel="${esc(k)}" aria-pressed="${on(k)}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)} <span class="n">${fmt(n)}</span></button>`;
+      const bchip = b => wchip(barrioKey(b), b, barrioCount(b));
+      const resto = otherBarrios(), gba = S.meta.partidos || [], comunas = DIMS.cm.values, zonas = otherZones();
+      return `${chipRow(myBarrios().slice().sort(abcName).map(bchip))}
+        ${moreBox(`Más barrios de la Ciudad (${resto.length})`, resto.some(b => on(barrioKey(b))), chipRow(resto.map(bchip)))}
+        ${gba.length ? sub('Gran Buenos Aires', chipRow(gba.map(bchip))) : ''}
+        ${moreBox('Comunas y zonas', comunas.some(v => on('cm:' + v)) || zonas.some(z => on('zo:' + z)),
+          sub('Comunas', chipRow(comunas.map(v => wchip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))
+          + (zonas.length ? sub('Zona según el aviso', chipRow(zonas.map(z => wchip('zo:' + z, z, S.counts.zo[z]))), zonesHint()) : ''))}
+        ${sub('Cerca de una dirección o lugar', nearHTML())}`;
     },
   },
   {
     id: 'tamano', title: '¿De qué tamaño?',
     lead: 'Un 2 ambientes es living más un dormitorio. Lo que no te importe, dejalo en “Mín.” y “Máx.”.',
-    body: () => `<div class="rngs">${['am', 'do', 'ba'].map(k => rangeRow(k)).join('')}${numRow('supc', 'Cubierta (m²)')}</div>`,
+    body: () => GROUP_BODY.tamano(),
   },
   {
     id: 'antig', title: '¿Nuevo o usado?',
@@ -52,26 +52,28 @@ const WIZ_STEPS = [
   {
     id: 'caract', title: '¿Qué tiene que tener?',
     lead: 'Un toque: <b>lo necesitás</b>. Dos: <b>te gustaría</b> (no saca a nadie, pero suben en la lista). Tres: <b>no lo querés</b>.',
-    body: () => `<div class="chips">${TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean)
-      .map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0)).join('')}</div>
-      <p class="hint">Hay ${S.meta.features.length - TOP_FEATS.length} más (dependencia, parrilla, gimnasio…) en <b>Filtros → Características</b>.</p>`,
+    body: () => GROUP_BODY.caract(),
   },
   {
     id: 'entorno', title: '¿Y el entorno?',
     lead: 'Lo que querés tener cerca y lo que preferís evitar, con mapas oficiales.',
-    body: () => `${S.ent?.estaciones?.length ? sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, S.state.cercaR)}
-        <div class="chips">${['tp', 'es', 'pv'].flatMap(d => DIMS[d].values.map(v => chip(`${d}:${v}`, DIMS[d].fmt(v), S.counts[d]?.[v] || 0))).join('')}</div>`) : ''}
-      <label class="toggle big"><input type="checkbox" data-bool="avoidFlood"${S.state.avoidFlood ? ' checked' : ''}> Evitar zonas inundables</label>
-      <label class="toggle big"><input type="checkbox" data-bool="noBoliche"${S.state.noBoliche ? ' checked' : ''}> Sin boliches a menos de 300 m</label>
-      ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, S.state.maxNoise || 0))}
-      ${S.meta.delitos_anio ? sub('Robos y hurtos denunciados', radios('maxCrime', CRIME_OPTS, S.state.maxCrime || 0)) : ''}`,
+    body: () => GROUP_BODY.entorno(),
+  },
+  {
+    id: 'pub', title: '¿Desde cuándo y en qué portales?',
+    lead: 'Para ver solo lo más nuevo o dejar afuera algún portal. Si no te importa, seguí.',
+    body: () => GROUP_BODY.pub(),
+  },
+  {
+    id: 'avanzado', title: '¿Algo más?',
+    lead: 'Tus marcas (visitados, contactados, descartados) y otras opciones. La primera vez, dejalo como está.',
+    body: () => GROUP_BODY.avanzado(),
   },
   {
     id: 'fin', title: 'Listo',
     lead: '',
     body: () => {
-      const rows = Object.entries({ precio: 'Precio', barrios: 'Ubicación', tamano: 'Tamaño', antig: 'Antigüedad', caract: 'Características', entorno: 'Entorno' })
-        .map(([g, l]) => `<tr><th>${l}</th><td>${esc(groupSummary(g) || 'Sin filtro')}</td></tr>`).join('');
+      const rows = FILTER_GROUPS.map(([g, l]) => `<tr><th>${esc(l)}</th><td>${esc(groupSummary(g) || 'Sin filtro')}</td></tr>`).join('');
       return `<table class="wiz-sum"><tbody>${rows}</tbody></table>
         <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.preset ? '' : ' checked'}> <span>Guardar como <b>Mis filtros</b>, para volver a ellos con un clic</span></label>
         <p class="hint">Todo se puede ajustar después en el panel de filtros, o volviendo a abrir este asistente con <b>✦ Asistente</b>.</p>`;
@@ -107,13 +109,22 @@ function openWizard(first = false) {
         <button class="ghost wiz-back" data-wiz="back">Atrás</button><button class="primary wiz-next" data-wiz="next">Siguiente</button></div>
     </div>`;
   document.body.appendChild(el);
+  document.body.classList.add('wiz-open');  // la ayuda ("Qué miden") se abre encima
   WZ.el = el;
   wireWizard(el);
   renderWizard();
 }
 
-function renderWizard() {
+// Cómo volver a encontrar un control después de redibujar
+const wizKey = e => (!e || !WZ.el?.contains(e) ? null : e.id ? '#' + e.id
+  : ['num', 'rng', 'bool', 'tri', 'wsel'].map(k => e.dataset?.[k] != null && `[data-${k}="${CSS.escape(e.dataset[k])}"]`).find(Boolean)
+  || (e.name ? `input[name="${e.name}"][value="${CSS.escape(e.value)}"]` : null));
+
+// keep: se redibuja el mismo paso (cambiaron los números o "cerca de"), sin cerrar lo desplegado ni perder el foco
+function renderWizard(keep = false) {
   const step = WIZ_STEPS[WZ.i], last = WZ.i === WIZ_STEPS.length - 1;
+  const opened = keep ? [...WZ.el.querySelectorAll('.wiz-step details[open] > summary')].map(s => s.textContent) : [];
+  const focused = keep && wizKey(document.activeElement);
   WZ.el.querySelector('.wiz-dots').innerHTML = WIZ_STEPS.map((s, i) =>
     `<li class="${i === WZ.i ? 'on' : i < WZ.i ? 'done' : ''}"><button data-wiz-go="${i}" title="${esc(s.title)}" aria-label="Paso ${i + 1}: ${esc(s.title)}"${i === WZ.i ? ' aria-current="step"' : ''}></button></li>`).join('');
   const hello = WZ.first && WZ.i === 0
@@ -121,12 +132,14 @@ function renderWizard() {
   $('#wizBody').innerHTML = `${hello}<p class="wiz-n">Paso ${WZ.i + 1} de ${WIZ_STEPS.length}</p>
     <h2 class="m-title" id="wizTitle">${esc(step.title)}</h2>${step.lead ? `<p class="m-lead">${step.lead}</p>` : ''}
     <div class="wiz-step" data-step="${step.id}">${step.body()}</div>`;
+  WZ.el.querySelectorAll('.wiz-step details > summary').forEach(s => { if (opened.includes(s.textContent)) s.parentElement.open = true; });
   const back = WZ.el.querySelector('.wiz-back'), next = WZ.el.querySelector('.wiz-next');
   back.textContent = WZ.i ? 'Atrás' : 'Salir sin cambios';
   back.dataset.wiz = WZ.i ? 'back' : 'cancel';
   next.textContent = last ? 'Ver los departamentos' : 'Siguiente';
   wizCount();
-  (WZ.el.querySelector('.wiz-step input, .wiz-step button') || next).focus({ preventScroll: true });
+  if (keep) { if (focused) WZ.el.querySelector(focused)?.focus({ preventScroll: true }); }
+  else (WZ.el.querySelector('.wiz-step input, .wiz-step button') || next).focus({ preventScroll: true });
 }
 
 function wizCount() {
@@ -153,11 +166,14 @@ function closeWizard(keep) {
     S.state = JSON.parse(WZ.snap);
     S.state.wiz = 1;  // ya lo vio: no vuelve a abrirse solo
     saveState();
+    computeCounts();  // por si cambió el radio de "Cerca" o "Contar la descripción"
   }
   store('asistenteVisto', '1');
   WZ.el.remove();
   WZ.el = null;
+  document.body.classList.remove('wiz-open');
   renderFilters();
+  renderNear(false);
   refresh();
   if (keep) toast('Listo. Podés ajustar todo en el panel de filtros.');
   maybeStartTour();
@@ -172,7 +188,13 @@ function wireWizard(el) {
     if (a === 'cancel') { closeWizard(false); return; }
     if (a === 'back') { WZ.i = Math.max(0, WZ.i - 1); renderWizard(); return; }
     if (a === 'next') { if (WZ.i === WIZ_STEPS.length - 1) closeWizard(true); else { WZ.i++; renderWizard(); } return; }
-    const sel = e.target.closest('[data-wsel]');  // barrios: se marcan o desmarcan, sin vueltas
+    if (e.target.closest('#nearGo')) { searchNear(); return; }  // cerca de una dirección: lo mismo que en el panel
+    const nb = e.target.closest('[data-near]');
+    if (nb) { applyNear(S._nearRes[+nb.dataset.near], nearEl('#nearQ').value.trim()); return; }
+    if (e.target.closest('#nearClear')) { clearNear(); return; }
+    const pr = e.target.closest('[data-near-r]');
+    if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
+    const sel = e.target.closest('[data-wsel]');  // barrios, comunas y zonas: se marcan o desmarcan, sin vueltas
     if (sel) {
       const k = sel.dataset.wsel, on = S.state.tri[k] !== 2;
       if (on) S.state.tri[k] = 2; else delete S.state.tri[k];
@@ -194,34 +216,26 @@ function wireWizard(el) {
   el.addEventListener('input', e => { if (e.target.dataset.num) { readNum(e.target); wizRefresh(); } });
   el.addEventListener('change', e => {
     const t = e.target, st = S.state;
-    if (t.dataset.num) {
-      readNum(t);
-      const d = t.value.replace(/\D/g, '');
-      t.value = d ? fmt(Number(d)) : '';
-      if (fixRange(rangeOf(t.dataset.num))) { renderWizard(); wizRefresh(); }
-      return;
-    }
-    if (t.dataset.bool) st[t.dataset.bool] = t.checked;
-    else if (t.dataset.rng) {
-      const [k, w] = t.dataset.rng.split('.');
-      st.rng[k][w] = t.value === '' ? null : Number(t.value);
-      if (fixRange(st.rng[k])) renderWizard();
-    }
-    else if (t.name === 'maxNoise') st.maxNoise = Number(t.value) || null;
-    else if (t.name === 'maxCrime') st.maxCrime = Number(t.value) || null;
-    else if (t.name === 'cercaR') { st.cercaR = Number(t.value) || 500; computeCounts(); renderWizard(); }
-    else if (t.name === 'wizAnt') {  // al cambiar de "no importa" a años (o al revés), pozo vuelve a lo normal: con años, afuera
+    if (t.name === 'wizAnt') {  // al cambiar de "no importa" a años (o al revés), pozo vuelve a lo normal: con años, afuera
       st.antig = t.value === '' ? { min: null, max: null } : { min: t.value === '0' ? 0 : null, max: Number(t.value) };
       delete st.tri[WIZ_POZO];
       $('#wizPozo').checked = wizPozoOn();
     } else if (t.id === 'wizPozo') wizSetPozo(t.checked);
     else if (t.id === 'wizDudoso') { if (t.checked) st.tri[WIZ_DUDOSO] = -1; else delete st.tri[WIZ_DUDOSO]; }
-    else return;
+    else {  // el resto, igual que en el panel
+      const r = readFilterInput(t, el);
+      if (r === 'redraw') setTimeout(() => { if (WZ.el) renderWizard(true); });  // después de que el foco pasó al siguiente
+      if (r) wizRefresh();
+      return;
+    }
     wizRefresh();
   });
   el.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWizard(false); }  // sin cerrar también el detalle de atrás
-    if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.type === 'text') { e.preventDefault(); WZ.el.querySelector('.wiz-next').click(); }
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    if (e.target.id === 'nearQ') { e.preventDefault(); searchNear(); }
+    else if (e.target.id === 'nearVal') { e.preventDefault(); const r = nearRadius(); if (r) setNearRadius(r); }
+    else if (e.target.type === 'text') { e.preventDefault(); WZ.el.querySelector('.wiz-next').click(); }
   });
 }
 

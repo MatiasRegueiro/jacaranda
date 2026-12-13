@@ -28,6 +28,7 @@ import time
 import zlib
 from array import array
 from bisect import bisect_left
+from datetime import datetime
 from itertools import pairwise
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -88,6 +89,10 @@ MAX_AGE_DAYS = {
     "delitos": 30,  # el año nuevo se publica a mitad de año
     "jacarandas": 365,
 }
+# Versión de cómo se arma cada capa (1 si no figura): al subirla, la
+# próxima búsqueda la rehace (aunque no esté vieja o haya fallado)
+VERSIONS = {"estaciones": 2, "verdes": 2, "escuelas": 2, "jacarandas": 2, "delitos": 2}
+RETRY_AFTER_HOURS = 3  # si una capa falla, no se reintenta antes
 NOISE = ("ruido_diurno", "ruido_nocturno")
 VECTOR_FILE = "capas.json"
 
@@ -605,21 +610,35 @@ def ensure(con, log=print):
     fechas = data.setdefault("fechas", {})
     capas = data.setdefault("capas", {})
     errores = data.setdefault("errores", {})
+    versiones = data.setdefault("versiones", {})
     changed = False
 
+    def age(stamp):
+        """Segundos desde una fecha de now_iso() (o inf)."""
+        try:
+            return (now() - datetime.fromisoformat(stamp[:19])).total_seconds()
+        except (TypeError, ValueError):
+            return math.inf
+
     def due(kind, files=()):
+        if versiones.get(kind, 1) != VERSIONS.get(kind, 1):
+            return True  # cambió cómo se arma: se rehace
         err = errores.get(kind)
-        if err and err[:10] == now_iso()[:10]:
-            return False  # ya falló hoy: se reintenta mañana
+        if err and age(err) < RETRY_AFTER_HOURS * 3600:
+            return False  # falló hace poco: se reintenta más tarde
         at = fechas.get(kind)
         if not at or any(not _file(f).exists() for f in files):
             return True
-        try:
-            return (
-                time.time() - time.mktime(time.strptime(at[:19], "%Y-%m-%dT%H:%M:%S"))
-            ) > MAX_AGE_DAYS[kind] * 86400
-        except ValueError:
-            return True
+        return age(at) > MAX_AGE_DAYS[kind] * 86400
+
+    def done(kind, error=None):
+        """Anota cómo terminó una capa (con su versión)."""
+        versiones[kind] = VERSIONS.get(kind, 1)
+        if error is None:
+            fechas[kind] = now_iso()
+            errores.pop(kind, None)
+        else:
+            errores[kind] = f"{now_iso()} {error.__class__.__name__}: {error}"[:300]
 
     def text(kind, timeout=120, big=False):
         return _download_text(URLS[kind], timeout=timeout, big=big)
@@ -656,12 +675,11 @@ def ensure(con, log=print):
             continue
         try:
             capas[kind] = build()
-            fechas[kind] = now_iso()
-            errores.pop(kind, None)
+            done(kind)
             changed = True
             log(f"  Capa del entorno actualizada: {names[kind]} ({len(capas[kind])})")
         except Exception as e:
-            errores[kind] = f"{now_iso()} {e.__class__.__name__}: {e}"[:300]
+            done(kind, e)
             changed = True
             log(
                 f"  (no pude actualizar {names[kind]}: {e.__class__.__name__}; queda la versión "
@@ -685,12 +703,11 @@ def ensure(con, log=print):
             log(f"  Bajando el {names[kind]} (unos 100 MB, una sola vez)…")
             t0 = time.time()
             data.setdefault("ruido_colores", {})[kind] = build_noise(kind)
-            fechas[kind] = now_iso()
-            errores.pop(kind, None)
+            done(kind)
             changed = True
             log(f"  Capa del entorno actualizada: {names[kind]} ({time.time() - t0:.0f} s)")
         except Exception as e:
-            errores[kind] = f"{now_iso()} {e.__class__.__name__}: {e}"[:300]
+            done(kind, e)
             changed = True
             log(
                 f"  (no pude actualizar el {names[kind]}: {e.__class__.__name__}; queda la "
@@ -700,12 +717,11 @@ def ensure(con, log=print):
     if due("delitos", ("delitos.bin", "delitos.png")) and geo.path("barrios").exists():
         try:
             data["delitos"] = build_delitos(_delitos_text(), caba_mask())
-            fechas["delitos"] = now_iso()
-            errores.pop("delitos", None)
+            done("delitos")
             changed = True
             log(f"  Capa del entorno actualizada: {names['delitos']} ({data['delitos']['anio']})")
         except Exception as e:
-            errores["delitos"] = f"{now_iso()} {e.__class__.__name__}: {e}"[:300]
+            done("delitos", e)
             changed = True
             log(f"  (no pude actualizar el {names['delitos']}: {e.__class__.__name__})")
         save()

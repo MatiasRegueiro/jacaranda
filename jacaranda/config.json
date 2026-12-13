@@ -1,6 +1,7 @@
 {
   "nombre": "Jacarandá",
-  "precio_max_usd": 110000,
+  "precio_min_usd": 0,
+  "precio_max_usd": 115000,
   "barrios": [
     {
       "nombre": "Palermo",

@@ -134,6 +134,7 @@ def meta(con, cfg):
             "cada": FULL_EVERY_DAYS,
         },
         "precio_max": cfg.get("precio_max_usd"),
+        "precio_min": cfg.get("precio_min_usd") or None,
         "version": dbm.meta_get(con, "data_version"),
         "publicado": now_iso(),
         "dolar": dbm.meta_get(con, "dolar") or None,

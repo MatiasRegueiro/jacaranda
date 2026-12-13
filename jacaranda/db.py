@@ -419,7 +419,7 @@ def clear_downloads(con, everything=False):
             # "nuevo"
             con.execute(
                 "DELETE FROM meta WHERE k LIKE 'barrios_%' OR k LIKE 'baseline_%' OR k LIKE "
-                "'completa_%' OR k LIKE 'tope_%' OR k LIKE 'segok_%'"
+                "'completa_%' OR k LIKE 'tope_%' OR k LIKE 'piso_%' OR k LIKE 'segok_%'"
             )
         else:
             con.execute("UPDATE listings SET detail_at=NULL, detail_error=NULL, detail_tries=0")
