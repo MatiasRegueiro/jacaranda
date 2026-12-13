@@ -393,7 +393,7 @@ const helpEntorno = () => {
     <ul class="steps">
       <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
-      <li><span class="env tr demo"><i class="ln ln-D"></i>Subte D · 300 m</span> la estación más cercana, si está a menos de 500 m. Las distancias son en línea recta: caminando es un poco más.
+      <li><span class="env tr demo"><i class="ln ln-D"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
         En el detalle está la más cercana de cada línea, hasta 1 km.</li>
       <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
       <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>

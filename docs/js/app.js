@@ -585,7 +585,9 @@ function envChips(x) {
   if (isLoud(x)) c.push(`<span class="env loud" title="${noiseTitle(x)}">Calle muy ruidosa</span>`);
   else if (isQuiet(x)) c.push(`<span class="env quiet" title="${noiseTitle(x)}">Calle tranquila</span>`);
   if (nearBoliche(x)) c.push(`<span class="env bol" title="${esc(x.bo[2])}${x.bo[0] > 1 ? ` y ${x.bo[0] - 1} más a menos de 300 m` : ''}">Boliche a ${fmt(x.bo[1])} m</span>`);
-  const t = (x.tp || []).find(([i, d]) => d <= 500 && station(i));
+  // subte, premetro o tren si hay a 500 m; si no, el Metrobús
+  const near = (x.tp || []).filter(([i, d]) => d <= 500 && station(i));
+  const t = near.find(([i]) => station(i)[0] !== 'm') || near[0];
   if (t) {
     const e = station(t[0]);
     c.push(`<span class="env tr" title="${esc(`${lineName(e)} (${e[2]}) a ${fmtDist(t[1])}`)}"><i class="ln ln-${esc(e[0] === 's' ? e[1] : e[0])}"></i>${esc(lineName(e))} · ${fmtDist(t[1])}</span>`);

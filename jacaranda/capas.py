@@ -30,7 +30,7 @@ from array import array
 from bisect import bisect_left
 from itertools import pairwise
 from pathlib import Path
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from . import cerca, geo
 from .common import now, now_iso, open_url
@@ -113,17 +113,39 @@ def _file(name):
 # ----------------------------------------------------------------------
 # Descargas
 # ----------------------------------------------------------------------
+RETRY_WAIT = (20, 60)  # segundos antes de cada reintento
+
+
+def _retrying(fn, *args, **kwargs):
+    """Llama a fn y, si el servidor está ocupado o se corta, reintenta.
+
+    El servidor de datos de la Ciudad a veces contesta 503 después de
+    varias descargas seguidas: esperar un rato alcanza.
+    """
+    for wait in (*RETRY_WAIT, None):
+        try:
+            return fn(*args, **kwargs)
+        except HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or wait is None:
+                raise
+        except (URLError, TimeoutError, ConnectionError):
+            if wait is None:
+                raise
+        time.sleep(wait)
+    return None  # no llega: el último intento devuelve o levanta
+
+
 def _download_text(url, timeout=120, big=False):
     """Baja un texto (big: a disco primero; read_url corta en 60 MB)."""
     if big:
         tmp = _file("_descarga.tmp")  # siempre el mismo: si se corta, la próxima vez se pisa
         try:
-            _download_file(url, tmp, timeout=timeout)
+            _retrying(_download_file, url, tmp, timeout=timeout)
             raw = tmp.read_bytes()
         finally:
             tmp.unlink(missing_ok=True)
     else:
-        raw = geo._download(url, timeout=timeout)
+        raw = _retrying(geo._download, url, timeout=timeout)
     for enc in ("utf-8-sig", "latin-1"):
         try:
             return raw.decode(enc)
@@ -403,7 +425,7 @@ def build_noise(kind):
     # acumulan restos)
     tmp = _file("_descarga.tmp")
     try:
-        _download_file(URLS[kind], tmp)
+        _retrying(_download_file, URLS[kind], tmp)
         text = tmp.read_text(encoding="utf-8")
     finally:
         tmp.unlink(missing_ok=True)

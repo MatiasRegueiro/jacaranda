@@ -98,6 +98,18 @@ class ArchivosTest(unittest.TestCase):
         """Los nombres en mayúsculas quedan bien escritos."""
         self.assertEqual(cerca.nice("PLAZA DE MISERERE"), "Plaza de Miserere")
         self.assertEqual(cerca.nice("ESCUELA Nº 5 DE LA UBA"), "Escuela Nº 5 de la Uba")
+        self.assertEqual(
+            cerca.nice('JARDÍN Nº902 "MARINA RAVIOLI"'), 'Jardín Nº902 "Marina Ravioli"'
+        )
+        self.assertEqual(cerca.nice("ESCUELA 5 D.E. 4"), "Escuela 5 D.E. 4")
+
+    def test_poligono_enorme(self):
+        """Un parque con muchísimos vértices (pasa el tope del csv)."""
+        ring = ", ".join(f"{-58.42 + i * 1e-6:.6f} -34.58" for i in range(20000))
+        ring += ", -58.40 -34.57, -58.42 -34.57, -58.42 -34.58"
+        fila = f'1,Tres de Febrero,,Palermo,14,,PARQUE,,,,,,,,,900000,1,,"POLYGON (({ring}))"'
+        head = leer("verdes.csv").splitlines()[0]
+        self.assertEqual(len(cerca.build_verdes(f"{head}\n{fila}")), 1)
 
 
 class CercaTest(unittest.TestCase):
@@ -169,7 +181,30 @@ class GeometriaTest(unittest.TestCase):
 
 
 class DescargaTest(unittest.TestCase):
-    """Las descargas grandes pasan por disco."""
+    """Las descargas: reintentos y archivos grandes."""
+
+    def test_reintenta_si_el_servidor_esta_ocupado(self):
+        """Un 503 (servidor ocupado) se reintenta; un 404, no."""
+        respuestas = [HTTPError("u", 503, "ocupado", {}, None), b"ok"]
+
+        def bajar(*_, **__):
+            r = respuestas.pop(0)
+            if isinstance(r, Exception):
+                raise r
+            return r
+
+        with (
+            mock.patch.object(geo, "_download", bajar),
+            mock.patch.object(capas.time, "sleep") as dormir,
+        ):
+            self.assertEqual(capas._download_text("https://ejemplo/a.csv"), "ok")
+        dormir.assert_called_once_with(capas.RETRY_WAIT[0])
+        no_esta = HTTPError("u", 404, "no", {}, None)
+        with (
+            mock.patch.object(geo, "_download", side_effect=no_esta),
+            self.assertRaises(HTTPError),
+        ):
+            capas._download_text("https://ejemplo/b.csv")
 
     def test_archivo_grande(self):
         """Más de 60 MB (el arbolado): a disco, y no quedan restos."""

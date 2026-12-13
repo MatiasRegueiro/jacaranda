@@ -56,22 +56,34 @@ def in_area(lng, lat):
     return AREA[0] <= lng <= AREA[2] and AREA[1] <= lat <= AREA[3]
 
 
-_SMALL = {"de", "del", "la", "las", "los", "el", "y", "e"}
+_SMALL = {"de", "del", "la", "las", "los", "el", "y"}
+_WORD = re.compile(r"[^\W\d_º°ª]+")
 
 
 def nice(name):
-    """Bien escrito: "PLAZA DE MISERERE" → "Plaza de Miserere"."""
-    words = re.sub(r"\s+", " ", str(name or "")).strip().split(" ")
-    out = []
-    for i, w in enumerate(words):
-        low = w.lower()
-        if i and low in _SMALL:
-            out.append(low)
-        elif w.isupper() or w.islower() or (w[:1].isupper() and w[1:].islower()):
-            out.append(low[:1].upper() + low[1:])
-        else:
-            out.append(w)  # "N°", "UBA", "McDonald": como viene
-    return " ".join(out)
+    """Bien escrito: "PLAZA DE MISERERE" → "Plaza de Miserere".
+
+    Cada palabra (también entre comillas o pegada a un número), con
+    mayúscula inicial; "de", "la"… en minúscula; las que mezclan
+    mayúsculas y minúsculas ("McDonald"), como vienen.
+    """
+    text = re.sub(r"\s+", " ", str(name or "")).strip()
+
+    def word(m):
+        w, low = m.group(), m.group().lower()
+        if m.start() and low in _SMALL:
+            return low
+        if w.isupper() or w.islower() or w[1:].islower():
+            return low[:1].upper() + low[1:]
+        return w
+
+    return _WORD.sub(word, text)
+
+
+def _rows(text, **kwargs):
+    """Las filas de un CSV (con polígonos enormes, como los parques)."""
+    csv.field_size_limit(2**31 - 1)  # el máximo que acepta Windows
+    return csv.DictReader(io.StringIO(text), **kwargs)
 
 
 # ----------------------------------------------------------------------
@@ -117,7 +129,7 @@ def build_estaciones(subte, premetro, metrobus, trenes):
                 {"m": modo, "l": linea, "n": nombre, "la": round(lat, 6), "lo": round(lng, 6)}
             )
 
-    for row in csv.DictReader(io.StringIO(subte)):
+    for row in _rows(subte):
         p = wkt_point(row.get("geometry"))
         if p:
             add("s", (row.get("linea") or "").strip().upper(), nice(row.get("estacion")), *p)
@@ -125,7 +137,7 @@ def build_estaciones(subte, premetro, metrobus, trenes):
         c = (f.get("geometry") or {}).get("coordinates") or [None, None]
         add("p", "", nice((f.get("properties") or {}).get("nombre")), c[0], c[1])
     seen = set()
-    for row in csv.DictReader(io.StringIO(metrobus)):
+    for row in _rows(metrobus):
         try:
             lng, lat = float(row["X"]), float(row["Y"])
         except (KeyError, TypeError, ValueError):
@@ -134,7 +146,7 @@ def build_estaciones(subte, premetro, metrobus, trenes):
         if key[1] and key not in seen:
             seen.add(key)
             add("m", *key, lng, lat)
-    for row in csv.DictReader(io.StringIO(trenes)):
+    for row in _rows(trenes):
         p = wkt_point(row.get("geometry"))
         linea = geo.fold((row.get("linea") or "").split(",")[0])
         if p and linea:
@@ -163,7 +175,7 @@ def build_verdes(text):
     Sin canteros ni plazoletas chicas (menos de VERDE_MIN_M2).
     """
     out = []
-    for row in csv.DictReader(io.StringIO(text)):
+    for row in _rows(text):
         kind = _VERDES.get(geo.fold(row.get("clasificac")))
         try:
             area = float(row.get("area") or 0)
@@ -237,7 +249,7 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
         )
         e["v"] = "".join(k for k in "ips" if k in e["v"] + niveles)
 
-    for row in csv.DictReader(io.StringIO(caba), delimiter=";"):
+    for row in _rows(caba, delimiter=";"):
         if geo.fold(row.get("estado_loc_desc")) not in ("activo", ""):
             continue
         x, y = _num(row.get("point_x")), _num(row.get("point_y"))
@@ -252,7 +264,7 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
             lat,
         )
     wanted = {geo.fold(p) for p in partidos}
-    for row in csv.DictReader(io.StringIO(pba)):
+    for row in _rows(pba):
         if geo.fold(row.get("municipio_nombre")) not in wanted:
             continue
         add(
@@ -272,7 +284,7 @@ def build_jacarandas(*texts):
     """Los jacarandás del arbolado público: [[lng, lat], ...]."""
     out = []
     for text in texts:
-        for row in csv.DictReader(io.StringIO(text)):
+        for row in _rows(text):
             name = row.get("nombre_cientifico") or row.get("nombre_cie") or ""
             if not geo.fold(name).startswith("jacaranda"):
                 continue
