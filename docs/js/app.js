@@ -270,6 +270,7 @@ function normalizeState(saved) {
   // antes era una casilla: "Ocultar los que dicen reservado o vendido"
   if ('hideSold' in st) { if (st.hideSold) st.sold = 'hide'; delete st.hideSold; }
   if (!['show', 'hide', 'only'].includes(st.sold)) st.sold = 'show';
+  for (const k of ['sort', 'sort2']) st[k] = SORT_ALIAS[st[k]] || st[k];
   if (!(saved?.v >= 2)) {  // versión anterior: "sin dato" contaba como cumple (por eso aparecían falsos "A estrenar")
     st.unknown = false;
     st.v = 2;
@@ -315,7 +316,8 @@ function syncSort() {
 }
 
 const PRESET_SKIP = ['view', 'open', 'compare', 'mapLayers', 'preset', 'presetAt', 'v', 'q', 'inBounds', 'wiz'];
-const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k)).map(([k, v]) => [k, JSON.parse(JSON.stringify(v ?? null))]));
+const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k))
+  .map(([k, v]) => [k, k === 'sort' || k === 'sort2' ? SORT_ALIAS[v] || v : JSON.parse(JSON.stringify(v ?? null))]));
 // Comparación que no depende del orden de las claves ni de vacíos (null, 0, false): "sin filtro" de varias formas
 const stableStr = v => (v && typeof v === 'object' ? (Array.isArray(v) ? `[${v.map(stableStr)}]`
   : `{${Object.keys(v).sort().filter(k => ![null, undefined, 0, false, ''].includes(v[k])).map(k => `${k}:${stableStr(v[k])}`)}}`) : JSON.stringify(v ?? null));
@@ -621,7 +623,7 @@ function envChips(x) {
   const t = near.find(([i]) => station(i)[0] !== 'm') || near[0];
   if (t) {
     const e = station(t[0]);
-    c.push(`<span class="env tr" title="${esc(`${lineName(e)} (${e[2]}) a ${fmtDist(t[1])}`)}"><i class="ln ln-${esc(e[0] === 's' ? e[1] : e[0])}"></i>${esc(lineName(e))} · ${fmtDist(t[1])}</span>`);
+    c.push(`<span class="env tr" title="${esc(`${lineName(e)} (${e[2]}) a ${fmtDist(t[1])}`)}">${lineDot(e)}${esc(lineName(e))} · ${fmtDist(t[1])}</span>`);
   }
   if (x.ja) c.push(`<span class="env jaca" title="${x.ja === 1 ? 'Un jacarandá' : `${x.ja} jacarandás`} en la cuadra">${JACA_ICON}</span>`);
   return c.length ? `<div class="envs">${c.join('')}</div>` : '';
@@ -1184,11 +1186,15 @@ const SORT_KEYS = {  // [valor, descendente]
   price_asc: x => [[totalPrice(x) ?? 1e12, false]],
   price_desc: x => [[totalPrice(x) ?? -1, true]],
   m2_asc: x => [[x.m2 ?? 1e12, false]],
-  sup_desc: x => [[x.sc || x.st || -1, true]],
+  // si falta una superficie se usa la otra (la total incluye la cubierta)
+  supt_desc: x => [[x.st || x.sc || -1, true]],
+  supc_desc: x => [[x.sc || x.st || -1, true]],
   drop: x => [[x.dr ?? -1, true]],
   deal: x => [[x._c?.d ?? 1e6, false]],
   near: x => [[x._d ?? 1e12, false]],
 };
+// Órdenes que cambiaron de nombre: "Más grandes" era por superficie cubierta
+const SORT_ALIAS = { sup_desc: 'supc_desc' };
 const SORT_TIE = x => [[x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]];
 const sortMode = k => (k === 'near' && !S.state.near ? null : SORT_KEYS[k] ? k : null);
 function sortItems(arr) {
@@ -1535,9 +1541,12 @@ const ENV_LAYERS = {
   riesgo: 'Zonas de riesgo hídrico', anegamiento: 'Sitios de anegamiento (2019)', arroyos: 'Arroyos entubados',
   ruido_diurno: 'Ruido de día', ruido_nocturno: 'Ruido de noche', boliches: 'Boliches', delitos: 'Robos y hurtos',
 };
-// Colores oficiales de las líneas de subte; el resto, por modo
-const LINE_COLORS = { A: '#18cccc', B: '#eb0909', C: '#233aa8', D: '#02a12a', E: '#c618cc', H: '#e6c300', t: '#5b5b5b', m: '#2e8b57', p: '#d4a017' };
-const lineColor = e => LINE_COLORS[e[0] === 's' ? e[1] : e[0]] || '#5b5b5b';
+// Colores de las líneas de subte y del premetro (los de los planos y carteles); tren y Metrobús, uno por modo
+const LINE_COLORS = { A: '#00aeda', B: '#ee4035', C: '#0067b2', D: '#008067', E: '#6c2180', H: '#ffde00', p: '#fbac23', t: '#5b5b5b', m: '#2e8b57' };
+const lineKey = e => (e[0] === 's' ? e[1] : e[0]);
+const lineColor = e => LINE_COLORS[lineKey(e)] || '#5b5b5b';
+// El punto de color de una línea (con borde, para que el amarillo de la H se vea sobre fondo claro)
+const lineDot = e => `<i class="ln" style="background:${lineColor(e)}"></i>`;
 const envData = () => (S.envData ||= J().capas().catch(e => { S.envData = null; throw e; }));
 const lonlat = c => c.map(r => (typeof r[0] === 'number' ? [r[1], r[0]] : lonlat(r)));
 
@@ -1556,7 +1565,8 @@ async function loadEnv(kind) {
       L.imageOverlay(img, [[g.lat0, g.lon0], [g.lat1, g.lon1]],
         { opacity: kind === 'delitos' ? 0.6 : 0.7, pane, interactive: false }).addTo(grp);
     } else if (kind === 'transporte') {
-      (S.ent.estaciones || []).forEach(e => L.circleMarker([e[3], e[4]], { pane, radius: e[0] === 'm' ? 4 : 6, color: '#fff', weight: 1.5, fillColor: lineColor(e), fillOpacity: 0.95 })
+      // borde blanco; el de la H (amarilla) más oscuro, para que se vea sobre el mapa claro
+      (S.ent.estaciones || []).forEach(e => L.circleMarker([e[3], e[4]], { pane, radius: e[0] === 'm' ? 4 : 6, color: lineKey(e) === 'H' ? '#8a7400' : '#fff', weight: 1.5, fillColor: lineColor(e), fillOpacity: 0.95 })
         .bindTooltip(`<b>${esc(lineName(e))}</b><br>${esc(e[2])}`).addTo(grp));
     } else if (kind === 'escuelas') {
       (S.ent.escuelas || []).forEach(e => L.circleMarker([e[3], e[4]], { pane, radius: 4, color: '#fff', weight: 1, fillColor: e[2] === 'E' ? '#1d5f9e' : '#8a5a00', fillOpacity: 0.9 })
@@ -2413,7 +2423,7 @@ function wireUI() {
   }, 350));
 
   $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
-  $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; changed(); });
+  $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; syncSort(); changed(); });
   $$('.seg button').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
   $('#inBounds').addEventListener('change', e => { S.state.inBounds = e.target.checked; changed(); });
 

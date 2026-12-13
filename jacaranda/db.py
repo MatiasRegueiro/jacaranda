@@ -34,7 +34,9 @@ CREATE TABLE IF NOT EXISTS listings(
   -- cambió desde la última normalización (se recalcula solo lo que cambió)
   dirty INTEGER DEFAULT 1,
   -- búsqueda (barrio o zona del portal) en la que apareció por última vez
-  seg TEXT
+  seg TEXT,
+  -- una unidad de un emprendimiento: el aviso del emprendimiento
+  parent TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_listings_source ON listings(source, active);
 CREATE INDEX IF NOT EXISTS ix_listings_cluster ON listings(cluster);
@@ -120,10 +122,15 @@ def connect():
         for col, kind in (
             ("dirty", "INTEGER DEFAULT 1"),
             ("seg", "TEXT"),
+            ("parent", "TEXT"),
         ):
             if col not in cols:
                 con.execute(f"ALTER TABLE listings ADD COLUMN {col} {kind}")
         con.execute("CREATE INDEX IF NOT EXISTS ix_listings_seg ON listings(source, seg, active)")
+        con.execute(
+            "CREATE INDEX IF NOT EXISTS ix_listings_parent ON listings(parent) "
+            "WHERE parent IS NOT NULL"
+        )
         con.commit()
         _schema_ok = True
     return con
@@ -203,7 +210,7 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     if row is None:
         con.execute(
             "INSERT INTO listings(uid, source, source_id, url, list_json, first_seen, last_seen, "
-            "first_run, last_run, active, seg) VALUES(?,?,?,?,?,?,?,?,?,1,?)",
+            "first_run, last_run, active, seg, parent) VALUES(?,?,?,?,?,?,?,?,?,1,?,?)",
             (
                 uid,
                 src,
@@ -215,6 +222,7 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
                 0 if baseline else run_id,
                 run_id,
                 seg,
+                item.get("parent"),
             ),
         )
         result = "base" if baseline else "nuevo"
@@ -223,9 +231,12 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
         sql = (
             "UPDATE listings SET url=?, list_json=?, last_seen=?, last_run=?, active=1, "
             "gone_at=NULL, "
-            "seg=COALESCE(?, seg), dirty=dirty+? WHERE uid=?"
+            "seg=COALESCE(?, seg), parent=COALESCE(?, parent), dirty=dirty+? WHERE uid=?"
         )
-        con.execute(sql, (item.get("url"), payload, day, run_id, seg, 1 if changed else 0, uid))
+        con.execute(
+            sql,
+            (item.get("url"), payload, day, run_id, seg, item.get("parent"), int(changed), uid),
+        )
         if not row["active"] and row["detail_error"] == "baja":
             result = "revisar"
     price = item.get("price")
@@ -261,10 +272,16 @@ def details_plan(
     refrescar (las más viejas primero; una vieja se refresca salvo que
     otro portal tenga una reciente). Devuelve (lista, uids que quedan
     para otra búsqueda).
+
+    Los emprendimientos van con las fichas nuevas mientras no se hayan
+    leído sus unidades, y entre las viejas antes que el resto (de ellos
+    salen sus unidades, que no tienen ficha aparte).
     """
     cutoff = f"-{int(refresh_days)} days"
     rows = con.execute(
         """SELECT l.uid, l.url, l.detail_at, l.detail_at IS NOT NULL AS has,
+                  json_extract(l.list_json, '$.kind') = 'DEVELOPMENT' AS dev,
+                  json_extract(l.detail_json, '$.kind') IS NOT NULL AS read,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
                          AND o.source <> l.source AND o.active = 1) AS dup,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
@@ -275,23 +292,100 @@ def details_plan(
                          AND o.detail_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?))
                     AS fresh
            FROM listings l
-           WHERE l.source=? AND l.active=1 AND l.detail_tries < 3
+           WHERE l.source=? AND l.active=1 AND l.detail_tries < 3 AND l.parent IS NULL
              AND (l.detail_at IS NULL
-                  OR l.detail_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?))
+                  OR l.detail_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?)
+                  OR (json_extract(l.list_json, '$.kind') = 'DEVELOPMENT'
+                      AND json_extract(l.detail_json, '$.kind') IS NULL))
              AND (? = 0
                   OR COALESCE(CAST(json_extract(l.list_json, '$.price') AS REAL), 0) >= 1000)
            ORDER BY (l.detail_at IS NOT NULL), l.first_seen DESC""",
         (cutoff, source, cutoff, 1 if only_with_price else 0),
     ).fetchall()
-    new = [r for r in rows if not r["has"] and not r["covered"]]
-    covered = [r for r in rows if not r["has"] and r["covered"]]
-    old = sorted((r for r in rows if r["has"] and not r["fresh"]), key=lambda r: r["detail_at"])
+
+    def unread(r):
+        return not r["has"] or (r["dev"] and not r["read"])
+
+    new = [r for r in rows if unread(r) and not r["covered"]]
+    covered = [r for r in rows if unread(r) and r["covered"]]
+    old = sorted(
+        (r for r in rows if not unread(r) and not r["fresh"]),
+        key=lambda r: (not r["dev"], r["detail_at"]),
+    )
     old = old[:refresh_max]
     # los únicos primero: los duplicados quizás los cubre otro portal
     # mientras tanto
     new.sort(key=lambda r: r["dup"])
     fill, later = covered[:fill_max], [r["uid"] for r in covered[fill_max:]]
     return [(r["uid"], r["url"]) for r in new + fill + old], later
+
+
+def price_usd(item, dolar=None):
+    """El precio en dólares (los pesos, al dólar dado), o None."""
+    try:
+        price = float(item.get("price") or 0)
+    except (TypeError, ValueError):
+        return None
+    cur = str(item.get("currency") or "").upper().strip()
+    if price < 1000:
+        return None  # "consultar"
+    if cur in USD:
+        return price
+    return price / dolar if dolar and cur in ("$", "ARS") else None
+
+
+def save_units(con, run_id, dev_uid, units, low=0, high=None, dolar=None):
+    """Guarda las unidades de un emprendimiento como avisos propios.
+
+    El aviso de un emprendimiento junta datos de todas sus unidades ("1,
+    2 y 3 ambientes", el precio más bajo); cada unidad es un
+    departamento. Se guardan las que están en el rango de precios de la
+    búsqueda, con su ficha (la página del emprendimiento trae todo). Las
+    que el emprendimiento ya no trae, o que quedaron fuera del rango, se
+    dan de baja. Devuelve cuántas hubo de cada cosa ("nuevo", "base",
+    "baja", "precio", "gone").
+    """
+    dev = con.execute("SELECT seg, first_run FROM listings WHERE uid=?", (dev_uid,)).fetchone()
+    if dev is None:
+        return {}
+    known = {r[0] for r in con.execute("SELECT uid FROM listings WHERE parent=?", (dev_uid,))}
+    # la primera vez que se leen las unidades de un emprendimiento que
+    # ya se conocía, ya estaban publicadas: no son "nuevas"
+    baseline = not known and dev["first_run"] != run_id
+    stats, keep = {}, set()
+    for unit in units:
+        usd = price_usd(unit, dolar)
+        if usd is None or usd < (low or 0) or (high and usd > high):
+            continue
+        u = {**unit, "parent": dev_uid}
+        uid = f"{u['source'][:2]}:{u['id']}"
+        r = upsert_list_item(con, run_id, u, baseline, dev["seg"])
+        if r:
+            stats[r] = stats.get(r, 0) + 1
+        save_detail(con, uid, {**u, "ok": True})
+        keep.add(uid)
+    gone = sorted(known - keep)
+    if gone:
+        q = ",".join("?" * len(gone))  # solo signos "?": los datos van aparte
+        stats["gone"] = con.execute(
+            f"UPDATE listings SET active=0, gone_at=? WHERE active=1 AND uid IN ({q})",  # nosec B608
+            (now_iso(), *gone),
+        ).rowcount
+    return stats
+
+
+def touch_units(con, run_id, dev_uids):
+    """Las unidades de estos emprendimientos siguen publicadas.
+
+    Aparecieron en el listado (las unidades no aparecen solas).
+    """
+    for i in range(0, len(dev_uids), 500):
+        part = dev_uids[i : i + 500]
+        q = ",".join("?" * len(part))  # solo signos "?": los datos van aparte
+        con.execute(
+            f"UPDATE listings SET last_run=?, last_seen=? WHERE active=1 AND parent IN ({q})",  # nosec B608
+            (run_id, now_iso(), *part),
+        )
 
 
 def covered_elsewhere(con, uids):
@@ -370,9 +464,11 @@ def save_detail(con, uid, det):
             (json.dumps(det, ensure_ascii=False), now_iso(), uid),
         )
     elif det and det.get("gone"):
+        # un emprendimiento que se finalizó: también sus unidades
         con.execute(
-            "UPDATE listings SET active=0, gone_at=?, detail_error='baja' WHERE uid=?",
-            (now_iso(), uid),
+            "UPDATE listings SET active=0, gone_at=?, detail_error='baja' WHERE uid=? "
+            "OR (parent=? AND active=1)",
+            (now_iso(), uid, uid),
         )
     else:
         err = (det or {}).get("error", "sin respuesta")
@@ -445,12 +541,9 @@ def list_price_usd(list_json):
     el anticipo). Los avisos en pesos o sin precio dan None.
     """
     try:
-        it = json.loads(list_json or "{}")
-        price = float(it.get("price") or 0)
-    except (TypeError, ValueError):
+        return price_usd(json.loads(list_json or "{}"))
+    except (TypeError, ValueError, AttributeError):
         return None
-    cur = str(it.get("currency") or "").upper().strip()
-    return price if price >= 1000 and cur in USD else None
 
 
 def clear_by_price(con, low=0, high=None, sources=()):
@@ -463,9 +556,14 @@ def clear_by_price(con, low=0, high=None, sources=()):
     no se marca como "nuevo". Devuelve cuántos avisos se borraron.
     """
     keep = {r[0] for r in con.execute(MARKED)}
+    # los emprendimientos no: el precio es el de la unidad más barata, y
+    # cada unidad se mira aparte
     gone = [
         r["uid"]
-        for r in con.execute("SELECT uid, list_json FROM listings")
+        for r in con.execute(
+            "SELECT uid, list_json FROM listings "
+            "WHERE COALESCE(json_extract(list_json, '$.kind'), '') <> 'DEVELOPMENT'"
+        )
         if r["uid"] not in keep
         and (p := list_price_usd(r["list_json"])) is not None
         and (p < (low or 0) or (high and p > high))

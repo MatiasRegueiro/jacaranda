@@ -176,9 +176,11 @@ npm ci && npm run lint && npm test
 
 El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-lo que se publica) y usan datos reales recortados: avisos con otro nombre de
-inmobiliaria (`tests/datos/avisos.json`) y filas de cada archivo del entorno
-(`tests/datos/entorno/`); las de la página, en `tests/*.test.js`.
+emprendimientos, lo que se borra, lo que se publica) y usan datos reales
+recortados: avisos con otro nombre de inmobiliaria (`tests/datos/avisos.json`),
+un emprendimiento de Zonaprop con sus unidades (`tests/datos/emprendimiento.json`)
+y filas de cada archivo del entorno (`tests/datos/entorno/`); las de la página y
+de los extractores de los portales, en `tests/*.test.js`.
 
 El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
 Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver

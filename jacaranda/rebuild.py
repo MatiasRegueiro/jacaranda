@@ -251,11 +251,21 @@ def rebuild(con, log=print, full=False):
         r[0]: (r[1], r[2])
         for r in con.execute("SELECT q, lat, lng FROM geocache WHERE lat IS NOT NULL")
     }
+    # El aviso de un emprendimiento no es un departamento (junta datos
+    # de todas sus unidades): no va a la lista ni se junta con otros
+    # avisos. Sus unidades son avisos aparte.
+    with dbm.tx(con):
+        if con.execute(
+            "UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=0 "
+            "WHERE json_extract(list_json, '$.kind') = 'DEVELOPMENT' "
+            "AND (norm_json IS NOT NULL OR cluster IS NOT NULL OR dirty)"
+        ).rowcount:
+            dbm.meta_set(con, "data_version", now_iso())
     rows = [
         dict(r)
         for r in con.execute(
             "SELECT uid, source, list_json, detail_json, norm_json, dirty, active, cluster "
-            "FROM listings"
+            "FROM listings WHERE COALESCE(json_extract(list_json, '$.kind'), '') <> 'DEVELOPMENT'"
         )
     ]
     recs, touched, done, n_norm = _normalize_changed(rows, full, dolar(con), idx, log)

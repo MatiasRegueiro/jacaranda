@@ -1,8 +1,8 @@
 // Extractores que corren DENTRO de la página de cada portal (mismo origen,
 // con las cookies del navegador). Devuelven datos ya ordenados para Python.
 (() => {
-  if (window.__BD && window.__BD.version === 10) return 'ok';
-  const BD = { version: 10 };
+  if (window.__BD && window.__BD.version === 11) return 'ok';
+  const BD = { version: 11 };
 
   const clean = s => (s == null ? null : String(s).replace(/\s+/g, ' ').trim() || null);
   const num = s => {
@@ -125,6 +125,23 @@
     return { total: pg.total, totalPages: pg.totalPages, page: pg.currentPage, items: (j.listPostings || []).map(zp.norm).filter(Boolean) };
   };
 
+  const plainText = s => (s ? String(s).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim() || null : null);
+  const zpPics = list => (list || []).map(p => p.url730x532 || p.resizeUrl720x532 || p.url1200x1200 || p.resizeUrl1200x1200).filter(Boolean);
+
+  // Una unidad de un emprendimiento. La página del emprendimiento trae todas, cada una con su precio, sus datos y sus
+  // fotos: son los departamentos de verdad (el emprendimiento junta datos de todas: "1, 2 y 3 ambientes").
+  zp.unit = (u, dev) => {
+    const n = zp.norm(u);
+    if (!n) return null;
+    return Object.assign(n, {
+      kind: 'UNIT', parent: dev.idAviso ? 'zo:' + dev.idAviso : null,
+      description: plainText(u.description) || n.description,
+      publisher: n.publisher || (dev.publisher && dev.publisher.name) || null,
+      published_at: u.createdDate ? new Date(u.createdDate).toISOString().slice(0, 10) : null,
+      photos: zpPics(u.pictures).slice(0, 20),
+    });
+  };
+
   zp.evalObj = (html, src) => {
     const vars = {};
     const re = /\b(?:const|let|var)\s+(\w+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|-?\d+(?:\.\d+)?|true|false|null)\s*;?/g;
@@ -150,11 +167,14 @@
     for (const [grp, fs] of Object.entries(o.generalFeatures || {}))
       for (const f of Object.values(fs || {})) if (f && f.label) feats.push(grp + ' » ' + (f.value ? f.label + ': ' + f.value : f.label));
     const dec = s => { try { const v = parseFloat(atob(s)); return isFinite(v) ? v : null; } catch (e) { return null; } };
-    const pics = (o.pictures || []).map(p => p.url730x532 || p.resizeUrl720x532 || p.url1200x1200).filter(Boolean);
+    const pics = zpPics(o.pictures);
     const price = (((o.pricesData || [])[0] || {}).prices || [])[0] || {};
+    // un emprendimiento: lo que sirve son sus unidades
+    const dev = o.postingType === 'DEVELOPMENT'
+      ? { kind: 'DEVELOPMENT', units: (o.units || []).map(u => zp.unit(u, o)).filter(Boolean) } : {};
     return Object.assign({
       ok: true,
-      description: o.description ? String(o.description).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim() : null,
+      description: plainText(o.description),
       title: clean(o.postingTitle), features: feats,
       flags: (o.flagsFeatures || []).filter(Boolean).map(f => f.label).filter(Boolean),
       lat: dec(o.mapLat), lng: dec(o.mapLng),
@@ -164,7 +184,7 @@
       status: o.status || null, reserved: String(o.reserved) === 'true',
       price: price.amount != null ? price.amount : null, currency: price.isoCode || price.currency || null,
       photos: pics.slice(0, 20),
-    }, zp.mainFields(zp.featureMap(o)));
+    }, zp.mainFields(zp.featureMap(o)), dev);
   };
 
   // =====================================================================

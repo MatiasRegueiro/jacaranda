@@ -96,6 +96,7 @@ const helpNovedades = () => `
       <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo (menos de 6 % de diferencia).</li>
       <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y la dirección no dice otra unidad (otra UF u otro piso). Un dato distinto suele ser un error de carga; varios a la vez, no.</li>
       <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo.</li>
+      <li>Los emprendimientos de Zonaprop (un aviso con varias unidades: “1, 2 y 3 ambientes”, “desde USD …”) no son un departamento: cada unidad que entra en tu rango de precios aparece aparte, con su precio, sus ambientes, su superficie y sus fotos.</li>
     </ul>
     <h3>Qué cuenta como nuevo</h3>
     <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque ampliaste el rango de precios ni lo que se baja después de “Borrar todo”.</p>
@@ -123,13 +124,13 @@ const helpOrden = () => `
       <li><b>Más nuevos:</b> los publicados más recientemente.</li>
       <li><b>Menor precio</b> y <b>Mayor precio.</b></li>
       <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink('m2', 'Precio del m²')}.</li>
-      <li><b>Más grandes:</b> por superficie cubierta.</li>
+      <li><b>Más grandes (superficie total)</b> o <b>(superficie cubierta)</b>: la total suma balcones, patios y terrazas; la cubierta, solo lo techado. Si un aviso no dice una, se usa la otra.</li>
       <li><b>Mayor baja de precio:</b> los que más bajaron desde que Jacarandá los vio por primera vez.</li>
       <li><b>Más baratos que parecidos:</b> compara el precio por m² de cada departamento con el de otros parecidos: mismo barrio, misma cantidad de ambientes y antigüedad parecida (si no hay al menos 8 así, compara solo por barrio y ambientes, y si tampoco, con todo el barrio). Se usa el valor del medio: la mitad pide menos y la mitad, más. La tarjeta dice “15 % más barato que parecidos” cuando pide al menos un 15 % menos. No cuenta los avisos con datos para revisar ni los anticipos de pozos. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
       <li><b>Más cerca de la dirección:</b> funciona cuando elegiste una dirección en “Cerca de una dirección o lugar”.</li>
     </ul>
     <h3>Combinar dos órdenes</h3>
-    <p>Al lado del orden hay un segundo selector, “y después”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “y después, más grandes” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`;
+    <p>Al lado del orden hay un segundo selector, “y después”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “y después, más grandes (superficie cubierta)” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`;
 
 // --- Precio del m² por barrio: informe de mercado (precios-m2.json) + avisos de Jacarandá ---
 const M2 = { ref: null, scope: 'mine', sort: 'm2', dir: -1 };
@@ -393,7 +394,7 @@ const helpEntorno = () => {
     <ul class="steps">
       <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
-      <li><span class="env tr demo"><i class="ln ln-D"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
+      <li><span class="env tr demo"><i class="ln" style="background:${LINE_COLORS.D}"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
         En el detalle está la más cercana de cada línea, hasta 1 km.</li>
       <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
       <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>

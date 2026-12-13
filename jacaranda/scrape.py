@@ -344,6 +344,7 @@ class Portal:
             "completo": False,
             "fichas": 0,
             "fichas_ok": 0,
+            "unidades": 0,  # de emprendimientos, leídas en su ficha
         }
 
     # -- navegador -----------------------------------------------------
@@ -535,7 +536,32 @@ class Portal:
                 elif r == "precio":
                     self.stats["precio"] += 1
                 seen.add(it["id"])
+            # las unidades de un emprendimiento no aparecen solas en el
+            # listado: siguen publicadas mientras aparezca él
+            devs = [
+                f"{self.src[:2]}:{it['id']}" for it in items if it.get("kind") == "DEVELOPMENT"
+            ]
+            if devs:
+                dbm.touch_units(self.con, self.run_id, devs)
         return fresh
+
+    def save_units(self, dev_uid, units):
+        """Guarda las unidades de un emprendimiento (de su ficha)."""
+        dolar = (dbm.meta_get(self.con, "dolar") or {}).get("venta")
+        r = dbm.save_units(
+            self.con,
+            self.run_id,
+            dev_uid,
+            units,
+            int(self.cfg.get("precio_min_usd") or 0),
+            int(self.cfg["precio_max_usd"]),
+            dolar,
+        )
+        self.stats["nuevos"] += r.get("nuevo", 0)
+        self.stats["bajas_precio"] += r.get("baja", 0)
+        self.stats["precio"] += r.get("baja", 0) + r.get("precio", 0)
+        self.stats["unidades"] += r.get("nuevo", 0) + r.get("base", 0)
+        self.stats["bajas"] += r.get("gone", 0)
 
     async def run_list(self):
         """Recorre los listados de todos los barrios."""
@@ -781,11 +807,13 @@ class Portal:
             prev, ok_runs[key] = ok_runs.get(key), self.run_id
             if read < s["total"]:
                 # los que faltan: se abre su ficha en esta corrida
+                # (las unidades de un emprendimiento, no: se ven en la
+                # ficha del emprendimiento)
                 self.to_verify.update(
                     r[0]
                     for r in self.con.execute(
                         "SELECT uid FROM listings WHERE source=? AND seg=? AND active=1 "
-                        "AND last_run < ?",
+                        "AND last_run < ? AND parent IS NULL",
                         (self.src, key, self.run_id),
                     )
                 )
@@ -944,6 +972,10 @@ class Portal:
                     for (uid, _), det in zip(chunk, res, strict=False):
                         if isinstance(det, dict) and det.get("error") == "challenge":
                             continue
+                        # un emprendimiento: cada unidad va aparte
+                        units = det.pop("units", None) if isinstance(det, dict) else None
+                        if units is not None and det.get("ok"):
+                            self.save_units(uid, units)
                         if isinstance(det, dict) and det.get("gone"):
                             finished += 1
                         elif uid in verify and uid not in planned:
@@ -994,6 +1026,12 @@ class Portal:
                 finished, "aviso ya no está publicado", "avisos ya no están publicados"
             )
             self.log(f"  {self.label}: {no_more} (dados de baja)")
+        if self.stats["unidades"]:
+            units = plural(self.stats["unidades"], "unidad", "unidades")
+            self.log(
+                f"  {self.label}: {units} de emprendimientos que no se conocían "
+                "(cada una es un aviso)"
+            )
         self.stats["bajas"] += finished
         self.stats.update(fichas=done, fichas_ok=ok)
 
