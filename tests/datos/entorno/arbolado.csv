@@ -1,0 +1,5 @@
+long,lat,nro_registro,tipo_activ,comuna,manzana,calle_nombre,calle_altura,calle_chapa,direccion_normalizada,ubicacion,nombre_cientifico,ancho_acera,estado_plantera,ubicacion_plantera,nivel_plantera,diametro_altura_pecho,altura_arbol
+-58.3785628928503,-34.5949023233017,26779,Lineal,1,,Esmeralda,1000.0,1120.0,ESMERALDA 1120,,Tipuana tipu,5.5,Ocupada,Regular,A nivel,88.0,34.0
+-58.3807095655605,-34.5915479981732,31337,Lineal,1,,Arroyo,900.0,932.0,ARROYO 932,LA,Jacaranda mimosifolia,,Ocupada,Regular,A nivel,13.0,8.0
+-58.3808116750906,-34.5915590018614,31354,Lineal,1,,Arroyo,900.0,940.0,ARROYO 940,Exacta,Jacaranda mimosifolia,,Ocupada,Regular,A nivel,38.0,15.0
+-58.38113747222079,-34.5915941102052,31435,Lineal,1,,Arroyo,900.0,980.0,ARROYO 980,LD,Jacaranda mimosifolia,,Ocupada,Regular,A nivel,4.0,3.0

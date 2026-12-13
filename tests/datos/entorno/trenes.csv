@@ -1,0 +1,6 @@
+id,idecaba,nombre,linea,ramal,barrio,comuna,localidad,partido,geometry
+1,1,3 de Febrero,"Mitre , F.C.G.B.M.",Retiro - Mitre / Jose L Suarez,Palermo,Comuna 14,,,POINT (-58.42521590019884 -34.57187557452701)
+29,29,Palermo,"San Martin , F.C.G.S.M.",Retiro - Pilar,Palermo,Comuna 14,,,POINT (-58.4268347477585 -34.57893684466901)
+44,219,Abbott,"Roca , F.C.G.R.",,,,,,POINT (-58.80279356777368 -35.28129500942761)
+57,187,Av. Maipú,"Tren De La Costa , T.d.l.C.",,,,Olivos,Olivos,POINT (-58.48828237082996 -34.51398192040446)
+282,265,Vicente López,"Mitre , F.C.G.B.M.",,,,Vicente López,Vicente López,POINT (-58.47276400064025 -34.5248387009881)

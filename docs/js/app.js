@@ -119,7 +119,7 @@ function defaultState() {
     unknown: false, useDesc: true, sort: 'score', sort2: '', view: 'split', q: '', inBounds: false,
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
     noPrice: 'show', near: null, nearR: 800, pubFrom: null, compare: [], v: 2,
-    onlyDeal: false, hideOdd: false, sold: 'show', avoidFlood: false, maxNoise: null, noBoliche: false,
+    onlyDeal: false, hideOdd: false, sold: 'show', avoidFlood: false, maxNoise: null, noBoliche: false, maxCrime: null, cercaR: 500,
     open: {},
   };
 }
@@ -141,6 +141,11 @@ const DIMS = {
   di: { label: 'Disposición', group: 'caract', values: ['Frente', 'Contrafrente', 'Interno', 'Lateral'], get: x => x.di },
   or: { label: 'Orientación', group: 'caract', values: Object.keys(ORIENT), get: x => x.or, fmt: v => ORIENT[v] || v },
   src: { label: 'Portal', group: 'pub', values: ['zonaprop', 'argenprop', 'cabaprop', 'mercadolibre'], multi: true, get: x => [...new Set(x.s.map(s => s[0]))], fmt: v => (S.meta?.sources?.[v] || v) },
+  // Lo que hay cerca, a menos de S.state.cercaR metros (ver "Entorno"). Sin nada cerca devuelve ['-'] (un "no" que
+  // se sabe); sin ubicación, null (no se sabe). Excluir saca a los que tienen cerca cualquiera de lo excluido.
+  tp: { label: 'Cerca', group: 'entorno', values: ['s', 't', 'm', 'p'], multi: true, excAny: true, fmt: v => MODO[v], active: v => `${MODO[v]} a menos de ${S.state.cercaR} m`, get: x => (hasSpot(x) ? nearModes(x) : null) },
+  pv: { label: 'Cerca', group: 'entorno', values: ['pv'], fmt: () => 'Plaza o parque', active: () => `Plaza o parque a menos de ${S.state.cercaR} m`, get: x => (!hasSpot(x) || isPartido(x.b) ? null : x.pv && x.pv[1] <= S.state.cercaR ? 'pv' : '-') },
+  es: { label: 'Cerca', group: 'entorno', values: ['i', 'p', 's'], multi: true, excAny: true, fmt: v => NIVEL[v], active: v => `${NIVEL[v]} a menos de ${S.state.cercaR} m`, get: x => (hasSpot(x) ? nearLevels(x) : null) },
 };
 
 const cocheras = x => (x.co != null ? x.co : (x.f.cochera === 1 || (x.f.cochera === 2 && S.state.useDesc)) ? 1 : x.f.cochera === -1 ? 0 : null);
@@ -347,6 +352,7 @@ async function loadData(keepScroll = false) {
   listingsAhead = null;
   const data = (ahead && await ahead) || await J().lista();
   S.version = data.version;
+  S.ent = data.entorno || {};
   const all = expandItems(data.items || []);
   S.items = all.filter(x => !x.gn);
   S.goneFavs = all.filter(x => x.gn);  // favoritos que ya no están publicados: solo en la vista de favoritos
@@ -455,7 +461,7 @@ function analyze() {
   const base = x => x.m2 && x.b && !x.alq && !x.aq && !x._ant;
   const all = grouped(base), allMeds = new Map();
   for (const x of S.items) x._q = oddData(x, x.m2 && x.b ? similar(x, all, allMeds, base(x)) : null);
-  S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo);
+  S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo || x.tp || x.dl);
   // 2) sin los que tienen datos raros, para la comparación que se muestra
   const usable = x => base(x) && !x._q.length;
   const clean = grouped(usable), meds = new Map();
@@ -500,9 +506,14 @@ function priceNote(x) {
 const saleBand = x => (x.ev ? `<div class="sale-band${x.ev === 'Vendido' ? ' sold' : ''}" title="El aviso lo dice, pero sigue publicado: preguntá si sigue disponible">Dice que está ${x.ev === 'Vendido' ? 'vendido' : 'reservado'}</div>` : '');
 
 // ----------------------------------------------------------------------------
-// Entorno: inundación, ruido y boliches (datos oficiales de la Ciudad, ver capas.py y Ayuda → Entorno)
+// Entorno (datos oficiales, ver capas.py, cerca.py y Ayuda → El entorno)
 //   x.rh = área de prevención de riesgo hídrico · x.sa = sitio de anegamiento ('c' crítico, 'm' a monitorear)
 //   x.rd / x.rn = ruido de día / de noche (dBA, piso del rango) · x.ar = [arroyo, metros] · x.bo = [boliches a 300 m, metros al más cercano, nombre]
+//   x.dl = [robos y hurtos a menos de 300 m en un año, % de la Ciudad con menos]
+//   Lo que hay cerca (a menos de 1 km): x.tp = [[estación, metros], …] (la más cercana de cada línea) · x.pv = [plaza, metros]
+//   x.es = {i|p|s: [escuela, metros]} (la más cercana de cada nivel) · x.ja = jacarandás en la cuadra
+//   Los índices apuntan a S.ent.estaciones ([modo, línea, nombre, lat, lng]), S.ent.verdes ([nombre, tipo]) y
+//   S.ent.escuelas ([nombre, niveles, 'E' pública o 'P' privada, lat, lng]).
 // ----------------------------------------------------------------------------
 const noiseBand = v => (v >= 80 ? '80 dBA o más' : `${v}–${v + 5} dBA`);
 // El mapa oficial estima el ruido sobre la calzada, así que en Buenos Aires casi todo da alto: una calle con tránsito
@@ -520,6 +531,47 @@ const isLoud = x => dayEq(x) >= 75;
 const isQuiet = x => !!dayEq(x) && dayEq(x) < 70 && (!x.rn || x.rn < 65);
 const nearBoliche = x => !!(x.bo && x.bo[0]);
 
+const MODO = { s: 'Subte', t: 'Tren', m: 'Metrobús', p: 'Premetro' };
+const NIVEL = { i: 'Jardín', p: 'Primaria', s: 'Secundaria' };
+const CERCA_OPTS = [[300, '300 m'], [500, '500 m'], [800, '800 m']];
+const CRIME_OPTS = [[0, 'Sin límite'], [90, 'Sacar el 10 % de la Ciudad con más'], [75, 'Sacar el 25 % con más'], [50, 'Solo la mitad con menos']];
+const station = i => S.ent?.estaciones?.[i];
+const lineName = e => (e[0] === 'p' ? 'Premetro' : `${MODO[e[0]]} ${e[1]}`);
+const nearModes = x => {
+  const r = S.state.cercaR, m = new Set((x.tp || []).filter(([, d]) => d <= r).map(([i]) => station(i)?.[0]).filter(Boolean));
+  return m.size ? [...m] : ['-'];
+};
+const nearLevels = x => {
+  const r = S.state.cercaR, l = Object.entries(x.es || {}).filter(([, [, d]]) => d <= r).map(([k]) => k);
+  return l.length ? l : ['-'];
+};
+// La estación de subte, premetro o tren más cercana: [estación, metros]
+const nearRail = x => (x.tp || []).find(([i]) => 'stp'.includes(station(i)?.[0]));
+const crimeWord = p => (p >= 50 ? `más que en el ${p} %` : `menos que en el ${100 - p} %`);
+
+function transitList(x, max = 4) {
+  return (x.tp || []).slice(0, max).map(([i, d]) => {
+    const e = station(i);
+    return e ? `${esc(lineName(e))} <span class="dim">(${esc(e[2])})</span>, ${fmtDist(d)}` : '';
+  }).filter(Boolean);
+}
+
+function schoolList(x) {
+  return Object.keys(NIVEL).filter(k => x.es?.[k]).map(k => {
+    const [i, d] = x.es[k], e = S.ent?.escuelas?.[i];
+    return e ? `${NIVEL[k]}: ${esc(e[0])} <span class="dim">(${e[2] === 'E' ? 'pública' : 'privada'})</span>, ${fmtDist(d)}` : '';
+  }).filter(Boolean);
+}
+
+function greenText(x) {
+  const v = x.pv && S.ent?.verdes?.[x.pv[0]];
+  if (!v) return 'Ninguna a menos de 1 km';
+  const name = v[0] && !v[0].toLowerCase().startsWith(v[1].toLowerCase()) ? `${v[1]} ${v[0]}` : v[0] || v[1];
+  return x.pv[1] ? `${esc(name)}, a ${fmtDist(x.pv[1])}` : `Enfrente o al lado: ${esc(name)}`;
+}
+
+const crimeText = x => `${fmt(x.dl[0])} denunciados en ${S.meta.delitos_anio || 'el último año'} a menos de 300 m: ${crimeWord(x.dl[1])} de la Ciudad`;
+
 function floodText(x) {
   const t = [];
   if (x.rh) t.push('Está en un área de prevención de riesgo hídrico del Código Urbanístico');
@@ -533,15 +585,31 @@ function envChips(x) {
   if (isLoud(x)) c.push(`<span class="env loud" title="${noiseTitle(x)}">Calle muy ruidosa</span>`);
   else if (isQuiet(x)) c.push(`<span class="env quiet" title="${noiseTitle(x)}">Calle tranquila</span>`);
   if (nearBoliche(x)) c.push(`<span class="env bol" title="${esc(x.bo[2])}${x.bo[0] > 1 ? ` y ${x.bo[0] - 1} más a menos de 300 m` : ''}">Boliche a ${fmt(x.bo[1])} m</span>`);
+  const t = (x.tp || []).find(([i, d]) => d <= 500 && station(i));
+  if (t) {
+    const e = station(t[0]);
+    c.push(`<span class="env tr" title="${esc(`${lineName(e)} (${e[2]}) a ${fmtDist(t[1])}`)}"><i class="ln ln-${esc(e[0] === 's' ? e[1] : e[0])}"></i>${esc(lineName(e))} · ${fmtDist(t[1])}</span>`);
+  }
+  if (x.ja) c.push(`<span class="env jaca" title="${x.ja === 1 ? 'Un jacarandá' : `${x.ja} jacarandás`} en la cuadra">${JACA_ICON}</span>`);
   return c.length ? `<div class="envs">${c.join('')}</div>` : '';
 }
 
+// Un jacarandá en flor (el easter egg: los de la cuadra, del censo de arbolado de la Ciudad)
+const JACA_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" class="jaca-i">'
+  + [0, 72, 144, 216, 288].map(a => `<ellipse cx="10" cy="5" rx="3" ry="4.6" transform="rotate(${a} 10 10)"/>`).join('')
+  + '<circle cx="10" cy="10" r="2.2" class="c"/></svg>';
+
 function envSection(x) {
   if (!hasSpot(x)) return '';
-  if (isPartido(x.b)) {
-    return `<div class="d-sec"><h3>Entorno</h3><p class="hint">Los mapas de ruido, inundación y boliches son de la Ciudad: no cubren ${esc(x.b)}.</p></div>`;
-  }
   const rows = [];
+  const tr = transitList(x), sc = schoolList(x);
+  rows.push(['Transporte', tr.length ? tr.join('<br>') : 'Ni subte, ni tren, ni Metrobús a menos de 1 km']);
+  if (!isPartido(x.b)) rows.push(['Plaza o parque', greenText(x)]);
+  rows.push(['Escuelas', sc.length ? sc.join('<br>') : 'Ninguna a menos de 1 km']);
+  if (isPartido(x.b)) {
+    return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      <p class="hint">Plazas, ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
+  }
   if (dayDb(x)) rows.push(['Ruido de día', `${noiseBand(dayDb(x))}: ${noiseWord(dayDb(x), NOISE_DAY)}`]);
   else if (x.rn) rows.push(['Ruido de día', '<span class="dim">El mapa oficial de día no tiene datos completos en esta zona</span>']);
   if (x.rn) rows.push(['Ruido de noche', `${noiseBand(x.rn)}: ${noiseWord(x.rn, NOISE_NIGHT)}`]);
@@ -549,8 +617,10 @@ function envSection(x) {
   if (x.ar) rows.push(['Arroyo entubado', `A unos ${fmt(x.ar[1])} m del ${esc(x.ar[0])}`]);
   rows.push(['Boliches', x.bo ? (x.bo[0] ? `${x.bo[0] === 1 ? 'Uno' : x.bo[0]} a menos de 300 m; el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m`
     : `Ninguno a menos de 300 m (el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m)`) : 'Ninguno a menos de 500 m']);
-  return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-    <p class="hint">Datos oficiales de la Ciudad. Qué miden y sus límites, en <button class="link" data-helpopen="entorno">Ayuda → Inundación, ruido y boliches</button>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
+  if (x.dl) rows.push(['Robos y hurtos', crimeText(x)]);
+  const jaca = x.ja ? `<p class="jaca-line">${JACA_ICON} ${x.ja === 1 ? 'Hay un jacarandá' : `Hay ${x.ja} jacarandás`} en la cuadra: en noviembre se pone violeta. <button class="link" data-jaca>Ver los jacarandás en el mapa</button></p>` : '';
+  return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${jaca}
+    <p class="hint">Datos oficiales de la Ciudad y de la Provincia. Qué miden y sus límites, en <button class="link" data-helpopen="entorno">Ayuda → El entorno</button>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
 }
 
 // ----------------------------------------------------------------------------
@@ -570,7 +640,7 @@ function dimChips(dim, values) {
 const OPEN_BY_DEFAULT = { precio: true, barrios: true, tamano: true };
 const GROUP_HINT = {
   precio: 'Precio, expensas y USD por m²', barrios: 'Barrios, comunas o cerca de un lugar', tamano: 'Ambientes, dormitorios, baños y m²',
-  antig: 'A estrenar, años o en pozo', caract: 'Balcón, cochera, apto crédito, horno…', entorno: 'Inundación, ruido y boliches',
+  antig: 'A estrenar, años o en pozo', caract: 'Balcón, cochera, apto crédito, horno…', entorno: 'Transporte, plazas, escuelas, ruido, delitos…',
   pub: 'Fecha de publicación y portales', avanzado: 'Visitados, descartados, reservados…',
 };
 const isOpen = id => S.state.open[id] ?? !!OPEN_BY_DEFAULT[id];
@@ -712,10 +782,16 @@ function renderFilters() {
       sub('Tipo de departamento', dimChips('su', nonZero('su'))) + sub('Disposición', dimChips('di', nonZero('di'))) + sub('Orientación', dimChips('or', nonZero('or'))))}`);
 
   h += group('entorno', 'Entorno', `
+    ${sub('Cerca, a menos de', `${radios('cercaR', CERCA_OPTS, st.cercaR)}
+      <div class="near-k"><span>Transporte</span>${dimChips('tp')}</div>
+      <div class="near-k"><span>Escuela</span>${dimChips('es')}</div>
+      <div class="near-k"><span>Verde</span>${dimChips('pv')}</div>`)}
     ${toggle('avoidFlood', 'Evitar zonas inundables')}
     ${toggle('noBoliche', 'Sin boliches a menos de 300 m')}
     ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
-    <p class="hint">Usa mapas oficiales de la Ciudad${gba.length ? `, que no cubren ${esc(listY(gba, 'ni'))}: esos avisos no se filtran por esto` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`);
+    ${sub(`Robos y hurtos denunciados${S.meta.delitos_anio ? ` (${S.meta.delitos_anio})` : ''}`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
+      'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.')}
+    <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`);
 
   h += group('pub', 'Publicación y portales', `
     ${sub('Publicados', `${radios('pub', PUB_OPTS, st.pubFrom ? null : st.pub)}
@@ -773,6 +849,9 @@ function groupSummary(id) {
   } else if (id === 'caract') {
     out.push(...triTxt(['f', 'su', 'di', 'or']));
   } else if (id === 'entorno') {
+    const near = triTxt(['tp', 'es', 'pv']);
+    if (near.length) out.push(`a menos de ${st.cercaR} m: ${near.join(', ')}`);
+    if (st.maxCrime) out.push(CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase() + ' robos');
     if (st.avoidFlood) out.push('sin zonas inundables');
     if (st.noBoliche) out.push('sin boliches cerca');
     if (st.maxNoise) out.push(`ruido de día menor a ${st.maxNoise} dBA`);
@@ -806,7 +885,7 @@ function updateBadges() {
   add('barrios', st.near ? 1 : 0);
   add('tamano', rngN('am') + rngN('do') + rngN('ba') + rngN('co') + [st.supc.min, st.supc.max, st.supt.min, st.supt.max].filter(set).length);
   add('antig', [st.antig.min, st.antig.max].filter(set).length);
-  add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0));
+  add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0) + (st.maxCrime ? 1 : 0));
   add('pub', (st.pub || st.pubFrom ? 1 : 0) + (st.sold !== 'show' ? 1 : 0));
   add('avanzado', (st.marks !== 'all' ? 1 : 0) + (st.unknown ? 1 : 0) + (st.hideOdd ? 1 : 0) + (st.hideDiscarded ? 0 : 1) + (st.useDesc ? 0 : 1));
   $$('[data-badge]').forEach(b => {
@@ -907,6 +986,7 @@ function evaluate(x, C, ctx) {
   if (st.avoidFlood && isFlood(x)) return null;
   if (st.maxNoise && dayEq(x) >= st.maxNoise) return null;
   if (st.noBoliche && nearBoliche(x)) return null;
+  if (st.maxCrime && x.dl && x.dl[1] >= st.maxCrime) return null;
   if (S.searchIds && !S.searchIds.has(x.id)) return null;
   if (ctx.bounds && (!hasSpot(x) || !ctx.bounds.contains([x.la, x.lo]))) return null;
   const mk = markFor(x);
@@ -931,7 +1011,7 @@ function evaluate(x, C, ctx) {
       else if (ok === null) { if (!st.unknown) return null; }
       else if (!ok) return null;
     }
-    if (sel.exc.size && vals.length && vals.every(v => sel.exc.has(v))) return null;
+    if (sel.exc.size && vals.length && (DIMS[dim].excAny ? vals.some(v => sel.exc.has(v)) : vals.every(v => sel.exc.has(v)))) return null;
     if (sel.des.size) {
       const ok = vals.some(v => sel.des.has(v));
       if (isLoc) locDes.push(ok);
@@ -1048,6 +1128,7 @@ function renderActive() {
   if (st.avoidFlood) add('Sin zonas inundables', () => { st.avoidFlood = false; });
   if (st.maxNoise) add(`Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
   if (st.noBoliche) add('Sin boliches cerca', () => { st.noBoliche = false; });
+  if (st.maxCrime) add(`Robos y hurtos: ${CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase()}`, () => { st.maxCrime = null; });
   if (st.inBounds) add(mapShown() ? 'Solo lo que se ve en el mapa' : 'Solo lo que se ve en el mapa (no filtra: el mapa está oculto)', () => { st.inBounds = false; $('#inBounds').checked = false; });
   if (st.marks !== 'all') add(`Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
   if (st.noPrice === 'hide') add('Sin los que no dicen el precio', () => { st.noPrice = 'show'; });
@@ -1065,7 +1146,8 @@ function renderActive() {
     const [dim, ...rest] = k.split(':');
     const val = rest.join(':');
     const label = dim === 'f' ? (S.meta.features.find(f => f.key === val)?.label || val) : dim === 'cm' ? `Comuna ${val}`
-      : dim === 'b' && isPartido(val) ? `Partido: ${val}` : `${DIMS[dim]?.label}: ${DIMS[dim]?.fmt ? DIMS[dim].fmt(val) : val}`;
+      : dim === 'b' && isPartido(val) ? `Partido: ${val}` : DIMS[dim]?.active ? DIMS[dim].active(val)
+      : `${DIMS[dim]?.label}: ${DIMS[dim]?.fmt ? DIMS[dim].fmt(val) : val}`;
     html.push(`<span class="chip s${s}">${esc(label)}<button data-untri="${esc(k)}" aria-label="Quitar">×</button></span>`);
   }
   $('#activeFilters').innerHTML = S.favView
@@ -1273,7 +1355,7 @@ function initMap() {
   // Plegado en un botón "Capas" (desplegado tapaba buena parte del mapa)
   L.control.layers(bases, overlays, { collapsed: true, position: 'topright' }).addTo(S.map);
   const tg = S.map.getContainer().querySelector('.leaflet-control-layers-toggle');
-  if (tg) { tg.textContent = 'Capas'; tg.title = 'Mapa base y capas (inundación, ruido, boliches, límites)'; tg.setAttribute('aria-label', tg.title); }
+  if (tg) { tg.textContent = 'Capas'; tg.title = 'Mapa base y capas (transporte, escuelas, inundación, ruido, delitos, límites)'; tg.setAttribute('aria-label', tg.title); }
   S.noiseLegend = L.control({ position: 'bottomright' });
   S.noiseLegend.onAdd = () => L.DomUtil.create('div', 'noise-legend');
   S.map.on('baselayerchange', e => { (S.state.mapLayers ||= {}).base = e.name; saveState(); updateMapDim(); });
@@ -1348,9 +1430,13 @@ async function loadGeo(kind) {
 
 // Capas del entorno en el mapa (se bajan del servidor la primera vez que se prenden)
 const ENV_LAYERS = {
+  transporte: 'Subte, tren y Metrobús', escuelas: 'Escuelas',
   riesgo: 'Zonas de riesgo hídrico', anegamiento: 'Sitios de anegamiento (2019)', arroyos: 'Arroyos entubados',
-  ruido_diurno: 'Ruido de día', ruido_nocturno: 'Ruido de noche', boliches: 'Boliches',
+  ruido_diurno: 'Ruido de día', ruido_nocturno: 'Ruido de noche', boliches: 'Boliches', delitos: 'Robos y hurtos',
 };
+// Colores oficiales de las líneas de subte; el resto, por modo
+const LINE_COLORS = { A: '#18cccc', B: '#eb0909', C: '#233aa8', D: '#02a12a', E: '#c618cc', H: '#e6c300', t: '#5b5b5b', m: '#2e8b57', p: '#d4a017' };
+const lineColor = e => LINE_COLORS[e[0] === 's' ? e[1] : e[0]] || '#5b5b5b';
 const envData = () => (S.envData ||= J().capas().catch(e => { S.envData = null; throw e; }));
 const lonlat = c => c.map(r => (typeof r[0] === 'number' ? [r[1], r[0]] : lonlat(r)));
 
@@ -1361,12 +1447,19 @@ async function loadEnv(kind) {
   try {
     const d = await envData();
     const pane = 'env';
-    if (kind.startsWith('ruido_')) {
+    if (kind.startsWith('ruido_') || kind === 'delitos') {
       const g = d.grilla;
-      const img = d.ruido?.[kind] && g ? await J().capaImagen(kind) : null;
-      if (!img) throw new Error('el mapa de ruido todavía no se descargó (se baja en la próxima búsqueda)');
+      const ok = kind === 'delitos' ? d.delitos?.png : d.ruido?.[kind];
+      const img = ok && g ? await J().capaImagen(kind) : null;
+      if (!img) throw new Error('todavía no se descargó (se baja en la próxima búsqueda)');
       L.imageOverlay(img, [[g.lat0, g.lon0], [g.lat1, g.lon1]],
-        { opacity: 0.7, pane, interactive: false }).addTo(grp);
+        { opacity: kind === 'delitos' ? 0.6 : 0.7, pane, interactive: false }).addTo(grp);
+    } else if (kind === 'transporte') {
+      (S.ent.estaciones || []).forEach(e => L.circleMarker([e[3], e[4]], { pane, radius: e[0] === 'm' ? 4 : 6, color: '#fff', weight: 1.5, fillColor: lineColor(e), fillOpacity: 0.95 })
+        .bindTooltip(`<b>${esc(lineName(e))}</b><br>${esc(e[2])}`).addTo(grp));
+    } else if (kind === 'escuelas') {
+      (S.ent.escuelas || []).forEach(e => L.circleMarker([e[3], e[4]], { pane, radius: 4, color: '#fff', weight: 1, fillColor: e[2] === 'E' ? '#1d5f9e' : '#8a5a00', fillOpacity: 0.9 })
+        .bindTooltip(`<b>${esc(e[0])}</b><br>${[...e[1]].map(k => NIVEL[k]).join(', ')} · ${e[2] === 'E' ? 'pública' : 'privada'}`).addTo(grp));
     } else if (kind === 'riesgo') {
       d.riesgo.forEach(p => L.polygon(lonlat(p), { pane, color: '#1d5f9e', weight: 1, fillColor: '#2f86d6', fillOpacity: 0.28 })
         .bindTooltip('Área de prevención de riesgo hídrico (Código Urbanístico)', { sticky: true }).addTo(grp));
@@ -1391,10 +1484,18 @@ async function loadEnv(kind) {
   }
 }
 
-// Referencias de colores del mapa de ruido (las mismas del mapa oficial)
+// Referencias de colores del mapa de ruido (las mismas del mapa oficial) o del de robos y hurtos
 async function updateNoiseLegend() {
-  const kind = ['ruido_diurno', 'ruido_nocturno'].find(k => S.map.hasLayer(S.envLayers[k]) && S.envLayers[k]._loaded);
+  const kind = ['ruido_diurno', 'ruido_nocturno', 'delitos'].find(k => S.map.hasLayer(S.envLayers[k]) && S.envLayers[k]._loaded);
   if (!kind) { S.noiseLegend.remove(); return; }
+  if (kind === 'delitos') {
+    const d = (await envData()).delitos || {}, cl = d.clases || [];
+    S.noiseLegend.addTo(S.map);
+    S.noiseLegend.getContainer().innerHTML = `<b>Robos y hurtos${d.anio ? ` (${d.anio})` : ''}</b>`
+      + cl.map(([p, c], i) => `<span><i style="background:rgb(${c.join(',')})"></i>${!i ? `El ${cl[1][0]} % con menos` : i < cl.length - 1 ? `Del ${p} al ${cl[i + 1][0]} %` : `El ${100 - p} % con más`}</span>`).join('')
+      + '<span class="dim">de la Ciudad (300 m a la redonda)</span>';
+    return;
+  }
   const cols = (await envData()).ruido_colores?.[kind] || {};
   S.noiseLegend.addTo(S.map);
   S.noiseLegend.getContainer().innerHTML = `<b>Ruido ${kind === 'ruido_diurno' ? 'de día' : 'de noche'}</b>`
@@ -1692,6 +1793,24 @@ function initDetailMap(x) {
   if (x.ca) L.circle([x.la, x.lo], { radius: 200, color: pal().hot, weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(S.dmap);
   L.circleMarker([x.la, x.lo], { radius: 8, color: pal().ring, weight: 2.5, fillColor: pal().hot, fillOpacity: 1 }).addTo(S.dmap);
   setTimeout(() => S.dmap && S.dmap.invalidateSize(), 260);  // el panel termina de abrirse
+}
+
+// El easter egg: los jacarandás de la Ciudad en el mapa (se prende y se apaga desde el detalle)
+async function toggleJacarandas(id) {
+  S.jacaLayer ||= L.layerGroup();
+  if (S.map.hasLayer(S.jacaLayer)) { S.map.removeLayer(S.jacaLayer); toast('Listo, sin jacarandás.'); return; }
+  if (!S.jacaLayer.getLayers().length) {
+    try {
+      const pts = await J().jacarandas();
+      pts.forEach(([lo, la]) => L.circleMarker([la, lo], { pane: 'env', radius: 3, stroke: false, fillColor: '#8e5bd6', fillOpacity: 0.8, interactive: false }).addTo(S.jacaLayer));
+    } catch (e) {
+      toast(`No se pudieron cargar los jacarandás: ${e.message}`, 5000);
+      return;
+    }
+  }
+  S.jacaLayer.addTo(S.map);
+  toast(`${fmt(S.jacaLayer.getLayers().length)} jacarandás en las veredas y plazas de la Ciudad (censo de arbolado 2017-2018). Para sacarlos, tocá de nuevo “Ver los jacarandás”.`, 7000);
+  showOnMap(id);
 }
 
 // Cierra el detalle y muestra el departamento en el mapa grande
@@ -2173,6 +2292,8 @@ function wireUI() {
     else if (el.name === 'noPrice') { S.state.noPrice = el.value; changed(); }
     else if (el.name === 'sold') { S.state.sold = el.value; changed(); }
     else if (el.name === 'maxNoise') { S.state.maxNoise = Number(el.value) || null; changed(); }
+    else if (el.name === 'maxCrime') { S.state.maxCrime = Number(el.value) || null; changed(); }
+    else if (el.name === 'cercaR') { S.state.cercaR = Number(el.value) || 500; computeCounts(); renderFilters(); changed(); }
     else if (el.id === 'nearVal' || el.id === 'nearUnit') { const r = nearRadius(); if (r) setNearRadius(r); }
     else if (el.name === 'pub') { S.state.pub = Number(el.value); S.state.pubFrom = null; $('#pubFrom').value = ''; changed(); }
     else if (el.id === 'pubFrom') { S.state.pubFrom = el.value || null; S.state.pub = 0; $$('input[name=pub]').forEach(r => { r.checked = false; }); changed(); }
@@ -2282,6 +2403,7 @@ function wireUI() {
     const img = e.target.closest('[data-lb]');
     if (img) { lightbox(Number(img.dataset.lb)); return; }
     if (e.target.closest('[data-onmap]')) { showOnMap(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
+    if (e.target.closest('[data-jaca]')) { toggleJacarandas(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
     if (e.target.closest('[data-seentoggle]')) {
       const x = S.byId.get(S.selected);
       setSeen(x, !isSeen(x));
@@ -2502,6 +2624,10 @@ function compareHTML() {
     ['Cochera', null, x => (cocheras(x) ? 'Sí' : cocheras(x) === 0 ? 'No' : null)],
     ['Datos para revisar', null, x => (x._q.length ? `<span class="no" title="${esc(x._q.join('\n'))}">${x._q.length === 1 ? '1 dato' : x._q.length + ' datos'}</span>` : 'Ninguno')],
     ['Estado', null, x => (x.ev ? `<span class="no">${esc(x.ev)}</span>` : 'Disponible')],
+    ['Subte o tren', x => nearRail(x)?.[1], x => { const t = nearRail(x); return t ? `${esc(lineName(station(t[0])))}, ${fmtDist(t[1])}` : hasSpot(x) ? 'Más de 1 km' : null; }, true],
+    ['Plaza o parque', x => x.pv?.[1], x => (x.pv ? fmtDist(x.pv[1]) : hasSpot(x) && !isPartido(x.b) ? 'Más de 1 km' : null), true],
+    ['Escuela primaria', x => x.es?.p?.[1], x => (x.es?.p ? fmtDist(x.es.p[1]) : hasSpot(x) ? 'Más de 1 km' : null), true],
+    ['Robos y hurtos', x => x.dl?.[1], x => (x.dl ? `${crimeWord(x.dl[1])} de la Ciudad` : null), true],
     ['Ruido de día', x => dayDb(x), x => (dayDb(x) ? noiseBand(dayDb(x)) : null), true],
     ['Ruido de noche', x => x.rn, x => (x.rn ? noiseBand(x.rn) : null), true],
     ['Inundación', null, x => (!hasSpot(x) ? null : isFlood(x) ? `<span class="no" title="${esc(floodText(x))}">Zona inundable</span>` : 'No')],

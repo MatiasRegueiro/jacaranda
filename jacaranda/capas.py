@@ -1,4 +1,4 @@
-"""Capas del entorno con datos oficiales de la Ciudad.
+"""Capas del entorno con datos oficiales.
 
 Vienen de Buenos Aires Data:
 
@@ -8,6 +8,10 @@ Vienen de Buenos Aires Data:
 - Arroyos entubados y conductos pluviales
 - Mapa de ruido 2025 (día y noche; tránsito y trenes)
 - Locales bailables inscriptos en el registro de la Ciudad
+- Mapa del delito: robos y hurtos denunciados en el último año publicado
+- Lo que hay cerca (cerca.py): estaciones, plazas, escuelas y arbolado;
+  las escuelas de Vicente López y San Isidro, del catálogo de la
+  Provincia
 
 Se bajan una vez a data/geo (y se renuevan cada tanto), se procesan acá
 y la página las usa para marcar cada departamento y para dibujar las
@@ -22,11 +26,26 @@ import re
 import struct
 import time
 import zlib
+from array import array
+from bisect import bisect_left
 from itertools import pairwise
 from pathlib import Path
+from urllib.error import HTTPError
 
-from . import geo
+from . import cerca, geo
 from .common import now, now_iso, open_url
+from .geom import (
+    KX,
+    KY,
+    bbox,
+    gkba_to_lnglat,
+    in_polys,
+    meters,
+    rnd,
+    seg_dist,
+    wkt_lines,
+    wkt_polygons,
+)
 
 CDN = "https://cdn.buenosaires.gob.ar/datosabiertos/datasets/"
 URLS = {
@@ -39,6 +58,22 @@ URLS = {
     + "agencia-de-proteccion-ambiental/mapa-ruido/medicion_de_ruido_diurno.geojson",
     "ruido_nocturno": CDN
     + "agencia-de-proteccion-ambiental/mapa-ruido/medicion_de_ruido_nocturno.geojson",
+    "subte": CDN + "sbase/subte-estaciones/estaciones_de_subte.csv",
+    "premetro": CDN + "sbase/premetro/estaciones_de_premetro.geojson",
+    "metrobus": CDN + "transporte-y-obras-publicas/metrobus/estaciones-de-metrobus.csv",
+    "trenes": CDN
+    + "transporte-y-obras-publicas/estaciones-ferrocarril/estaciones_ferroviarias.csv",
+    "verdes": CDN + "secretaria-de-desarrollo-urbano/espacios-verdes/espacio_verde_publico.csv",
+    "escuelas": CDN
+    + "ministerio-de-educacion/establecimientos-educativos/padron-establecimientos.csv",
+    # cambia de nombre al actualizarse: se busca en el catálogo
+    "escuelas_pba": "https://catalogo.datos.gba.gob.ar/api/3/action/package_show"
+    "?id=establecimientos-educativos",
+    "delitos": CDN + "ministerio-de-justicia-y-seguridad/delitos/delitos_{anio}.csv",
+    "arbolado": CDN
+    + "atencion-ciudadana/arbolado-publico-lineal/arbolado-publico-lineal-2017-2018.csv",
+    "arbolado_ev": CDN + "ministerio-de-espacio-publico-e-higiene-urbana/arbolado-espacios-verdes/"
+    "arbolado-en-espacios-verdes.csv",
 }
 MAX_AGE_DAYS = {
     "riesgo": 180,
@@ -47,6 +82,11 @@ MAX_AGE_DAYS = {
     "boliches": 30,
     "ruido_diurno": 120,
     "ruido_nocturno": 120,
+    "estaciones": 90,
+    "verdes": 180,
+    "escuelas": 90,
+    "delitos": 30,  # el año nuevo se publica a mitad de año
+    "jacarandas": 365,
 }
 NOISE = ("ruido_diurno", "ruido_nocturno")
 VECTOR_FILE = "capas.json"
@@ -71,157 +111,19 @@ def _file(name):
 
 
 # ----------------------------------------------------------------------
-# Coordenadas
-# ----------------------------------------------------------------------
-def gkba_to_lnglat(x, y):
-    """Convierte Gauss-Krüger Buenos Aires a lng/lat.
-
-    Es el sistema de coordenadas de la Ciudad. Da lo mismo que el
-    convertidor oficial de USIG (que ya incluye el corrimiento de
-    datum).
-    """
-    a, f, k0, lat0, lon0, fe, fn = (
-        6378388.0,
-        1 / 297.0,
-        0.999998,
-        -34.629269,
-        -58.4633,
-        100000.0,
-        100000.0,
-    )
-    e2 = f * (2 - f)
-    ep2 = e2 / (1 - e2)
-    c1, c2, c3, c4 = (
-        1 - e2 / 4 - 3 * e2**2 / 64 - 5 * e2**3 / 256,
-        3 * e2 / 8 + 3 * e2**2 / 32 + 45 * e2**3 / 1024,
-        15 * e2**2 / 256 + 45 * e2**3 / 1024,
-        35 * e2**3 / 3072,
-    )
-    p0 = math.radians(lat0)
-    m0 = a * (c1 * p0 - c2 * math.sin(2 * p0) + c3 * math.sin(4 * p0) - c4 * math.sin(6 * p0))
-    mu = (m0 + (y - fn) / k0) / (a * c1)
-    e1 = (1 - math.sqrt(1 - e2)) / (1 + math.sqrt(1 - e2))
-    p1 = (
-        mu
-        + (3 * e1 / 2 - 27 * e1**3 / 32) * math.sin(2 * mu)
-        + (21 * e1**2 / 16 - 55 * e1**4 / 32) * math.sin(4 * mu)
-        + (151 * e1**3 / 96) * math.sin(6 * mu)
-        + (1097 * e1**4 / 512) * math.sin(8 * mu)
-    )
-    s, c, t = math.sin(p1), math.cos(p1), math.tan(p1)
-    cc, tt = ep2 * c * c, t * t
-    nn, rr = a / math.sqrt(1 - e2 * s * s), a * (1 - e2) / (1 - e2 * s * s) ** 1.5
-    dd = (x - fe) / (nn * k0)
-    lat = p1 - (nn * t / rr) * (
-        dd * dd / 2
-        - (5 + 3 * tt + 10 * cc - 4 * cc * cc - 9 * ep2) * dd**4 / 24
-        + (61 + 90 * tt + 298 * cc + 45 * tt * tt - 252 * ep2 - 3 * cc * cc) * dd**6 / 720
-    )
-    lon = (
-        math.radians(lon0)
-        + (
-            dd
-            - (1 + 2 * tt + cc) * dd**3 / 6
-            + (5 - 2 * cc + 28 * tt - 3 * cc * cc + 8 * ep2 + 24 * tt * tt) * dd**5 / 120
-        )
-        / c
-    )
-    return round(math.degrees(lon), 6), round(math.degrees(lat), 6)
-
-
-def meters(lat1, lng1, lat2, lng2):
-    """Distancia aproximada en metros.
-
-    Alcanza para distancias cortas dentro de la Ciudad.
-    """
-    dx = (lng2 - lng1) * 91600.0
-    dy = (lat2 - lat1) * 111320.0
-    return math.hypot(dx, dy)
-
-
-def _seg_dist(px, py, ax, ay, bx, by):
-    """Distancia de un punto a un segmento, en metros.
-
-    Las coordenadas van en lng/lat.
-    """
-    kx, ky = 91600.0, 111320.0
-    px, py, ax, ay, bx, by = px * kx, py * ky, ax * kx, ay * ky, bx * kx, by * ky
-    dx, dy = bx - ax, by - ay
-    len2 = dx * dx + dy * dy
-    t = 0.0 if len2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / len2))
-    return math.hypot(px - ax - t * dx, py - ay - t * dy)
-
-
-def _in_ring(x, y, ring):
-    inside = False
-    j = len(ring) - 1
-    for i in range(len(ring)):
-        xi, yi = ring[i][0], ring[i][1]
-        xj, yj = ring[j][0], ring[j][1]
-        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-15) + xi:
-            inside = not inside
-        j = i
-    return inside
-
-
-def _in_polys(x, y, polys):
-    """Dice si un punto cae en alguno de los polígonos.
-
-    polys: [[anillo exterior, huecos...], ...]
-    """
-    return any(_in_ring(x, y, p[0]) and not any(_in_ring(x, y, h) for h in p[1:]) for p in polys)
-
-
-def _bbox(polys):
-    xs = [pt[0] for p in polys for pt in p[0]]
-    ys = [pt[1] for p in polys for pt in p[0]]
-    return [min(xs), min(ys), max(xs), max(ys)]
-
-
-def _rnd(c, nd=5):
-    if isinstance(c, (int, float)):
-        return round(c, nd)
-    return [_rnd(v, nd) for v in c]
-
-
-# ----------------------------------------------------------------------
-# WKT (lo que traen los CSV de la Ciudad)
-# ----------------------------------------------------------------------
-def _wkt_coords(txt):
-    return [
-        [float(a), float(b)] for a, b in re.findall(r"(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)", txt)
-    ]
-
-
-def wkt_polygons(wkt):
-    """Convierte POLYGON o MULTIPOLYGON en listas.
-
-    MULTIPOLYGON / POLYGON → [[anillo, huecos...], ...]
-    """
-    body = wkt[wkt.index("(") :]
-    polys = []
-    for poly in re.findall(r"\(\s*(\([^()]*\)(?:\s*,\s*\([^()]*\))*)\s*\)", body):
-        rings = [_wkt_coords(r) for r in re.findall(r"\(([^()]*)\)", poly)]
-        if rings and len(rings[0]) >= 3:
-            polys.append(rings)
-    return polys
-
-
-def wkt_lines(wkt):
-    """Convierte LINESTRING o MULTILINESTRING en listas.
-
-    LINESTRING / MULTILINESTRING → [[[lng, lat], ...], ...]
-    """
-    if wkt.strip().upper().startswith("MULTI"):
-        return [_wkt_coords(p) for p in re.findall(r"\(([^()]*)\)", wkt)]
-    return [_wkt_coords(wkt)]
-
-
-# ----------------------------------------------------------------------
 # Descargas
 # ----------------------------------------------------------------------
-def _download_text(url, timeout=120):
-    raw = geo._download(url, timeout=timeout)
+def _download_text(url, timeout=120, big=False):
+    """Baja un texto (big: a disco primero; read_url corta en 60 MB)."""
+    if big:
+        tmp = _file("_descarga.tmp")  # siempre el mismo: si se corta, la próxima vez se pisa
+        try:
+            _download_file(url, tmp, timeout=timeout)
+            raw = tmp.read_bytes()
+        finally:
+            tmp.unlink(missing_ok=True)
+    else:
+        raw = geo._download(url, timeout=timeout)
     for enc in ("utf-8-sig", "latin-1"):
         try:
             return raw.decode(enc)
@@ -266,7 +168,7 @@ def build_riesgo(text):
         ]
         conv = [p for p in conv if p and len(p[0]) >= 3]
         if conv:
-            out.append({"p": _rnd(conv), "b": _rnd(_bbox(conv))})
+            out.append({"p": rnd(conv), "b": rnd(bbox(conv))})
     return out
 
 
@@ -278,7 +180,7 @@ def build_anegamiento(text):
         polys = wkt_polygons(wkt) if "POLYGON" in wkt.upper() else []
         if polys:
             critico = "crit" in geo.fold(row.get("Clasif"))
-            out.append({"p": _rnd(polys), "b": _rnd(_bbox(polys)), "c": "c" if critico else "m"})
+            out.append({"p": rnd(polys), "b": rnd(bbox(polys)), "c": "c" if critico else "m"})
     return out
 
 
@@ -292,7 +194,7 @@ def build_arroyos(text):
                 {
                     "n": (row.get("nombre") or "").strip(),
                     "t": (row.get("tipo") or "").strip(),
-                    "l": _rnd(lines),
+                    "l": rnd(lines),
                 }
             )
     return out
@@ -398,6 +300,44 @@ def _features(text):
         yield obj
 
 
+def fill_polys(grid, polys, val, w=None, h=None, dlon=None, dlat=None):
+    """Pinta polígonos en una grilla (fila 0 = norte), con el valor val.
+
+    Por defecto, la grilla del mapa de ruido. Cuenta los centros de las
+    celdas (regla par-impar: los huecos quedan sin pintar).
+    """
+    w, h = w or W, h or H
+    dlon, dlat = dlon or DLON, dlat or DLAT
+    rows = {}
+    for poly in polys:
+        for ring in poly:
+            if len(ring) < 3:
+                continue
+            px = (ring[-1][0] - LON0) / dlon
+            py = (LAT1 - ring[-1][1]) / dlat
+            for pt in ring:
+                x = (pt[0] - LON0) / dlon
+                y = (LAT1 - pt[1]) / dlat
+                if y != py:
+                    lo, hi = (py, y) if py < y else (y, py)
+                    r0 = max(0, math.ceil(lo - 0.5))
+                    r1 = min(h - 1, math.ceil(hi - 0.5) - 1)
+                    if r0 <= r1:
+                        k = (x - px) / (y - py)
+                        for r in range(r0, r1 + 1):
+                            rows.setdefault(r, []).append(px + (r + 0.5 - py) * k)
+                px, py = x, y
+    val = bytes([val])
+    for r, xs in rows.items():
+        xs.sort()
+        base = r * w
+        for i in range(0, len(xs) - 1, 2):
+            c0 = max(0, math.ceil(xs[i] - 0.5))
+            c1 = min(w - 1, math.ceil(xs[i + 1] - 0.5) - 1)
+            if c0 <= c1:
+                grid[base + c0 : base + c1 + 1] = val * (c1 - c0 + 1)
+
+
 def rasterize(features_iter):
     """Pinta los polígonos de ruido en la grilla.
 
@@ -422,51 +362,26 @@ def rasterize(features_iter):
             polys = [polys]
         elif g.get("type") != "MultiPolygon":
             continue
-        rows = {}
-        for poly in polys:
-            for ring in poly:
-                if len(ring) < 3:
-                    continue
-                px = (ring[-1][0] - LON0) / DLON
-                py = (LAT1 - ring[-1][1]) / DLAT
-                for pt in ring:
-                    x = (pt[0] - LON0) / DLON
-                    y = (LAT1 - pt[1]) / DLAT
-                    if y != py:
-                        lo, hi = (py, y) if py < y else (y, py)
-                        r0 = max(0, math.ceil(lo - 0.5))
-                        r1 = min(H - 1, math.ceil(hi - 0.5) - 1)
-                        if r0 <= r1:
-                            k = (x - px) / (y - py)
-                            for r in range(r0, r1 + 1):
-                                rows.setdefault(r, []).append(px + (r + 0.5 - py) * k)
-                    px, py = x, y
-        val = bytes([level])
-        for r, xs in rows.items():
-            xs.sort()
-            base = r * W
-            for i in range(0, len(xs) - 1, 2):
-                c0 = max(0, math.ceil(xs[i] - 0.5))
-                c1 = min(W - 1, math.ceil(xs[i + 1] - 0.5) - 1)
-                if c0 <= c1:
-                    grid[base + c0 : base + c1 + 1] = val * (c1 - c0 + 1)
+        fill_polys(grid, polys, level)
     return grid, colors
 
 
-def png(grid, colors, alpha=150):
-    """Arma un PNG con paleta del mapa de ruido.
+def png(grid, colors, alpha=150, w=None, h=None):
+    """Arma un PNG con paleta (liviano) para dibujar encima del mapa.
 
-    PNG con paleta (liviano) para dibujar el mapa de ruido encima del
-    mapa.
+    grid: un byte por celda (fila 0 = norte; 0 = transparente);
+    colors: {valor: [r, g, b]}. Por defecto, del tamaño del mapa de
+    ruido.
     """
+    w, h = w or W, h or H
     levels = sorted(colors)
     idx = {lv: i + 1 for i, lv in enumerate(levels)}
     lut = bytes(idx.get(v, 0) for v in range(256))
     palette = b"\x00\x00\x00" + b"".join(bytes(colors[lv]) for lv in levels)
     trns = b"\x00" + bytes([alpha]) * len(levels)
     raw = bytearray()
-    for r in range(H):
-        raw += b"\x00" + grid[r * W : (r + 1) * W].translate(lut)
+    for r in range(h):
+        raw += b"\x00" + grid[r * w : (r + 1) * w].translate(lut)
 
     def chunk(kind, data):
         c = struct.pack(">I", len(data)) + kind + data
@@ -474,7 +389,7 @@ def png(grid, colors, alpha=150):
 
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 3, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 3, 0, 0, 0))
         + chunk(b"PLTE", palette)
         + chunk(b"tRNS", trns)
         + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
@@ -501,6 +416,147 @@ def build_noise(kind):
         tmp.write_bytes(blob)
         tmp.replace(_file(name))  # de una vez: la página nunca lee un archivo a medio escribir
     return {str(k): v for k, v in sorted(colors.items())}
+
+
+# --- mapa del delito → grilla ----------------------------------------
+# Celdas de ~46 x 51 m sobre la misma zona que el mapa de ruido
+DEL_W, DEL_H = 410, 400
+DEL_DLON, DEL_DLAT = (LON1 - LON0) / DEL_W, (LAT1 - LAT0) / DEL_H
+DELITOS_RADIO = 300  # m: se cuentan los hechos a esta distancia de cada punto
+# Colores: [desde el percentil, [r, g, b]] (más oscuro = más hechos)
+DELITOS_CLASES = [
+    [0, [254, 229, 217]],
+    [25, [252, 174, 145]],
+    [50, [251, 106, 74]],
+    [75, [222, 45, 38]],
+    [90, [165, 15, 21]],
+]
+
+
+def _num(v):
+    try:
+        return float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def _radius_rows():
+    """[(dy, k)]: filas vecinas y columnas a cada lado en el radio."""
+    cw, ch = DEL_DLON * KX, DEL_DLAT * KY
+    n = int(DELITOS_RADIO // ch)
+    return [
+        (dy, int(math.sqrt(DELITOS_RADIO**2 - (dy * ch) ** 2) // cw)) for dy in range(-n, n + 1)
+    ]
+
+
+def delitos_counts(text):
+    """Robos y hurtos por celda: (conteos, año, total)."""
+    counts = [0] * (DEL_W * DEL_H)
+    years, total = {}, 0
+    for row in csv.DictReader(io.StringIO(text)):
+        if geo.fold(row.get("tipo")) not in ("robo", "hurto"):
+            continue
+        lat, lng = _num(row.get("latitud")), _num(row.get("longitud"))
+        if not lat or not lng:
+            continue
+        c, r = int((lng - LON0) / DEL_DLON), int((LAT1 - lat) / DEL_DLAT)
+        if 0 <= c < DEL_W and 0 <= r < DEL_H:
+            n = int(_num(row.get("cantidad")) or 1)
+            counts[r * DEL_W + c] += n
+            total += n
+            y = str(row.get("anio") or "")[:4]
+            years[y] = years.get(y, 0) + 1
+    return counts, max(years, key=years.get) if years else None, total
+
+
+def delitos_sums(counts):
+    """Los hechos a menos de DELITOS_RADIO de cada celda.
+
+    Con sumas acumuladas por fila: unas 13 cuentas por celda.
+    """
+    pref = []
+    for r in range(DEL_H):
+        acc, row = 0, [0]
+        for v in counts[r * DEL_W : (r + 1) * DEL_W]:
+            acc += v
+            row.append(acc)
+        pref.append(row)
+    offs = _radius_rows()
+    sums = array("H", bytes(2 * DEL_W * DEL_H))
+    for r in range(DEL_H):
+        rows = [(pref[r + dy], k) for dy, k in offs if 0 <= r + dy < DEL_H]
+        base = r * DEL_W
+        for c in range(DEL_W):
+            sums[base + c] = min(
+                65535, sum(p[min(DEL_W, c + k + 1)] - p[max(0, c - k)] for p, k in rows)
+            )
+    return sums
+
+
+def caba_mask():
+    """Grilla del mapa del delito con 1 en las celdas de la Ciudad."""
+    mask = bytearray(DEL_W * DEL_H)
+    gj = json.loads(geo.path("barrios").read_text(encoding="utf-8"))
+    for f in gj.get("features", []):
+        g = f.get("geometry") or {}
+        polys = g.get("coordinates") or []
+        if g.get("type") == "Polygon":
+            polys = [polys]
+        fill_polys(mask, polys, 1, DEL_W, DEL_H, DEL_DLON, DEL_DLAT)
+    return mask
+
+
+def build_delitos(text, mask):
+    """Arma la grilla y el PNG del mapa del delito.
+
+    Devuelve lo que se guarda en capas.json: el año, el total de hechos
+    y la distribución de la Ciudad (los hechos a menos de 300 m de cada
+    celda, de menor a mayor, en 1000 pasos) para saber, de cualquier
+    punto, qué parte de la Ciudad tiene menos.
+    """
+    counts, anio, total = delitos_counts(text)
+    if total < 1000:
+        raise ValueError("el mapa del delito vino casi vacío")
+    sums = delitos_sums(counts)
+    ref = sorted(sums[i] for i in range(len(sums)) if mask[i])
+    ref = [ref[i * len(ref) // 1000] for i in range(1000)]
+    grid = bytearray(DEL_W * DEL_H)
+    for i, v in enumerate(sums):
+        if mask[i]:
+            pct = bisect_left(ref, v) // 10
+            grid[i] = 1 + sum(1 for desde, _ in DELITOS_CLASES[1:] if pct >= desde)
+    colors = {i + 1: rgb for i, (_, rgb) in enumerate(DELITOS_CLASES)}
+    for name, blob in (
+        ("delitos.bin", sums.tobytes()),
+        ("delitos.png", png(grid, colors, 140, DEL_W, DEL_H)),
+    ):
+        tmp = _file(name + ".tmp")
+        tmp.write_bytes(blob)
+        tmp.replace(_file(name))
+    return {"anio": anio, "total": total, "ref": ref}
+
+
+def _delitos_text():
+    """El último año publicado del mapa del delito."""
+    year = now().year
+    for anio in (year - 1, year - 2):
+        try:
+            return _download_text(URLS["delitos"].format(anio=anio), timeout=300)
+        except HTTPError as e:
+            if e.code != 404:
+                raise
+    raise ValueError("no encontré el mapa del delito de los últimos dos años")
+
+
+def _pba_escuelas_text():
+    """El padrón de escuelas de la Provincia (desde el catálogo)."""
+    info = json.loads(_download_text(URLS["escuelas_pba"]))
+    url = next(
+        r["url"]
+        for r in info["result"]["resources"]
+        if str(r.get("format")).upper() == "CSV" and str(r.get("url", "")).startswith("https://")
+    )
+    return _download_text(url, timeout=300)
 
 
 # ----------------------------------------------------------------------
@@ -543,12 +599,21 @@ def ensure(con, log=print):
         except ValueError:
             return True
 
+    def text(kind, timeout=120, big=False):
+        return _download_text(URLS[kind], timeout=timeout, big=big)
+
     builders = {
-        "riesgo": lambda: build_riesgo(_download_text(URLS["riesgo"])),
-        "anegamiento": lambda: build_anegamiento(_download_text(URLS["anegamiento"])),
-        "arroyos": lambda: build_arroyos(_download_text(URLS["arroyos"])),
-        "boliches": lambda: locate_boliches(
-            boliches_activos(_download_text(URLS["boliches"])), con, log
+        "riesgo": lambda: build_riesgo(text("riesgo")),
+        "anegamiento": lambda: build_anegamiento(text("anegamiento")),
+        "arroyos": lambda: build_arroyos(text("arroyos")),
+        "boliches": lambda: locate_boliches(boliches_activos(text("boliches")), con, log),
+        "estaciones": lambda: cerca.build_estaciones(
+            text("subte"), text("premetro"), cerca.fix_mojibake(text("metrobus")), text("trenes")
+        ),
+        "verdes": lambda: cerca.build_verdes(text("verdes", 300)),
+        "escuelas": lambda: cerca.build_escuelas(text("escuelas", 300), _pba_escuelas_text()),
+        "jacarandas": lambda: cerca.build_jacarandas(
+            text("arbolado", 600, big=True), text("arbolado_ev", 300)
         ),
     }
     names = {
@@ -556,8 +621,13 @@ def ensure(con, log=print):
         "anegamiento": "sitios de anegamiento",
         "arroyos": "arroyos",
         "boliches": "locales bailables",
+        "estaciones": "estaciones de subte, tren y Metrobús",
+        "verdes": "plazas y parques",
+        "escuelas": "escuelas",
+        "jacarandas": "jacarandás",
         "ruido_diurno": "mapa de ruido de día",
         "ruido_nocturno": "mapa de ruido de noche",
+        "delitos": "mapa del delito",
     }
     for kind, build in builders.items():
         if not due(kind):
@@ -605,6 +675,18 @@ def ensure(con, log=print):
                 "versión anterior)"
             )
         save()
+    if due("delitos", ("delitos.bin", "delitos.png")) and geo.path("barrios").exists():
+        try:
+            data["delitos"] = build_delitos(_delitos_text(), caba_mask())
+            fechas["delitos"] = now_iso()
+            errores.pop("delitos", None)
+            changed = True
+            log(f"  Capa del entorno actualizada: {names['delitos']} ({data['delitos']['anio']})")
+        except Exception as e:
+            errores["delitos"] = f"{now_iso()} {e.__class__.__name__}: {e}"[:300]
+            changed = True
+            log(f"  (no pude actualizar el {names['delitos']}: {e.__class__.__name__})")
+        save()
     return changed
 
 
@@ -622,10 +704,26 @@ def for_page():
         "boliches": capas.get("boliches") or [],
         "ruido": {k: _file(k + ".png").exists() for k in NOISE},
         "ruido_colores": data.get("ruido_colores") or {},
+        "delitos": {
+            "anio": (data.get("delitos") or {}).get("anio"),
+            "total": (data.get("delitos") or {}).get("total"),
+            "png": _file("delitos.png").exists(),
+            "clases": DELITOS_CLASES,
+        },
         "grilla": data.get("grilla"),
         "fechas": data.get("fechas") or {},
         "errores": data.get("errores") or {},
     }
+
+
+def delitos_anio():
+    """El año del mapa del delito guardado, o None."""
+    return (_load_vectors().get("delitos") or {}).get("anio")
+
+
+def jacarandas():
+    """Los jacarandás, para el mapa: [[lng, lat], ...]."""
+    return (_load_vectors().get("capas") or {}).get("jacarandas") or []
 
 
 # ----------------------------------------------------------------------
@@ -634,13 +732,21 @@ def for_page():
 class Layers:
     """Datos del entorno de un punto.
 
-    Riesgo hídrico, anegamiento, ruido, arroyo cercano y boliches.
+    Riesgo hídrico, anegamiento, ruido, arroyo cercano, boliches, robos
+    y hurtos (de la Ciudad) y lo que hay cerca (cerca.Near).
     """
 
     def __init__(self):
         """Lee las capas guardadas en disco."""
         data = _load_vectors()
         capas = data.get("capas") or {}
+        self.near = cerca.Near(capas)
+        self.delitos = None
+        d = data.get("delitos") or {}
+        p = _file("delitos.bin")
+        if d.get("ref") and p.exists() and p.stat().st_size == 2 * DEL_W * DEL_H:
+            self.delitos = array("H", p.read_bytes())
+            self.del_ref = d["ref"]
         self.riesgo = capas.get("riesgo") or []
         self.aneg = capas.get("anegamiento") or []
         self.boliches = capas.get("boliches") or []
@@ -668,10 +774,27 @@ class Layers:
                         ):
                             self.segs.setdefault((cx, cy), []).append((a["n"], ax, ay, bx, by))
         self.cache = {}
+        self.errors = 0
 
     def __bool__(self):
         """Dice si hay alguna capa cargada."""
-        return bool(self.riesgo or self.aneg or self.boliches or self.noise or self.segs)
+        return bool(
+            self.riesgo or self.aneg or self.boliches or self.noise or self.segs or self.near
+        )
+
+    def tables(self):
+        """Estaciones, plazas y escuelas a las que apunta at()."""
+        return self.near.tables() if self.near else {}
+
+    def _delitos(self, lat, lng):
+        """[robos y hurtos a 300 m, % de la Ciudad con menos] o None."""
+        if self.delitos is None:
+            return None
+        c, r = int((lng - LON0) / DEL_DLON), int((LAT1 - lat) / DEL_DLAT)
+        if not (0 <= c < DEL_W and 0 <= r < DEL_H):
+            return None
+        v = self.delitos[r * DEL_W + c]
+        return [v, bisect_left(self.del_ref, v) // 10]
 
     def _noise(self, kind, lat, lng):
         """Nivel de ruido de la calle más cercana a un punto.
@@ -699,16 +822,30 @@ class Layers:
                 return best
         return None
 
-    def at(self, lat, lng):
-        """Datos del entorno de un punto (con caché por punto)."""
-        key = (round(lat, 5), round(lng, 5))
+    def at(self, lat, lng, caba=True):
+        """Datos del entorno de un punto (con caché por punto).
+
+        Fuera de la Ciudad (caba=False), solo lo que cubre también el
+        Gran Buenos Aires: el tren y las escuelas.
+        """
+        key = (round(lat, 5), round(lng, 5), caba)
         hit = self.cache.get(key)
         if hit is not None:
             return hit
         out = {}
+        if self.near:
+            try:
+                out = self.near.at(lat, lng, caba)
+            except Exception:  # un dato raro no frena la publicación: se cuenta y se avisa
+                self.errors += 1
+        if not caba:
+            self.cache[key] = out
+            return out
+        if dl := self._delitos(lat, lng):
+            out["dl"] = dl
         x, y = lng, lat
         if any(
-            z["b"][0] <= x <= z["b"][2] and z["b"][1] <= y <= z["b"][3] and _in_polys(x, y, z["p"])
+            z["b"][0] <= x <= z["b"][2] and z["b"][1] <= y <= z["b"][3] and in_polys(x, y, z["p"])
             for z in self.riesgo
         ):
             out["rh"] = 1
@@ -716,7 +853,7 @@ class Layers:
             if (
                 z["b"][0] <= x <= z["b"][2]
                 and z["b"][1] <= y <= z["b"][3]
-                and _in_polys(x, y, z["p"])
+                and in_polys(x, y, z["p"])
             ):
                 out["sa"] = "c" if z["c"] == "c" or out.get("sa") == "c" else "m"
         for kind, k in (("ruido_diurno", "rd"), ("ruido_nocturno", "rn")):
@@ -726,7 +863,7 @@ class Layers:
         cell = (int(x // self.cell), int(y // self.cell))
         best = None
         for name, ax, ay, bx, by in self.segs.get(cell, ()):
-            d = _seg_dist(x, y, ax, ay, bx, by)
+            d = seg_dist(x, y, ax, ay, bx, by)
             if d <= ARROYO_RADIO and (best is None or d < best[1]):
                 best = (name, d)
         if best:

@@ -1,0 +1,8 @@
+{
+"type": "FeatureCollection",
+"name": "estaciones_de_premetro",
+"features": [
+{ "type": "Feature", "properties": { "id": 1, "nombre": "Int. Saguier", "ramal": "Int Saguier - Gral Savio / Centro Civico", "barrio": "Flores", "comuna": 7 }, "geometry": { "type": "Point", "coordinates": [ -58.461491157104042, -34.643755232673804 ] } },
+{ "type": "Feature", "properties": { "id": 2, "nombre": "Balbastro (Cem. de Flores)", "ramal": "Int Saguier - Gral Savio / Centro Civico", "barrio": "Flores", "comuna": 7 }, "geometry": { "type": "Point", "coordinates": [ -58.456414883020052, -34.648599042056418 ] } }
+]
+}

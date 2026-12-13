@@ -187,7 +187,7 @@ export class Datos {
 
   async lista() {
     const datos = await this.#archivo("lista.json.gz", { opcional: true });
-    return { version: this.#commit, items: datos?.items ?? [] };
+    return { version: this.#commit, items: datos?.items ?? [], entorno: datos?.entorno ?? {} };
   }
 
   /** Todos los avisos de un departamento, con su historial de precios. */
@@ -226,7 +226,12 @@ export class Datos {
     return (await this.#archivo("capas.json", { opcional: true })) || {};
   }
 
-  /** Imagen de una capa de ruido, como dirección para el mapa (blob:). */
+  /** Los jacarandás de la Ciudad: [[lng, lat], ...]. */
+  async jacarandas() {
+    return (await this.#archivo("jacarandas.json.gz", { opcional: true })) || [];
+  }
+
+  /** Imagen de una capa (ruido o delitos), como dirección para el mapa (blob:). */
   async capaImagen(tipo) {
     const archivos = await this.#publicados();
     const sha = archivos?.[`capas/${tipo}.png`];

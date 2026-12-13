@@ -1,0 +1,7 @@
+"id-mapa","anio","mes","dia","fecha","franja","tipo","subtipo","uso_arma","uso_moto","barrio","comuna","latitud","longitud","cantidad"
+1591961,"2025","FEBRERO","DOMINGO","2025-02-02",14,"Homicidios","Homicidios dolosos","NO","NO","CABALLITO",6,"-34.61534","-58.431076",1
+1595421,"2025","ENERO","DOMINGO","2025-01-12",15,"Robo","Robo total","NO","NO",NULL,NULL,NULL,NULL,1
+1600001,"2025","MARZO","LUNES","2025-03-03",10,"Robo","Robo total","SI","NO","PALERMO",14,"-34.5814","-58.4212",1
+1600002,"2025","MARZO","LUNES","2025-03-03",11,"Hurto","Hurto total","NO","NO","PALERMO",14,"-34.5815","-58.4213",1
+1600003,"2025","MARZO","LUNES","2025-03-03",12,"Hurto","Hurto automotor","NO","NO","PALERMO",14,"-34.5816","-58.4214",2
+1600004,"2025","MARZO","LUNES","2025-03-03",13,"Lesiones","Lesiones Dolosas","NO","NO","PALERMO",14,"-34.5814","-58.4212",1

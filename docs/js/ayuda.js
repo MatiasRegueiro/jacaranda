@@ -10,7 +10,7 @@ const HELP_GROUPS = [
   ['Usar Jacarandá', [['uso', 'Los filtros'], ['orden', 'El orden de la lista'], ['lista', 'La lista y el mapa'], ['marcas', 'Favoritos y perfiles'], ['novedades', 'Buscar novedades']]],
   ['Precios', [['m2', 'Precio del m²'], ['evol', 'El m² en el tiempo']]],
   ['Comprar', [['gastos', 'Gastos de compra'], ['credito', 'Crédito hipotecario'], ['visita', 'Antes de comprar']]],
-  ['La zona', [['comunas', 'Barrios y comunas'], ['luz', 'Luz, orientación y ruido'], ['entorno', 'Inundación, ruido y boliches']]],
+  ['La zona', [['comunas', 'Barrios y comunas'], ['luz', 'Luz, orientación y ruido'], ['entorno', 'El entorno']]],
   ['Referencia', [['glosario', 'Palabras de los avisos']]],
 ];
 
@@ -259,7 +259,7 @@ const helpLuz = () => `
       <li><b>Vecinos ruidosos:</b> bares, boliches y restaurantes (Palermo Soho y Hollywood, por ejemplo), colegios, hospitales con sirenas, vías del tren o salidas de subte.</li>
       <li><b>Lotes vacíos o casas bajas al lado:</b> pueden convertirse en un edificio y tapar la vista o la luz.</li>
       <li>Para confirmarlo, visitá el departamento a distintas horas: de mañana (luz) y un día de semana a la hora pico o un viernes a la noche (ruido).</li>
-      <li>El ruido estimado de cada cuadra, las zonas inundables y los boliches cercanos están en ${helpLink('entorno', 'Inundación, ruido y boliches')}.</li>
+      <li>El ruido estimado de cada cuadra, las zonas inundables, los boliches y lo que hay cerca están en ${helpLink('entorno', 'El entorno')}.</li>
     </ul>`;
 
 const helpVisita = () => `
@@ -371,17 +371,42 @@ const ENV_SOURCES = [
   ['arroyos', 'Arroyos', 'Trazado de los arroyos entubados. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/arroyos'],
   ['ruido_diurno', 'Mapa de Ruido 2025 (día y noche)', 'Agencia de Protección Ambiental.', 'https://data.buenosaires.gob.ar/dataset/mapa-ruido'],
   ['boliches', 'Boliches (locales bailables)', 'Registro Público de Lugares Bailables. Agencia Gubernamental de Control.', 'https://data.buenosaires.gob.ar/dataset/locales-bailables'],
+  ['estaciones', 'Estaciones de subte, premetro, Metrobús y tren', 'SBASE y Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/subte-estaciones'],
+  ['escuelas', 'Padrón de establecimientos educativos', 'Ministerio de Educación de la Ciudad (los de Vicente López y San Isidro, de Datos Abiertos de la Provincia).', 'https://data.buenosaires.gob.ar/dataset/establecimientos-educativos'],
+  ['verdes', 'Espacios verdes públicos', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/espacios-verdes'],
+  ['delitos', 'Mapa del Delito', 'Ministerio de Seguridad.', 'https://data.buenosaires.gob.ar/dataset/delitos'],
+  ['jacarandas', 'Arbolado público', 'Censo del arbolado de veredas y espacios verdes. Ministerio de Espacio Público.', 'https://data.buenosaires.gob.ar/dataset/arbolado-publico-lineal'],
 ];
 
 const helpEntorno = () => {
   const f = S.envInfo?.fechas || {};
   const when = k => (f[k] ? `descargado el ${dmy(f[k])}` : 'todavía no se descargó');
   return `
-    <p>Jacarandá cruza la ubicación de cada departamento con mapas oficiales de la Ciudad. Se descargan solos y se renuevan cada tanto. Como son de la Ciudad, no cubren Vicente López ni San Isidro: esos departamentos no tienen estos datos y los filtros de entorno no los sacan.
+    <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
       Los ves en el detalle de cada aviso (sección “Entorno”), como etiquetas en la lista, en <b>Filtros → Entorno</b> y como capas del mapa
-      (botón <b>Capas</b>, arriba a la derecha del mapa).</p>
+      (botón <b>Capas</b>, arriba a la derecha del mapa). El tren y las escuelas cubren también Vicente López y San Isidro; lo demás son mapas
+      de la Ciudad: esos departamentos no tienen esos datos y esos filtros no los sacan.</p>
     <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
       Confirmalo siempre en la visita.</p>
+
+    <h3>Cerca: transporte, escuelas y plazas</h3>
+    <ul class="steps">
+      <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
+        Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
+      <li><span class="env tr demo"><i class="ln ln-D"></i>Subte D · 300 m</span> la estación más cercana, si está a menos de 500 m. Las distancias son en línea recta: caminando es un poco más.
+        En el detalle está la más cercana de cada línea, hasta 1 km.</li>
+      <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
+      <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>
+      <li><b>Plaza o parque:</b> plazas, parques y plazoletas de más de 1.000 m² (sin canteros). La distancia es hasta el borde.</li>
+    </ul>
+
+    <h3>Robos y hurtos</h3>
+    <ul class="steps">
+      <li>Salen del <b>Mapa del Delito</b> de la Ciudad: los robos (con violencia) y los hurtos (sin violencia) denunciados${S.meta.delitos_anio ? ` en ${S.meta.delitos_anio}` : ''}, con el lugar donde pasaron.
+        Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
+      <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
+      <li>En el mapa, la capa <b>Robos y hurtos</b> pinta la Ciudad de claro (menos) a oscuro (más).</li>
+    </ul>
 
     <h3>Inundación</h3>
     <ul class="steps">

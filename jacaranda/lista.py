@@ -175,10 +175,11 @@ def build(con, env=None):
         # marcas (favorito, nota) están en cualquiera
         uids = [r["uid"] for r, _ in recs] + [r["uid"] for r in members if r not in live]
         item = _item(cid, uids, recs, hist, base, gone)
-        if env and item["la"] is not None and item.get("cm"):
-            # ruido, riesgo hídrico, arroyo y boliches: son mapas de
-            # la Ciudad, en Vicente López y San Isidro no hay datos
-            item.update(env.at(item["la"], item["lo"]))
+        if env and item["la"] is not None:
+            # ruido, inundación, boliches, delitos y plazas son de la
+            # Ciudad (en Vicente López y San Isidro no hay datos); el
+            # tren y las escuelas, de los dos lados
+            item.update(env.at(item["la"], item["lo"], caba=bool(item.get("cm"))))
         out.append(item)
         m = recs[0][1]
         texts[cid] = " ".join(

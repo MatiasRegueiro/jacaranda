@@ -4,12 +4,14 @@ Van a la rama «publicado» del repositorio de datos (privado). La página
 los lee con el token de GitHub de cada persona:
 
 - meta.json: datos generales (barrios, características, dólar…).
-- lista.json.gz: un renglón por departamento.
+- lista.json.gz: un renglón por departamento y las estaciones, plazas y
+  escuelas a las que apuntan (lo que hay cerca de cada uno).
 - buscar.json.gz: las palabras de cada departamento, para buscar.
 - fichas/XX.json.gz: el detalle de cada departamento, repartido en
   64 archivos según su número (ver ficha_bucket).
 - evolucion.json.gz: el m² por barrio a lo largo del tiempo.
-- capas.json y capas/*.png: riesgo hídrico, ruido y boliches.
+- capas.json y capas/*.png: riesgo hídrico, ruido, boliches y delitos.
+- jacarandas.json.gz: los jacarandás de la Ciudad (para el mapa).
 - geo/*.json: límites de barrios, comunas y partidos.
 """
 
@@ -135,6 +137,8 @@ def meta(con, cfg):
         "version": dbm.meta_get(con, "data_version"),
         "publicado": now_iso(),
         "dolar": dbm.meta_get(con, "dolar") or None,
+        # año del mapa del delito (de cuándo son los robos y hurtos)
+        "delitos_anio": capas.delitos_anio(),
         "uva": dbm.meta_get(con, "uva") or None,
     }
 
@@ -147,9 +151,16 @@ def publish(out, log=print):
     cfg = load_config()
     con = dbm.connect()
     try:
-        items, texts = lista.build(con, capas.Layers())
+        env = capas.Layers()
+        items, texts = lista.build(con, env)
+        if env.errors:
+            log(f"  ({env.errors} departamentos sin datos de lo que hay cerca: falló la cuenta)")
         version = dbm.meta_get(con, "data_version")
-        _write(out / "lista.json.gz", {"version": version, "items": items}, gz=True)
+        _write(
+            out / "lista.json.gz",
+            {"version": version, "items": items, "entorno": env.tables()},
+            gz=True,
+        )
         _write(
             out / "buscar.json.gz",
             {"version": version, "palabras": {c: search_words(t) for c, t in texts.items()}},
@@ -173,7 +184,8 @@ def publish(out, log=print):
     finally:
         con.close()
     _write(out / "capas.json", capas.for_page())
-    for kind in capas.NOISE:
+    _write(out / "jacarandas.json.gz", capas.jacarandas(), gz=True)
+    for kind in (*capas.NOISE, "delitos"):
         png = capas._file(kind + ".png")
         if png.exists():
             (out / "capas").mkdir(exist_ok=True)
