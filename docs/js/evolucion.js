@@ -14,7 +14,7 @@ const EV_NOTES = [
   'Si un barrio tuvo pocos avisos en un trimestre, el instituto no da el valor y la línea se corta.',
   'Los avisos salieron de Buscainmueble hasta julio de 2011, de Adinco entre octubre de 2011 y abril de 2015, y de Argenprop desde julio de 2015: un salto en esas fechas puede deberse al cambio de fuente. Hasta 2014 el valor corresponde al primer mes del trimestre, y los datos anteriores a 2010 están en revisión.',
   'Los últimos trimestres pueden ser provisorios: el instituto los corrige en el informe siguiente.',
-  'Los puntos huecos son el promedio de los avisos que juntó Jacarandá ese día, con la misma medida (precio dividido por la superficie cubierta), sin el 10 % más caro ni el 10 % más barato. Como tu búsqueda tiene un precio máximo, suele dar más bajo que el del instituto. Se guarda uno por cada día en que se buscan novedades, así que con el tiempo muestra hacia dónde va el precio entre un informe y el siguiente.',
+  'Los puntos huecos son el promedio de los avisos que juntó Jacarandá ese día, con la misma medida (precio dividido por la superficie cubierta), sin el 10 % más caro ni el 10 % más barato. Como tu búsqueda tiene un rango de precios, puede dar distinto que el del instituto (con un máximo, suele dar más bajo). Se guarda uno por cada día en que se buscan novedades, así que con el tiempo muestra hacia dónde va el precio entre un informe y el siguiente.',
 ];
 
 // "usados de 1 ambiente", "a estrenar de 2 ambientes": siempre después de "departamentos"

@@ -17,6 +17,7 @@
   --ink-3: #85918b;
   --line: #dde3e0;
   --line-2: #c9d1cd;
+  --field-line: #7f8b85;   /* borde de los casilleros: se tiene que ver (contraste 3:1) */
   --jaca: #7656c8;
   --jaca-ink: #4f3594;
   --jaca-soft: #efeafb;
@@ -62,6 +63,7 @@
   --ink-3: #7d8b84;
   --line: #2a3530;
   --line-2: #3a4741;
+  --field-line: #6b7a73;
   --jaca: #8a6ee0;
   --jaca-ink: #c4b3ff;
   --jaca-soft: #2a2440;
@@ -119,7 +121,7 @@ a { color: var(--jaca-ink); }
 .qmark { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); text-decoration: none; font-size: 12px; display: inline-grid; place-items: center; padding: 0; flex: none; }
 
 input[type=number], input[type=search], input[type=text], input[type=password], input[type=date], input[type=time], input:not([type]), select, textarea {
-  border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); padding: 6px 9px; min-width: 0;
+  border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); padding: 6px 9px; min-width: 0;
 }
 input[type=number] { width: 100%; font-variant-numeric: tabular-nums; }
 select { padding-right: 26px; }
@@ -146,6 +148,8 @@ button.chip:hover { border-color: var(--ink-3); }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--toast-bg); color: var(--toast-ink); padding: 9px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 90; font-size: 13px; }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+.update-bar { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); z-index: 89; display: flex; align-items: center; gap: 12px; background: var(--toast-bg); color: var(--toast-ink); padding: 8px 10px 8px 16px; border-radius: 10px; font-size: 13.5px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); max-width: calc(100vw - 24px); }
+.update-bar .link { color: inherit; opacity: .8; }
 
 /* ---------- Encabezado ---------- */
 .top { height: var(--header); display: flex; align-items: center; gap: 18px; padding: 0 18px; background: var(--hdr); color: #f1f5f2; position: sticky; top: 0; z-index: 30; }
@@ -744,8 +748,9 @@ body.wiz-open .modal-bg { z-index: 65; }
 [data-theme="dark"] .modal-bg, [data-theme="dark"] .wiz-bg, [data-theme="dark"] .drawer-bg { background: rgba(0, 0, 0, .6); }
 .theme-btn { padding: 6px 7px; }
 .theme-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
-#capVal, #capMin { width: 110px; font-variant-numeric: tabular-nums; }
-.cap-range { flex-wrap: wrap; }
+.cap-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.cap-range label { display: grid; gap: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+#capVal, #capMin { width: 130px; font-variant-numeric: tabular-nums; }
 
 /* Mapa: capas plegadas en un botón "Capas" */
 .leaflet-control-layers-toggle { background-image: none !important; width: auto !important; height: auto !important; padding: 6px 12px; font: 600 13px var(--sans); color: var(--ink); text-decoration: none; display: block; }

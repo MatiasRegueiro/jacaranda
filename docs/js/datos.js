@@ -479,7 +479,7 @@ export class Datos {
     return true;
   }
 
-  /** Lanza una búsqueda (completa, o borrando antes "fichas" o "todo"). */
+  /** Lanza una búsqueda (completa, o borrando antes "fichas", "todo" o "precio": lo que quedó fuera del rango). */
   async buscarNovedades({ completa = false, borrar = "nada" } = {}) {
     if ((await this.estado()).running) return { ok: false, running: true };
     await this.#gh.lanzar(this.#repo, { completa: String(!!completa), borrar });

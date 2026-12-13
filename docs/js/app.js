@@ -66,6 +66,35 @@ function toast(msg, ms = 3200) {
   toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
+// ----------------------------------------------------------------------------
+// Versión nueva de la página. Suele quedar abierta días enteros: cada tanto se fija si se publicó una versión nueva
+// de sus archivos y, si hay, ofrece recargarla (bajándolos de nuevo: si no, el navegador usaría los que guardó).
+// ----------------------------------------------------------------------------
+const codeFiles = () => [...new Set([...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')]
+  .map(e => e.src || e.href).filter(u => u.startsWith(location.origin) && /\/(js|css)\//.test(u)))];
+// La "huella" de los archivos (sus ETag): con 'force-cache', los que se están usando; con 'no-cache', los publicados
+const codeStamp = cache => Promise.all(codeFiles().map(u => fetch(u, { cache })
+  .then(r => (r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : '?')).catch(() => '?')))
+  .then(tags => (tags.includes('?') ? null : tags.join('|')));
+
+async function checkCode() {
+  if (document.hidden || $('.update-bar') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;
+  checkCode.at = Date.now();
+  checkCode.base ??= await codeStamp('force-cache');
+  const now = await codeStamp('no-cache');
+  if (!checkCode.base || !now || now === checkCode.base) return;
+  const bar = document.createElement('div');
+  bar.className = 'update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = 'Hay una versión nueva de Jacarandá. <button class="primary small">Recargar</button><button class="link" aria-label="Más tarde">Más tarde</button>';
+  bar.querySelector('.primary').addEventListener('click', async () => {
+    await Promise.all(codeFiles().map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+    location.reload();
+  });
+  bar.querySelector('.link').addEventListener('click', () => bar.remove());
+  document.body.appendChild(bar);
+}
+
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
 // ----------------------------------------------------------------------------
@@ -186,8 +215,10 @@ async function boot() {
   wireUI();
   wireExtras();
   wireHelp();
-  // Al volver a la pestaña se fija si hay novedades
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pollStatus(); });
+  // Al volver a la pestaña se fija si hay novedades (y si hay una versión nueva de la página)
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); } });
+  setTimeout(checkCode, 5000);
+  setInterval(checkCode, 15 * 60000);
   try {
     await loadData();
   } catch (e) {
@@ -2046,7 +2077,7 @@ function detailHTML(x, det) {
       </dl>
       ${envSection(x)}
       ${x._c ? `<div class="d-sec"><h3>Comparado con parecidos</h3>${isDeal(x) ? `<div class="deal">${dealLabel(x)}</div>` : ''}<p class="d-cmp">${esc(dealText(x))}</p>
-        <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (hasta el precio máximo de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
+        <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (dentro del rango de precios de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
       <div class="d-sec" id="dTrend" hidden></div>
       <div class="d-sec"><h3>Ubicación</h3>
         ${hasSpot(x) ? `<div class="d-map" id="dMap" aria-label="Mapa de la zona"></div>
@@ -2754,16 +2785,20 @@ function settingsHTML() {
   return `
     <section>
       <h3>Buscar novedades</h3>
-      <div class="sch-time cap-range"><span>Departamentos de USD</span><input type="text" inputmode="numeric" id="capMin" class="num" value="${S.meta.precio_min ? fmt(S.meta.precio_min) : ''}" placeholder="0" aria-label="Precio mínimo (USD)" autocomplete="off">
-        <span>a</span><input type="text" inputmode="numeric" id="capVal" class="num" value="${fmt(S.meta.precio_max || 115000)}" aria-label="Precio máximo (USD)" autocomplete="off"><button class="primary small" id="capSave">Guardar</button></div>
-      <p class="hint">Busca en ${where}, solo en ese rango de precios (el mínimo es opcional: vacío, trae desde el más barato). Un rango más amplio trae más departamentos, pero cada búsqueda tarda más; los que entran por ampliarlo no se marcan como nuevos, y los que quedan afuera dejan de aparecer después de la próxima búsqueda completa. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El rango es el mismo para todos los perfiles.</p>
+      <div class="sub">Precio de los departamentos que busca</div>
+      <div class="cap-range">
+        <label>Desde (USD)<input type="text" inputmode="numeric" id="capMin" value="${S.meta.precio_min ? fmt(S.meta.precio_min) : ''}" placeholder="Sin mínimo" autocomplete="off"></label>
+        <label>Hasta (USD)<input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 115000)}" autocomplete="off"></label>
+        <button class="primary small" id="capSave">Guardar</button>
+      </div>
+      <p class="hint">Busca en ${where}, solo en ese rango (el mínimo es opcional). Un rango más amplio trae más departamentos, pero cada búsqueda tarda más; los que entran por ampliarlo no se marcan como nuevos. Los que quedan afuera dejan de aparecer después de la próxima búsqueda completa, o enseguida con <b>Volver a bajar los datos → Borrar los que quedan fuera del rango</b>. Para ver menos en la lista sin cambiar lo que se busca, usá el filtro de precio. El rango es el mismo para todos los perfiles.</p>
       <div id="schBox">${schedHTML(S.sched)}</div>
       <p class="hint">En Zonaprop y Argenprop, la primera búsqueda de cada día es una <b>búsqueda completa</b>: lee los listados enteros, así saca los avisos que ya no están publicados y ve los cambios de precio de los viejos. Las demás de ese día son rápidas: leen solo hasta donde empiezan los avisos que ya conoce. ${full.ultima ? `La última fue ${daysText(full.ultima)}.` : 'La próxima búsqueda va a ser completa.'}</p>
       <button class="ghost small" id="fullSearch"${S.running ? ' disabled' : ''}>Hacer una búsqueda completa ahora</button>
       <details class="more-b">
         <summary>Volver a bajar los datos</summary>
-        <div class="row-btns"><button class="ghost small" id="redoDetails"${S.running ? ' disabled' : ''}>Volver a bajar las fichas</button><button class="danger small" id="wipeAll"${S.running ? ' disabled' : ''}>Borrar todo y bajarlo de nuevo</button></div>
-        <p class="hint">Los dos empiezan una búsqueda. <b>Volver a bajar las fichas</b> sirve si ves fotos o datos viejos: la lista sigue igual mientras las renueva (tarda más que de costumbre). <b>Borrar todo</b> baja todo de nuevo (media hora o más) y esa vez nada se marca como nuevo. En los dos casos se mantienen los favoritos, las notas y los perfiles.</p>
+        <div class="row-btns"><button class="ghost small" id="redoDetails"${S.running ? ' disabled' : ''}>Volver a bajar las fichas</button><button class="ghost small" id="dropRange"${S.running ? ' disabled' : ''}>Borrar los que quedan fuera del rango</button><button class="danger small" id="wipeAll"${S.running ? ' disabled' : ''}>Borrar todo y bajarlo de nuevo</button></div>
+        <p class="hint">Los tres empiezan una búsqueda. <b>Volver a bajar las fichas</b> sirve si ves fotos o datos viejos: la lista sigue igual mientras las renueva (tarda más que de costumbre). <b>Borrar los que quedan fuera del rango</b> borra los departamentos que cuestan menos que el mínimo o más que el máximo de arriba (para borrar los de más de cierto monto, poné ese monto como máximo y guardalo). <b>Borrar todo</b> baja todo de nuevo (media hora o más) y esa vez nada se marca como nuevo. Siempre se mantienen los favoritos, los que tienen nota y los perfiles.</p>
       </details>
     </section>
     <section>
@@ -2797,16 +2832,26 @@ async function saveCap() {
   toast(`Listo: “Buscar novedades” trae departamentos ${capRange(floor, cap)}${S.running ? ' (desde la próxima búsqueda; la de ahora sigue con el rango anterior)' : ''}`, 6000);
 }
 
+// Cuántos departamentos de la lista cuestan menos del mínimo o más del máximo (sin favoritos ni notas)
+function outOfRange(min, max) {
+  return S.items.filter(x => x.p && (x.p < (min || 0) || x.p > max) && !markFor(x).fav && !markFor(x).note).length;
+}
+
 async function clearData(mode, btn) {
-  if (mode === 'todo') {
+  if (mode === 'precio') {
+    const min = S.meta.precio_min || 0, max = S.meta.precio_max || 115000, n = outOfRange(min, max);
+    if (!confirm(`¿Borrar los departamentos que cuestan ${min ? `menos de USD ${fmt(min)} o ` : ''}más de USD ${fmt(max)}? En la lista hay unos ${fmt(n)}. `
+      + 'Empieza una búsqueda que los borra antes de buscar. Los favoritos y los que tienen nota se mantienen. Si después ampliás el rango, vuelven sin marcarse como nuevos.')) return;
+  } else if (mode === 'todo') {
     const ok = prompt(`Esto borra los ${fmt(S.items.length)} departamentos y empieza una búsqueda que baja todo de nuevo (media hora o más). `
       + 'Hasta que termine, la lista sigue como está, y esta vez nada se marca como nuevo. Los favoritos, las notas y los perfiles se mantienen.\n\nPara confirmar, escribí BORRAR:');
     if ((ok || '').trim().toUpperCase() !== 'BORRAR') { if (ok != null) toast('No se borró nada'); return; }
   } else if (!confirm('¿Volver a bajar todas las fichas? Empieza una búsqueda que las renueva (tarda más que de costumbre); mientras tanto, la lista sigue como está. Los favoritos, las notas y los perfiles se mantienen.')) return;
   btn.disabled = true;
-  if (!(await startUpdate(true, mode))) { btn.disabled = false; return; }
+  if (!(await startUpdate(mode !== 'precio', mode))) { btn.disabled = false; return; }
   closeModal();
-  toast(mode === 'todo' ? 'Listo: empezó la búsqueda que borra todo y lo baja de nuevo.' : 'Listo: empezó la búsqueda que vuelve a bajar las fichas.', 6000);
+  toast({ todo: 'Listo: empezó la búsqueda que borra todo y lo baja de nuevo.', fichas: 'Listo: empezó la búsqueda que vuelve a bajar las fichas.',
+    precio: 'Listo: empezó la búsqueda que borra los que quedan fuera del rango.' }[mode], 6000);
 }
 
 async function saveSchedule() {
@@ -2877,8 +2922,8 @@ function wireExtras() {
       toast('Listo: ningún departamento figura como visto');
       return;
     }
-    const del = e.target.closest('#redoDetails, #wipeAll');
-    if (del) clearData(del.id === 'wipeAll' ? 'todo' : 'fichas', del);
+    const del = e.target.closest('#redoDetails, #dropRange, #wipeAll');
+    if (del) clearData({ wipeAll: 'todo', dropRange: 'precio', redoDetails: 'fichas' }[del.id], del);
   });
   $('#modalBody').addEventListener('change', e => {
     if (e.target.id === 'schOn' || e.target.id === 'schTime') saveSchedule();

@@ -98,15 +98,15 @@ const helpNovedades = () => `
       <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo.</li>
     </ul>
     <h3>Qué cuenta como nuevo</h3>
-    <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque subiste el precio máximo ni lo que se baja después de “Borrar todo”.</p>
+    <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque ampliaste el rango de precios ni lo que se baja después de “Borrar todo”.</p>
     <h3>Búsqueda completa</h3>
     <p>La primera búsqueda de cada día es completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Si un aviso no aparece pero el barrio casi se leyó entero, abre su ficha para confirmar que se finalizó. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
     <h3>En Ajustes</h3>
     <ul class="steps">
-      <li>El precio máximo de lo que se busca.</li>
+      <li>El rango de precios de lo que se busca: desde (opcional) y hasta cuántos dólares.</li>
       <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin tener la página abierta (la PC de casa tiene que estar prendida).</li>
       <li>Hacer una búsqueda completa cuando quieras.</li>
-      <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos, o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, las notas y los perfiles se mantienen.</li>
+      <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
     </ul>`;
 
 const helpOrden = () => `
@@ -209,7 +209,7 @@ function helpM2() {
       <li><b>Mediana:</b> el valor del medio. La mitad de los avisos está por encima y la mitad por debajo; no se distorsiona con avisos muy caros o muy baratos.</li>
       <li><b>La mitad entre:</b> la mitad de los departamentos del barrio se publica entre esos dos precios (en dólares).</li>
       <li><b>Años de alquiler:</b> cuántos años de alquiler de un 2 ambientes hacen falta para pagar lo que cuesta comprarlo. Menos años quiere decir que comprar para alquilar rinde más.</li>
-      <li><b>m² en Jacarandá:</b> suele ser más bajo que el del mercado porque tu búsqueda tiene un precio máximo: entran más departamentos chicos, usados o en zonas más baratas del barrio.</li>
+      <li><b>m² en Jacarandá:</b> puede dar distinto que el del mercado porque tu búsqueda tiene un rango de precios. Con un máximo suele dar más bajo: entran más departamentos chicos, usados o en zonas más baratas del barrio.</li>
       <li>Son precios <b>publicados</b>: las ventas se cierran, en mediana, alrededor de un ${c.cierre} % por debajo.</li>
       ${S.meta.partidos?.length ? `<li>El informe es de la Ciudad: de ${esc(listY(S.meta.partidos))} solo está lo de tu búsqueda.</li>` : ''}
       <li>Si un departamento está muy por debajo del m² de su barrio, vale la pena preguntar por qué: estado, piso, ruido, contrafrente interno, deudas o algún problema legal.</li>

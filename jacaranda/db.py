@@ -96,6 +96,11 @@ CREATE TABLE IF NOT EXISTS m2_hist(
 
 
 _schema_ok = False
+WAL_LIMIT = 32 * 1024 * 1024
+# Avisos que alguien marcó como favorito o con nota: no se borran (si
+# ya no están publicados, son lo único que queda de ellos)
+MARKED = "SELECT uid FROM marks WHERE fav=1 OR COALESCE(note, '') <> ''"
+USD = ("USD", "U$S", "US$", "U$D")
 
 
 def connect():
@@ -105,6 +110,9 @@ def connect():
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.execute("PRAGMA synchronous=NORMAL")
+    # el archivo -wal se achica después de cada checkpoint (si no, queda
+    # del tamaño más grande que tuvo, a veces cientos de MB)
+    con.execute(f"PRAGMA journal_size_limit={WAL_LIMIT}")
     if not _schema_ok:  # una vez por proceso alcanza (el servidor abre una conexión por pedido)
         con.executescript(SCHEMA)
         cols = {r[1] for r in con.execute("PRAGMA table_info(listings)")}
@@ -404,16 +412,18 @@ def sync_marks(con, profiles):
 def clear_downloads(con, everything=False):
     """Borra lo bajado de los portales.
 
-    Favoritos y notas se mantienen. everything=False: las
-    fichas se vuelven a bajar en la próxima búsqueda; mientras tanto se
-    sigue usando la que había, así la lista no pierde fotos ni datos.
-    everything=True: avisos y fichas; la próxima búsqueda empieza de
-    cero sin marcar todo como "nuevo".
+    everything=False: las fichas se vuelven a bajar en la próxima
+    búsqueda; mientras tanto se sigue usando la que había, así la lista
+    no pierde fotos ni datos.
+    everything=True: avisos, fichas, precios y lo que la búsqueda
+    recuerda de cada barrio; la próxima búsqueda empieza de cero sin
+    marcar todo como "nuevo". Quedan los avisos con favorito o nota
+    (su ficha se vuelve a bajar), las marcas y los perfiles.
     """
     with tx(con):
         if everything:
-            con.execute("DELETE FROM listings")
-            con.execute("DELETE FROM prices")
+            con.execute(f"DELETE FROM listings WHERE uid NOT IN ({MARKED})")  # nosec B608
+            con.execute("DELETE FROM prices WHERE uid NOT IN (SELECT uid FROM listings)")
             con.execute("DELETE FROM source_runs")
             # la próxima búsqueda es completa y nada se marca como
             # "nuevo"
@@ -421,8 +431,62 @@ def clear_downloads(con, everything=False):
                 "DELETE FROM meta WHERE k LIKE 'barrios_%' OR k LIKE 'baseline_%' OR k LIKE "
                 "'completa_%' OR k LIKE 'tope_%' OR k LIKE 'piso_%' OR k LIKE 'segok_%'"
             )
-        else:
-            con.execute("UPDATE listings SET detail_at=NULL, detail_error=NULL, detail_tries=0")
+            con.execute("UPDATE listings SET dirty=1")
+        con.execute("UPDATE listings SET detail_at=NULL, detail_error=NULL, detail_tries=0")
         meta_set(con, "data_version", now_iso())
     if everything:
-        con.execute("VACUUM")
+        compact(con)
+
+
+def list_price_usd(list_json):
+    """El precio en dólares que muestra el listado del portal (o None).
+
+    Es el que usa el portal para buscar por precio (en un aviso de pozo,
+    el anticipo). Los avisos en pesos o sin precio dan None.
+    """
+    try:
+        it = json.loads(list_json or "{}")
+        price = float(it.get("price") or 0)
+    except (TypeError, ValueError):
+        return None
+    cur = str(it.get("currency") or "").upper().strip()
+    return price if price >= 1000 and cur in USD else None
+
+
+def clear_by_price(con, low=0, high=None, sources=()):
+    """Borra los avisos con precio en dólares fuera de [low, high].
+
+    Los que no tienen precio en dólares, y los que tienen favorito o
+    nota, quedan. Como después de esto en la base no hay nada fuera del
+    rango, para cada portal se recuerda ese rango como el de la última
+    búsqueda completa: si después se lo vuelve a ampliar, lo que entra
+    no se marca como "nuevo". Devuelve cuántos avisos se borraron.
+    """
+    keep = {r[0] for r in con.execute(MARKED)}
+    gone = [
+        r["uid"]
+        for r in con.execute("SELECT uid, list_json FROM listings")
+        if r["uid"] not in keep
+        and (p := list_price_usd(r["list_json"])) is not None
+        and (p < (low or 0) or (high and p > high))
+    ]
+    with tx(con):
+        con.executemany("DELETE FROM listings WHERE uid=?", [(u,) for u in gone])
+        con.executemany("DELETE FROM prices WHERE uid=?", [(u,) for u in gone])
+        for src in sources:
+            cap, floor = meta_get(con, f"tope_{src}"), meta_get(con, f"piso_{src}")
+            if high and cap is not None:
+                meta_set(con, f"tope_{src}", min(int(cap), int(high)))
+            if low and floor is not None:
+                meta_set(con, f"piso_{src}", max(int(floor), int(low)))
+        if gone:
+            meta_set(con, "data_version", now_iso())
+    if gone:
+        compact(con)
+    return len(gone)
+
+
+def compact(con):
+    """Achica la base después de borrar mucho (y vacía el -wal)."""
+    con.execute("VACUUM")
+    con.execute("PRAGMA wal_checkpoint(TRUNCATE)")

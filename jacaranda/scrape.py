@@ -197,6 +197,8 @@ class Browser:
             "--disable-background-timer-throttling",
             "--disable-backgrounding-occluded-windows",
             "--disable-renderer-backgrounding",
+            # lo que guarda de los portales (páginas, imágenes): 100 MB
+            f"--disk-cache-size={100 * 1024 * 1024}",
         ]
         if self.hider:
             args.append("--start-minimized")

@@ -1,6 +1,6 @@
 """Jacarandá desde la terminal (lo usa el flujo de GitHub Actions).
 
-    python -m jacaranda buscar [--completa] [--borrar {fichas,todo}]
+    python -m jacaranda buscar [--completa] [--borrar QUÉ]
     python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
     python -m jacaranda programa
     python -m jacaranda publicar CARPETA
@@ -41,6 +41,9 @@ from . import db as dbm
 from .dedup import explain
 from .dolar import update_dolar
 from .rebuild import needs_rebuild, rebuild
+
+# Qué borrar antes de buscar (lo elige la página)
+BORRAR = ("fichas", "todo", "precio")
 
 
 def _after(log):
@@ -101,9 +104,17 @@ def cmd_buscar(args):
     con = dbm.connect()
     try:
         dbm.sync_marks(con, perfiles.marks_by_profile())
-        if args.borrar:
+        if args.borrar == "precio":
+            cfg = cm.load_config()
+            low, high = cfg["precio_min_usd"], cfg["precio_max_usd"]
+            rng = f"USD {low:,} a {high:,}" if low else f"hasta USD {high:,}"
+            log(f"Borrando los avisos fuera del rango de precios ({rng.replace(',', '.')})…")
+            n = dbm.clear_by_price(con, low, high, cm.SOURCES)
+            log(f"  {n:,} {'aviso borrado' if n == 1 else 'avisos borrados'}".replace(",", "."))
+        elif args.borrar:
             log(f"Borrando lo bajado ({'todo' if args.borrar == 'todo' else 'las fichas'})…")
             dbm.clear_downloads(con, everything=args.borrar == "todo")
+        cm.tidy(everything=args.borrar == "todo", log=log)
         if needs_rebuild(con) and con.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
             geo.ensure(log)
             rebuild(con, log)
@@ -234,11 +245,12 @@ def main(argv=None):
     )
     b.add_argument(
         "--borrar",
-        choices=("fichas", "todo"),
+        choices=BORRAR,
         default=os.environ.get("JACARANDA_BORRAR")
-        if os.environ.get("JACARANDA_BORRAR") in ("fichas", "todo")
+        if os.environ.get("JACARANDA_BORRAR") in BORRAR
         else None,
-        help="volver a bajar antes de buscar",
+        help="antes de buscar: volver a bajar las fichas, todo, o borrar lo que "
+        "quedó fuera del rango de precios",
     )
     b.add_argument("--solo-listados", action="store_true", help=argparse.SUPPRESS)
     b.add_argument("--portal", choices=cm.SOURCES, help=argparse.SUPPRESS)

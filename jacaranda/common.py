@@ -9,6 +9,7 @@ de donde se leen los ajustes y las marcas de cada perfil).
 import json
 import os
 import re
+import shutil
 import ssl
 import time
 import unicodedata
@@ -98,6 +99,76 @@ def write_json(path, data):
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(path)
+
+
+# Registros: se guardan los de los últimos 90 días
+LOG_DAYS = 90
+# Lo que el navegador guarda de los portales para no volver a bajarlo
+# (páginas, scripts, imágenes): se borra con "Borrar todo". Las cookies
+# y lo demás del perfil quedan (sin ellas, los portales piden de nuevo
+# confirmar que no es un robot).
+BROWSER_CACHES = (
+    "Default/Cache",
+    "Default/Code Cache",
+    "Default/GPUCache",
+    "Default/DawnGraphiteCache",
+    "Default/DawnWebGPUCache",
+    "Default/Service Worker/CacheStorage",
+    "Default/Service Worker/ScriptCache",
+    "GrShaderCache",
+    "GraphiteDawnCache",
+    "ShaderCache",
+)
+
+
+def tidy(everything=False, log=print):
+    """Ordena la carpeta de datos antes de una búsqueda.
+
+    Borra archivos a medio escribir (*.tmp, de una búsqueda que se
+    cortó), los registros de más de LOG_DAYS días y, con everything, lo
+    que el navegador guardó de los portales. No hay otra búsqueda
+    corriendo (GitHub las pone en fila). Devuelve los MB liberados.
+    """
+    freed = 0
+
+    def size(p):
+        try:
+            if p.is_dir():
+                return sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
+            return p.stat().st_size
+        except OSError:
+            return 0
+
+    def drop(p):
+        nonlocal freed
+        n = size(p)
+        try:
+            if p.is_dir():
+                shutil.rmtree(p)
+            else:
+                p.unlink()
+            freed += n
+        except OSError:
+            pass  # en uso o sin permiso: queda para la próxima
+
+    for folder in (DATA, DATA / "geo"):
+        for p in folder.glob("*.tmp"):
+            drop(p)
+    cutoff = time.time() - LOG_DAYS * 86400
+    for p in LOGS.glob("*.log"):
+        try:
+            if p.stat().st_mtime < cutoff:
+                drop(p)
+        except OSError:
+            pass
+    if everything and BROWSER_PROFILE.is_dir():
+        for prof in BROWSER_PROFILE.iterdir():
+            for sub in BROWSER_CACHES:
+                if (prof / sub).exists():
+                    drop(prof / sub)
+    if freed >= 1e6:
+        log(f"  Carpeta de datos ordenada: {freed / 1e6:.0f} MB menos")
+    return freed / 1e6
 
 
 def settings():
