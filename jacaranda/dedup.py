@@ -5,9 +5,12 @@ tres preguntas:
 
 1. ¿Pueden ser el mismo? (contradict). No, si:
    - el precio difiere más de 6 %;
-   - no coinciden los ambientes o los dormitorios, la superficie
-     difiere más de 12 % (y de 3 m²), o la dirección dice otra unidad
-     (otra UF, otro piso, otro depto);
+   - no coinciden los ambientes, la superficie difiere más de 12 % (y
+     de 3 m²), o la dirección dice otra unidad (otra UF, otro piso,
+     otro depto);
+   - no coinciden los dormitorios, salvo que con los mismos ambientes
+     difieran en uno (4 ambientes con 2 o con 3 dormitorios: un error
+     de carga común), que cuenta como un dato distinto más;
    - dos portales los ubican en barrios lejanos, cada uno en el que dice
      su aviso;
    - se contradicen en varios datos a la vez (calle, antigüedad, baños,
@@ -27,7 +30,10 @@ tres preguntas:
    el aviso vuelto a publicar o una unidad igual a otra del mismo
    edificio, que para elegir dan lo mismo; si es otra inmobiliaria, la
    misma unidad publicada por dos, y se junta solo si una inmobiliaria
-   la une con otro portal.
+   la une con otro portal. Cuando una inmobiliaria une dos grupos así,
+   alcanza con que los dos avisos del mismo portal estén en el mismo
+   lugar, sin contradecirse en nada y con precios a menos de 6 % (la
+   misma unidad, publicada por otra inmobiliaria a otro precio).
 
 Después se juntan de a pares, primero los del mismo aviso en un portal
 y después del más parecido al menos, sin juntar nunca dos grupos si
@@ -260,6 +266,8 @@ def _difference_items(a, b):
         out.append(("datos", 1, f"antigüedad {aa} y {ab}"))
     if a.get("banos") and b.get("banos") and a["banos"] != b["banos"]:
         out.append(("datos", 1, f"baños {a['banos']} y {b['banos']}"))
+    if _dorm_gap(a, b) == 1:  # con los mismos ambientes (si no, no llegan acá)
+        out.append(("datos", 1, f"dormitorios {a['dormitorios']} y {b['dormitorios']}"))
     da, db = a.get("disposicion"), b.get("disposicion")
     if da and db and da != db and "Lateral" not in (da, db):
         out.append(("datos", 1, f"{da} y {db}"))
@@ -309,6 +317,19 @@ def _far_apart(a, b):
     )
 
 
+def _dorm_gap(a, b):
+    """En cuántos dormitorios difieren (0 si alguno no lo dice).
+
+    En un monoambiente, 0 o 1 dormitorio (dividido) es lo mismo.
+    """
+    da, db = a.get("dormitorios"), b.get("dormitorios")
+    if da is None or db is None:
+        return 0
+    if (a.get("ambientes") or b.get("ambientes")) == 1 and {da, db} == {0, 1}:
+        return 0
+    return abs(da - db)
+
+
 def _other_unit(a, b):
     """Si la dirección dice otra unidad (otra UF, piso o depto)."""
     ua, ub = a.get("_uk") or {}, b.get("_uk") or {}
@@ -323,10 +344,8 @@ def contradiction(a, b):
     aa, ab = a.get("ambientes"), b.get("ambientes")
     if aa is not None and ab is not None and aa != ab:
         return "otros ambientes"
-    da, db = a.get("dormitorios"), b.get("dormitorios")
-    # en un monoambiente, 0 o 1 dormitorio (dividido) es lo mismo
-    mono = (aa or ab) == 1 and {da, db} == {0, 1}
-    if da is not None and db is not None and da != db and not mono:
+    gap = _dorm_gap(a, b)
+    if gap > 1 or (gap and (aa is None or ab is None)):
         return "otros dormitorios"
     if _sup_ok(a, b) is False:
         return "otra superficie"
@@ -402,19 +421,24 @@ def _unit_features(n):
     return {k for k in _UNIT_FEATURES if (f.get(k) or 0) > 0}
 
 
-def same_listing(a, b):
+def same_listing(a, b, loose=False):
     """Si dos avisos del mismo portal son el mismo depto (ver arriba).
 
     Lo que falta en uno no cuenta (un aviso sin ficha trae pocos datos);
-    lo que está en los dos tiene que coincidir.
+    lo que está en los dos tiene que coincidir. loose: cuando una
+    inmobiliaria une los dos grupos, alcanza con el mismo lugar (la
+    misma cuadra o el mismo punto, aunque uno no diga la altura) y un
+    precio a menos de 6 %.
     """
     if a["source"] != b["source"] or not a.get("price_usd"):
         return False
     ka, kb = a.get("_ak"), b.get("_ak")
     d = dist_m(a, b)
-    if not same_block(ka, kb) and not (not ka and not kb and d is not None and d <= 30):
+    near = d is not None and d <= 30 and (loose or (not ka and not kb))
+    if not same_block(ka, kb) and not near:
         return False
-    if contradict(a, b) or not _close(a["price_usd"], b.get("price_usd"), 0.005):
+    tol = 0.06 if loose else 0.005
+    if contradict(a, b) or not _close(a["price_usd"], b.get("price_usd"), tol):
         return False
     if not a.get("ambientes") or a["ambientes"] != b.get("ambientes"):
         return False
@@ -542,14 +566,14 @@ def cluster(records):
             x = parent[x]
         return x
 
-    def join(i, j, shared_ok):
+    def join(i, j, shared_ok, loose=False):
         ri, rj = find(i), find(j)
         if ri == rj:
             return
         if sources[ri] & sources[rj] and not (
             shared_ok
             and all(
-                (min(x, y), max(x, y)) in other_pub or same_listing(records[x], records[y])
+                (min(x, y), max(x, y)) in other_pub or same_listing(records[x], records[y], loose)
                 for x in members[ri]
                 for y in members[rj]
                 if records[x]["source"] == records[y]["source"]
@@ -572,10 +596,12 @@ def cluster(records):
     # 3. al final (así no cambian los demás grupos), dos grupos con
     # avisos del mismo portal: si la misma inmobiliaria los une y esos
     # avisos son la misma unidad publicada por dos inmobiliarias (Salta
-    # 500: Gopol, Angélica Bravo y Red Inmobiliaria en cuatro portales)
+    # 500: Gopol, Angélica Bravo y Red Inmobiliaria en cuatro portales;
+    # Combate de los Pozos 731: Century 21 a USD 75.000 y Sigma a USD
+    # 79.000, los dos en Argenprop)
     for _, i, j in pairs:
         if same_publisher(records[i], records[j]):
-            join(i, j, True)
+            join(i, j, True, loose=True)
 
     groups = defaultdict(list)
     for i in range(len(records)):

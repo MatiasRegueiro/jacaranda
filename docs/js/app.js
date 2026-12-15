@@ -526,9 +526,10 @@ function priceHTML(x) {
 // Aclaración del precio: pozos que publican el anticipo, precios en pesos.
 function priceNote(x) {
   if (x.aq) {
-    const a = `USD ${fmt(x.aq[0])}`;
-    if (!x.aq[1]) return `<div class="pnote warn">Es solo el anticipo: el aviso no dice el precio total</div>`;
-    if (x.aq[1] === 'e') return `<div class="pnote">Total estimado con la forma de pago del aviso, que publica solo el anticipo (${a})</div>`;
+    // lo que publica el aviso: el anticipo, y las cuotas si las dice ("USD 110.000 + 24 cuotas de USD 5.400")
+    const a = `USD ${fmt(x.aq[0])}${x.aq[2] ? ` + ${esc(x.aq[2])}` : ''}`;
+    if (!x.aq[1]) return `<div class="pnote warn">Es solo el anticipo (${a}): el aviso no dice el precio total</div>`;
+    if (x.aq[1] === 'e') return `<div class="pnote">Total estimado: el aviso publica solo el anticipo (${a})</div>`;
     return `<div class="pnote">Precio total según la descripción; el aviso publica solo el anticipo (${a})</div>`;
   }
   if (x._ant) return `<div class="pnote warn">Muy barato para un pozo en ${esc(x.b)}: puede ser solo el anticipo</div>`;

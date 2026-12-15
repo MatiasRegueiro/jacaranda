@@ -1267,6 +1267,9 @@ _CUOTAS = re.compile(
     + r"\s*(?:u\$\s?s|u\$d|us\$|usd|dolares))"
 )
 _ESTADO_VENTA = re.compile(r"\b(reservad[oa]|vendid[oa]|senad[oa])\b")
+# "u$s 110.000 + 24 cuotas de u$s 5.400": lo publicado es lo que se paga
+# al principio, aunque no diga "anticipo"
+_MAS_CUOTAS = re.compile(r"\s*(?:\+|mas\b|y\b)\s*(?:en\s+)?(?:\d{1,3}\s+)?cuotas\b")
 
 
 def _amounts(text):
@@ -1276,18 +1279,75 @@ def _amounts(text):
     ]
 
 
-def detect_anticipo(price, text):
+def _plus_cuotas(price, text, ams, tol):
+    """Dónde termina "precio + N cuotas" (o None)."""
+    return next(
+        (b for _, b, v in ams if abs(v - price) <= tol and _MAS_CUOTAS.match(text, b)), None
+    )
+
+
+def _unit_price(price, text, sizes):
+    """El precio de la unidad, en el renglón que dice su superficie.
+
+    "1° UF 7 - u$s 220.000 - 4 amb - 74 m²": un aviso de pozo que
+    publica el anticipo suele listar las unidades con su precio. Tiene
+    que haber uno solo.
+    """
+    sizes = sorted({int(s) for s in sizes if s})
+    if not sizes:
+        return None
+    sup = re.compile(
+        r"\b(?:" + "|".join(map(str, sizes)) + r")(?:[.,]\d+)?\s*(?:m2|m²|mts?|metros)"
+    )
+    found = {
+        v
+        for line in text.split("\n")
+        if "cuota" not in line and sup.search(line)
+        for _, _, v in _amounts(line)
+        if price * 1.1 <= v <= price * 15
+    }
+    return found.pop() if len(found) == 1 else None
+
+
+def _cuotas_total(price, text, after):
+    """Anticipo + cuotas (la opción más barata de las de ese renglón).
+
+    Devuelve (total, "N cuotas de USD X") o None.
+    """
+    if after is not None:  # las cuotas del renglón del precio
+        end = text.find("\n", after)
+        found = list(_CUOTAS.finditer(text, after, end if end >= 0 else len(text)))
+    else:
+        found = list(_CUOTAS.finditer(text))[:1]
+    best = None
+    for m in found:
+        n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2) or m.group(3)))
+        if 2 <= n <= 180 and n * c <= 12 * price and (best is None or price + n * c < best[0]):
+            best = (round(price + n * c, -2), f"{n} cuotas de USD {_miles(c)}")
+    return best
+
+
+def _miles(v):
+    """110000 → "110.000"."""
+    return f"{v:,.0f}".replace(",", ".")
+
+
+def detect_anticipo(price, text, sizes=()):
     """Detecta si el precio publicado es solo un anticipo.
 
     ¿El precio publicado es solo el anticipo de un pozo? Devuelve None
     si no, o (total, estimado): total = precio total si el aviso lo dice
-    (o una estimación con el % de anticipo o las cuotas), 0 si no se
-    sabe.
+    (o el de la unidad en la lista de unidades, que se busca por su
+    superficie: sizes; o una estimación con el % de anticipo o las
+    cuotas), 0 si no se sabe.
     """
-    if not price or not _ANTI_WORD.search(text):
+    if not price:
         return None
     ams = _amounts(text)
     tol = max(10, price * 0.01)
+    plus = _plus_cuotas(price, text, ams, tol)
+    if plus is None and not _ANTI_WORD.search(text):
+        return None
     totals = []
     for m in _TOTAL.finditer(text):
         # el monto que sigue, en el mismo renglón y sin hablar de otra
@@ -1312,9 +1372,10 @@ def detect_anticipo(price, text):
             and re.search(r"(precio|valor)\b[^.\n]{0,20}$", text[max(0, a - 30) : a])
             and not re.search(r"cuota|saldo", text[max(0, a - 40) : a])
             and not _ANTI_WORD.search(text[max(0, a - 40) : b + 30])
+            and not _MAS_CUOTAS.match(text, b)
         ):
             return None  # "Precio: USD X" con X = el precio publicado
-    anti = bool(_ANTI_EXPL.search(text))
+    anti = plus is not None or bool(_ANTI_EXPL.search(text))
     if not anti:
         for m in _ANTI_WORD.finditer(text):
             for a, b, v in ams:
@@ -1336,17 +1397,29 @@ def detect_anticipo(price, text):
     big = [v for v in totals if price * 1.1 <= v <= price * 15]
     if big:
         return big[0], False
+    unit = _unit_price(price, text, sizes)
+    if unit:
+        return unit, False
     m = _PCT.search(text)
     if m:
         pct = int(m.group(1) or m.group(2))
         if 10 <= pct <= 80:
             return round(price * 100 / pct, -2), True
-    m = _CUOTAS.search(text)
-    if m:
-        n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2) or m.group(3)))
-        if 2 <= n <= 180 and n * c <= 12 * price:
-            return round(price + n * c, -2), True
+    cuotas = _cuotas_total(price, text, plus)
+    if cuotas:
+        return cuotas[0], True
     return 0, False
+
+
+def anticipo_plan(price, text):
+    """La forma de pago, si el aviso dice "precio + N cuotas de X".
+
+    "24 cuotas de USD 5.400" (la opción más barata), o None.
+    """
+    ams = _amounts(text)
+    plus = _plus_cuotas(price, text, ams, max(10, price * 0.01))
+    cuotas = _cuotas_total(price, text, plus) if plus is not None else None
+    return cuotas[1] if cuotas else None
 
 
 def detect_estado_venta(title_f, desc_f, reserved=False):
@@ -1394,11 +1467,14 @@ def set_price(r, title_f, desc_f, dolar):
         else:
             r["price_ars"], r["moneda"] = r["price"], "pesos"
             r["price_usd"] = round(r["price"] / (dolar or DOLAR_DEFAULT))
-    r["anticipo_usd"] = r["total_estimado"] = None
-    anti = detect_anticipo(r["price_usd"], title_f + " \n " + desc_f) if r["price_usd"] else None
+    r["anticipo_usd"] = r["total_estimado"] = r["anticipo_plan"] = None
+    text = title_f + " \n " + desc_f
+    sizes = (num(r.get("sup_total")), num(r.get("sup_cubierta")))
+    anti = detect_anticipo(r["price_usd"], text, sizes) if r["price_usd"] else None
     if anti is not None:
         total, est = anti
         r["anticipo_usd"] = r["price_usd"]
+        r["anticipo_plan"] = anticipo_plan(r["price_usd"], text)
         if total:
             r["price_usd"], r["total_estimado"] = total, est
 

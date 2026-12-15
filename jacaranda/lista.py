@@ -371,6 +371,8 @@ def _item(cid, uids, recs, hist, base, gone):
     aq = None
     if pn.get("anticipo_usd"):  # el aviso publica solo el anticipo de un pozo
         aq = [pn["anticipo_usd"], "" if sin_total else ("e" if pn.get("total_estimado") else "t")]
+        if pn.get("anticipo_plan"):  # "+ 24 cuotas de USD 5.400"
+            aq.append(pn["anticipo_plan"])
     ventas = {n.get("estado_venta") for _, n in recs}
     sup = m.get("sup_cubierta") or m.get("sup_total")
     photos = []  # las primeras fotos para la tarjeta; el detalle pide todas aparte

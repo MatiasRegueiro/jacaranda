@@ -10,6 +10,7 @@ from jacaranda import db as dbm
 from jacaranda import dedup, perfiles, programa, publicar
 from jacaranda.lista import short_address
 from jacaranda.normalize import (
+    anticipo_plan,
     detect_anticipo,
     detect_obra_desc,
     fold,
@@ -117,6 +118,31 @@ class NormalizarTest(unittest.TestCase):
         # el precio publicado es el anticipo y no dice el total
         cuotas = fold("--VALOR DE ANTICIPO PUBLICADO + 84 CUOTAS FIJAS EN DOLARES--")
         self.assertEqual(detect_anticipo(95000, cuotas)[0], 0)
+
+    def test_anticipo_mas_cuotas(self):
+        """El precio + N cuotas: es el anticipo, aunque no lo diga."""
+        # Ceretti 3153 (Argenprop y Mercado Libre; Zonaprop lista además
+        # otras dos unidades más grandes)
+        texto = fold(
+            "CERETTI 3153 UF 7 - A ESTRENAR\n"
+            "* 1° UF 7 - u$s 220.000 - 4 amb - 74 m² con 2 baños, balcón aterrazado\n"
+            "* 2° UF 9 - u$s 260.000 - 3 amb - 147 m² con terraza propia\n"
+            "FINANCIACION:\n"
+            "Opc. 1 u$s 110.000 + 24 cuotas de u$s 5.400 o 36 cuotas de u$s 3.800\n"
+            "Opc. 2 u$s 140.000 + 24 cuotas de u$s 4.100 o 36 cuotas de u$s 3.300"
+        )
+        # el precio de la unidad, en el renglón con su superficie
+        self.assertEqual(detect_anticipo(110000, texto, (74, 68)), (220000, False))
+        # sin la superficie, la opción más barata de las cuotas de ese
+        # renglón (no las de la opción 2)
+        self.assertEqual(detect_anticipo(110000, texto), (239600, True))
+        self.assertEqual(anticipo_plan(110000, texto), "24 cuotas de USD 5.400")
+        precio = fold("Precio: USD 110.000 + 24 cuotas de USD 5.400")
+        self.assertEqual(detect_anticipo(110000, precio), (239600, True))
+        # el precio publicado es el de contado
+        contado = fold("Contado USD 110.000 o financiado USD 60.000 + 24 cuotas de USD 2.500")
+        self.assertIsNone(detect_anticipo(110000, contado))
+        self.assertIsNone(detect_anticipo(110000, fold("Precio USD 110.000 + expensas")))
 
     def test_estrenar_que_es_pozo(self):
         """Pozo, obra o entrega futura; no lo ya entregado."""
@@ -288,6 +314,43 @@ class DuplicadosTest(unittest.TestCase):
         self.assertEqual(groups["zo:1"], groups["me:2"])
         self.assertEqual(groups["ar:3"], groups["ca:4"])
         self.assertNotEqual(groups["zo:1"], groups["ar:3"])
+
+    def test_un_dormitorio_de_diferencia(self):
+        """4 ambientes con 2 o con 3 dormitorios: un error de carga."""
+        a = {"uid": "ar:1", "source": "argenprop", "address": "Ceretti 3100", "dormitorios": 2}
+        a.update(price_usd=220000, ambientes=4, banos=2, sup_cubierta=68, sup_total=74)
+        a.update(lat=-34.57185, lng=-58.4979, publisher="LEONIDES inmuebles")
+        b = dict(a, uid="zo:2", source="zonaprop", address="Ceretti 3153", dormitorios=3)
+        b.update(disposicion="Frente", orientacion="N", publisher="Leonidesinmuebles")
+        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        # dos de diferencia, u otros ambientes: no
+        self.assertEqual(len(set(dedup.cluster([a, dict(b, dormitorios=4)]).values())), 2)
+        self.assertEqual(len(set(dedup.cluster([a, dict(b, ambientes=5)]).values())), 2)
+        # y si además se contradice en otro dato y el precio no es casi
+        # el mismo, tampoco
+        otro = dict(b, banos=1, price_usd=226000)
+        self.assertEqual(len(set(dedup.cluster([a, otro]).values())), 2)
+        # en el mismo portal hace falta que coincida todo
+        self.assertEqual(len(set(dedup.cluster([a, dict(b, source="argenprop")]).values())), 2)
+
+    def test_misma_unidad_por_dos_inmobiliarias(self):
+        """Mismo portal, otro precio: los une una inmobiliaria."""
+        base = {"address": "COMBATE DE LOS POZOS 731 2", "lat": -34.617, "lng": -58.393}
+        base.update(ambientes=3, dormitorios=2, sup_cubierta=54, sup_total=54)
+        base.update(disposicion="Contrafrente", features={"balcon": 1})
+        sigma = dict(base, uid="ar:1", source="argenprop", price_usd=79000)
+        sigma.update(publisher="SIGMA PROPIEDADES", banos=1)
+        zp = dict(base, uid="zo:2", source="zonaprop", price_usd=75000, publisher="C21 Alvarez 2")
+        ml = dict(base, uid="me:3", source="mercadolibre", price_usd=75000)
+        ml["publisher"] = "CENTURY21ALVAREZ"
+        # Century 21 en Argenprop, sin la altura
+        c21 = dict(base, uid="ar:4", source="argenprop", price_usd=75000, publisher="C21 Alvarez")
+        c21["address"] = "COMBATE DE LOS POZOS"
+        groups = dedup.cluster([sigma, zp, ml, c21])
+        self.assertEqual(len(set(groups.values())), 1)
+        # si no son el mismo lugar, no
+        lejos = dict(c21, lat=-34.62, lng=-58.40)
+        self.assertEqual(len(set(dedup.cluster([sigma, zp, ml, lejos]).values())), 2)
 
     def test_mismo_con_datos_mal_cargados(self):
         """Misma calle y precio: lo demás son errores de carga."""
