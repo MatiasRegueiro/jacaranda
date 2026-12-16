@@ -72,10 +72,15 @@ function toast(msg, ms = 3200) {
 // ----------------------------------------------------------------------------
 const codeFiles = () => [...new Set([...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')]
   .map(e => e.src || e.href).filter(u => u.startsWith(location.origin) && /\/(js|css)\//.test(u)))];
-// La "huella" de los archivos (sus ETag): con 'force-cache', los que se están usando; con 'no-cache', los publicados
-const codeStamp = cache => Promise.all(codeFiles().map(u => fetch(u, { cache })
-  .then(r => (r.ok ? r.headers.get('etag') || r.headers.get('last-modified') || '' : '?')).catch(() => '?')))
-  .then(tags => (tags.includes('?') ? null : tags.join('|')));
+// La "huella" de los archivos: con 'force-cache', los que se están usando; con 'no-cache', los publicados. Es la de
+// su contenido: GitHub Pages cambia la fecha (y el ETag) de todos los archivos cada vez que se publica algo, aunque
+// no hayan cambiado.
+async function codeStamp(cache) {
+  const texts = await Promise.all(codeFiles().map(u => fetch(u, { cache }).then(r => (r.ok ? r.text() : null)).catch(() => null)));
+  if (texts.includes(null)) return null;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texts.join('\u0000')));
+  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 async function checkCode() {
   if (document.hidden || $('.update-bar') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;

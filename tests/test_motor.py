@@ -14,6 +14,7 @@ from jacaranda.normalize import (
     detect_anticipo,
     detect_obra_desc,
     fold,
+    normalize,
     official_barrio,
     partido_locality,
     plain_text,
@@ -118,6 +119,15 @@ class NormalizarTest(unittest.TestCase):
         # el precio publicado es el anticipo y no dice el total
         cuotas = fold("--VALOR DE ANTICIPO PUBLICADO + 84 CUOTAS FIJAS EN DOLARES--")
         self.assertEqual(detect_anticipo(95000, cuotas)[0], 0)
+
+    def test_entrega_futura(self):
+        """Todavía no está terminado: lo dice la descripción."""
+        aviso = {"source": "argenprop", "id": "1", "price": 74900, "currency": "USD"}
+        aviso.update(title="Monoambiente en Palermo financiado", ambientes=1)
+        aviso["description"] = "Nuevo desarrollo en Palermo. Entrega 2029. Smile Córdoba"
+        self.assertTrue(normalize("argenprop", aviso, {})["entrega_futura"])
+        aviso["description"] = "Monoambiente a estrenar con renta opcional. Muy luminoso."
+        self.assertFalse(normalize("argenprop", aviso, {})["entrega_futura"])
 
     def test_anticipo_mas_cuotas(self):
         """El precio + N cuotas: es el anticipo, aunque no lo diga."""
@@ -351,6 +361,28 @@ class DuplicadosTest(unittest.TestCase):
         # si no son el mismo lugar, no
         lejos = dict(c21, lat=-34.62, lng=-58.40)
         self.assertEqual(len(set(dedup.cluster([sigma, zp, ml, lejos]).values())), 2)
+
+    def test_en_obra_y_terminado(self):
+        """Un monoambiente a estrenar y otro que se entrega en 2029."""
+        zp = {"uid": "zo:1", "source": "zonaprop", "address": "José A. Cabrera 4056"}
+        zp.update(lat=-34.5964695, lng=-58.4238259, price_usd=79000, ambientes=1, banos=1)
+        zp.update(sup_cubierta=26, sup_total=26, disposicion="Contrafrente", orientacion="SO")
+        zp.update(antiguedad=0, entrega_futura=False, publisher="Cerullo Propiedades")
+        # Argenprop sin ficha: la dirección redondeada, ubicada por la
+        # calle, y "Entrega 2029" en la descripción
+        ap = {"uid": "ar:2", "source": "argenprop", "address": "Avenida Córdoba 4000"}
+        ap.update(lat=-34.5972, lng=-58.4232, coord_aprox=True, price_usd=74900, ambientes=1)
+        ap.update(sup_cubierta=25, disposicion="Contrafrente", entrega_futura=True)
+        ap["publisher"] = "Gustavo de Simone"
+        ml = {"uid": "me:3", "source": "mercadolibre", "lat": -34.5966, "lng": -58.4236}
+        ml.update(coord_aprox=True, price_usd=74900, ambientes=1, sup_cubierta=25)
+        ml["publisher"] = "GDS_SOLUCIONES_INMOBILIARIAS"
+        groups = dedup.cluster([zp, ap, ml])
+        self.assertEqual(groups["ar:2"], groups["me:3"])
+        self.assertNotEqual(groups["zo:1"], groups["ar:2"])
+        # sin lo de la obra, los juntaba
+        groups = dedup.cluster([zp, dict(ap, entrega_futura=False), ml])
+        self.assertEqual(len(set(groups.values())), 1)
 
     def test_mismo_con_datos_mal_cargados(self):
         """Misma calle y precio: lo demás son errores de carga."""

@@ -1610,13 +1610,15 @@ def _set_age(r, title_f, desc_f):
         flags, r.pop("_estado", None), desc_f, title_f
     )
     r["posesion"] = detect_posesion(flags, desc_f) if r["estado_obra"] != "Terminado" else None
+    futura = (
+        detect_obra_desc(r.get("description"), desc_f, title_f) if antig in (None, 0) else None
+    )
     # Dice "a estrenar" pero la descripción habla de pozo, preventa o
     # entrega futura: se avisa (no se cambia el dato)
-    r["obra_desc"] = (
-        detect_obra_desc(r.get("description"), desc_f, title_f)
-        if r["estado_obra"] == "Terminado" and antig == 0
-        else None
-    )
+    r["obra_desc"] = futura if r["estado_obra"] == "Terminado" and antig == 0 else None
+    # Todavía no está terminado (para no juntarlo con uno que sí, en
+    # duplicados): lo dice el portal o la descripción ("Entrega 2029")
+    r["entrega_futura"] = r["estado_obra"] in ("En pozo", "En construcción") or bool(futura)
     r["subtipo"] = detect_subtipo(r.pop("_tipo_unidad", None), title_f, desc_f, r.get("ambientes"))
     r.pop("_kind", None)
 

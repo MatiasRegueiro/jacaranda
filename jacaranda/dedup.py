@@ -248,9 +248,10 @@ def _difference_items(a, b):
     """Los datos secundarios en que se contradicen dos avisos.
 
     [(lugar o datos, peso, qué)]. Cada aviso suele tener algún dato mal
-    cargado, así que uno solo no alcanza: calle, antigüedad, baños y
-    frente/contrafrente valen 1; orientación (si no son vecinas, como
-    norte y noreste) y expensas, 0,5. Calles distintas a más de 100 m
+    cargado, así que uno solo no alcanza: calle, antigüedad, baños,
+    frente/contrafrente y uno en obra con otro terminado valen 1;
+    orientación (si no son vecinas, como norte y noreste) y expensas,
+    0,5. Calles distintas a más de 100 m
     (con las dos ubicaciones exactas) suman 1 más: en una esquina, las
     dos direcciones quedan cerca; a esa distancia suelen ser calles
     paralelas. Expensas de más del doble, también 1.
@@ -274,6 +275,8 @@ def _difference_items(a, b):
     oa, ob = a.get("orientacion"), b.get("orientacion")
     if oa and ob and _orient_gap(oa, ob) > 1:
         out.append(("datos", 0.5, f"orientación {oa} y {ob}"))
+    if _obra_gap(a, b):
+        out.append(("datos", 1, "uno en obra y otro terminado"))
     ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
     if ea and eb and not _close(ea, eb, 0.2):
         peso = 1 if max(ea, eb) > 2 * min(ea, eb) else 0.5
@@ -315,6 +318,19 @@ def _far_apart(a, b):
         and a.get("barrio") == a.get("barrio_aviso")
         and b.get("barrio") == b.get("barrio_aviso")
     )
+
+
+def _obra_gap(a, b):
+    """Si uno está en obra ("Entrega 2029") y el otro terminado.
+
+    Terminado: dice su antigüedad (o "a estrenar") y nada de una entrega
+    futura. Si uno no dice nada, no se sabe.
+    """
+    fa, fb = bool(a.get("entrega_futura")), bool(b.get("entrega_futura"))
+    if fa == fb:
+        return False
+    done = b if fa else a
+    return done.get("antiguedad") is not None
 
 
 def _dorm_gap(a, b):
