@@ -1264,7 +1264,7 @@ _CUOTAS = re.compile(
     + _AMT
     + r"|"
     + _AMT
-    + r"\s*(?:u\$\s?s|u\$d|us\$|usd|dolares))"
+    + r"\s*(?:u\$\s?s|u\$d|us\$|usd|dol[a-z]*))"  # "dolares", y con errores: "dolaes"
 )
 _ESTADO_VENTA = re.compile(r"\b(reservad[oa]|vendid[oa]|senad[oa])\b")
 # "u$s 110.000 + 24 cuotas de u$s 5.400": lo publicado es lo que se paga
@@ -1309,6 +1309,20 @@ def _unit_price(price, text, sizes):
     return found.pop() if len(found) == 1 else None
 
 
+def _heavy_cuotas(price, text):
+    """Si las cuotas en dólares suman más del doble del precio.
+
+    "Forma de pago: 160 cuotas de 1650 dólares" en un aviso de USD
+    70.000: lo publicado no puede ser todo el precio (financiado no se
+    paga más del doble); es lo que se paga al principio.
+    """
+    for m in _CUOTAS.finditer(text):
+        n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2) or m.group(3)))
+        if 6 <= n <= 180 and 2 * price <= n * c <= 12 * price:
+            return True
+    return False
+
+
 def _cuotas_total(price, text, after):
     """Anticipo + cuotas (la opción más barata de las de ese renglón).
 
@@ -1346,7 +1360,8 @@ def detect_anticipo(price, text, sizes=()):
     ams = _amounts(text)
     tol = max(10, price * 0.01)
     plus = _plus_cuotas(price, text, ams, tol)
-    if plus is None and not _ANTI_WORD.search(text):
+    heavy = _heavy_cuotas(price, text)
+    if plus is None and not heavy and not _ANTI_WORD.search(text):
         return None
     totals = []
     for m in _TOTAL.finditer(text):
@@ -1375,7 +1390,7 @@ def detect_anticipo(price, text, sizes=()):
             and not _MAS_CUOTAS.match(text, b)
         ):
             return None  # "Precio: USD X" con X = el precio publicado
-    anti = plus is not None or bool(_ANTI_EXPL.search(text))
+    anti = plus is not None or heavy or bool(_ANTI_EXPL.search(text))
     if not anti:
         for m in _ANTI_WORD.finditer(text):
             for a, b, v in ams:
@@ -1412,13 +1427,17 @@ def detect_anticipo(price, text, sizes=()):
 
 
 def anticipo_plan(price, text):
-    """La forma de pago, si el aviso dice "precio + N cuotas de X".
+    """La forma de pago: las cuotas que siguen al anticipo.
 
-    "24 cuotas de USD 5.400" (la opción más barata), o None.
+    "24 cuotas de USD 5.400" (si dice "precio + N cuotas de X", la
+    opción más barata de ese renglón; si no, las primeras cuotas que
+    suman más del doble del precio), o None.
     """
     ams = _amounts(text)
     plus = _plus_cuotas(price, text, ams, max(10, price * 0.01))
-    cuotas = _cuotas_total(price, text, plus) if plus is not None else None
+    if plus is None and not _heavy_cuotas(price, text):
+        return None
+    cuotas = _cuotas_total(price, text, plus)
     return cuotas[1] if cuotas else None
 
 

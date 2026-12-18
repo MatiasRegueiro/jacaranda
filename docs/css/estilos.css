@@ -681,9 +681,23 @@ body.has-compare .results { padding-bottom: 110px; }
 .preset-menu > summary { color: var(--jaca-ink); font-size: 13.5px; font-weight: 600; border: 1px solid var(--line-2); padding: 4px 9px; border-radius: 7px; }
 .preset-menu > summary:hover { color: var(--ink); border-color: var(--ink); }
 .preset-menu > summary.on::before { content: '✓ '; }
-.preset-menu .menu-pop { left: 0; right: auto; min-width: 270px; }
-.preset-menu .menu-pop button[disabled] { opacity: .55; cursor: default; background: none; }
+.preset-menu summary { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preset-menu .menu-pop { left: 0; right: auto; width: min(340px, calc(100vw - 24px)); }
+.preset-menu .menu-pop button[disabled] { opacity: .4; cursor: default; background: none; }
 .preset-menu .menu-pop .hint { margin: 4px 10px 6px; font-size: 12px; color: var(--ink-3); }
+.pm-list { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 2px; }
+.pm-row { display: flex; align-items: center; gap: 2px; border-radius: 6px; }
+.pm-row.on { background: var(--paper); }
+.pm-row .pm-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-row.on .pm-name { font-weight: 600; }
+.pm-row .pm-act { flex: none; width: 30px; height: 30px; padding: 0; text-align: center; color: var(--ink-3); font-size: 14px; }
+.pm-row .pm-act:hover { color: var(--ink); }
+.pm-edit { flex: 1; min-width: 0; margin: 2px 4px; }
+.pm-save { border-top: 1px solid var(--line); margin-top: 4px; padding: 8px 6px 2px; display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
+.pm-save div { display: flex; gap: 6px; }
+.pm-save input { flex: 1; min-width: 0; }
+.wiz-name { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px 30px; font-size: 13.5px; color: var(--ink-2); }
+.wiz-name input { flex: 1; min-width: 0; max-width: 360px; }
 
 /* Panel de filtros: herramientas de arriba y secciones plegables */
 .filters-tools { display: flex; align-items: center; gap: 8px; margin-top: 8px; flex-wrap: wrap; }

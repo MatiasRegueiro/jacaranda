@@ -39,7 +39,7 @@ const helpUso = () => `
     <p>Cada sección de los filtros se pliega y se despliega tocando su título. Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar” saca todos los filtros, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
     <p><b>✦ Asistente</b> (arriba de los filtros) arma la búsqueda paso a paso, en el mismo orden que el panel: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
-    <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora para volver a ellos con un clic después de probar otras cosas.</p>
+    <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
     <h3>Cuando un aviso no informa un dato</h3>
     <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. En el detalle de cada departamento, lo que falta figura como “Sin dato”.</p>
     <p><button class="ghost small" data-tour>Ver el recorrido de bienvenida</button></p>`;
@@ -699,7 +699,7 @@ function wireCalc() {
 // ----------------------------------------------------------------------------
 const TOUR = [
   { title: 'Bienvenida a Jacarandá', text: 'En un minuto te muestro dónde está cada cosa. Podés salir cuando quieras con “Saltar” y volver a verlo desde Ayuda.' },
-  { sel: '.filters-tools', title: 'Asistente y Mis filtros', text: '“Asistente” arma la búsqueda con unas pocas preguntas. “Mis filtros” guarda los filtros de ahora para volver a ellos con un clic.' },
+  { sel: '.filters-tools', title: 'Asistente y Mis filtros', text: '“Asistente” arma la búsqueda con unas pocas preguntas. “Mis filtros” guarda los filtros de ahora con un nombre (podés tener varios) para volver a ellos con un clic.' },
   { sel: '.fgroup[data-g=precio]', title: 'Precio y gastos', text: 'Hasta cuánto podés pagar, en dólares. También podés poner un tope de expensas o de precio por m².' },
   { sel: '.fgroup[data-g=barrios]', title: 'Ubicación', text: 'Tocá un barrio para marcarlo. Cada toque lo cambia: 1 = obligatoria (solo muestra ese), 2 = deseable (los que la tienen suben en la lista), 3 = excluida. Así funcionan todas las opciones de los filtros. Abajo están el resto de los barrios, las comunas y la búsqueda “cerca de una dirección”.' },
   { sel: '.fgroup[data-g=tamano]', title: 'Tamaño', text: 'Ambientes, dormitorios, baños y metros. Un 2 ambientes es living más un dormitorio.' },

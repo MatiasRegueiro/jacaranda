@@ -75,7 +75,8 @@ const WIZ_STEPS = [
     body: () => {
       const rows = FILTER_GROUPS.map(([g, l]) => `<tr><th>${esc(l)}</th><td>${esc(groupSummary(g) || 'Sin filtro')}</td></tr>`).join('');
       return `<table class="wiz-sum"><tbody>${rows}</tbody></table>
-        <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.preset ? '' : ' checked'}> <span>Guardar como <b>Mis filtros</b>, para volver a ellos con un clic</span></label>
+        <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.presets.length ? '' : ' checked'}> <span>Guardarlos en <b>Mis filtros</b>, para volver a ellos con un clic</span></label>
+        <label class="wiz-name">Con el nombre <input type="text" id="wizSaveName" maxlength="80" value="${esc(suggestPresetName())}" autocomplete="off"></label>
         <p class="hint">Todo se puede ajustar después en el panel de filtros, o volviendo a abrir este asistente con <b>✦ Asistente</b>.</p>`;
     },
   },
@@ -161,7 +162,7 @@ function closeWizard(keep) {
   if (!WZ.el) return;
   if (keep) {
     S.state.wiz = 1;
-    if ($('#wizSave')?.checked) savePreset(); else saveState();
+    if ($('#wizSave')?.checked) savePreset($('#wizSaveName')?.value); else saveState();
   } else {
     S.state = JSON.parse(WZ.snap);
     S.state.wiz = 1;  // ya lo vio: no vuelve a abrirse solo
@@ -213,7 +214,10 @@ function wireWizard(el) {
       wizRefresh();
     }
   });
-  el.addEventListener('input', e => { if (e.target.dataset.num) { readNum(e.target); wizRefresh(); } });
+  el.addEventListener('input', e => {
+    if (e.target.dataset.num) { readNum(e.target); wizRefresh(); }
+    else if (e.target.id === 'wizSaveName') $('#wizSave').checked = true;  // escribir un nombre es querer guardarlos
+  });
   el.addEventListener('change', e => {
     const t = e.target, st = S.state;
     if (t.name === 'wizAnt') {  // al cambiar de "no importa" a años (o al revés), pozo vuelve a lo normal: con años, afuera

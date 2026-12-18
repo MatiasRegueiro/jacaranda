@@ -154,6 +154,21 @@ class NormalizarTest(unittest.TestCase):
         self.assertIsNone(detect_anticipo(110000, contado))
         self.assertIsNone(detect_anticipo(110000, fold("Precio USD 110.000 + expensas")))
 
+    def test_anticipo_cuotas_que_suman_mucho(self):
+        """Las cuotas suman más del doble: lo publicado es anticipo."""
+        # Libertad 3300, Florida: publica USD 70.000
+        texto = fold(
+            "FECHA DE ENTREGA Y PÓSESION MARZO DEL 2026\n"
+            "FORMA DE PAGO: 160 CUOTAS DE 1650 DOLAES( LAS QUE SEAN ANTES DE LA POSESION "
+            "SERAN CUOTAS PURAS DE 1350 DOLARES)\n"
+            "GASTOS DE ESCRITURA ; 16.000 DOLARES QUE SE PAGAN LA MITAD A LA POSESION"
+        )
+        self.assertEqual(detect_anticipo(70000, texto), (334000, True))
+        self.assertEqual(anticipo_plan(70000, texto), "160 cuotas de USD 1.650")
+        # financiado al lado del contado (no llega al doble): precio
+        alt = fold("Contado USD 70.000. También en 60 cuotas de USD 1.500")
+        self.assertIsNone(detect_anticipo(70000, alt))
+
     def test_estrenar_que_es_pozo(self):
         """Pozo, obra o entrega futura; no lo ya entregado."""
         ahora = datetime(2026, 12, 8)
