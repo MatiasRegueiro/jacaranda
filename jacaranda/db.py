@@ -102,6 +102,9 @@ WAL_LIMIT = 32 * 1024 * 1024
 # Avisos que alguien marcó como favorito o con nota: no se borran (si
 # ya no están publicados, son lo único que queda de ellos)
 MARKED = "SELECT uid FROM marks WHERE fav=1 OR COALESCE(note, '') <> ''"
+# la "búsqueda" de los favoritos de Zonaprop que la búsqueda no trae
+# (de otro barrio, fuera del rango de precios): ver zonaprop.py
+FAV_SEG = "favoritos-zonaprop"
 USD = ("USD", "U$S", "US$", "U$D")
 
 
@@ -364,7 +367,13 @@ def save_units(con, run_id, dev_uid, units, low=0, high=None, dolar=None):
             stats[r] = stats.get(r, 0) + 1
         save_detail(con, uid, {**u, "ok": True})
         keep.add(uid)
-    gone = sorted(known - keep)
+    # una unidad que quedó fuera del rango pero sigue publicada, si es
+    # un favorito (o tiene nota, o está en tus favoritos de Zonaprop),
+    # sigue; si el emprendimiento ya no la trae, se da de baja igual
+    listed = {f"{u['source'][:2]}:{u['id']}" for u in units}
+    held = {r[0] for r in con.execute(MARKED)}
+    held |= {r[0] for r in con.execute("SELECT uid FROM listings WHERE seg=?", (FAV_SEG,))}
+    gone = sorted(u for u in known - keep if u not in listed or u not in held)
     if gone:
         q = ",".join("?" * len(gone))  # solo signos "?": los datos van aparte
         stats["gone"] = con.execute(

@@ -55,3 +55,84 @@ test("un aviso común no tiene unidades", async () => {
   assert.equal(d.units, undefined);
   assert.equal(d.description, "Lindo\ndepto");
 });
+
+// tests/datos/favoritos.json: cómo responde Zonaprop la lista de favoritos de una cuenta (datos inventados)
+const FAVORITOS = JSON.parse(readFileSync(new URL("datos/favoritos.json", AQUI), "utf8"));
+
+// Los extractores en una página de Zonaprop con sesión (cookie sessionId) que responde la lista de favoritos de
+// a `limite` por pedido; `responder` cambia la respuesta (por ejemplo, sesión vencida).
+function conFavoritos({ cookie = "sessionId=abc%3D1; otra=2", limite = 100, responder = null } = {}) {
+  const pedidos = [];
+  const ctx = {
+    location: { origin: "https://www.zonaprop.com.ar", href: "https://www.zonaprop.com.ar/", host: "www.zonaprop.com.ar" },
+    document: { cookie },
+    fetch: async (url, opts) => {
+      pedidos.push({ url, headers: opts?.headers || {} });
+      const off = Number(new URL(url, "https://www.zonaprop.com.ar").searchParams.get("offset"));
+      const r = responder?.(off) || {
+        status: 200,
+        body: JSON.stringify({ paging: { ...FAVORITOS.paging, offset: off, limit: limite }, content: FAVORITOS.content.slice(off, off + limite) }),
+      };
+      return { status: r.status, url, text: async () => r.body };
+    },
+    AbortController, URL, setTimeout, clearTimeout, performance, atob, Promise,
+  };
+  ctx.window = ctx;
+  vm.runInNewContext(readFileSync(new URL("../jacaranda/extractors.js", AQUI), "utf8"), ctx);
+  return { BD: ctx.window.__BD, pedidos };
+}
+
+test("los favoritos de la cuenta de Zonaprop, con los mismos datos que un aviso del listado", async () => {
+  const { BD, pedidos } = conFavoritos({ limite: 2 });
+  const r = JSON.parse(JSON.stringify(await BD.zp.favorites()));
+  assert.equal(r.status, "ok");
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.items.map(f => [f.id, f.kind]), [["60000001", "PROPERTY"], ["55000002", "UNIT"], ["51000003", "DEVELOPMENT"]]);
+  // de a dos: dos pedidos, con la sesión de la cookie
+  assert.deepEqual(pedidos.map(p => new URL(p.url, "https://x").searchParams.get("offset")), ["0", "2"]);
+  assert.equal(pedidos[0].headers.sessionId, "abc=1");
+  const [f] = r.items;
+  assert.equal(f.source, "zonaprop");
+  assert.equal(f.url, "https://www.zonaprop.com.ar/propiedades/-60000001.html");
+  assert.deepEqual([f.price, f.currency, f.expensas, f.expensas_currency], [100000, "USD", 95000, "ARS"]);
+  assert.deepEqual([f.ambientes, f.dormitorios, f.banos, f.toilettes, f.cocheras, f.sup_cubierta, f.sup_total], [2, 1, 1, 0, 0, 46, 49]);
+  assert.equal(f.antiguedad_raw, "0");
+  assert.deepEqual([f.address, f.loc_chain], ["Estomba 2900", ["Coghlan", "Capital Federal"]]);
+  assert.equal(f.title, "VTA DPTO 2 AMB CON BALCON COGHLAN");
+  assert.equal(f.description, 'Venta departamento 2 ambientes con balcón.\nUnidades "B" al frente.');
+  assert.deepEqual(f.features, ["Características » Balcón"]);  // sin los códigos ("Cantidad plantas: 1000019")
+  assert.equal(f.photos.length, 2);
+  assert.equal(f.photos[0], "https://imgar.zonapropcdn.com/avisos/1/00/60/00/00/01/720x532/1.jpg");
+  assert.deepEqual([f.publisher, f.published_at, f.added_at, f.online], ["Inmobiliaria de Prueba", "2026-12-18", "2026-12-19", true]);
+  assert.equal(f.lat, null);
+});
+
+test("sin sesión o con la sesión vencida, no hay lista", async () => {
+  assert.equal((await conFavoritos({ cookie: "otra=2" }).BD.zp.favorites()).status, "sin-sesion");
+  const vencida = conFavoritos({ responder: () => ({ status: 401, body: "{}" }) });
+  assert.equal((await vencida.BD.zp.favorites()).status, "sin-sesion");
+});
+
+// (pasado a JSON: los objetos de la página son de otro "mundo" para assert)
+const leer = async x => JSON.parse(JSON.stringify(await x.BD.zp.favorites()));
+
+test("una lista cortada o un error no sirven (sacarían de Jacarandá los que faltan)", async () => {
+  // la segunda página falla
+  const cortada = conFavoritos({ limite: 2, responder: off => (off ? { status: 500, body: "" } : null) });
+  assert.deepEqual(await leer(cortada), { status: "error", error: "http 500" });
+  // la segunda página viene vacía aunque dice que hay 3
+  const vacia = conFavoritos({ limite: 2, responder: off => (off ? { status: 200, body: JSON.stringify({ paging: { total: 3 }, content: [] }) } : null) });
+  assert.deepEqual(await leer(vacia), { status: "error", error: "incompleta" });
+  const verificacion = conFavoritos({ responder: () => ({ status: 403, body: "<title>Just a moment</title>" }) });
+  assert.deepEqual(await leer(verificacion), { status: "error", error: "challenge" });
+});
+
+test("sin favoritos: una lista vacía, que sí sirve", async () => {
+  const { BD } = conFavoritos({ responder: () => ({ status: 200, body: JSON.stringify({ paging: { total: 0 }, content: [] }) }) });
+  assert.deepEqual(JSON.parse(JSON.stringify(await BD.zp.favorites())), { status: "ok", total: 0, items: [] });
+});
+
+test("tests/datos/favoritos-leidos.json (lo que usan las pruebas de Python) es lo que sale de favoritos.json", async () => {
+  const leidos = JSON.parse(readFileSync(new URL("datos/favoritos-leidos.json", AQUI), "utf8"));
+  assert.deepEqual((await leer(conFavoritos())).items, leidos);
+});

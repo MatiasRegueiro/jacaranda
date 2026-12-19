@@ -5,12 +5,15 @@
     python -m jacaranda programa
     python -m jacaranda publicar CARPETA
     python -m jacaranda comparar AVISO [AVISO ...]
+    python -m jacaranda zonaprop {entrar,leer,salir}
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
 la base en GitHub y publica los archivos de la página; «programa» lanza
 la búsqueda automática si toca; «publicar» solo los arma en una
 carpeta; «comparar» explica por qué unos avisos se juntan o no (para
-depurar; AVISO es el uid, como zo:60147074, o el link del aviso).
+depurar; AVISO es el uid, como zo:60147074, o el link del aviso);
+«zonaprop» abre Chrome en la PC para entrar a tu cuenta de Zonaprop,
+lee tus favoritos o cierra esa sesión (ver zonaprop.py).
 
 En el flujo, las opciones de «buscar» llegan también por variables de
 entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo.
@@ -35,6 +38,7 @@ from . import (
     progreso,
     publicar,
     scrape,
+    zonaprop,
 )
 from . import common as cm
 from . import db as dbm
@@ -232,6 +236,11 @@ def cmd_comparar(args):
         con.close()
 
 
+def cmd_zonaprop(args):
+    """Entra a la cuenta de Zonaprop, lee los favoritos o sale."""
+    return zonaprop.run(args.accion)
+
+
 def main(argv=None):
     """Punto de entrada."""
     ap = argparse.ArgumentParser(prog="python -m jacaranda")
@@ -269,6 +278,9 @@ def main(argv=None):
     c = sub.add_parser("comparar", help="explicar por qué unos avisos se juntan o no")
     c.add_argument("avisos", nargs="+", metavar="AVISO", help="uid o link del aviso")
     c.set_defaults(fn=cmd_comparar)
+    z = sub.add_parser("zonaprop", help="tu cuenta de Zonaprop: entrar, leer los favoritos, salir")
+    z.add_argument("accion", choices=("entrar", "leer", "salir"))
+    z.set_defaults(fn=cmd_zonaprop)
     args = ap.parse_args(argv)
     return args.fn(args)
 

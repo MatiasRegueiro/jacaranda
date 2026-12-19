@@ -1,0 +1,78 @@
+{
+  "paging": {"offset": 0, "limit": 100, "total": 3},
+  "content": [
+    {
+      "date": "2026-12-19T05:00:00.000+00:00",
+      "user_id": "1",
+      "labels": [],
+      "posting": {
+        "id": "60000001",
+        "title": "VTA DPTO 2 AMB CON BALCON  COGHLAN",
+        "description": "Venta departamento 2 ambientes con balcón.\nUnidades &quot;B&quot; al frente.",
+        "posting_type": "PROPERTY",
+        "online": true,
+        "antiquity_days": 1,
+        "created_date": "2026-12-18T23:15:13.000+00:00",
+        "location": {"location_level1": "Coghlan", "location_level2": "Capital Federal", "address": "Estomba 2900 "},
+        "prices": {"first_price": {"value": 100000.0, "currency": "USD"}, "expenses": {"value": 0.0, "currency": "ARS"}},
+        "publisher": {"name": "Inmobiliaria de Prueba", "approved": false},
+        "features": [
+          {"name": "Cantidad plantas", "feature_id": "1000016", "value": "1000019"},
+          {"name": "Balcón", "feature_id": "1000100"},
+          {"name": "antigüedad", "feature_id": "CFT5", "value": "0"},
+          {"name": "medios baños", "feature_id": "CFT4", "value": "0"},
+          {"name": "baños", "feature_id": "CFT3", "value": "1"},
+          {"name": "habitaciones", "feature_id": "CFT2", "value": "1"},
+          {"name": "ambientes", "feature_id": "CFT1", "value": "2"},
+          {"name": "garage", "feature_id": "CFT7", "value": "0"},
+          {"name": "expensas", "feature_id": "CFT6", "value": "95000.0"},
+          {"name": "Superficie Cubierta", "feature_id": "CFT101", "value": "46", "unit": "m2"},
+          {"name": "Superficie Total", "feature_id": "CFT100", "value": "49", "unit": "m2"}
+        ],
+        "pictures": [
+          {"720x532": "https://imgar.zonapropcdn.com/avisos/1/00/60/00/00/01/720x532/1.jpg", "360x266": "https://imgar.zonapropcdn.com/avisos/1/00/60/00/00/01/360x266/1.jpg"},
+          {"360x266": "https://imgar.zonapropcdn.com/avisos/1/00/60/00/00/01/360x266/2.jpg"}
+        ],
+        "tags": []
+      }
+    },
+    {
+      "date": "2026-12-17T05:00:00.000+00:00",
+      "user_id": "1",
+      "labels": [],
+      "posting": {
+        "id": "55000002",
+        "title": "Venta 2 ambientes- Saavedra",
+        "description": "Unidad de un emprendimiento.",
+        "posting_type": "UNIT",
+        "online": true,
+        "created_date": "2025-02-27T15:40:21.000+00:00",
+        "location": {"location_level1": "Saavedra", "location_level2": "Capital Federal", "address": "Av. Siempreviva 100"},
+        "prices": {"first_price": {"value": 112000, "currency": "USD"}, "expenses": {"value": 0, "currency": "ARS"}},
+        "publisher": {"name": "Constructora de Prueba"},
+        "features": [{"name": "ambientes", "feature_id": "CFT1", "value": "2"}, {"name": "Superficie Total", "feature_id": "CFT100", "value": "45"}],
+        "pictures": [],
+        "tags": []
+      }
+    },
+    {
+      "date": "2026-11-17T05:00:00.000+00:00",
+      "user_id": "1",
+      "labels": [],
+      "posting": {
+        "id": "51000003",
+        "title": "EDIFICIO DE PRUEBA",
+        "description": "Emprendimiento entero.",
+        "posting_type": "DEVELOPMENT",
+        "online": true,
+        "created_date": "2023-04-26T13:18:37.000+00:00",
+        "location": {"location_level1": "San Nicolás", "location_level2": "Capital Federal", "address": "Viamonte 1"},
+        "prices": {"first_price": {"value": 112000, "currency": "USD"}, "expenses": {"value": 0, "currency": "ARS"}},
+        "publisher": {"name": "Desarrolladora de Prueba"},
+        "features": [],
+        "pictures": [],
+        "tags": []
+      }
+    }
+  ]
+}

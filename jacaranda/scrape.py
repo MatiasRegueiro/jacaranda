@@ -43,6 +43,7 @@ except ImportError:  # pragma: no cover (instalaciones viejas)
 
 from . import db as dbm
 from . import geo
+from . import zonaprop as cuenta
 from .common import (
     BROWSER_PROFILE,
     FULL_EVERY_DAYS,
@@ -176,11 +177,19 @@ class Browser:
     dentro de una pantalla virtual (xvfb-run).
     """
 
-    def __init__(self, cfg, log):
-        """Prepara el navegador (todavía no lo abre)."""
+    def __init__(self, cfg, log, profile=None, visible=False):
+        """Prepara el navegador (todavía no lo abre).
+
+        profile: carpeta del perfil de Chrome (la de la búsqueda, si no
+        se dice otra). visible: con la ventana a la vista (para entrar a
+        una cuenta).
+        """
         self.cfg = cfg.get("navegador", {})
         self.log = log
-        self.hider = Hider() if WINDOWS and self.cfg.get("oculto", True) else None
+        self.profile = profile or BROWSER_PROFILE
+        self.visible = visible
+        oculto = self.cfg.get("oculto", True) and not visible
+        self.hider = Hider() if WINDOWS and oculto else None
         self._hiding = None
 
     async def __aenter__(self):
@@ -206,7 +215,7 @@ class Browser:
         for ch in channels:
             try:
                 kw = {
-                    "user_data_dir": str(BROWSER_PROFILE / (ch or "chromium")),
+                    "user_data_dir": str(self.profile / (ch or "chromium")),
                     "headless": False,
                     "no_viewport": True,
                     "args": args,
@@ -216,10 +225,11 @@ class Browser:
                 self.ctx = await self.pw.chromium.launch_persistent_context(**kw)
                 self.channel = ch or "chromium"
                 hidden = await self._hide_now()
-                self.log(
-                    f"Navegador: {self.channel} ({self.engine})"
-                    + (", con la ventana oculta" if hidden else "")
-                )
+                if self.profile == BROWSER_PROFILE:
+                    self.log(
+                        f"Navegador: {self.channel} ({self.engine})"
+                        + (", con la ventana oculta" if hidden else "")
+                    )
                 if hidden:
                     self._hiding = asyncio.create_task(self._keep_hidden())
                 return self
@@ -281,6 +291,20 @@ class Browser:
                 await page.bring_to_front()
         except Exception:
             pass  # la ventana se cerró: sigue sin mostrarla
+
+    async def front(self, page):
+        """Pone la ventana adelante, de tamaño normal."""
+        try:
+            cdp = await self.ctx.new_cdp_session(page)
+            w = await cdp.send("Browser.getWindowForTarget")
+            await cdp.send(
+                "Browser.setWindowBounds",
+                {"windowId": w["windowId"], "bounds": {"windowState": "normal"}},
+            )
+            await cdp.detach()
+            await page.bring_to_front()
+        except Exception:
+            pass  # sin CDP: queda como la abrió Chrome
 
     async def fetch_text(self, url):
         """Abre una página y devuelve su contenido."""
@@ -1233,6 +1257,13 @@ async def amain(args):
         "==="
     )
     status, stats, t0 = "ok", {}, time.monotonic()
+    if "zonaprop" in sources and cuenta.connected():
+        # los favoritos de tu cuenta, con otro Chrome (no el que busca)
+        prog.set(mensaje="Leyendo tus favoritos de Zonaprop…")
+        try:
+            await cuenta.sync(con, run_id, cfg, log)
+        except Exception as e:
+            log(f"Zonaprop: no pude leer los favoritos ({e.__class__.__name__}: {e})")
     try:
         async with Browser(cfg, log) as br:
             prog.set(mensaje="Buscando avisos en los portales…")

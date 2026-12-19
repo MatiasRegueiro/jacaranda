@@ -1,8 +1,8 @@
 // Extractores que corren DENTRO de la página de cada portal (mismo origen,
 // con las cookies del navegador). Devuelven datos ya ordenados para Python.
 (() => {
-  if (window.__BD && window.__BD.version === 11) return 'ok';
-  const BD = { version: 11 };
+  if (window.__BD && window.__BD.version === 12) return 'ok';
+  const BD = { version: 12 };
 
   const clean = s => (s == null ? null : String(s).replace(/\s+/g, ' ').trim() || null);
   const num = s => {
@@ -140,6 +140,72 @@
       published_at: u.createdDate ? new Date(u.createdDate).toISOString().slice(0, 10) : null,
       photos: zpPics(u.pictures).slice(0, 20),
     });
+  };
+
+  // Un favorito de la cuenta de Zonaprop (/users-api/v1/users/me/favorites/), con los mismos datos que un aviso del
+  // listado. No trae el link ni el punto del mapa: el link /propiedades/-ID.html lleva al aviso, y el punto sale de
+  // la ficha (se baja en la misma búsqueda).
+  const ENT = { quot: '"', amp: '&', lt: '<', gt: '>', apos: "'", nbsp: ' ' };
+  const unent = t => (t == null ? t : String(t).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] !== '#') return ENT[e.toLowerCase()] != null ? ENT[e.toLowerCase()] : m;
+    const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m;
+  }));
+  const ZP_FAV_FIELDS = { CFT1: 'ambientes', CFT2: 'dormitorios', CFT3: 'banos', CFT4: 'toilettes', CFT7: 'cocheras', CFT100: 'sup_total', CFT101: 'sup_cubierta' };
+  zp.fav = c => {
+    const p = (c && c.posting) || {};
+    if (!p.id || !/^\d{1,12}$/.test(String(p.id))) return null;
+    const fs = {}, feats = [];
+    for (const f of p.features || []) {
+      if (!f || !f.feature_id) continue;
+      if (/^CFT\d+$/.test(f.feature_id)) fs[f.feature_id] = f.value;
+      else if (f.name && (f.value == null || !/^\d{6,}$/.test(String(f.value)))) feats.push('Características » ' + (f.value != null && f.value !== '' ? f.name + ': ' + f.value : f.name));
+    }
+    const prices = p.prices || {}, price = prices.first_price || {}, exp = prices.expenses || {};
+    const loc = p.location || {};
+    const out = {
+      source: 'zonaprop', id: String(p.id), url: 'https://www.zonaprop.com.ar/propiedades/-' + p.id + '.html',
+      kind: p.posting_type || 'PROPERTY', online: p.online !== false,
+      title: clean(unent(p.title)), generated_title: null, description: unent(plainText(p.description)),
+      price: price.value != null ? price.value : null, currency: price.currency || null,
+      expensas: exp.value || num(fs.CFT6) || null, expensas_currency: exp.value ? (exp.currency || null) : (num(fs.CFT6) ? 'ARS' : null),
+      address: clean(loc.address), loc_chain: [loc.location_level1, loc.location_level2].map(clean).filter(Boolean),
+      lat: null, lng: null, features: feats, flags: [],
+      photos: (p.pictures || []).map(x => x && (x['720x532'] || x['360x266'])).filter(Boolean).slice(0, 12),
+      publisher: (p.publisher && clean(p.publisher.name)) || null,
+      reserved: false, modified_at: null,
+      published_at: p.created_date ? String(p.created_date).slice(0, 10) : null,
+      added_at: c.date ? String(c.date).slice(0, 10) : null,
+      antiguedad_raw: fs.CFT5 != null ? String(fs.CFT5) : null, disposicion: null, orientacion: null, luminosidad: null,
+    };
+    for (const [k, name] of Object.entries(ZP_FAV_FIELDS)) out[name] = num(fs[k]);
+    return out;
+  };
+
+  // Todos los favoritos de la cuenta con la que se entró en este navegador. { status: 'ok', total, items } o
+  // { status: 'sin-sesion' } (no se entró o la sesión venció) o { status: 'error', error }.
+  zp.favorites = async () => {
+    const m = /(?:^|;\s*)sessionId=([^;]*)/.exec(document.cookie || '');
+    const sid = m ? decodeURIComponent(m[1]) : '';
+    if (!sid) return { status: 'sin-sesion' };
+    const items = [];
+    let total = null, seen = 0;
+    for (let page = 0; page < 30; page++) {
+      const r = await getText('/users-api/v1/users/me/favorites/?offset=' + seen + '&limit=100', {
+        headers: { accept: 'application/json', 'x-panel-portal': 'ZPAR', sessionId: sid },
+      });
+      if (r.status === 401 || (r.status === 400 && /sessionId/i.test(r.text))) return { status: 'sin-sesion' };
+      if (r.status !== 200) return { status: 'error', error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+      let j; try { j = JSON.parse(r.text); } catch (e) { return { status: 'error', error: isChallenge(r.status, r.text) ? 'challenge' : 'json' }; }
+      const content = j.content || [];
+      total = (j.paging && j.paging.total) != null ? j.paging.total : total;
+      seen += content.length;
+      for (const c of content) { const f = zp.fav(c); if (f) items.push(f); }
+      if (!content.length || total == null || seen >= total) break;
+    }
+    // una lista cortada no sirve: sacaría de Jacarandá los que faltan
+    if (total == null || seen < total) return { status: 'error', error: 'incompleta' };
+    return { status: 'ok', total, items };
   };
 
   zp.evalObj = (html, src) => {

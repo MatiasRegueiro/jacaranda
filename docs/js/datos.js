@@ -5,7 +5,8 @@
 //   rama «progreso»    el avance de la búsqueda en curso
 //   rama main          datos/perfiles/*.json (filtros y marcas de cada
 //                      perfil, los escribe la página) y datos/ajustes.json
-//                      (tope de precio y hora de la búsqueda automática)
+//                      (rango de precios, hora de la búsqueda automática y
+//                      a qué perfil van los favoritos de Zonaprop)
 //
 // La lista y las fichas se guardan en esta compu por su sha: solo se baja
 // lo que cambió desde la última vez.
@@ -16,6 +17,7 @@ import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
+const FLUJO_ZONAPROP = "zonaprop.yml";
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
 const MARCAS = ["fav", "discard", "visited", "contacted"];
@@ -291,7 +293,8 @@ export class Datos {
       perfil = await this.#leerPerfil(clave);
     }
     const marcas = Object.fromEntries(Object.entries(perfil.datos.marcas || {}).filter(([, m]) => !marcaVacia(m)));
-    return { nombre: perfil.datos.nombre, estado: perfil.datos.estado || {}, marcas };
+    const zonaprop = perfil.datos.zonaprop && typeof perfil.datos.zonaprop === "object" ? perfil.datos.zonaprop : null;
+    return { nombre: perfil.datos.nombre, estado: perfil.datos.estado || {}, marcas, zonaprop };
   }
 
   /** Crea un perfil vacío (si no existe ya ese archivo). Devuelve su clave. */
@@ -338,6 +341,12 @@ export class Datos {
     marcas[uid] = m;
     this.#programarGuardado(nombre);
     return m;
+  }
+
+  /** Qué favoritos de Zonaprop ya se pasaron a este perfil: { aplicados: [uid], leidos }. */
+  guardarZonaprop(nombre, info) {
+    this.#perfil(nombre).datos.zonaprop = { aplicados: [...(info.aplicados || [])], leidos: String(info.leidos || "") };
+    this.#programarGuardado(nombre);
   }
 
   #programarGuardado(nombre) {
@@ -485,6 +494,28 @@ export class Datos {
     await this.#gh.lanzar(this.#repo, { completa: String(!!completa), borrar });
     this.#ultimaCorrida = null;
     return { ok: true, running: true };
+  }
+
+  /**
+   * La cuenta de Zonaprop en la PC de la búsqueda (flujo zonaprop.yml): "entrar" abre Chrome en la PC para que la
+   * persona entre a su cuenta, "leer" lee los favoritos ya, "salir" cierra esa sesión. perfil: a quién se pasan los
+   * favoritos (queda en los ajustes; null para no cambiarlo). Devuelve el número de corrida, si GitHub lo informa.
+   */
+  async zonaprop(accion, perfil = null) {
+    if (!["entrar", "leer", "salir"].includes(accion)) throw new ErrorDeGitHub("Acción desconocida.");
+    if (perfil) {
+      const { contenido, sha } = await this.#ajustes();
+      if (contenido?.zonaprop?.perfil !== perfil) {
+        await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, zonaprop: { perfil } }, sha, `Favoritos de Zonaprop para ${perfil}`);
+      }
+    }
+    return this.#gh.lanzar(this.#repo, { accion }, FLUJO_ZONAPROP);
+  }
+
+  /** La última corrida de la cuenta de Zonaprop (o null). */
+  async corridaZonaprop() {
+    const [run] = await this.#gh.corridas(this.#repo, 1, FLUJO_ZONAPROP);
+    return run || null;
   }
 
   /** Direcciones o lugares para "Cerca de…": [{ label, lat, lng }]. */

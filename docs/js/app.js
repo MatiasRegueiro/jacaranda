@@ -256,6 +256,7 @@ async function loadProfile(clave, nombre, ahead = null) {
   S.state = st;
   try { S.seen = new Set(JSON.parse(store('vistos:' + S.profile) || '[]')); } catch (e) { S.seen = new Set(); }
   S.marks = perfil.marcas;
+  S.zp = perfil.zonaprop;  // qué favoritos de Zonaprop ya se pasaron a este perfil
   $('#q').value = st.q || '';
   if (st.q) await runSearch(st.q);
   return true;
@@ -480,6 +481,9 @@ async function loadData(keepScroll = false) {
   S.goneFavs = all.filter(x => x.gn);  // favoritos que ya no están publicados: solo en la vista de favoritos
   for (const x of S.goneFavs) { x._q = []; x._sk = []; }
   S.byId = new Map(all.map(x => [x.id, x]));
+  S.byUid = new Map(all.flatMap(x => x.u.map(u => [u, x])));  // aviso de un portal → departamento
+  syncZonaprop();
+  renderZp();
   S.favN = null;
   S.envData = S.envInfo = null;  // las capas del entorno pueden haberse actualizado
   analyze();
@@ -1507,6 +1511,36 @@ async function setMark(x, key, value) {
   redrawPoints();
   S.favN = null;
   renderQuick();
+}
+
+// Los favoritos de tu cuenta de Zonaprop (los lee la PC de casa al empezar cada búsqueda; ver jacaranda/zonaprop.py):
+// se marcan los que guardaste allá desde la última lectura y se desmarcan los que sacaste. Solo en el perfil elegido
+// y con una lectura completa (si la sesión venció o falló, no se toca nada). Lo que hagas en Jacarandá no cambia
+// Zonaprop: si sacás de favoritos uno que sigue guardado allá, no vuelve.
+function syncZonaprop() {
+  const z = S.meta?.zonaprop;
+  if (!z || z.estado !== 'ok' || !z.leidos || z.perfil !== S.profile || S.zp?.leidos === z.leidos) return;
+  const now = new Set((z.favoritos || []).filter(f => f.tipo !== 'DEVELOPMENT').map(f => f.uid));
+  const before = new Set(S.zp?.aplicados || []);
+  let added = 0, removed = 0;
+  for (const uid of now) {
+    const x = S.byUid.get(uid);  // (si todavía no está en la lista, queda marcado para cuando llegue)
+    if (before.has(uid) || (x ? markFor(x).fav : S.marks[uid]?.fav)) continue;
+    S.marks[uid] = J().marcar(S.profile, uid, { fav: 1 });
+    if (x) added++;
+  }
+  for (const uid of before) {
+    if (now.has(uid)) continue;
+    // como al tocar el ♡: se desmarca el departamento entero (el mismo aviso en otros portales)
+    const x = S.byUid.get(uid), uids = (x ? x.u : [uid]).filter(u => S.marks[u]?.fav);
+    for (const u of uids) S.marks[u] = J().marcar(S.profile, u, { fav: 0 });
+    if (x && uids.length) removed++;
+  }
+  S.zp = { aplicados: [...now], leidos: z.leidos };
+  J().guardarZonaprop(S.profile, S.zp);
+  const parts = [added && (added === 1 ? '1 favorito nuevo' : `${added} favoritos nuevos`),
+    removed && (removed === 1 ? 'se sacó 1 que sacaste allá' : `se sacaron ${removed} que sacaste allá`)].filter(Boolean);
+  if (parts.length) setTimeout(() => toast(`Zonaprop: ${parts.join(' y ')}.`, 6000), 1500);
 }
 
 // ----------------------------------------------------------------------------
@@ -2872,6 +2906,7 @@ async function loadSched() {
 function openSettings(seccion) {
   openModal(`<h2 class="m-title">Ajustes</h2><div class="settings" id="settingsBody">${settingsHTML()}</div>`);
   loadSched();
+  zpPoll();
   window.Jacaranda.cuenta.mostrar($('#cuentaBox'));
   if (seccion === 'cuenta') $('#cuentaBox').scrollIntoView({ block: 'start' });
 }
@@ -2901,6 +2936,7 @@ function settingsHTML() {
         <p class="hint">Los tres empiezan una búsqueda. <b>Volver a bajar las fichas</b> sirve si ves fotos o datos viejos: la lista sigue igual mientras las renueva (tarda más que de costumbre). <b>Borrar los que quedan fuera del rango</b> borra los departamentos que cuestan menos que el mínimo o más que el máximo de arriba (para borrar los de más de cierto monto, poné ese monto como máximo y guardalo). <b>Borrar todo</b> baja todo de nuevo (media hora o más) y esa vez nada se marca como nuevo. Siempre se mantienen los favoritos, los que tienen nota y los perfiles.</p>
       </details>
     </section>
+    <section id="zpBox">${zpHTML()}</section>
     <section>
       <h3>Ya los viste</h3>
       <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en este navegador): ${seen === 1 ? 'hay 1' : `hay ${fmt(seen)}`}.</p>
@@ -2913,6 +2949,97 @@ function settingsHTML() {
       <p class="hint">También se cambia con el botón de la luna o el sol, arriba. Se recuerda en esta compu.</p>
     </section>
 `;
+}
+
+// Ajustes → Favoritos de Zonaprop. La PC de casa entra a tu cuenta (vos escribís el email y la contraseña en la
+// ventana de Chrome que se abre ahí; Jacarandá no los ve) y lee tus favoritos al empezar cada búsqueda.
+const zpLink = uid => `https://www.zonaprop.com.ar/propiedades/-${encodeURIComponent(uid.slice(3))}.html`;
+const zpWhen = iso => (iso ? `${daysText(iso)} a las ${iso.slice(11, 16)}` : '');
+const zpWhy = f => (f.tipo === 'DEVELOPMENT' ? 'es un emprendimiento entero (en Zonaprop, guardá la unidad que te interesa)'
+  : f.online === false ? 'ya no está publicado' : 'se suma en la próxima búsqueda');
+
+function zpRunHTML() {
+  const r = S.zpRun;
+  if (!r || (r.estado === 'completed' && r.id !== S.zpWatch)) return '';
+  const entrar = /entrar/i.test(r.nombre || '') || (S.zpWatchAccion === 'entrar' && r.id === S.zpWatch);
+  let msg;
+  if (r.estado === 'completed') {
+    msg = r.resultado === 'success' ? 'Listo.'
+      : entrar ? 'No se pudo entrar a la cuenta: se cerró la ventana o pasaron los 10 minutos. Probá de nuevo.'
+        : `No se pudo${r.url ? `: <a href="${esc(r.url)}" target="_blank" rel="noopener">ver el detalle en GitHub</a>` : '.'}`;
+  } else if (r.estado === 'in_progress') {
+    msg = entrar ? '<b>Se abre Chrome en la PC de casa:</b> entrá a tu cuenta de Zonaprop en esa ventana, con tu email y tu contraseña (tenés 10 minutos). Cuando entrás, se cierra sola y se leen tus favoritos.'
+      : /salir|cerrar/i.test(r.nombre || '') ? 'Cerrando la sesión en la PC de casa…' : 'Leyendo tus favoritos en la PC de casa…';
+  } else {
+    msg = 'Esperando a la PC de casa (tiene que estar prendida; si está buscando novedades, sigue cuando termine)…';
+  }
+  return `<p class="zp-run${r.estado === 'completed' && r.resultado !== 'success' ? ' bad' : ''}" role="status">${msg}</p>`;
+}
+
+function zpHTML() {
+  const z = S.meta?.zonaprop, st = !z || z.estado === 'desconectada' ? 'off' : z.estado;
+  const busy = S.zpRun && S.zpRun.estado !== 'completed';
+  const btn = (accion, label, cls = 'ghost') => `<button class="${cls} small" data-zp="${accion}"${busy ? ' disabled' : ''}>${label}</button>`;
+  const head = '<h3>Favoritos de Zonaprop</h3>';
+  if (st === 'off') {
+    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Para eso, la PC de casa entra a tu cuenta de Zonaprop: al tocar <b>Conectar</b> se abre Chrome en esa PC y escribís ahí tu email y tu contraseña (Jacarandá no los ve ni los guarda). Después se leen solos en cada búsqueda.</p>
+      <div class="row-btns">${btn('entrar', 'Conectar con Zonaprop', 'primary')}</div>${zpRunHTML()}`;
+  }
+  const who = z.perfil === S.profile ? 'tus favoritos' : z.perfil ? `los favoritos de ${esc(z.perfil)}` : 'ningún perfil todavía';
+  const favs = z.favoritos || [], missing = favs.filter(f => !S.byUid?.get(f.uid));
+  const last = z.leidos ? ` La última lectura fue ${zpWhen(z.leidos)}: ${favs.length === 1 ? '1 favorito' : `${fmt(favs.length)} favoritos`}.` : '';
+  const price = f => (f.precio ? `${f.moneda === 'USD' ? 'USD' : '$'} ${fmt(f.precio)}` : '');
+  const list = missing.length && st === 'ok' ? `<details class="more-b"><summary>${missing.length === 1 ? '1 no está' : `${missing.length} no están`} en la lista de Jacarandá</summary>
+      <ul class="zp-list">${missing.map(f => `<li><a href="${zpLink(f.uid)}" target="_blank" rel="noopener">${esc(f.titulo || f.direccion || f.uid)}</a>
+        <span>${[[price(f), esc(f.zona || '')].filter(Boolean).join(' · '), zpWhy(f)].filter(Boolean).join(': ')}</span></li>`).join('')}</ul></details>` : '';
+  const mine = z.perfil !== S.profile ? btn('mio', 'Pasarlos a mis favoritos') : '';
+  let state;
+  if (st === 'ok') state = `<p class="hint">Conectado: se pasan a ${who}. Se leen al empezar cada búsqueda.${last}</p>`;
+  else if (st === 'sin-sesion') {
+    state = `<p class="hint zp-warn">${z.leidos ? 'La sesión de Zonaprop en la PC de casa venció' : 'Todavía no se entró a tu cuenta de Zonaprop en la PC de casa'}: los favoritos no se están pasando (no se cambió nada). Tocá <b>Conectar</b> y entrá a tu cuenta en la ventana de Chrome que se abre en esa PC.</p>`;
+  } else state = `<p class="hint zp-warn">No se pudieron leer tus favoritos ${zpWhen(z.fecha)} (no se cambió nada); se reintenta en la próxima búsqueda.${last}</p>`;
+  const main = st === 'sin-sesion' ? btn('entrar', 'Conectar', 'primary') : btn('leer', 'Leer ahora');
+  return `${head}${state}${list}<div class="row-btns">${main}${mine}${btn('salir', 'Desconectar')}</div>${zpRunHTML()}`;
+}
+
+function renderZp() {
+  const box = $('#zpBox');
+  if (!box) return;
+  const open = !!box.querySelector('details[open]');
+  box.innerHTML = zpHTML();
+  if (open) box.querySelector('details')?.setAttribute('open', '');
+}
+
+// Se fija cómo va lo que se le pidió a la PC (cada 5 segundos mientras no termina)
+async function zpPoll() {
+  clearTimeout(zpPoll.t);
+  try { S.zpRun = await J().corridaZonaprop(); } catch (e) { return; }
+  const r = S.zpRun;
+  renderZp();
+  if (r && r.estado !== 'completed') { zpPoll.t = setTimeout(zpPoll, 5000); return; }
+  if (r && r.id === S.zpWatch && !zpPoll.done?.has(r.id)) {
+    (zpPoll.done ||= new Set()).add(r.id);
+    pollStatus();  // publicó para la página: se leen los datos nuevos (y se pasan los favoritos)
+  }
+}
+
+async function zpAction(accion, btn) {
+  if (accion === 'salir' && !confirm('¿Desconectar tu cuenta de Zonaprop? La PC de casa cierra la sesión y deja de leer tus favoritos. Los que ya se pasaron a Jacarandá quedan como están.')) return;
+  btn.disabled = true;
+  try {
+    // Conectar y "Pasarlos a mis favoritos" eligen tu perfil; leer y desconectar no lo cambian
+    const perfil = accion === 'entrar' || accion === 'mio' ? S.profile : null;
+    const id = await J().zonaprop(accion === 'mio' ? 'leer' : accion, perfil);
+    S.zpWatch = id;
+    S.zpWatchAccion = accion;
+    S.zpRun = { id, estado: 'queued', nombre: accion === 'entrar' ? 'entrar' : '' };
+    renderZp();
+    zpPoll.t = setTimeout(zpPoll, 4000);
+    if (accion === 'entrar') toast('En unos segundos se abre Chrome en la PC de casa: entrá ahí a tu cuenta de Zonaprop.', 7000);
+  } catch (e) {
+    toast(`No se pudo: ${e.message}`, 6000);
+    btn.disabled = false;
+  }
 }
 
 // El rango de precios de "Buscar novedades" (el mínimo es opcional)
@@ -3031,6 +3158,8 @@ function wireExtras() {
       toast('Listo: ningún departamento figura como visto');
       return;
     }
+    const zb = e.target.closest('[data-zp]');
+    if (zb) { zpAction(zb.dataset.zp, zb); return; }
     const del = e.target.closest('#redoDetails, #dropRange, #wipeAll');
     if (del) clearData({ wipeAll: 'todo', dropRange: 'precio', redoDetails: 'fichas' }[del.id], del);
   });

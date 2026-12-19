@@ -20,7 +20,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import capas, geo, historia, lista
+from . import capas, geo, historia, lista, zonaprop
 from . import db as dbm
 from .common import (
     FULL_EVERY_DAYS,
@@ -141,6 +141,8 @@ def meta(con, cfg):
         # año del mapa del delito (de cuándo son los robos y hurtos)
         "delitos_anio": capas.delitos_anio(),
         "uva": dbm.meta_get(con, "uva") or None,
+        # tus favoritos de Zonaprop (la página los pasa a tu perfil)
+        "zonaprop": zonaprop.for_page(con),
     }
 
 

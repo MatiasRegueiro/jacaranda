@@ -14,6 +14,8 @@ const RUTAS = [
 ];
 const RAMA = /^[a-z]{1,30}$/;
 const FLUJO = "buscar.yml";
+// Los flujos que lanza la página: la búsqueda y la cuenta de Zonaprop
+const FLUJOS = new Set([FLUJO, "zonaprop.yml"]);
 
 export class ErrorDeGitHub extends Error {
   name = "ErrorDeGitHub";
@@ -45,6 +47,11 @@ export class NoEncontrado extends ErrorDeGitHub {
 export function validarRepo(repo) {
   if (!REPO.test(String(repo ?? ""))) throw new ErrorDeGitHub(`Repositorio inválido: ${repo}`);
   return repo;
+}
+
+function validarFlujo(flujo) {
+  if (!FLUJOS.has(flujo)) throw new ErrorDeGitHub(`Flujo no permitido: ${flujo}`);
+  return flujo;
 }
 
 function validarRuta(ruta) {
@@ -239,20 +246,20 @@ export class GitHub {
     for (const pedido of await cache.keys()) if (!vigentes.has(pedido.url)) await cache.delete(pedido);
   }
 
-  /** Lanza una búsqueda. Devuelve el número de corrida (o null si GitHub no lo informa). */
-  async lanzar(repo, inputs = {}) {
-    const { datos } = await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO}/dispatches`, {
+  /** Lanza una búsqueda (u otro flujo). Devuelve el número de corrida (o null si GitHub no lo informa). */
+  async lanzar(repo, inputs = {}, flujo = FLUJO) {
+    const { datos } = await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/workflows/${validarFlujo(flujo)}/dispatches`, {
       cuerpo: { ref: "main", inputs, return_run_details: true },
     });
     const id = Number(datos?.workflow_run_id);
     return Number.isSafeInteger(id) && id > 0 ? id : null;
   }
 
-  /** Últimas corridas de la búsqueda (la más nueva primero). */
-  async corridas(repo, cantidad = 1) {
+  /** Últimas corridas de la búsqueda, u otro flujo (la más nueva primero). */
+  async corridas(repo, cantidad = 1, flujo = FLUJO) {
     const { datos } = await this.#pedir(
       "GET",
-      `/repos/${validarRepo(repo)}/actions/workflows/${FLUJO}/runs?per_page=${Number(cantidad) || 1}`,
+      `/repos/${validarRepo(repo)}/actions/workflows/${validarFlujo(flujo)}/runs?per_page=${Number(cantidad) || 1}`,
     );
     return (datos?.workflow_runs ?? []).map((x) => ({
       id: Number(x.id),
@@ -263,6 +270,7 @@ export class GitHub {
       inicio: String(x.run_started_at ?? x.created_at ?? ""),
       fin: x.status === "completed" ? String(x.updated_at ?? "") : null,
       url: String(x.html_url ?? ""),
+      nombre: String(x.display_title ?? x.name ?? ""),
     }));
   }
 

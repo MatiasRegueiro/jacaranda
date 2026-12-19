@@ -15,10 +15,12 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                                    ▼
                      repositorio privado «jacaranda-datos»
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
-                       ├─ datos/ajustes.json      rango de precios y hora de la búsqueda automática
+                       ├─ datos/ajustes.json      rango de precios, hora de la búsqueda automática
+                       │                          y a qué perfil van los favoritos de Zonaprop
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
-                       └─ GitHub Actions          la búsqueda (buscar.yml) y, cada 15 min, si toca
-                                                  la automática (programa.yml); GitHub se las pasa a…
+                       └─ GitHub Actions          la búsqueda (buscar.yml); cada 15 min, si toca
+                                                  la automática (programa.yml); tu cuenta de Zonaprop
+                                                  (zonaprop.yml); GitHub se las pasa a…
                                    │
                                    ▼
                      la PC de casa (runner de GitHub): abre Chrome, recorre los portales,
@@ -35,6 +37,10 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   base en GitHub (Releases → «estado»).
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
+- **Tus favoritos de Zonaprop**: la PC entra a tu cuenta de Zonaprop con un
+  Chrome aparte (escribís la contraseña en esa ventana, en la PC; Jacarandá no
+  la ve ni la guarda) y en cada búsqueda pasa tus favoritos a tu perfil: los
+  nuevos se marcan y los que sacás allá se sacan acá (`jacaranda/zonaprop.py`).
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
   `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
   (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM).
@@ -144,12 +150,15 @@ token. Las demás solo pueden cambiar su contraseña.
   **no** tiene permiso para cambiar los flujos de GitHub Actions: lo que corre
   en la PC de casa no se puede cambiar desde la página.
 - La PC corre una versión fija del programa: los flujos de `jacaranda-datos`
-  bajan este repositorio en un commit determinado (`ref:` en `buscar.yml` y
-  `programa.yml`). Un cambio en el código no llega a la PC hasta que se
+  bajan este repositorio en un commit determinado (`ref:` en `buscar.yml`,
+  `programa.yml` y `zonaprop.yml`). Un cambio en el código no llega a la PC hasta que se
   actualiza ese commit (ver «Para programar»).
 - Las búsquedas solo se pueden lanzar a mano o a la hora programada (nunca
   desde pedidos de cambios de otras personas), en un repositorio privado, y
   las opciones llegan como variables, no como código.
+- La sesión de Zonaprop queda solo en la PC de casa (en un perfil de Chrome
+  aparte, que no va en la copia de la base); la contraseña la escribe la
+  persona en esa ventana y no pasa por Jacarandá. «Desconectar» la borra.
 - El token se guarda cifrado con cada contraseña; las contraseñas no se
   guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
   pero no los datos.
@@ -176,11 +185,13 @@ npm ci && npm run lint && npm test
 
 El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-emprendimientos, lo que se borra, lo que se publica) y usan datos reales
-recortados: avisos con otro nombre de inmobiliaria (`tests/datos/avisos.json`),
-un emprendimiento de Zonaprop con sus unidades (`tests/datos/emprendimiento.json`)
-y filas de cada archivo del entorno (`tests/datos/entorno/`); las de la página y
-de los extractores de los portales, en `tests/*.test.js`.
+emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica) y
+usan datos reales recortados: avisos con otro nombre de inmobiliaria
+(`tests/datos/avisos.json`), un emprendimiento de Zonaprop con sus unidades
+(`tests/datos/emprendimiento.json`), filas de cada archivo del entorno
+(`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
+inventados (`tests/datos/favoritos.json`); las de la página y de los
+extractores de los portales, en `tests/*.test.js`.
 
 El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
 Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver
@@ -197,6 +208,6 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`
-reemplazá el commit de `ref:` (en `.github/workflows/buscar.yml` y
-`programa.yml`) por el del cambio. Los cambios de la página (`docs/`) se
+reemplazá el commit de `ref:` (en `.github/workflows/buscar.yml`,
+`programa.yml` y `zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se
 publican solos.
