@@ -10,6 +10,7 @@ param([string]$Codigo = 'codigo')
 # código de salida de cada uno)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest baja mucho más rápido
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Python    = '3.15'
 $UvVersion = '0.14.0'
