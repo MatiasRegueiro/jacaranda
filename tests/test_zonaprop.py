@@ -507,3 +507,105 @@ class DiagnosticoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PaginaFalsa:
+    """Una pestaña de Chrome que responde lo que se le diga."""
+
+    def __init__(self, respuestas):
+        """respuestas: {función: [lo que devuelve cada vez, …]}."""
+        self.respuestas, self.llamadas, self.url = respuestas, [], None
+
+    async def goto(self, url, **_):
+        """Va a una dirección."""
+        self.url = url
+
+    async def evaluate(self, js, args=None):
+        """Corre una función de cuenta.js (o la de los favoritos)."""
+        fn = next(
+            k
+            for k in self.respuestas
+            if f"__JZ.{k}(" in js or (k == "favoritos" and "favorites" in js)
+        )
+        self.llamadas.append((fn, args))
+        r = self.respuestas[fn].pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    async def close(self):
+        """Cierra la pestaña."""
+
+
+class ChromeFalso:
+    """En lugar de scrape.Browser: una pestaña y nada más."""
+
+    def __init__(self, pagina):
+        """pagina: la PaginaFalsa."""
+        self.ctx = mock.Mock(pages=[pagina])
+        self.ctx.new_page = mock.AsyncMock(return_value=pagina)
+        self.ctx.route = mock.AsyncMock()
+
+    def __call__(self, *_a, **_k):
+        """Como Browser(cfg, log, profile=…)."""
+        return self
+
+    async def __aenter__(self):
+        """Abre el navegador."""
+        return self
+
+    async def __aexit__(self, *_):
+        """Lo cierra."""
+
+
+class EntrarSolaTest(Carpetas):
+    """La sesión vencida y lo que manda la página."""
+
+    def test_vuelve_a_entrar_con_lo_guardado(self):
+        """Sin sesión: entra con el email y la contraseña, y lee."""
+        pagina = PaginaFalsa(
+            {"favoritos": [{"status": "sin-sesion"}, LEIDOS], "entrar": [{"estado": "ok"}]}
+        )
+        logs = []
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(pagina)):
+            res = asyncio.run(zonaprop.read({}, logs.append, "Matías", ("m@x.com", "clave")))
+        self.assertEqual((res["status"], res["login"]["estado"]), ("ok", "ok"))
+        self.assertEqual(pagina.llamadas[1], ("entrar", ["m@x.com", "clave"]))
+        self.assertIn("volvió a entrar sola", logs[0])
+        self.assertNotIn("clave", " ".join(logs))  # (la contraseña nunca va al registro)
+        # sin contraseña guardada no lo intenta
+        pagina = PaginaFalsa({"favoritos": [{"status": "sin-sesion"}]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(pagina)):
+            res = asyncio.run(zonaprop.read({}, logs.append, "Matías"))
+        self.assertEqual((res["status"], "login" in res), ("sin-sesion", False))
+
+    def test_guarda_solo_si_zonaprop_acepta(self):
+        """Lo cifrado se abre, se prueba y recién ahí se guarda."""
+        secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
+        datos = {"perfil": "Camila", "email": "c@x.com", "password": "clave"}
+        no = PaginaFalsa({"abrir": [datos], "entrar": [{"estado": "rechazada", "error": "Datos"}]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(no)):
+            res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
+        self.assertEqual(res["login"]["estado"], "rechazada")
+        self.assertEqual(no.llamadas[0], ("abrir", ["privada", "cifrado"]))
+        self.assertIsNone(secretos.load("Zonaprop/Camila"))
+        si = PaginaFalsa({"abrir": [datos], "entrar": [{"estado": "ok"}], "favoritos": [LEIDOS]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(si)):
+            res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
+        self.assertEqual((res["status"], res["email"]), ("ok", "c@x.com"))
+        self.assertEqual(secretos.load("Zonaprop/Camila"), ("c@x.com", "clave"))
+
+    def test_lo_cifrado_tiene_que_ser_de_ese_perfil(self):
+        """Ni de otro perfil, ni algo que no se puede abrir."""
+        secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
+        otro = PaginaFalsa({"abrir": [{"perfil": "Matías", "email": "m@x.com", "password": "x"}]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(otro)):
+            res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
+        self.assertEqual(res, {"status": "error", "error": "los datos no son de este perfil"})
+        roto = PaginaFalsa({"abrir": [ValueError("OperationError")]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(roto)):
+            res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
+        self.assertIn("no pude descifrar", res["error"])
+        secretos.delete(zonaprop.KEY_NAME)
+        res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
+        self.assertIn("no tiene su clave", res["error"])

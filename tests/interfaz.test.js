@@ -1,6 +1,6 @@
-// Pruebas de la interfaz (docs/js/app.js): la lógica que no depende de la pantalla.
-// app.js es un script común (no un módulo): se leen de su código solo las funciones que se prueban y se corren
-// aparte, con lo que usan (S, J, toast…) armado en cada prueba.
+// Pruebas de la interfaz (docs/js/app.js, ayuda.js, credito.js, exportar.js): la lógica que no depende de la pantalla.
+// Son scripts comunes (no módulos): se leen de su código solo las funciones que se prueban y se corren aparte, con lo
+// que usan (S, J, toast…) armado en cada prueba.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -8,12 +8,12 @@ import vm from "node:vm";
 import * as espree from "espree";
 
 // Los archivos de la interfaz, ya leídos: { código, árbol }
-const ARCHIVOS = Object.fromEntries(["app", "exportar"].map((nombre) => {
+const ARCHIVOS = Object.fromEntries(["app", "ayuda", "credito", "exportar"].map((nombre) => {
   const codigo = readFileSync(new URL(`../docs/js/${nombre}.js`, import.meta.url), "utf8");
   return [nombre, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }];
 }));
 
-// Las declaraciones de nivel superior con esos nombres (de app.js o exportar.js), corridas en un contexto con
+// Las declaraciones de nivel superior con esos nombres (de cualquiera de esos archivos), corridas en un contexto con
 // `globales`.
 function cargar(nombres, globales = {}) {
   const partes = [];
@@ -397,4 +397,95 @@ test("nombres de hoja y de columnas como los pide Excel", () => {
   assert.equal(sheetName("Ana/Juan [casa]: 2026 y algo más largo que treinta y un"), "Ana Juan casa 2026 y algo más l");
   assert.equal(sheetRef("O'Brien"), "'O''Brien'");
   assert.equal(xmlEsc("a\u0001b<c>\"d\""), "ab&lt;c&gt;&quot;d&quot;");
+});
+
+// ---------------------------------------------------------------------------
+// Gastos de compra y de venta
+// ---------------------------------------------------------------------------
+const NUM_AR = new Intl.NumberFormat("es-AR");
+function calculadoras({ dolar = 1500, gastos = {}, venta = {} } = {}) {
+  const guardado = { gastos: JSON.stringify(gastos), gastosVenta: JSON.stringify(venta) };
+  return cargar(["GASTOS_DEF", "VENTA_DEF", "LUGAR", "gastosDefaults", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos",
+    "ownVenta", "ventaParams", "calcVenta", "dec"], {
+    S: { meta: { dolar: { venta: dolar } } }, store: (k) => guardado[k] ?? null, fmt: (n) => NUM_AR.format(Math.round(n)),
+  });
+}
+const redondo = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "number" ? Math.round(v * 100) / 100 : v]));
+
+test("gastos de compra en la Ciudad: vivienda única exenta hasta el tope, si no 2,7 % o 3,5 %", () => {
+  const f = calculadoras();  // USD 100.000 a $ 1.500 = $ 150.000.000, debajo del tope ($ 226.100.000)
+  let r = redondo(f.calcGastos(100000, f.gastosParams(), "caba"));
+  assert.deepEqual([r.esc, r.ivaEsc, r.gastos, r.sellos, r.com, r.ivaCom, r.total], [2000, 420, 1000, 0, 4000, 840, 8260]);
+  assert.match(r.sellosNota, /Exento/);
+  // USD 200.000 = $ 300.000.000: 3,5 % sobre lo que pasa el tope, la mitad cada uno
+  r = f.calcGastos(200000, f.gastosParams(), "caba");
+  assert.equal(Math.round(r.sellos), Math.round(((300000000 - 226100000) * 0.035) / 1500 / 2));
+  // si no es vivienda única: 2,7 % de todo hasta el tope y 3,5 % por encima
+  const otra = { ...f.gastosParams(), unica: false };
+  assert.equal(f.calcGastos(100000, otra, "caba").sellos, (100000 * 0.027) / 2);
+  assert.equal(Math.round(f.calcGastos(200000, otra, "caba").sellos), 3500);
+  // sin inmobiliaria, sin comisión
+  assert.equal(f.calcGastos(100000, { ...f.gastosParams(), inmo: false }, "caba").com, 0);
+});
+
+test("gastos de compra en la Provincia: 2 %, salvo vivienda única con valuación fiscal baja", () => {
+  const f = calculadoras();
+  assert.equal(f.calcGastos(100000, f.gastosParams(), "pba").sellos, 1000);
+  assert.equal(f.calcGastos(100000, { ...f.gastosParams(), pbaExenta: true }, "pba").sellos, 0);
+  assert.equal(f.calcGastos(100000, { ...f.gastosParams(), pbaExenta: true, unica: false }, "pba").sellos, 1000);
+});
+
+test("gastos de venta: comisión, mitad de sellos, certificados y la hipoteca (con sus topes)", () => {
+  const f = calculadoras();
+  let r = redondo(f.calcVenta(100000, f.ventaParams(), f.gastosParams(), "caba"));
+  // certificados: $ 275.000 (USD 183,33) más 0,2 % (USD 200), más IVA
+  assert.deepEqual([r.com, r.ivaCom, r.sellos, r.cert, r.canc], [3000, 630, 0, 383.33, 0]);
+  assert.equal(r.ivaEsc, Math.round(383.333 * 0.21 * 100) / 100);
+  assert.equal(Math.round(r.neto + r.total), 100000);
+  // con hipoteca, quien compra no la usa como vivienda única y un precio alto: el tope de los honorarios
+  const V = { ...f.ventaParams(), hipoteca: true, unica: false };
+  r = f.calcVenta(2000000, V, f.gastosParams(), "caba");
+  assert.equal(r.cert, 4125000 / 1500);  // tope de los certificados
+  assert.equal(r.canc, 6875000 / 1500);  // tope de la cancelación
+  assert.equal(Math.round(r.sellos), 35000);
+  // lo que la persona cambió queda (y lo que no, sigue con los valores por defecto)
+  const g = calculadoras({ venta: { comision: 4, inmo: true } });
+  assert.deepEqual({ ...g.ownVenta() }, { comision: 4 });
+  assert.equal(g.calcVenta(100000, g.ventaParams(), g.gastosParams(), "caba").com, 4000);
+});
+
+// ---------------------------------------------------------------------------
+// Por qué un favorito queda fuera de los filtros
+// ---------------------------------------------------------------------------
+test("fuera de tus filtros: cada filtro que no cumple, con su valor", () => {
+  const S = {
+    state: {
+      price: { min: 95000, max: 115000 }, noPrice: "show", unknown: false, supc: {}, supt: {}, antig: {}, useDesc: true,
+      rng: { am: { min: 2, max: null }, do: {}, ba: {}, co: {} }, tri: {}, marks: "all", hideDiscarded: true,
+    },
+    marks: {}, meta: { features: [{ key: "balcon", label: "Balcón" }, { key: "sum", label: "SUM" }, { key: "lavadero", label: "Lavadero" }] },
+  };
+  const f = cargar(["evaluate", "compile", "markFor", "totalPrice", "inRange", "fmt", "NUM", "rangeTxt", "priceTxt", "lower1", "unkWhy",
+    "antigWhy", "dimShown", "dimWhy", "listTxt", "listY", "featLabel", "enObra", "RANGES", "cocheras", "DIMS", "ANT", "antBucket"], {
+    S, ORIENT: {}, MODO: {}, NIVEL: {},
+  });
+  S.state.tri = { "b:Palermo": 2, "b:Belgrano": 2, "f:balcon": 2, "f:sum": 2, "f:lavadero": -1 };
+  const x = { u: ["zo:1"], p: 130000, am: 1, b: "Coghlan", f: { balcon: -1, lavadero: 1 } };
+  const C = f.compile();
+  assert.equal(f.evaluate(x, C, {}), null);  // (sin why: no la cumple y listo)
+  const why = [];
+  f.evaluate(x, C, {}, why);
+  assert.deepEqual([...why], [
+    "Precio: USD 130.000 (filtro: USD 95.000 a 115.000)",
+    "Ambientes: 1 (filtro: 2 o más)",
+    "Barrio: Coghlan (filtro: Palermo y Belgrano)",
+    "No tiene balcón",
+    "No dice que tenga SUM",  // (las siglas no pasan a minúsculas)
+    "Tiene lavadero (lo sacaste)",
+  ]);
+  // uno que cumple todo no tiene por qué
+  const bien = { u: ["zo:2"], p: 100000, am: 2, b: "Palermo", f: { balcon: 1, sum: 1 } };
+  const ok = [];
+  assert.ok(f.evaluate(bien, C, {}, ok));
+  assert.deepEqual([...ok], []);
 });

@@ -1,0 +1,316 @@
+"""Pruebas de la búsqueda sin navegador.
+
+Lo que decide cada portal con lo que ya leyó: qué búsquedas hace por
+barrio, cómo guarda los avisos de un listado y, sobre todo, cuándo da
+de baja los que dejaron de aparecer (jacaranda/scrape.py, Portal). Y lo
+que se baja de afuera para la página: el dólar MEP, la UVA y las series
+de precio por barrio (con internet de mentira).
+"""
+
+import io
+import json
+import sqlite3
+import unittest
+import zipfile
+from unittest import mock
+
+from jacaranda import db as dbm
+from jacaranda import dolar, historia, indices, scrape
+
+
+def base(test):
+    """Una base vacía."""
+    con = sqlite3.connect(":memory:")
+    test.addCleanup(con.close)
+    con.row_factory = sqlite3.Row
+    con.executescript(dbm.SCHEMA)
+    return con
+
+
+def portal(test, src="zonaprop", run_id=5, con=None, **cfg):
+    """Un portal de la búsqueda, sin navegador."""
+    con = con or base(test)
+    logs = []
+    p = scrape.Portal(src, None, con, cfg, logs.append, None, run_id, scrape.Shared())
+    p.logs = logs
+    return p
+
+
+def aviso(i, price=100000, currency="USD", **extra):
+    """Un aviso como lo trae un listado."""
+    return {"source": "zonaprop", "id": str(i), "price": price, "currency": currency, **extra}
+
+
+class BusquedasTest(unittest.TestCase):
+    """Las búsquedas de cada barrio en cada portal."""
+
+    def test_codigos_por_portal(self):
+        """El barrio y sus zonas (las que el portal publica aparte)."""
+        b = {
+            "nombre": "Palermo Chico",
+            "zonaprop": [["1", "Palermo"], ["2", "Palermo Soho"]],
+            "cabaprop": [7, 8],
+        }
+        self.assertEqual(portal(self).codes(b), [("1", None), ("2", "Palermo Soho")])
+        self.assertEqual(portal(self, "cabaprop").codes(b), [([7, 8], None)])
+        # Mercado Libre: si no hay código, el nombre del barrio
+        self.assertEqual(portal(self, "mercadolibre").codes(b), [("palermo-chico", None)])
+        self.assertEqual(portal(self, "argenprop").codes({"nombre": "X"}), [])
+
+    def test_opciones_de_cada_portal(self):
+        """El rango de precios, como lo pide cada portal."""
+        self.assertEqual(
+            portal(self).seg_opts("1", 55000, 120000),
+            {"cityIds": "1", "priceMin": 55000, "priceMax": 120000},
+        )
+        ap = portal(self, "argenprop")
+        self.assertEqual(
+            ap.seg_opts("palermo", 0, 120000)["basePath"],
+            "/departamentos/venta/palermo/dolares-hasta-120000",
+        )
+        self.assertEqual(
+            ap.seg_opts("palermo", 55000, 120000)["basePath"],
+            "/departamentos/venta/palermo/dolares-55000-120000",
+        )
+        self.assertEqual(portal(self, "cabaprop").seg_opts(["9", "3"], 0, 1)["barrioIds"], [3, 9])
+
+    def test_rapida_solo_si_hubo_una_completa_hoy(self):
+        """La búsqueda rápida necesita una completa reciente."""
+        con = base(self)
+        self.assertFalse(portal(self, con=con).quick)
+        dbm.meta_set(con, "completa_zonaprop", dbm.now_iso())
+        self.assertTrue(portal(self, con=con).quick)
+        self.assertFalse(portal(self, "cabaprop", con=con).quick)  # (Cabaprop, siempre completa)
+
+
+class GuardarTest(unittest.TestCase):
+    """Los avisos de un listado."""
+
+    def test_nuevos_y_los_que_entran_por_ampliar_el_rango(self):
+        """Lo que entra por un tope más alto no es "nuevo"."""
+        p = portal(self)
+        p.prev_cap = 115000
+        seen = set()
+        fresh = p.store([aviso(1), aviso(2, 118000), aviso(3, 50000, "ARS")], seen)
+        self.assertEqual((fresh, seen), (3, {"1", "2", "3"}))
+        self.assertEqual(p.stats["nuevos"], 2)  # el de 118.000 ya estaba publicado
+        first = dict(p.con.execute("SELECT uid, first_run FROM listings").fetchall())
+        self.assertEqual(first, {"zo:1": 5, "zo:2": 0, "zo:3": 5})
+        # la vez siguiente no hay nada nuevo (una baja de precio cuenta)
+        q = portal(self, con=p.con, run_id=6)
+        self.assertEqual(q.store([aviso(1, 95000), aviso(2, 118000)], set()), 0)
+        self.assertEqual((q.stats["nuevos"], q.stats["bajas_precio"]), (0, 1))
+        self.assertIn("1 bajó de precio", q.summary())
+
+
+class BajasTest(unittest.TestCase):
+    """Cuándo se dan de baja los avisos que dejaron de aparecer."""
+
+    def setUp(self):
+        """Diez avisos de Palermo vistos en la corrida 4."""
+        self.con = base(self)
+        p = portal(self, con=self.con, run_id=4)
+        p.store([aviso(i) for i in range(10)], set(), seg="Palermo")
+
+    def corrida(self, run_id, vistos, total, failed=False, complete=False):
+        """Otra corrida que vio esos avisos de los diez."""
+        p = portal(self, con=self.con, run_id=run_id)
+        seen = set()
+        p.store([aviso(i) for i in vistos], seen, seg="Palermo")
+        segs = {"Palermo": {"seen": seen, "skip": 0, "total": total, "failed": failed}}
+        return p, p.drop_gone(segs, complete)
+
+    def activos(self):
+        """Los avisos que siguen publicados."""
+        return sorted(
+            int(r[0][3:]) for r in self.con.execute("SELECT uid FROM listings WHERE active=1")
+        )
+
+    def test_leida_entera(self):
+        """Lo que falta en una búsqueda leída entera ya no está."""
+        _, bajas = self.corrida(5, range(8), total=8)
+        self.assertEqual(bajas, 2)
+        self.assertEqual(self.activos(), list(range(8)))
+
+    def test_con_errores_o_a_medias_no_se_da_de_baja_nada(self):
+        """Si falló, o se leyó menos del 90 %, nada."""
+        self.assertEqual(self.corrida(5, range(8), total=8, failed=True)[1], 0)
+        self.assertEqual(self.corrida(6, range(5), total=10)[1], 0)
+        self.assertEqual(len(self.activos()), 10)
+
+    def test_casi_entera_se_verifica_y_se_espera_otra_vez(self):
+        """Casi entera: lo que falta se abre (y se baja después)."""
+        p, bajas = self.corrida(5, range(9), total=10)
+        self.assertEqual(bajas, 0)  # (no había una leída entera antes)
+        self.assertEqual(p.to_verify, {"zo:9"})
+        # la siguiente, también casi entera: se da de baja lo que faltó
+        # desde la anterior
+        _, bajas = self.corrida(6, range(9), total=10)
+        self.assertEqual(bajas, 1)
+        self.assertEqual(self.activos(), list(range(9)))
+
+    def test_si_faltan_muchos_de_golpe_se_espera(self):
+        """Más de la mitad que faltan de golpe: se confirma después."""
+        p, bajas = self.corrida(5, range(3), total=3)
+        self.assertEqual(bajas, 0)
+        self.assertIn("lo confirmo en la próxima búsqueda", p.logs[-1])
+        # la vez siguiente siguen faltando: ahora sí
+        _, bajas = self.corrida(6, range(3), total=3)
+        self.assertEqual(bajas, 7)
+
+    def test_avisos_de_busquedas_que_ya_no_se_hacen(self):
+        """Faltaron en dos búsquedas completas seguidas."""
+        self.con.execute("UPDATE listings SET seg='Barrio viejo' WHERE uid IN ('zo:0', 'zo:1')")
+        self.con.execute("INSERT INTO source_runs(source, run, complete) VALUES('zonaprop', 4, 1)")
+        _, bajas = self.corrida(5, range(2, 10), total=8, complete=True)
+        self.assertEqual(bajas, 0)  # (en la corrida 4 se vieron)
+        self.con.execute("INSERT INTO source_runs(source, run, complete) VALUES('zonaprop', 5, 1)")
+        _, bajas = self.corrida(6, range(2, 10), total=8, complete=True)
+        self.assertEqual(bajas, 2)
+        self.assertEqual(self.activos(), list(range(2, 10)))
+
+
+class DolarTest(unittest.TestCase):
+    """El dólar MEP."""
+
+    def test_cotizacion(self):
+        """Se guarda la de venta (y una rara no)."""
+        respuesta = {"venta": 1659.5, "compra": 1640, "fechaActualizacion": "2026-12-20T10:00"}
+        with mock.patch.object(dolar, "read_url", return_value=json.dumps(respuesta).encode()):
+            d = dolar.fetch_dolar()
+        self.assertEqual((d["venta"], d["compra"]), (1659.5, 1640))
+        with (
+            mock.patch.object(dolar, "read_url", return_value=b'{"venta": 3}'),
+            self.assertRaises(ValueError),
+        ):
+            dolar.fetch_dolar()
+
+    def test_sin_internet_queda_la_anterior(self):
+        """Y no se vuelve a pedir antes de 12 horas."""
+        con = base(self)
+        logs = []
+        nueva = {"venta": 1700.0, "at": dbm.now_iso()}
+        with mock.patch.object(dolar, "fetch_dolar", return_value=nueva) as pedir:
+            self.assertEqual(dolar.update_dolar(con, logs.append)["venta"], 1700)
+            dolar.update_dolar(con, logs.append)
+            self.assertEqual(pedir.call_count, 1)
+        self.assertEqual(logs, ["  Dólar MEP: $ 1.700"])
+        dbm.meta_set(con, "dolar", {**nueva, "at": "2026-01-01T00:00:00-03:00"})
+        with mock.patch.object(dolar, "fetch_dolar", side_effect=OSError("sin red")):
+            self.assertEqual(dolar.update_dolar(con, logs.append)["venta"], 1700)
+        self.assertIn("uso el último conocido", logs[-1])
+
+
+class UvaTest(unittest.TestCase):
+    """La UVA y la inflación, para el simulador de crédito."""
+
+    @staticmethod
+    def bcra(valores):
+        """Lo que responde la API del BCRA."""
+        detalle = [{"fecha": f, "valor": v} for f, v in valores]
+        return json.dumps({"results": [{"detalle": detalle}]}).encode()
+
+    def test_del_bcra(self):
+        """La de hoy, cuánto subió en un año y la inflación."""
+        uva = [("2026-12-19", 2000.0), ("2026-06-01", 1800.0), ("2025-12-18", 1600.0)]
+        inflacion = [("2026-11-30", 31.4)]
+        with mock.patch.object(
+            indices, "read_url", side_effect=[self.bcra(uva), self.bcra(inflacion)]
+        ):
+            out = indices.fetch()
+        self.assertEqual(
+            (out["valor"], out["fecha"], out["fuente"]), (2000.0, "2026-12-19", "BCRA")
+        )
+        self.assertEqual(out["anual"], 25.0)
+        self.assertEqual((out["inflacion"], out["inflacion_fecha"]), (31.4, "2026-11-30"))
+
+    def test_si_el_bcra_no_responde(self):
+        """La toma de ArgentinaDatos (sin la inflación)."""
+        hist = [{"fecha": "2026-12-19", "valor": 2000}, {"fecha": "2099-01-01", "valor": 9}]
+        with mock.patch.object(
+            indices,
+            "read_url",
+            side_effect=[OSError("caído"), json.dumps(hist).encode(), OSError()],
+        ):
+            out = indices.fetch()
+        self.assertEqual(
+            (out["valor"], out["fuente"]), (2000.0, "ArgentinaDatos (datos del BCRA)")
+        )
+        self.assertNotIn("inflacion", out)
+
+    def test_una_vez_por_dia(self):
+        """Si falla, queda la última."""
+        con = base(self)
+        with mock.patch.object(indices, "fetch", return_value={"valor": 1, "at": dbm.now_iso()}):
+            self.assertEqual(indices.update(con)["valor"], 1)
+        with mock.patch.object(indices, "fetch", side_effect=AssertionError("no se pide")):
+            self.assertEqual(indices.update(con)["valor"], 1)
+        dbm.meta_set(con, "uva", {"valor": 1, "at": "2026-01-01T00:00:00-03:00"})
+        logs = []
+        with mock.patch.object(indices, "fetch", side_effect=OSError("sin red")):
+            self.assertEqual(indices.update(con, logs.append)["valor"], 1)
+        self.assertIn("uso la última conocida", logs[0])
+
+
+def planilla(filas):
+    """Un .xlsx mínimo con esas filas (texto compartido y en línea)."""
+    shared, xml_rows = [], []
+    for r, cells in filas.items():
+        xs = []
+        for c, v in cells.items():
+            ref = f"{chr(64 + c)}{r}"
+            if isinstance(v, (int, float)):
+                xs.append(f'<c r="{ref}"><v>{v}</v></c>')
+            elif c == 1:
+                shared.append(v)
+                xs.append(f'<c r="{ref}" t="s"><v>{len(shared) - 1}</v></c>')
+            else:
+                xs.append(f'<c r="{ref}" t="inlineStr"><is><t>{v}</t></is></c>')
+        xml_rows.append(f'<row r="{r}">{"".join(xs)}</row>')
+    ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr(
+            "xl/sharedStrings.xml",
+            f"<sst {ns}>" + "".join(f"<si><t>{s}</t></si>" for s in shared) + "</sst>",
+        )
+        z.writestr(
+            "xl/worksheets/sheet1.xml",
+            f"<worksheet {ns}><sheetData>{''.join(xml_rows)}</sheetData></worksheet>",
+        )
+    return out.getvalue()
+
+
+class SeriesTest(unittest.TestCase):
+    """Las series del precio del m² por barrio (de la Ciudad)."""
+
+    def test_lee_la_planilla(self):
+        """Trimestres, provisorios, la Ciudad y cada barrio."""
+        raw = planilla(
+            {
+                1: {1: "Precio promedio del m²"},
+                3: {2: 2025, 4: "2026*"},
+                4: {1: "Barrio", 2: "3er trim.", 3: "4to trim.", 4: "1er trim.*"},
+                5: {1: "Total", 2: 2400.4, 3: 2450.6, 4: 2500},
+                6: {1: "PALERMO", 2: 3100, 3: "///", 4: 3200},
+                7: {1: "Villa Gral. Mitre", 2: 1900, 3: 1950, 4: 2000},
+                8: {1: "Barrio inventado", 2: 1, 3: 2, 4: 3},
+                9: {1: "Fuente: IVC"},
+            }
+        )
+        out = historia.parse_series(raw)
+        self.assertEqual(out["trimestres"], ["2025-3", "2025-4", "2026-1"])
+        self.assertEqual(out["provisorios"], ["2026-1"])
+        self.assertEqual(out["barrios"]["Ciudad"], [2400, 2451, 2500])
+        self.assertEqual(out["barrios"]["Palermo"], [3100, None, 3200])  # "///": sin dato
+        self.assertIn("Villa General Mitre", out["barrios"])
+        self.assertEqual(out["sin_reconocer"], ["Barrio inventado"])
+
+    def test_otra_planilla(self):
+        """Sin años ni trimestres, no se inventa nada."""
+        with self.assertRaises(StopIteration):
+            historia.parse_series(planilla({1: {1: "Otra cosa", 2: "x"}}))
+
+
+if __name__ == "__main__":
+    unittest.main()

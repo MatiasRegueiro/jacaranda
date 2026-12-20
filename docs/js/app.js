@@ -1152,69 +1152,103 @@ const inRange = (v, r, unknown) => {
   return (lo == null || v >= lo) && (hi == null || v <= hi);
 };
 
-function evaluate(x, C, ctx) {
+// Por qué un favorito queda fuera de los filtros, en pocas palabras (lo usa evaluate con why)
+const lower1 = t => (/^\p{Lu}\p{Ll}/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t);  // (las siglas quedan: SUM)
+const unkWhy = label => `No dice ${lower1(label)}`;
+const antigWhy = (x, st) => (enObra(x) ? 'Está en obra' : x.an == null ? unkWhy('la antigüedad') : x.an === 0 ? 'Es a estrenar' : `Antigüedad: ${fmt(x.an)} años`)
+  + ` (filtro: ${rangeTxt(st.antig.min ?? null, st.antig.max ?? null, ' años')})`;
+const dimShown = (dim, v) => (DIMS[dim].fmt ? DIMS[dim].fmt(v) : v);
+const dimWhy = (dim, vals, sel) => `${DIMS[dim].label}: ${vals.length ? vals.filter(v => v !== '-').map(v => dimShown(dim, v)).join(', ') || 'nada' : 'sin dato'}`
+  + ` (filtro: ${listTxt([...sel.req].map(v => dimShown(dim, v)))})`;
+
+// Si cumple los filtros: { score, max, met, miss } (los deseables que tiene y los que no) o null. Con why (una lista),
+// no corta en el primero que no cumple: anota cada uno ("Precio: USD 120.000 (filtro: hasta USD 115.000)"), para decir
+// por qué un favorito queda fuera de los filtros. (Sin why, nada de eso: se evalúa la lista entera en cada cambio.)
+function evaluate(x, C, ctx, why) {
   const st = S.state;
   const price = totalPrice(x), hasPrice = !!(price || (x.pc && x.pc[0]));
-  if (st.noPrice === 'hide' && !hasPrice) return null;
-  if (st.noPrice === 'only' && hasPrice) return null;
-  if (hasPrice && !inRange(price, st.price, st.unknown)) return null;
-  if (st.m2max && (x.m2 == null ? !st.unknown : x.m2 > st.m2max)) return null;
-  if (st.expmax && (x.ex == null ? !st.unknown : x.ex > st.expmax)) return null;
-  if (!inRange(x.sc, st.supc, st.unknown)) return null;
-  if (!inRange(x.st, st.supt, st.unknown)) return null;
+  if (st.noPrice === 'hide' && !hasPrice) { if (!why) return null; why.push('No dice el precio'); }
+  if (st.noPrice === 'only' && hasPrice) { if (!why) return null; why.push('Dice el precio (estás viendo solo los que no)'); }
+  if (hasPrice && !inRange(price, st.price, st.unknown)) {
+    if (!why) return null;
+    why.push(price == null ? unkWhy('el precio total') : `Precio: USD ${fmt(price)} (filtro: ${priceTxt(st)})`);
+  }
+  if (st.m2max && (x.m2 == null ? !st.unknown : x.m2 > st.m2max)) {
+    if (!why) return null;
+    why.push(x.m2 == null ? unkWhy('el precio por m²') : `USD ${fmt(x.m2)} por m² (filtro: hasta ${fmt(st.m2max)})`);
+  }
+  if (st.expmax && (x.ex == null ? !st.unknown : x.ex > st.expmax)) {
+    if (!why) return null;
+    why.push(x.ex == null ? unkWhy('las expensas') : `Expensas: $ ${fmt(x.ex)} (filtro: hasta $ ${fmt(st.expmax)})`);
+  }
+  if (!inRange(x.sc, st.supc, st.unknown)) {
+    if (!why) return null;
+    why.push(x.sc == null ? unkWhy('la superficie cubierta') : `Superficie cubierta: ${fmt(x.sc)} m² (filtro: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')})`);
+  }
+  if (!inRange(x.st, st.supt, st.unknown)) {
+    if (!why) return null;
+    why.push(x.st == null ? unkWhy('la superficie total') : `Superficie total: ${fmt(x.st)} m² (filtro: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')})`);
+  }
   // Años elegidos a mano: solo edificios terminados (0 = a estrenar). Si además se marcó una opción de antigüedad
   // como obligatoria (por ejemplo "En pozo o en construcción"), alcanza con cumplir una de las dos.
   const antigOn = st.antig && [st.antig.min, st.antig.max].some(v => v != null && v !== '');
   const antigOk = !antigOn || (!enObra(x) && inRange(x.an, st.antig, st.unknown));
-  if (!antigOk && !C.dims.an?.req.size) return null;
+  if (!antigOk && !C.dims.an?.req.size) { if (!why) return null; why.push(antigWhy(x, st)); }
   for (const [k, d] of Object.entries(RANGES)) {
     const r = st.rng[k];
     if (!r || (r.min == null && r.max == null)) continue;
     const v = d.get(x);
-    if (v == null) { if (!st.unknown) return null; continue; }
-    if ((r.min != null && v < r.min) || (r.max != null && v > r.max)) return null;
+    if (v == null) { if (!st.unknown) { if (!why) return null; why.push(unkWhy(`los ${lower1(d.label)}`)); } continue; }
+    if ((r.min != null && v < r.min) || (r.max != null && v > r.max)) { if (!why) return null; why.push(`${d.label}: ${v} (filtro: ${rangeTxt(r.min, r.max)})`); }
   }
   if (st.near) {
-    if (!hasSpot(x)) return null;
-    x._d = distM(st.near.lat, st.near.lng, x.la, x.lo);
-    if (x._d > st.near.r) return null;
+    if (!hasSpot(x)) { if (!why) return null; why.push('No tiene la ubicación en el mapa'); } else {
+      x._d = distM(st.near.lat, st.near.lng, x.la, x.lo);
+      if (x._d > st.near.r) { if (!why) return null; why.push(`Queda a ${fmtDist(x._d)} de ${st.near.label} (filtro: ${fmtDist(st.near.r)})`); }
+    }
   }
-  if (ctx.pubCut && (x.pu || x.fs) < ctx.pubCut) return null;
-  if (st.onlyNew && !isNewFor(x)) return null;
-  if (st.onlyDrop && !x.dr) return null;
-  if (st.onlyDeal && !isDeal(x)) return null;
-  if (st.hideOdd && x._q.length) return null;
-  if (st.sold === 'hide' && x.ev) return null;
-  if (st.sold === 'only' && !x.ev) return null;
-  if (st.avoidFlood && isFlood(x)) return null;
-  if (st.maxNoise && dayEq(x) >= st.maxNoise) return null;
-  if (st.noBoliche && nearBoliche(x)) return null;
-  if (st.maxCrime && x.dl && x.dl[1] >= st.maxCrime) return null;
-  if (S.searchIds && !S.searchIds.has(x.id)) return null;
-  if (ctx.bounds && (!hasSpot(x) || !ctx.bounds.contains([x.la, x.lo]))) return null;
+  if (ctx.pubCut && (x.pu || x.fs) < ctx.pubCut) { if (!why) return null; why.push(`Se publicó antes (filtro: ${pubTxt(st)})`); }
+  if (st.onlyNew && !isNewFor(x)) { if (!why) return null; why.push('No es nuevo'); }
+  if (st.onlyDrop && !x.dr) { if (!why) return null; why.push('No bajó de precio'); }
+  if (st.onlyDeal && !isDeal(x)) { if (!why) return null; why.push('No es más barato que los parecidos'); }
+  if (st.hideOdd && x._q.length) { if (!why) return null; why.push('Tiene datos para revisar'); }
+  if (st.sold === 'hide' && x.ev) { if (!why) return null; why.push(`Figura como ${x.ev.toLowerCase()}`); }
+  if (st.sold === 'only' && !x.ev) { if (!why) return null; why.push('No está reservado ni vendido'); }
+  if (st.avoidFlood && isFlood(x)) { if (!why) return null; why.push('Está en una zona inundable'); }
+  if (st.maxNoise && dayEq(x) >= st.maxNoise) { if (!why) return null; why.push(`Ruido de día: ${dayEq(x)} dBA (filtro: menos de ${st.maxNoise})`); }
+  if (st.noBoliche && nearBoliche(x)) { if (!why) return null; why.push('Tiene un boliche cerca'); }
+  if (st.maxCrime && x.dl && x.dl[1] >= st.maxCrime) {
+    if (!why) return null;
+    why.push(`Robos y hurtos (filtro: ${lower1(CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1] || 'menos')})`);
+  }
+  if (S.searchIds && !S.searchIds.has(x.id)) { if (!why) return null; why.push(`No dice “${st.q}”`); }
+  if (ctx.bounds && (!hasSpot(x) || !ctx.bounds.contains([x.la, x.lo]))) { if (!why) return null; why.push('No se ve en el mapa'); }
   const mk = markFor(x);
-  if (st.hideDiscarded && mk.discard && st.marks !== 'discard') return null;
-  if (st.marks === 'visited' && !mk.visited) return null;
-  if (st.marks === 'contacted' && !mk.contacted) return null;
-  if (st.marks === 'note' && !mk.note) return null;
-  if (st.marks === 'discard' && !mk.discard) return null;
+  if (st.hideDiscarded && mk.discard && st.marks !== 'discard') { if (!why) return null; why.push('Lo descartaste'); }
+  if (st.marks === 'visited' && !mk.visited) { if (!why) return null; why.push('No lo visitaste'); }
+  if (st.marks === 'contacted' && !mk.contacted) { if (!why) return null; why.push('No lo contactaste'); }
+  if (st.marks === 'note' && !mk.note) { if (!why) return null; why.push('No tiene nota'); }
+  if (st.marks === 'discard' && !mk.discard) { if (!why) return null; why.push('No lo descartaste'); }
 
   let score = 0, max = 0;
   const met = [], miss = [];
   // Barrios, zonas y comunas marcados se suman entre sí (Palermo o Barrio Norte), no se cruzan
-  const locReq = [], locDes = [];
+  const locReq = [], locDes = [], locWhy = why ? [] : null;
   for (const [dim, sel] of Object.entries(C.dims)) {
     const raw = DIMS[dim].get(x);
     const vals = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
     const isLoc = DIMS[dim].group === 'barrios';
     if (sel.req.size) {
       const ok = vals.length ? vals.some(v => sel.req.has(v)) : null;
-      if (isLoc) locReq.push(ok);
-      else if (dim === 'an' && antigOn) { if (!ok && !antigOk) return null; }
-      else if (ok === null) { if (!st.unknown) return null; }
-      else if (!ok) return null;
+      if (isLoc) { locReq.push(ok); if (why && !ok) locWhy.push(dimWhy(dim, vals, sel)); }
+      else if (dim === 'an' && antigOn) { if (!ok && !antigOk) { if (!why) return null; why.push(antigWhy(x, st)); } }
+      else if (ok === null) { if (!st.unknown) { if (!why) return null; why.push(dimWhy(dim, vals, sel)); } }
+      else if (!ok) { if (!why) return null; why.push(dimWhy(dim, vals, sel)); }
     }
-    if (sel.exc.size && vals.length && (DIMS[dim].excAny ? vals.some(v => sel.exc.has(v)) : vals.every(v => sel.exc.has(v)))) return null;
+    if (sel.exc.size && vals.length && (DIMS[dim].excAny ? vals.some(v => sel.exc.has(v)) : vals.every(v => sel.exc.has(v)))) {
+      if (!why) return null;
+      why.push(`${DIMS[dim].label}: ${listTxt(vals.filter(v => sel.exc.has(v)).map(v => dimShown(dim, v)))} (lo sacaste)`);
+    }
     if (sel.des.size) {
       const ok = vals.some(v => sel.des.has(v));
       if (isLoc) locDes.push(ok);
@@ -1223,13 +1257,16 @@ function evaluate(x, C, ctx) {
   }
   // Un lugar deseable no saca a nadie: si hay obligatorios, también se suman los suyos (Palermo obligatorio y Barrio
   // Norte deseable muestra los de los dos; los de Barrio Norte, más arriba)
-  if (locReq.length && !locReq.includes(true) && !locDes.includes(true) && !(st.unknown && locReq.every(v => v === null))) return null;
+  if (locReq.length && !locReq.includes(true) && !locDes.includes(true) && !(st.unknown && locReq.every(v => v === null))) {
+    if (!why) return null;
+    why.push(...locWhy);
+  }
   if (locDes.length) { max++; if (locDes.includes(true)) score++; }
   for (const [key, s] of C.feats) {
     const v = x.f[key];
     const has = v === 1 || (st.useDesc && v === 2);
-    if (s === 2 && !has) return null;
-    if (s === -1 && has) return null;
+    if (s === 2 && !has) { if (!why) return null; why.push(`${v === -1 ? 'No tiene' : 'No dice que tenga'} ${lower1(featLabel(key))}`); }
+    if (s === -1 && has) { if (!why) return null; why.push(`Tiene ${lower1(featLabel(key))} (lo sacaste)`); }
     if (s === 1) { max++; if (has) { score++; met.push(key); } else miss.push(key); }
   }
   return { score, max, met, miss };
@@ -1247,9 +1284,10 @@ function refresh(keepScroll = false) {
   S.evals = new Map();
   for (const x of S.items) {
     const ev = evaluate(x, C, ctx);
-    if (S.favView) {  // solo favoritos, sin filtros: los que no cumplen los filtros igual aparecen (con un aviso)
+    if (S.favView) {  // solo favoritos, sin filtros: los que no cumplen los filtros igual aparecen (con por qué)
       if (!markFor(x).fav) continue;
-      out.push(x); S.evals.set(x.id, ev || { score: 0, max: 0, met: [], miss: [], off: true });
+      let why;
+      out.push(x); S.evals.set(x.id, ev || { ...evaluate(x, C, ctx, (why = [])), off: true, why });
     } else if (ev) { out.push(x); S.evals.set(x.id, ev); }
   }
   if (S.favView) {
@@ -1484,7 +1522,10 @@ function card(x) {
   if (x.dr) flags.push(`<span class="flag drop">Bajó ${String(x.dr).replace('.', ',')}%</span>`);
   if (x._q.length) flags.push(`<span class="flag odd" title="${esc(x._q.join('\n'))}">Revisar datos</span>`);
   if (x.gn) flags.push(`<span class="flag gone" title="Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron">Ya no está publicado</span>`);
-  else if (ev.off) flags.push('<span class="flag off" title="Está en tus favoritos pero no cumple los filtros que tenés puestos">Fuera de tus filtros</span>');
+  else if (ev.off) {
+    const why = ev.why?.length ? `No cumple ${ev.why.length === 1 ? 'este filtro' : 'estos filtros'}:\n• ${ev.why.join('\n• ')}` : 'Está en tus favoritos pero no cumple los filtros que tenés puestos';
+    flags.push(`<button class="flag off" data-why title="${esc(why)}" aria-label="Fuera de tus filtros. ${esc(why)}">Fuera de tus filtros</button>`);
+  }
   let feats;
   if (ev.max) {
     feats = ev.met.map(k => `<span class="ok${x.f[k] === 2 ? ' desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('')
@@ -2645,6 +2686,7 @@ function wireUI() {
       ph.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i));
       return;
     }
+    if (e.target.closest('[data-why]')) { toast(e.target.closest('[data-why]').title, 9000); return; }  // (en el celular no hay mouse)
     if (e.target.closest('[data-cmp]')) { toggleCompare(x.id); return; }
     if (e.target.closest('[data-unseen]')) { setSeen(x, false); toast('Marcado como no visto'); return; }
     const mb = e.target.closest('[data-mark]');

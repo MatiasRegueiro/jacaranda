@@ -128,3 +128,17 @@ test("cada persona tiene su perfil (el de su nombre si no se elige otro)", async
   assert.equal((await abrirAcceso(acceso, "matias", "una frase bastante larga")).usuario.perfil, "matias");
   assert.equal((await abrirAcceso(acceso, "Cami", "otra frase bastante larga")).usuario.perfil, "camila");
 });
+
+test("la sesión guardada en esta compu no deja ver el token", async () => {
+  const { abrirSesion, cifrarSesion } = await import("../docs/js/sesion.js");
+  const clave = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  const sesion = { token: "github_pat_ESTO_NO_SE_VE", nombre: "Matías", clave: "matias", perfil: "matias", repoDatos: "a/b", repoSitio: "a/c" };
+  const guardada = await cifrarSesion(clave, sesion);
+  assert.equal(guardada.v, 2);
+  assert.doesNotMatch(JSON.stringify(guardada), /github_pat|Matías/);
+  assert.deepEqual(await abrirSesion(clave, guardada), sesion);
+  // con otra clave, o tocada, no se abre
+  const otra = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  assert.equal(await abrirSesion(otra, guardada), null);
+  assert.equal(await abrirSesion(clave, { ...guardada, c: guardada.c.replace(/^./, (c) => (c === "A" ? "B" : "A")) }), null);
+});

@@ -17,7 +17,7 @@ const Jacaranda = {
 window.Jacaranda = Jacaranda;
 
 function entrar(sesion) {
-  guardarSesion(sesion);
+  guardarSesion(sesion).catch(() => {}); // (si no se puede guardar, se vuelve a entrar la próxima vez)
   const github = new GitHub(sesion.token);
   const datos = new Datos({ github, repoDatos: sesion.repoDatos });
   Object.assign(Jacaranda, {
@@ -26,9 +26,9 @@ function entrar(sesion) {
     cuenta: new Cuenta({ sesion, github, datos }),
   });
   // Si quien administra cambia el token, se sigue con el nuevo sin volver a entrar.
-  addEventListener("jacaranda:token", (e) => {
+  addEventListener("jacaranda:token", async (e) => {
     sesion.token = e.detail;
-    guardarSesion(sesion);
+    await guardarSesion(sesion).catch(() => {});
     location.reload();
   });
   // Un error al guardar (por ejemplo, el token venció) se avisa una vez.
@@ -71,7 +71,7 @@ async function iniciar() {
     mostrarConfiguracion(entrar);
     return;
   }
-  const sesion = leerSesion();
+  const sesion = await leerSesion();
   if (sesion) {
     // Si a la persona la borraron, se le cierra la sesión.
     if (usuariosDe(acceso).some((u) => u.clave === sesion.clave)) {

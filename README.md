@@ -171,7 +171,9 @@ token. Las demás solo pueden cambiar su contraseña.
   pasan, no los puede leer. «Desconectar» borra todo eso.
 - El token se guarda cifrado con cada contraseña; las contraseñas no se
   guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
-  pero no los datos.
+  pero no los datos. En cada compu, la sesión (con el token) queda cifrada con
+  AES-GCM, con una clave que el navegador guarda aparte y no deja exportar
+  (`docs/js/sesion.js`): el token no queda a la vista en el disco.
 - La página no carga código de otros sitios (fuentes y Leaflet incluidos en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
   GitHub y con los buscadores de direcciones de la Ciudad, de la Nación y de
@@ -195,14 +197,18 @@ npm ci && npm run lint && npm test
 
 El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica) y
+emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
+búsqueda sin navegador —bajas, dólar, UVA, series de precios— y seguridad) y
 usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/avisos.json`), un emprendimiento de Zonaprop con sus unidades
 (`tests/datos/emprendimiento.json`), filas de cada archivo del entorno
 (`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
 inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
-interfaz, el cifrado y los datos) y de los extractores de los portales, en
-`tests/*.test.js`.
+interfaz y las calculadoras, el cifrado, el cliente de GitHub y los datos, la
+cuenta de Zonaprop) y de los extractores de los portales, en
+`tests/*.test.js`. Para ver qué partes cubren:
+`python -m coverage run -m unittest discover -s tests && python -m coverage report`
+y `node --test --experimental-test-coverage tests/*.test.js`.
 
 El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
 Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver
