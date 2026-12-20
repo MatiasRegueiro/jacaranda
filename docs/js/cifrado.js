@@ -266,3 +266,29 @@ export function perfilDe(usuario) {
 export function nombreVisible(usuario) {
   return limpiar(usuario?.nombre) || usuario?.clave || "";
 }
+
+// ---------------------------------------------------------------------------
+// El email y la contraseña de Zonaprop, para la PC de casa
+//
+// La PC arma un par de claves (jacaranda/cuenta.js) y publica la pública. La página cifra con ella: una clave
+// AES-GCM al azar cifra los datos, y la clave pública (RSA-OAEP, SHA-256) cifra esa clave. Solo la PC, que tiene la
+// privada, puede abrirlo; GitHub, por donde pasa, no.
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Revisa el email y la contraseña de Zonaprop antes de mandarlos. */
+export function validarCuentaZonaprop(email, contrasenia) {
+  if (!EMAIL.test(String(email || "").trim()) || String(email).length > 200) throw new ErrorDeAcceso("Revisá el email.");
+  if (!contrasenia || String(contrasenia).length > LARGO_MAXIMO_CONTRASENIA) throw new ErrorDeAcceso("Falta la contraseña.");
+}
+
+/** datos (un objeto) cifrados con la clave pública de la PC (JWK): un texto para mandarle por GitHub. */
+export async function cifrarParaLaPC(clavePublica, datos) {
+  const publica = await crypto.subtle.importKey("jwk", clavePublica, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  const aes = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, aes, codificador.encode(JSON.stringify(datos)));
+  const k = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, publica, await crypto.subtle.exportKey("raw", aes));
+  const sobre = { v: 1, k: aBase64(new Uint8Array(k)), iv: aBase64(iv), c: aBase64(new Uint8Array(c)) };
+  return aBase64(codificador.encode(JSON.stringify(sobre)));
+}

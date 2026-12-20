@@ -23,6 +23,11 @@ export default [
     },
   },
   {
+    // lo que corre en Chrome, en la PC de la búsqueda (lo carga jacaranda/*.py)
+    files: ["jacaranda/cuenta.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.browser },
+  },
+  {
     files: ["tests/**/*.js", "eslint.config.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
   },

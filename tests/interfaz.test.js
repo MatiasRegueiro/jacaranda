@@ -43,14 +43,14 @@ function conZonaprop({ marcas = {}, aplicados = null, favoritos, estado = "ok", 
     marks: structuredClone(marcas),
     zp: aplicados && { aplicados, leidos: "2026-12-19T09:00:00" },
     byUid: new Map(deptos.flatMap((x) => x.u.map((u) => [u, x]))),
-    meta: { zonaprop: { estado, perfil, leidos, favoritos: favoritos.map((uid) => (typeof uid === "string" ? { uid, tipo: "PROPERTY" } : uid)) } },
+    meta: { zonaprop: { clave: null, cuentas: { [perfil]: { estado, leidos, favoritos: favoritos.map((uid) => (typeof uid === "string" ? { uid, tipo: "PROPERTY" } : uid)) } } } },
   };
   const guardado = [], avisos = [];
   const J = () => ({
     marcar: (perfil, uid, cambios) => ({ ...S.marks[uid], ...cambios }),
     guardarZonaprop: (perfil, info) => guardado.push([perfil, info]),
   });
-  const f = cargar(["syncZonaprop", "markFor"], {
+  const f = cargar(["syncZonaprop", "markFor", "zpAccount"], {
     S, J, toast: (t) => avisos.push(t), setTimeout: (fn) => fn(), zpExpired: () => avisos.push("vencida"),
   });
   const favs = () => Object.entries(S.marks).filter(([, m]) => m.fav).map(([u]) => u).sort();
@@ -101,9 +101,21 @@ test("sin una lectura buena, de otro perfil o ya aplicada, no cambia nada", () =
     assert.equal(z.guardado.length, 0);
   }
   const ya = conZonaprop({ aplicados: ["zo:1"], favoritos: [] });
-  ya.S.zp.leidos = ya.S.meta.zonaprop.leidos;
+  ya.S.zp.leidos = ya.S.meta.zonaprop.cuentas["Matías"].leidos;
   ya.f.syncZonaprop();
   assert.equal(ya.guardado.length, 0);
+});
+
+test("cada perfil, con su cuenta (y la de antes, que era una sola)", () => {
+  const { zpAccount } = cargar(["zpAccount"], {
+    S: { profile: "Camila", meta: { zonaprop: { cuentas: { Matías: { estado: "ok" }, Camila: { estado: "sin-sesion" } } } } },
+  });
+  assert.equal(zpAccount().estado, "sin-sesion");
+  assert.equal(zpAccount("Matías").estado, "ok");
+  assert.equal(zpAccount("Ana"), null);
+  const antes = cargar(["zpAccount"], { S: { profile: "Matías", meta: { zonaprop: { estado: "ok", perfil: "Matías" } } } });
+  assert.equal(antes.zpAccount().estado, "ok");
+  assert.equal(antes.zpAccount("Camila"), null);
 });
 
 test("si la sesión venció, se avisa (a quien recibe los favoritos)", () => {
@@ -116,9 +128,11 @@ test("si la sesión venció, se avisa (a quien recibe los favoritos)", () => {
 });
 
 // El progreso de lo que se le pidió a la PC (zonaprop.yml), según los pasos de la corrida
-function progreso(run, accion = "entrar") {
-  const S = { zpRun: run, zpWatch: run.id, zpWatchAccion: accion, running: false };
-  const f = cargar(["esc", "ZP_ACT", "zpAccion", "clock", "since", "zpPhase", "zpRunHTML"], { S });
+function progreso(run, accion = "entrar", cuenta = null) {
+  const S = { zpRun: run, zpWatch: run.id, zpWatchAccion: accion, running: false, profile: "Matías", meta: { zonaprop: { cuentas: { Matías: cuenta } } } };
+  const f = cargar(["esc", "ZP_ACT", "zpAccion", "clock", "since", "zpPhase", "zpRunHTML", "zpAccount", "zpTried", "zpWhen"], {
+    S, daysText: () => "hoy",
+  });
   const html = f.zpRunHTML();
   const pasos = [...html.matchAll(/<li class="([a-z]*)">/g)].map((m) => m[1] || "-");
   const texto = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -159,9 +173,29 @@ test("si falla, se marca el paso y se dice qué hacer", () => {
   assert.deepEqual(p.pasos, ["done", "done", "bad"]);
   assert.match(p.texto, /no se pudieron publicar/);
 
-  p = progreso({ id: 1, estado: "completed", resultado: "failure", nombre: "Zonaprop: cerrar la sesión", url: "https://github.com/x/y/actions/runs/1", pasos: [] }, "salir");
+  p = progreso({ id: 1, estado: "completed", resultado: "failure", nombre: "Zonaprop: desconectar la cuenta (Matías)", url: "https://github.com/x/y/actions/runs/1", pasos: [] }, "salir");
   assert.deepEqual(p.pasos, ["bad", "-", "-"]);
   assert.match(p.html, /href="https:\/\/github.com\/x\/y\/actions\/runs\/1"/);
+
+  // con email y contraseña: lo que dijo Zonaprop (de la cuenta, ya publicada) o qué revisar
+  const fallo = { id: 1, estado: "completed", resultado: "failure", nombre: "Zonaprop: conectar con email y contraseña (Matías)", pasos: PASOS({ estado: "completed", resultado: "failure" }, { estado: "completed", resultado: "success" }) };
+  p = progreso(fallo, "leer", { estado: "desconectada", intento: { fecha: "2026-12-20T10:00:00", resultado: "rechazada", error: "Datos incorrectos" } });
+  assert.deepEqual(p.pasos, ["done", "bad", "-"]);
+  assert.match(p.texto, /Zonaprop no aceptó ese email y esa contraseña \(“Datos incorrectos”\)/);
+  p = progreso(fallo, "leer");
+  assert.match(p.texto, /No se pudo entrar con ese email y esa contraseña: revisalos/);
+});
+
+test("qué se pidió, por el nombre de la corrida", () => {
+  const { zpAccion } = cargar(["zpAccion"], { S: {} });
+  const de = (nombre) => zpAccion({ nombre });
+  assert.equal(de("Zonaprop: entrar a la cuenta (Matías)"), "entrar");
+  assert.equal(de("Zonaprop: conectar con email y contraseña (Camila)"), "guardar");
+  assert.equal(de("Zonaprop: desconectar la cuenta (Matías)"), "salir");
+  assert.equal(de("Zonaprop: cerrar la sesión"), "salir");  // (como se llamaba antes)
+  assert.equal(de("Zonaprop: preparar la clave"), "clave");
+  assert.equal(de("Zonaprop: leer los favoritos (Matías)"), "leer");
+  assert.equal(zpAccion({ nombre: "" }), "leer");
 });
 
 test("una corrida terminada que no se pidió desde acá no se muestra", () => {
@@ -261,7 +295,7 @@ function leerZip(bytes, crc32) {
   return out;
 }
 
-const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook",
+const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook", "wrapLines",
   "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
   "exportAntig", "exportVs", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
   "exportKitchen", "exportStatus"];
@@ -326,6 +360,35 @@ test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezad
   assert.match(zip["xl/worksheets/_rels/sheet1.xml.rels"], /Target="https:\/\/www\.zonaprop\.com\.ar\/propiedades\/-1\.html" TargetMode="External"/);
   assert.match(zip["xl/styles.xml"], /formatCode="&quot;USD &quot;#,##0"/);
   assert.match(zip["xl/worksheets/sheet2.xml"], /Favoritos de Matías/);
+  // cada fila con su alto (Excel no lo calcula si viene puesto), y el título y las páginas al imprimir
+  assert.match(hoja, /<row r="3" ht="\d+" customHeight="1">/);
+  assert.match(hoja, /<oddHeader>&amp;L&amp;&quot;Calibri,Bold&quot;&amp;11Favoritos de Matías/);
+  assert.match(hoja, /<oddFooter>&amp;C&amp;&quot;Calibri&quot;&amp;9Página &amp;P de &amp;N<\/oddFooter>/);
+});
+
+test("la planilla: todo centrado, y cada columna tan ancha como su texto", () => {
+  const { xs, f } = planilla();
+  xs[0].a = "La Rioja 167/69 9°A, entre Alsina e Hipólito Yrigoyen";
+  const zip = leerZip(f.favoritesXlsx(xs), cargar(["CRC_TABLE", "crc32"]).crc32);
+  const hoja = zip["xl/worksheets/sheet1.xml"];
+  const anchos = [...hoja.matchAll(/<col min="(\d+)" max="\d+" width="(\d+)"/g)].map((m) => +m[2]);
+  assert.equal(anchos[0], 9);  // Aviso
+  assert.ok(anchos[1] > 26 && anchos[1] <= 52, `Dirección: ${anchos[1]}`);
+  // en la primera hoja no hay nada alineado a la izquierda (la segunda sí, con sangría)
+  const estilos = [...zip["xl/styles.xml"].matchAll(/<xf numFmtId[^>]*>(<alignment[^>]*\/>)<\/xf>/g)].map((m) => m[1]);
+  const usados = new Set([...hoja.matchAll(/ s="(\d+)"/g)].map((m) => +m[1]));
+  for (const i of usados) assert.match(estilos[i], /horizontal="center"/);
+  assert.ok(estilos.some((e) => /horizontal="left" vertical="center" indent="1"/.test(e)));
+});
+
+test("cuántas líneas ocupa un texto en una columna", () => {
+  const { wrapLines } = cargar(["wrapLines"]);
+  assert.equal(wrapLines("Palermo", 22), 1);
+  // (mejor de más que de menos: una línea que no entra en el alto no se ve)
+  assert.equal(wrapLines("Pileta, Parrilla, SUM, Gimnasio, Solárium, Quincho, Sauna, spa o hidromasaje", 36), 3);
+  assert.equal(wrapLines("una\ndos", 40), 2);
+  assert.equal(wrapLines("Supercalifragilísticoespialidoso", 10), 4);  // una palabra larga se corta
+  assert.equal(wrapLines("", 10), 1);
 });
 
 test("nombres de hoja y de columnas como los pide Excel", () => {

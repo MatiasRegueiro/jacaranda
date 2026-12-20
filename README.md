@@ -15,12 +15,11 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                                    ▼
                      repositorio privado «jacaranda-datos»
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
-                       ├─ datos/ajustes.json      rango de precios, hora de la búsqueda automática
-                       │                          y a qué perfil van los favoritos de Zonaprop
+                       ├─ datos/ajustes.json      rango de precios y hora de la búsqueda automática
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
                        └─ GitHub Actions          la búsqueda (buscar.yml); cada 15 min, si toca
-                                                  la automática (programa.yml); tu cuenta de Zonaprop
-                                                  (zonaprop.yml); GitHub se las pasa a…
+                                                  la automática (programa.yml); las cuentas de
+                                                  Zonaprop (zonaprop.yml); GitHub se las pasa a…
                                    │
                                    ▼
                      la PC de casa (runner de GitHub): abre Chrome, recorre los portales,
@@ -37,10 +36,13 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   base en GitHub (Releases → «estado»).
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
-- **Tus favoritos de Zonaprop**: la PC entra a tu cuenta de Zonaprop con un
-  Chrome aparte (escribís la contraseña en esa ventana, en la PC; Jacarandá no
-  la ve ni la guarda) y en cada búsqueda pasa tus favoritos a tu perfil: los
-  nuevos se marcan y los que sacás allá se sacan acá (`jacaranda/zonaprop.py`).
+- **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
+  en cada búsqueda la PC pasa sus favoritos a ese perfil: los nuevos se marcan
+  y los que sacás allá se sacan acá (`jacaranda/zonaprop.py`). El email y la
+  contraseña se cifran en el navegador con la clave pública de la PC y la PC
+  los guarda en el Administrador de credenciales de Windows, para volver a
+  entrar sola cuando vence la sesión (también se puede entrar a mano, en un
+  Chrome que se abre en la PC).
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
   `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
   (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM).
@@ -160,9 +162,13 @@ token. Las demás solo pueden cambiar su contraseña.
 - Las búsquedas solo se pueden lanzar a mano o a la hora programada (nunca
   desde pedidos de cambios de otras personas), en un repositorio privado, y
   las opciones llegan como variables, no como código.
-- La sesión de Zonaprop queda solo en la PC de casa (en un perfil de Chrome
-  aparte, que no va en la copia de la base); la contraseña la escribe la
-  persona en esa ventana y no pasa por Jacarandá. «Desconectar» la borra.
+- Las cuentas de Zonaprop quedan solo en la PC de casa: cada una con su perfil
+  de Chrome (que no va en la copia de la base) y, si se guardaron, su email y
+  su contraseña en el Administrador de credenciales de Windows («Jacarandá/
+  Zonaprop/…», cifrados con la cuenta de Windows). Viajan desde la página
+  cifrados con la clave pública de la PC (RSA-OAEP + AES-GCM; la privada está
+  en la PC, también en el Administrador de credenciales): GitHub, por donde
+  pasan, no los puede leer. «Desconectar» borra todo eso.
 - El token se guarda cifrado con cada contraseña; las contraseñas no se
   guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
   pero no los datos.

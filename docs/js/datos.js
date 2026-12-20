@@ -5,12 +5,12 @@
 //   rama «progreso»    el avance de la búsqueda en curso
 //   rama main          datos/perfiles/*.json (filtros y marcas de cada
 //                      perfil, los escribe la página) y datos/ajustes.json
-//                      (rango de precios, hora de la búsqueda automática y
-//                      a qué perfil van los favoritos de Zonaprop)
+//                      (rango de precios y hora de la búsqueda automática)
 //
 // La lista y las fichas se guardan en esta compu por su sha: solo se baja
 // lo que cambió desde la última vez.
 
+import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
 import { claveDeArchivo } from "./texto.js";
 import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "./github.js";
@@ -497,24 +497,33 @@ export class Datos {
   }
 
   /**
-   * La cuenta de Zonaprop en la PC de la búsqueda (flujo zonaprop.yml): "entrar" abre Chrome en la PC para que la
-   * persona entre a su cuenta, "leer" lee los favoritos ya, "salir" cierra esa sesión. perfil: a quién se pasan los
-   * favoritos (queda en los ajustes; null para no cambiarlo). Devuelve el número de corrida, si GitHub lo informa.
+   * La cuenta de Zonaprop de un perfil, en la PC de la búsqueda (flujo zonaprop.yml): "entrar" abre Chrome en la PC
+   * para que la persona entre a mano, "leer" lee los favoritos ya, "salir" desconecta la cuenta (y borra lo
+   * guardado), "clave" le pide a la PC que prepare su clave. Devuelve el número de corrida, si GitHub lo informa.
    */
-  async zonaprop(accion, perfil = null) {
-    if (!["entrar", "leer", "salir"].includes(accion)) throw new ErrorDeGitHub("Acción desconocida.");
-    if (perfil) {
-      const { contenido, sha } = await this.#ajustes();
-      if (contenido?.zonaprop?.perfil !== perfil) {
-        await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, zonaprop: { perfil } }, sha, `Favoritos de Zonaprop para ${perfil}`);
-      }
-    }
-    return this.#gh.lanzar(this.#repo, { accion }, FLUJO_ZONAPROP);
+  async zonaprop(accion, perfil = "") {
+    if (!["entrar", "leer", "salir", "clave"].includes(accion)) throw new ErrorDeGitHub("Acción desconocida.");
+    return this.#gh.lanzar(this.#repo, { accion, perfil: String(perfil || "") }, FLUJO_ZONAPROP);
   }
 
-  /** La última corrida de la cuenta de Zonaprop lanzada desde la página (o null), con sus pasos si no terminó. */
-  async corridaZonaprop({ pasos = false } = {}) {
-    const run = (await this.#gh.corridas(this.#repo, 3, FLUJO_ZONAPROP)).find((x) => x.evento === "workflow_dispatch");
+  /**
+   * Conecta la cuenta de Zonaprop de un perfil con su email y su contraseña: van cifrados con la clave pública de la
+   * PC (clavePublica, de meta.json), que entra con ellos y los guarda en Windows (ver cifrado.js).
+   */
+  async conectarZonaprop(perfil, email, contrasenia, clavePublica) {
+    validarCuentaZonaprop(email, contrasenia);
+    if (!clavePublica) throw new ErrorDeGitHub("La PC de casa todavía no preparó su clave.");
+    const cuenta = await cifrarParaLaPC(clavePublica, { perfil, email: String(email).trim(), password: contrasenia, t: Date.now() });
+    return this.#gh.lanzar(this.#repo, { accion: "guardar", perfil, cuenta }, FLUJO_ZONAPROP);
+  }
+
+  /**
+   * La última corrida de Zonaprop lanzada desde la página para ese perfil (o sin perfil), o null; con sus pasos si se
+   * piden.
+   */
+  async corridaZonaprop({ pasos = false, perfil = "" } = {}) {
+    const deEse = (x) => !perfil || x.nombre.endsWith(`(${perfil})`) || !x.nombre.endsWith(")");
+    const run = (await this.#gh.corridas(this.#repo, 6, FLUJO_ZONAPROP)).find((x) => x.evento === "workflow_dispatch" && deEse(x));
     if (!run) return null;
     return pasos ? { ...run, pasos: await this.#gh.pasos(this.#repo, run.id) } : run;
   }

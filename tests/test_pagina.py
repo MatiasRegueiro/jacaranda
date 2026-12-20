@@ -205,12 +205,13 @@ class PublicarTest(unittest.TestCase):
         carpeta = Path(tempfile.mkdtemp())
         db = carpeta / "buscador.db"
         con = base(sqlite3.connect(db))
-        zonaprop.save(con, {"status": "ok", "items": [{"id": "59428722", "kind": "PROPERTY"}]})
+        zonaprop.save(
+            con, "Ana", {"status": "ok", "items": [{"id": "59428722", "kind": "PROPERTY"}]}
+        )
         con.close()
         with (
             mock.patch.object(dbm, "DB_PATH", db),
             mock.patch.object(geo, "GEO_DIR", carpeta / "geo"),
-            mock.patch.object(zonaprop, "settings", return_value={"zonaprop": {"perfil": "Ana"}}),
             mock.patch.object(zonaprop, "connected", return_value=True),
         ):
             out = publicar.publish(carpeta / "pub", lambda *_: None)
@@ -226,8 +227,8 @@ class PublicarTest(unittest.TestCase):
             palabras = json.loads(gzip.decompress((out / "buscar.json.gz").read_bytes()))
             self.assertIn("balvanera", palabras["palabras"]["me:MLA1847954027"])
             meta = json.loads((out / "meta.json").read_text())
-            self.assertEqual(meta["zonaprop"]["perfil"], "Ana")
-            self.assertEqual(meta["zonaprop"]["favoritos"][0]["uid"], "zo:59428722")
+            cuenta = meta["zonaprop"]["cuentas"]["Ana"]
+            self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
             # solo meta.json: lo mismo, sin lo demás
             solo = publicar.publish_meta(carpeta / "meta")
             self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])

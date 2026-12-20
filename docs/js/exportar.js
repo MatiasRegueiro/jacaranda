@@ -34,56 +34,57 @@ const exportKitchen = x => [yesF(x.f.cocina_separada) && 'Separada', yesF(x.f.ho
 const exportStatus = x => (x.gn ? 'Ya no está publicado' : x.ev || 'Disponible');
 
 // [grupo, color, columnas]. Cada columna: h (título), w (ancho), v (valor), y opcionales: fmt (número: usd, ars,
-// num), link, left (alineado a la izquierda), wrap, keep (va aunque no tenga datos).
+// num), link, b (en negrita), max (el ancho hasta el que se agranda si el texto es largo; si no, 40), keep (va aunque
+// no tenga datos). Todo va centrado; lo que no entra en el ancho máximo sigue en otra línea.
 const EXPORT_GROUPS = [
   ['IDENTIFICACIÓN', '6366F1', [
     { h: 'Aviso', w: 9, v: () => '🔗 Ver', link: x => listingUrl(x.s[0]?.[1]), keep: true },
-    { h: 'Dirección', w: 30, v: x => tidy(x.a) || null, left: true, keep: true },
+    { h: 'Dirección', w: 26, max: 52, v: x => tidy(x.a) || null, keep: true },
   ]],
   ['FINANCIERO', '059669', [
-    { h: 'Precio (USD)', w: 13, v: x => totalPrice(x), fmt: 'usd', keep: true },
+    { h: 'Precio (USD)', w: 14, v: x => totalPrice(x), fmt: 'usd', b: true, keep: true },
     { h: 'Expensas ($)', w: 13, v: x => x.ex, fmt: 'ars' },
     { h: 'USD por m²', w: 11, v: x => x.m2, fmt: 'num' },
     { h: 'Vs. parecidos', w: 18, v: exportVs },
-    { h: 'Bajó de precio', w: 22, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null) },
-    { h: 'Forma de pago', w: 28, v: exportPay, left: true },
+    { h: 'Bajó de precio', w: 24, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null) },
+    { h: 'Forma de pago', w: 26, v: exportPay },
   ]],
   ['UBICACIÓN', 'DC2626', [
-    { h: 'Barrio', w: 20, v: x => placeName(x), left: true },
+    { h: 'Barrio', w: 22, v: x => placeName(x) },
     { h: 'Subte o tren', w: 20, v: exportRail },
-    { h: 'Plaza o parque', w: 12, v: x => (x.pv ? fmtDist(x.pv[1]) : null) },
+    { h: 'Plaza o parque', w: 13, v: x => (x.pv ? fmtDist(x.pv[1]) : null) },
     { h: 'Ruido de día', w: 13, v: x => (dayDb(x) ? noiseBand(dayDb(x)) : null) },
-    { h: 'Inundación', w: 14, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No') },
+    { h: 'Inundación', w: 15, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No') },
   ]],
   ['SUPERFICIE', 'D97706', [
     { h: 'Cubierta (m²)', w: 11, v: x => x.sc, fmt: 'num' },
-    { h: 'Descubierta (m²)', w: 12, v: x => (x.sc && x.st && x.st >= x.sc ? x.st - x.sc : null), fmt: 'num' },
-    { h: 'Total (m²)', w: 10, v: x => x.st, fmt: 'num' },
+    { h: 'Descubierta (m²)', w: 14, v: x => (x.sc && x.st && x.st >= x.sc ? x.st - x.sc : null), fmt: 'num' },
+    { h: 'Total (m²)', w: 11, v: x => x.st, fmt: 'num' },
   ]],
   ['CARACTERÍSTICAS', '0284C7', [
-    { h: 'Ambientes', w: 10, v: x => x.am, fmt: 'num' },
+    { h: 'Ambientes', w: 11, v: x => x.am, fmt: 'num' },
     { h: 'Dormitorios', w: 11, v: x => x.do, fmt: 'num' },
     { h: 'Baños', w: 11, v: x => (x.ba == null ? null : x.to ? `${x.ba} + toilette` : x.ba), fmt: 'num' },
-    { h: 'Disposición', w: 13, v: x => x.di },
-    { h: 'Orientación', w: 12, v: x => (x.or ? ORIENT[x.or] : null) },
-    { h: 'Antigüedad', w: 15, v: exportAntig },
-    { h: 'Cochera', w: 9, v: x => { const c = cocheras(x); return c ? 'Sí' : c === 0 ? 'No' : null; } },
+    { h: 'Disposición', w: 14, v: x => x.di },
+    { h: 'Orientación', w: 13, v: x => (x.or ? ORIENT[x.or] : null) },
+    { h: 'Antigüedad', w: 17, v: exportAntig },
+    { h: 'Cochera', w: 10, v: x => { const c = cocheras(x); return c ? 'Sí' : c === 0 ? 'No' : null; } },
   ]],
   ['EQUIPAMIENTO', '7C3AED', [
-    { h: 'Balcón o terraza', w: 16, v: exportOutdoor },
-    { h: 'Lavarropas', w: 15, v: exportWasher },
-    { h: 'Aire acondicionado', w: 12, v: x => yesNo(x.f.aire) },
-    { h: 'Calefacción', w: 13, v: exportHeat },
-    { h: 'Agua caliente', w: 19, v: exportWater },
-    { h: 'Cocina', w: 20, v: exportKitchen },
-    { h: 'Amenities', w: 28, v: x => featNames(x, AMENITIES).join(', ') || null, left: true, wrap: true },
+    { h: 'Balcón o terraza', w: 18, v: exportOutdoor },
+    { h: 'Lavarropas', w: 18, v: exportWasher },
+    { h: 'Aire acondicionado', w: 15, v: x => yesNo(x.f.aire) },
+    { h: 'Calefacción', w: 14, v: exportHeat },
+    { h: 'Agua caliente', w: 22, v: exportWater },
+    { h: 'Cocina', w: 22, v: exportKitchen },
+    { h: 'Amenities', w: 20, max: 56, v: x => featNames(x, AMENITIES).join(', ') || null },
   ]],
   ['MIS NOTAS', '475569', [
-    { h: 'Estado', w: 16, v: exportStatus },
-    { h: 'Portales', w: 26, v: x => srcNames(x).join(', '), left: true, wrap: true },
-    { h: 'Visitado', w: 9, v: x => (markFor(x).visited ? 'Sí' : null) },
-    { h: 'Contactado', w: 11, v: x => (markFor(x).contacted ? 'Sí' : null) },
-    { h: 'Mi nota', w: 40, v: x => markFor(x).note || null, left: true, wrap: true },
+    { h: 'Estado', w: 15, v: exportStatus },
+    { h: 'Portales', w: 20, max: 52, v: x => srcNames(x).join(', ') },
+    { h: 'Visitado', w: 10, v: x => (markFor(x).visited ? 'Sí' : null) },
+    { h: 'Contactado', w: 12, v: x => (markFor(x).contacted ? 'Sí' : null) },
+    { h: 'Mi nota', w: 24, max: 60, v: x => markFor(x).note || null },
   ]],
 ];
 
@@ -178,14 +179,15 @@ function xlsxStyles() {
   const xfs = [], index = new Map();
   const add = (list, xml) => { let i = list.indexOf(xml); if (i < 0) i = list.push(xml) - 1; return i; };
   const NUM = { usd: 164, ars: 165, num: 166 };
-  const style = ({ font = {}, fill = null, border = false, fmt = null, h = 'center', wrap = false } = {}) => {
+  // border: la línea de abajo de cada fila; sep: una línea a la izquierda, del color del grupo, donde empieza uno
+  const style = ({ font = {}, fill = null, border = false, sep = null, fmt = null, h = 'center', wrap = false } = {}) => {
     const f = add(fonts, `<font>${font.b ? '<b/>' : ''}${font.u ? '<u/>' : ''}<sz val="${font.sz || 11}"/><color rgb="FF${font.color || '1F2937'}"/><name val="${font.name || 'Calibri'}"/><family val="2"/></font>`);
     const fi = fill ? add(fills, `<fill><patternFill patternType="solid"><fgColor rgb="FF${fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
-    const b = border ? add(borders, '<border><left/><right/><top/><bottom style="thin"><color rgb="FFE5E7EB"/></bottom><diagonal/></border>') : 0;
+    const b = border || sep ? add(borders, `<border>${sep ? `<left style="thin"><color rgb="FF${sep}"/></left>` : '<left/>'}<right/><top/>${border ? '<bottom style="thin"><color rgb="FFE5E7EB"/></bottom>' : '<bottom/>'}<diagonal/></border>`) : 0;
     const key = [f, fi, b, fmt, h, wrap].join('|');
     if (!index.has(key)) {
       const nf = fmt ? NUM[fmt] : 0;
-      index.set(key, xfs.push(`<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''} applyFont="1"${fi ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''} applyAlignment="1"><alignment horizontal="${h}" vertical="center"${wrap ? ' wrapText="1"' : ''}/></xf>`) - 1);
+      index.set(key, xfs.push(`<xf numFmtId="${nf}" fontId="${f}" fillId="${fi}" borderId="${b}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''} applyFont="1"${fi ? ' applyFill="1"' : ''}${b ? ' applyBorder="1"' : ''} applyAlignment="1"><alignment horizontal="${h}" vertical="center"${h === 'left' ? ' indent="1"' : ''}${wrap ? ' wrapText="1"' : ''}/></xf>`) - 1);
     }
     return index.get(key);
   };
@@ -204,7 +206,7 @@ function xlsxStyles() {
 }
 
 // Una hoja: rows = [[celda]], celda = { v, s, link } (v número o texto; null = vacía)
-function xlsxSheet({ rows, widths, merges = [], freeze = null, filter = null, heights = {}, landscape = false }) {
+function xlsxSheet({ rows, widths, merges = [], freeze = null, filter = null, heights = {}, landscape = false, header = '' }) {
   const links = [];
   const data = rows.map((row, r) => `<row r="${r + 1}"${heights[r] ? ` ht="${heights[r]}" customHeight="1"` : ''}>${row.map((c, i) => {
     if (!c) return '';
@@ -228,6 +230,7 @@ ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<merg
 ${links.length ? `<hyperlinks>${links.map(([ref], i) => `<hyperlink ref="${ref}" r:id="rId${i + 1}"/>`).join('')}</hyperlinks>` : ''}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
 <pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
+${header ? `<headerFooter><oddHeader>${xmlEsc(`&L&"Calibri,Bold"&11${header.replace(/&/g, '&&')}&R&"Calibri"&9&D`)}</oddHeader><oddFooter>${xmlEsc('&C&"Calibri"&9Página &P de &N')}</oddFooter></headerFooter>` : ''}
 </worksheet>`;
   const rels = links.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links.map(([, url], i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xmlEsc(url)}" TargetMode="External"/>`).join('')}</Relationships>` : null;
@@ -259,36 +262,71 @@ function xlsxBook(sheets, styles, { title, names = [] }) {
   return zipStore(files);
 }
 
+// Cuántas líneas ocupa un texto en una columna de ancho w (aproximado: en Calibri 11 entran unas 1,1 letras por
+// unidad de ancho, menos el margen; en los títulos, en Arial 10 negrita, 0,95). Sirve para dar a cada fila su alto:
+// con el alto puesto, Excel no lo calcula.
+function wrapLines(text, w, perUnit = 1.1) {
+  const cap = Math.max(1, Math.floor((w - 1) * perUnit));
+  let lines = 0;
+  for (const par of String(text).split('\n')) {
+    let len = 0;
+    lines++;
+    for (const word of par.split(/\s+/).filter(Boolean)) {
+      const n = [...word].length;
+      if (len && len + 1 + n <= cap) len += 1 + n;
+      else {
+        if (len) lines++;
+        len = n;
+      }
+      while (len > cap) { lines++; len -= cap; }
+    }
+  }
+  return Math.max(1, lines);
+}
+
 // Los favoritos como planilla (bytes del .xlsx)
 function favoritesXlsx(xs) {
-  const st = xlsxStyles(), groups = exportTable(xs), cols = groups.flatMap(g => g.cols.map(c => ({ ...c, color: g.color })));
+  const st = xlsxStyles(), groups = exportTable(xs);
+  // cada columna, tan ancha como su texto más largo (entre su ancho y su máximo)
+  const shown = (v, f) => (typeof v !== 'number' ? String(v) : { usd: 'USD ', ars: '$ ' }[f] || '') + fmt(v);
+  const fit = c => Math.min(c.max || 40, Math.max(c.w, ...c.vals.filter(v => v != null).map(v => Math.ceil([...shown(v, c.fmt)].length / 1.1) + 2)));
+  for (const g of groups) g.cols = g.cols.map(c => ({ ...c, w: c.link ? c.w : fit(c) }));
+  const cols = groups.flatMap(g => g.cols.map((c, i) => ({ ...c, color: g.color, first: i === 0 && g !== groups[0] })));
+  const headFont = { b: true, sz: 10, color: 'FFFFFF', name: 'Arial' };
   const band = [], heads = [], merges = [];
   let at = 0;
   for (const g of groups) {
-    const s = st.style({ font: { b: true, sz: 9, color: 'FFFFFF', name: 'Arial' }, fill: g.color });
+    const s = st.style({ font: headFont, fill: g.color });
     g.cols.forEach((c, i) => {
       band.push({ v: i ? null : g.name, s });
-      heads.push({ v: c.h, s: st.style({ font: { b: true, sz: 9, color: 'FFFFFF', name: 'Arial' }, fill: g.color, wrap: true }) });
+      heads.push({ v: c.h, s: st.style({ font: headFont, fill: g.color, wrap: true }) });
     });
     if (g.cols.length > 1) merges.push(`${colName(at)}1:${colName(at + g.cols.length - 1)}1`);
     at += g.cols.length;
   }
-  const dash = zebra => st.style({ font: { color: '9CA3AF' }, fill: zebra, border: true });
+  const cell = (c, zebra, extra = {}) => ({ fill: zebra, border: true, sep: c.first ? c.color : null, wrap: true, ...extra });
+  const heights = { 0: 22, 1: Math.max(32, 13 * Math.max(...cols.map(c => wrapLines(c.h, c.w, 0.95))) + 12) };
   const rows = [band, heads, ...xs.map((x, r) => {
     const zebra = r % 2 ? 'F8FAFC' : null;
-    return cols.map(c => {
+    let lines = 1;
+    const row = cols.map(c => {
       const v = c.vals[r];
       if (c.link) {
         const url = c.link(x);
-        return url && url !== '#' ? { v, link: url, s: st.style({ font: { color: '2563EB', u: true }, fill: zebra, border: true }) } : { v: '—', s: dash(zebra) };
+        if (url && url !== '#') return { v, link: url, s: st.style(cell(c, zebra, { font: { color: '2563EB', u: true } })) };
       }
-      if (v == null) return { v: '—', s: dash(zebra) };
-      const num = typeof v === 'number';
-      return { v, s: st.style({ fill: zebra, border: true, fmt: num ? c.fmt : null, h: c.left ? 'left' : 'center', wrap: !!c.wrap }) };
+      if (v == null || c.link) return { v: '—', s: st.style(cell(c, zebra, { font: { color: '9CA3AF' } })) };
+      if (typeof v === 'string') lines = Math.max(lines, wrapLines(v, c.w));
+      return { v, s: st.style(cell(c, zebra, { font: c.b ? { b: true } : {}, fmt: typeof v === 'number' ? c.fmt : null })) };
     });
+    heights[r + 2] = Math.max(24, 15 * lines + 9);
+    return row;
   })];
   const name = sheetName(S.profile), lastCol = colName(cols.length - 1);
-  const main = { name, ...xlsxSheet({ rows, widths: cols.map(c => c.w), merges, freeze: { x: 2, y: 2 }, filter: `A2:${lastCol}${rows.length}`, heights: { 0: 18, 1: 32 }, landscape: true }) };
+  const main = { name, ...xlsxSheet({
+    rows, widths: cols.map(c => c.w), merges, freeze: { x: 2, y: 2 }, filter: `A2:${lastCol}${rows.length}`, heights, landscape: true,
+    header: `Favoritos de ${S.profile || 'Jacarandá'}`,
+  }) };
   const refs = { name: 'Referencias', ...xlsxSheet(referencesSheet(st, xs.length)) };
   return xlsxBook([main, refs], st, {
     title: `Favoritos de ${S.profile || ''}`.trim(),
@@ -331,7 +369,12 @@ function referencesSheet(st, n) {
     [{ v: 'Oeste', s: key }, { v: 'Sol de tarde: luminoso, pero caluroso en verano.', s: text }],
     [{ v: 'Sur', s: key }, { v: 'Casi sin sol directo: luz pareja, más frío en invierno.', s: text }],
   ];
-  return { rows, widths: [22, 90], heights: { 0: 26 } };
+  const heights = { 0: 28, 1: 18 };
+  rows.forEach((r, i) => {
+    if (r[1]?.s === text) heights[i] = Math.max(22, 15 * wrapLines(r[1].v, 88) + 7);
+    else if (r[0]?.s === head) heights[i] = 24;
+  });
+  return { rows, widths: [22, 90], heights };
 }
 
 function exportExcel() {

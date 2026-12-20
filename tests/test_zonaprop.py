@@ -7,6 +7,7 @@ tests/extractores.test.js). Lo que se guarda para la página, los que se
 suman a la base y los que siguen aunque queden fuera del rango.
 """
 
+import asyncio
 import json
 import sqlite3
 import tempfile
@@ -15,7 +16,7 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import db as dbm
-from jacaranda import diagnostico, estado, zonaprop
+from jacaranda import diagnostico, estado, secretos, zonaprop
 from jacaranda.gh import GitHubError
 
 FAVORITOS = json.loads(
@@ -38,13 +39,37 @@ def aviso(con, uid):
     return con.execute("SELECT * FROM listings WHERE uid=?", (uid,)).fetchone()
 
 
-class GuardarTest(unittest.TestCase):
+class Carpetas(unittest.TestCase):
+    """Las cuentas y los secretos, en una carpeta aparte."""
+
+    def setUp(self):
+        """Todo en una carpeta temporal (y sin abrir Chrome)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+        self.ajustes = {"zonaprop": {"perfil": "Matías"}}
+        patches = [
+            mock.patch.object(zonaprop, "ACCOUNTS", self.tmp / "zonaprop"),
+            mock.patch.object(zonaprop, "OLD_ACCOUNT", self.tmp / "cuenta-zonaprop"),
+            mock.patch.object(zonaprop, "settings", side_effect=lambda: self.ajustes),
+            mock.patch.object(secretos, "FILE", self.tmp / "secretos.json"),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def chrome(self, perfil):
+        """Como si la cuenta tuviera su Chrome en esta PC."""
+        (zonaprop.account_dir(perfil) / "chrome").mkdir(parents=True)
+
+
+class GuardarTest(Carpetas):
     """Lo que se guarda de cada lectura para la página."""
 
     def test_lo_que_ve_la_pagina(self):
         """Cada favorito, con lo que la página muestra de él."""
         con = base(self)
-        data = zonaprop.save(con, LEIDOS)
+        data = zonaprop.save(con, "Matías", LEIDOS)
         self.assertEqual(data["estado"], "ok")
         self.assertEqual(data["leidos"], data["fecha"])
         self.assertEqual(
@@ -56,7 +81,7 @@ class GuardarTest(unittest.TestCase):
             ("PROPERTY", 100000, "USD", "Coghlan", "Estomba 2900", "2026-12-19"),
         )
         self.assertTrue(f["online"])
-        self.assertEqual(dbm.meta_get(con, "zonaprop"), data)
+        self.assertEqual(dbm.meta_get(con, "zonaprop"), {"cuentas": {"Matías": data}})
 
     def test_si_no_se_pudo_leer_queda_la_ultima_lista(self):
         """Sin sesión o con un error no cambia nada en la página.
@@ -64,39 +89,193 @@ class GuardarTest(unittest.TestCase):
         No está "ok": si no, sacaría de Jacarandá todos los favoritos.
         """
         con = base(self)
-        ok = zonaprop.save(con, LEIDOS)
-        vencida = zonaprop.save(con, {"status": "sin-sesion"})
+        ok = zonaprop.save(con, "Matías", LEIDOS)
+        vencida = zonaprop.save(con, "Matías", {"status": "sin-sesion"})
         self.assertEqual(vencida["estado"], "sin-sesion")
         self.assertEqual(vencida["leidos"], ok["leidos"])
         self.assertEqual(vencida["favoritos"], ok["favoritos"])
-        error = zonaprop.save(con, {"status": "error", "error": "challenge"})
+        error = zonaprop.save(con, "Matías", {"status": "error", "error": "challenge"})
         self.assertEqual((error["estado"], error["error"]), ("error", "challenge"))
         self.assertEqual(len(error["favoritos"]), 3)
         # cerró la ventana antes de entrar: tampoco hay sesión
-        self.assertEqual(zonaprop.save(con, {"status": "cerrada"})["estado"], "sin-sesion")
+        cerrada = zonaprop.save(con, "Matías", {"status": "cerrada"})
+        self.assertEqual(cerrada["estado"], "sin-sesion")
 
-    def test_para_la_pagina_con_el_perfil_elegido(self):
-        """La página sabe a qué perfil van y si sigue conectada."""
+    def test_una_cuenta_por_perfil(self):
+        """La página ve la cuenta de cada perfil (y si sigue)."""
         con = base(self)
         self.assertIsNone(zonaprop.for_page(con))
-        zonaprop.save(con, LEIDOS)
-        with tempfile.TemporaryDirectory() as tmp:
-            cuenta = Path(tmp) / "cuenta"
-            ajustes = {"zonaprop": {"perfil": "Matías"}, "precio_max_usd": 115000}
-            with (
-                mock.patch.object(zonaprop, "ACCOUNT", cuenta),
-                mock.patch.object(zonaprop, "settings", return_value=ajustes),
-            ):
-                # sin la sesión en la PC (se borró la carpeta)
-                self.assertEqual(zonaprop.for_page(con)["estado"], "desconectada")
-                (cuenta / "chrome").mkdir(parents=True)
-                data = zonaprop.for_page(con)
-                self.assertEqual((data["estado"], data["perfil"]), ("ok", "Matías"))
-                # desconectar borra la sesión
-                zonaprop.forget(con)
-                self.assertFalse(cuenta.exists())
-                data = zonaprop.for_page(con)
-                self.assertEqual((data["estado"], data["favoritos"]), ("desconectada", []))
+        zonaprop.save(con, "Matías", LEIDOS)
+        zonaprop.save(con, "Camila", {"status": "ok", "items": FAVORITOS[:1]})
+        # sin la sesión en la PC (se borró la carpeta)
+        cuentas = zonaprop.for_page(con)["cuentas"]
+        self.assertEqual(
+            {p: c["estado"] for p, c in cuentas.items()},
+            {"Matías": "desconectada", "Camila": "desconectada"},
+        )
+        self.chrome("Matías")
+        self.chrome("Camila")
+        page = zonaprop.for_page(con)
+        self.assertIsNone(page["clave"])
+        self.assertEqual(
+            {p: (c["estado"], len(c["favoritos"])) for p, c in page["cuentas"].items()},
+            {"Matías": ("ok", 3), "Camila": ("ok", 1)},
+        )
+        self.assertEqual(sorted(zonaprop.accounts(con)), ["Camila", "Matías"])
+        # cada perfil en su carpeta
+        self.assertEqual(zonaprop.account_dir("Matías").name, "matias")
+        # desconectar una no toca la otra
+        zonaprop.forget(con, "Camila")
+        self.assertFalse(zonaprop.account_dir("Camila").exists())
+        cuentas = zonaprop.for_page(con)["cuentas"]
+        self.assertEqual(
+            (cuentas["Camila"]["estado"], cuentas["Camila"]["favoritos"]), ("desconectada", [])
+        )
+        self.assertEqual(cuentas["Matías"]["estado"], "ok")
+        self.assertEqual(zonaprop.accounts(con), ["Matías"])
+
+    def test_la_cuenta_de_antes_pasa_a_su_perfil(self):
+        """Había una sola, para el perfil elegido en los ajustes."""
+        con = base(self)
+        dbm.meta_set(con, "zonaprop", {"estado": "ok", "leidos": "2026-12-19", "favoritos": []})
+        (zonaprop.OLD_ACCOUNT / "chrome").mkdir(parents=True)
+        zonaprop._migrate(con)
+        self.assertEqual(list(dbm.meta_get(con, "zonaprop")["cuentas"]), ["Matías"])
+        self.assertFalse(zonaprop.OLD_ACCOUNT.exists())
+        self.assertTrue((zonaprop.account_dir("Matías") / "chrome").is_dir())
+        self.assertEqual(zonaprop.accounts(con), ["Matías"])
+
+    def test_el_email_se_muestra_a_medias(self):
+        """Para saber qué cuenta es, sin publicarlo entero."""
+        self.assertEqual(zonaprop.mask("matias@gmail.com"), "ma•••@gmail.com")
+        self.assertEqual(zonaprop.mask("sinarroba"), "•••")
+
+
+class ContrasenaTest(Carpetas):
+    """El email y la contraseña: guardarlos y volver a entrar solo."""
+
+    def test_secretos(self):
+        """Se guardan, se leen y se borran.
+
+        Fuera de Windows, en un archivo que solo lee su dueño.
+        """
+        secretos.save("Zonaprop/Matías", "m@x.com", "una contraseña ñ")
+        self.assertEqual(secretos.load("Zonaprop/Matías"), ("m@x.com", "una contraseña ñ"))
+        self.assertEqual(secretos.FILE.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn("una contraseña", secretos.FILE.read_text())  # (no a la vista)
+        secretos.delete("Zonaprop/Matías")
+        secretos.delete("Zonaprop/Matías")  # (si no está, no pasa nada)
+        self.assertIsNone(secretos.load("Zonaprop/Matías"))
+        with self.assertRaises(secretos.SecretError):
+            secretos.save("x", "u", "x" * 3000)
+
+    def guardada(self, con, **auto):
+        """Una cuenta con la contraseña guardada (y un intento)."""
+        secretos.save("Zonaprop/Matías", "m@x.com", "clave")
+        zonaprop.save(con, "Matías", LEIDOS, guardada=True, email="m•••@x.com")
+        if auto:
+            data = {**zonaprop._cuentas(con)["Matías"], "auto": auto}
+            zonaprop._put(con, "Matías", data)
+
+    def test_cuando_vuelve_a_entrar_sola(self):
+        """No si Zonaprop la rechazó, ni enseguida de un error."""
+        con = base(self)
+        self.assertIsNone(zonaprop.saved_login(con, "Matías"))
+        self.guardada(con)
+        self.assertEqual(zonaprop.saved_login(con, "Matías"), ("m@x.com", "clave"))
+        self.guardada(con, resultado="rechazada", fecha=zonaprop.now_iso())
+        self.assertIsNone(zonaprop.saved_login(con, "Matías"))
+        self.guardada(con, resultado="error", fecha=zonaprop.now_iso())
+        self.assertIsNone(zonaprop.saved_login(con, "Matías"))
+        self.guardada(con, resultado="error", fecha="2026-01-01T00:00:00-03:00")
+        self.assertIsNotNone(zonaprop.saved_login(con, "Matías"))
+        # con la contraseña guardada está conectada (sin Chrome)
+        self.assertTrue(zonaprop.connected(con, "Matías"))
+
+    def test_se_anota_si_volvio_a_entrar(self):
+        """Si la rechazó, no se prueba de nuevo con la misma."""
+        con = base(self)
+        self.guardada(con)
+        rechazada = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Clave"}}
+        data = zonaprop.save(con, "Matías", rechazada)
+        self.assertEqual((data["estado"], data["auto"]["resultado"]), ("sin-sesion", "rechazada"))
+        self.assertTrue(data["guardada"])
+        self.assertIsNone(zonaprop.saved_login(con, "Matías"))
+        entro = {**LEIDOS, "login": {"estado": "ok"}}
+        self.assertEqual(zonaprop.save(con, "Matías", entro)["auto"]["resultado"], "ok")
+
+    def test_guardar(self):
+        """Se guarda si Zonaprop la acepta.
+
+        Si no, la cuenta queda como estaba (o desconectada, si era la
+        primera vez).
+        """
+        con = base(self)
+        no = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Datos"}}
+        self.chrome("Camila")
+        data = zonaprop._store_result(con, "Camila", no, was_connected=False)
+        self.assertEqual(
+            (data["estado"], data["intento"]["resultado"]), ("desconectada", "rechazada")
+        )
+        self.assertFalse(zonaprop.connected(con, "Camila"))
+        self.assertFalse(zonaprop.account_dir("Camila").exists())
+        # una que ya estaba conectada sigue igual
+        zonaprop.save(con, "Matías", LEIDOS)
+        self.chrome("Matías")
+        data = zonaprop._store_result(con, "Matías", no, was_connected=True)
+        self.assertEqual((data["estado"], len(data["favoritos"])), ("ok", 3))
+        self.assertEqual(data["intento"]["error"], "Datos")
+        si = {**LEIDOS, "login": {"estado": "ok"}, "email": "matias@gmail.com"}
+        data = zonaprop._store_result(con, "Matías", si, was_connected=True)
+        self.assertEqual((data["email"], data["guardada"]), ("ma•••@gmail.com", True))
+        self.assertEqual((data["auto"]["resultado"], data["intento"]["resultado"]), ("ok", "ok"))
+
+    def test_guardar_desde_la_pagina(self):
+        """El flujo: lo cifrado llega en una variable de entorno."""
+        con = base(self)
+        secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
+        dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
+        si = {**LEIDOS, "login": {"estado": "ok"}, "email": "camila@x.com"}
+        with (
+            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
+            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
+            mock.patch.object(zonaprop, "load_config", return_value={}),
+            mock.patch.object(zonaprop, "store", new=mock.AsyncMock(return_value=si)) as store,
+            mock.patch.dict(
+                "os.environ", {"JACARANDA_PERFIL": "Camila", "JACARANDA_CUENTA": "xyz"}
+            ),
+        ):
+            self.assertEqual(zonaprop.run("guardar"), 0)
+            store.assert_awaited_once_with({}, mock.ANY, "Camila", "xyz")
+            # sin perfil o sin lo cifrado, no
+            self.assertEqual(zonaprop.run("guardar", perfil=""), 2)
+        cuenta = zonaprop.for_page(con)["cuentas"]["Camila"]
+        self.assertEqual((cuenta["estado"], cuenta["email"]), ("ok", "ca•••@x.com"))
+        self.assertEqual(zonaprop.for_page(con)["clave"], {"kty": "RSA"})
+
+    def test_la_busqueda_vuelve_a_entrar_sola(self):
+        """Cada cuenta, con su contraseña (si la tiene)."""
+        con = base(self)
+        secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
+        dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
+        self.guardada(con)
+        zonaprop.save(con, "Camila", LEIDOS)
+        self.chrome("Camila")
+        leer = mock.AsyncMock(
+            side_effect=[
+                {"status": "sin-sesion", "login": {"estado": "rechazada"}},
+                {**LEIDOS, "items": FAVORITOS[:1]},
+            ]
+        )
+        with mock.patch.object(zonaprop, "read", new=leer):
+            asyncio.run(zonaprop.sync(con, 2, {}, lambda *_: None))
+        self.assertEqual(
+            [c.args[2:] for c in leer.await_args_list],
+            [("Matías", ("m@x.com", "clave")), ("Camila", None)],
+        )
+        cuentas = zonaprop.for_page(con)["cuentas"]
+        self.assertEqual(cuentas["Matías"]["auto"]["resultado"], "rechazada")
+        self.assertEqual(len(cuentas["Camila"]["favoritos"]), 1)
 
 
 class SumarTest(unittest.TestCase):
@@ -191,29 +370,31 @@ class SinCerrar:
         """No la cierra (la prueba sigue usándola)."""
 
 
-class DesconectadaTest(unittest.TestCase):
+class DesconectadaTest(Carpetas):
     """Después de «Desconectar» no se lee más, aunque quede algo."""
 
     def test_no_se_lee_si_se_desconecto(self):
         """En Windows puede quedar algún archivo del perfil."""
         con = base(self)
-        with tempfile.TemporaryDirectory() as tmp:
-            cuenta = Path(tmp) / "cuenta"
-            (cuenta / "chrome").mkdir(parents=True)
-            with mock.patch.object(zonaprop, "ACCOUNT", cuenta):
-                self.assertTrue(zonaprop.connected(con))
-                with mock.patch.object(zonaprop.shutil, "rmtree"):  # no se pudo borrar
-                    zonaprop.forget(con)
-                self.assertTrue(cuenta.exists())
-                self.assertFalse(zonaprop.connected(con))
-                with (
-                    mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
-                    mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
-                ):
-                    self.assertEqual(zonaprop.run("leer"), 1)  # sin abrir Chrome
-                # volver a entrar la vuelve a conectar
-                zonaprop.save(con, LEIDOS)
-                self.assertTrue(zonaprop.connected(con))
+        zonaprop.save(con, "Matías", LEIDOS)
+        self.chrome("Matías")
+        self.assertTrue(zonaprop.connected(con, "Matías"))
+        with mock.patch.object(zonaprop.shutil, "rmtree"):  # no se pudo borrar
+            zonaprop.forget(con, "Matías")
+        self.assertTrue(zonaprop.account_dir("Matías").exists())
+        self.assertFalse(zonaprop.connected(con, "Matías"))
+        with (
+            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
+            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
+            mock.patch.object(zonaprop, "has_key", return_value=True),
+            mock.patch.object(zonaprop, "read") as leer,
+        ):
+            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)  # sin abrir Chrome
+            self.assertEqual(zonaprop.run("leer", perfil=""), 1)
+            leer.assert_not_called()
+        # volver a entrar la vuelve a conectar
+        zonaprop.save(con, "Matías", LEIDOS)
+        self.assertTrue(zonaprop.connected(con, "Matías"))
 
 
 class GitHubFalso:
@@ -309,15 +490,18 @@ class DiagnosticoTest(unittest.TestCase):
             ("2026-12-19T09:00:00", "2026-12-19T09:20:00", '{"departamentos_nuevos": 12}'),
         )
         con.execute("INSERT INTO marks(profile, uid, fav, note) VALUES('Matías', 'zo:1', 1, 'x')")
-        zonaprop.save(con, LEIDOS)
-        with mock.patch.object(diagnostico, "load_config", return_value={"precio_max_usd": 1}):
+        zonaprop.save(con, "Matías", LEIDOS)
+        with (
+            mock.patch.object(diagnostico, "load_config", return_value={"precio_max_usd": 1}),
+            mock.patch.object(zonaprop, "connected", return_value=True),
+            mock.patch.object(zonaprop, "has_key", return_value=False),
+        ):
             texto = "\n".join(diagnostico.report(con))
         self.assertIn("Zonaprop: 2 · 0 · 2 · 0", texto)  # 2 activos, 2 sin ficha
         self.assertIn("#1 2026-12-19T09:00:00 · ok · 20 min · 12 nuevos", texto)
         self.assertIn("Matías: 1 · 1 · 0", texto)
-        self.assertIn("Zonaprop: ok", texto)
-        self.assertIn("3 favoritos", texto)
-        self.assertIn("1 sumados a la búsqueda", texto)
+        self.assertIn("Zonaprop (Matías): ok · 3 favoritos", texto)
+        self.assertIn("Zonaprop: 1 sumados a la búsqueda · clave de la PC: no", texto)
         self.assertTrue(texto.startswith("Python 3."))
 
 

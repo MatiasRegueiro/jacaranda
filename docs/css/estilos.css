@@ -120,7 +120,7 @@ a { color: var(--jaca-ink); }
 .link:hover { text-decoration-color: var(--jaca); }
 .qmark { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); text-decoration: none; font-size: 12px; display: inline-grid; place-items: center; padding: 0; flex: none; }
 
-input[type=number], input[type=search], input[type=text], input[type=password], input[type=date], input[type=time], input:not([type]), select, textarea {
+input[type=number], input[type=search], input[type=text], input[type=email], input[type=password], input[type=date], input[type=time], input:not([type]), select, textarea {
   border: 1px solid var(--field-line); border-radius: 8px; background: var(--surface); padding: 6px 9px; min-width: 0;
 }
 input[type=number] { width: 100%; font-variant-numeric: tabular-nums; }
@@ -318,9 +318,28 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .active-filters .chip.agroup .ag-name::after { content: "▾"; font-size: 10px; color: var(--ink-3); transition: transform .15s; }
 .active-filters .chip.agroup.open .ag-name::after { transform: rotate(180deg); }
 .ag-n { font-size: 11px; font-weight: 650; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--jaca-soft); color: var(--jaca-ink); text-align: center; }
+.active-filters .chip.agroup { position: relative; max-width: 100%; }
+.active-filters .chip.agroup .ag-name { min-width: 0; }
+.active-filters .chip.agroup .ag-name b { white-space: nowrap; }
+.ag-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .active-filters .chip.agroup.open { border-color: var(--jaca); }
-.ag-items { display: contents; }
-.ag-items .chip { box-shadow: inset 3px 0 0 var(--jaca-soft); }
+/* El detalle de un grupo: un menú debajo, con cada filtro en una fila */
+.ag-menu {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 4; width: max-content; min-width: 220px; max-width: min(340px, calc(100vw - 24px));
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(20, 30, 25, .18); padding: 6px; font-size: 13px; font-weight: 400; cursor: default;
+}
+.ag-menu.right { left: auto; right: 0; }
+.ag-menu ul { list-style: none; margin: 0; padding: 0; max-height: min(320px, 50vh); overflow-y: auto; }
+.ag-row { display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 8px; border-radius: 6px; }
+.ag-row:hover { background: var(--paper); }
+.ag-mark { flex: none; width: 1.1em; text-align: center; font-weight: 700; color: var(--jaca); }
+.ag-row.s-1 .ag-mark { color: var(--ladrillo); }
+.ag-row.s-1 .ag-lbl { text-decoration: line-through; color: var(--ladrillo); }
+.ag-lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.active-filters .ag-menu .ag-row button { flex: none; margin: 0; width: 26px; height: 26px; border-radius: 6px; color: var(--ink-3); font-size: 15px; font-weight: 400; padding: 0; }
+.active-filters .ag-menu .ag-row button:hover { background: var(--line); color: var(--ink); }
+.active-filters .ag-menu .ag-all { display: block; width: 100%; margin: 4px 0 0; padding: 7px 8px 3px; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-size: 12.5px; font-weight: 600; color: var(--jaca-ink); }
 .active-filters .a-clear { font-size: 12px; padding: 2px 4px; }
 .list { display: grid; gap: 10px; }
 .more { padding: 18px 0; text-align: center; color: var(--ink-3); }
@@ -799,6 +818,11 @@ body.wiz-open .modal-bg { z-index: 65; }
 .theme-btn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
 .cap-range { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
 .cap-range label { display: grid; gap: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.zp-form { display: grid; gap: 8px; margin: 10px 0 6px; }
+.zp-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px 12px; }
+.zp-fields label { display: grid; gap: 3px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.zp-fields input { width: 100%; }
+.zp-form .hint, .zp-form .row-btns { margin: 0; }
 #capVal, #capMin { width: 130px; font-variant-numeric: tabular-nums; }
 
 /* Mapa: capas plegadas en un botón "Capas" */

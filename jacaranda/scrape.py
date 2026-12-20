@@ -1257,11 +1257,10 @@ async def amain(args):
         "==="
     )
     status, stats, t0 = "ok", {}, time.monotonic()
-    if "zonaprop" in sources and cuenta.connected(con):
-        # los favoritos de tu cuenta, con otro Chrome (no el que busca)
-        prog.set(mensaje="Leyendo tus favoritos de Zonaprop…")
+    if "zonaprop" in sources:
+        # los favoritos de las cuentas de Zonaprop (con otro Chrome)
         try:
-            await cuenta.sync(con, run_id, cfg, log)
+            await cuenta.sync(con, run_id, cfg, log, prog)
         except Exception as e:
             log(f"Zonaprop: no pude leer los favoritos ({e.__class__.__name__}: {e})")
     try:

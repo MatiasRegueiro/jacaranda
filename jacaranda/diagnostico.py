@@ -119,19 +119,28 @@ def report(con):
     ):
         add(f"  {r[0]}: {_n(r[1])} · {_n(r[2])} · {_n(r[3])}")
 
-    z = dbm.meta_get(con, zonaprop.META) or {}
-    state = z.get("estado") or "sin conectar"
-    if not zonaprop.connected(con) and state != "sin conectar":
-        state += " (sin sesión en esta PC)"
+    cuentas = (zonaprop.for_page(con) or {}).get("cuentas") or {}
+    if not cuentas:
+        add("Zonaprop: ninguna cuenta conectada")
+    for perfil, z in cuentas.items():
+        auto = z.get("auto") or {}
+        add(
+            f"Zonaprop ({perfil}): {z.get('estado')}"
+            + (f" · {z['email']}" if z.get("email") else "")
+            + (" · contraseña guardada" if z.get("guardada") else "")
+            + f" · {len(z.get('favoritos') or [])} favoritos"
+            + f" · última lectura {z.get('leidos') or 'nunca'}"
+            + (f" · volvió a entrar sola: {auto['resultado']} ({auto['fecha']})" if auto else "")
+            + (f" · error: {z['error']}" if z.get("error") else "")
+        )
     add(
-        f"Zonaprop: {state} · {len(z.get('favoritos') or [])} favoritos"
-        f" · última lectura {z.get('leidos') or 'nunca'} · {favs} sumados a la búsqueda"
-        + (f" · error: {z['error']}" if z.get("error") else "")
+        f"Zonaprop: {favs} sumados a la búsqueda · clave de la PC: "
+        + ("sí" if zonaprop.has_key(con) else "no")
     )
     logs = sorted(LOGS.glob("*.log"))
     add(
         f"Perfiles de Chrome: búsqueda {_mb(BROWSER_PROFILE):.0f} MB, "
-        f"cuenta de Zonaprop {_mb(zonaprop.ACCOUNT):.0f} MB · "
+        f"cuentas de Zonaprop {_mb(zonaprop.ACCOUNTS):.0f} MB · "
         f"registros: {len(logs)}" + (f" (el último, {logs[-1].name})" if logs else "")
     )
     return out

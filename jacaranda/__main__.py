@@ -6,7 +6,8 @@
     python -m jacaranda programa
     python -m jacaranda publicar CARPETA
     python -m jacaranda comparar AVISO [AVISO ...]
-    python -m jacaranda zonaprop {entrar,leer,salir}
+    python -m jacaranda zonaprop {entrar,guardar,leer,salir,clave}
+                                 [--perfil PERFIL]
     python -m jacaranda diagnostico
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
@@ -14,8 +15,9 @@ la base en GitHub y publica los archivos de la página; «programa» lanza
 la búsqueda automática si toca; «publicar» solo los arma en una
 carpeta; «comparar» explica por qué unos avisos se juntan o no (para
 depurar; AVISO es el uid, como zo:60147074, o el link del aviso);
-«zonaprop» abre Chrome en la PC para entrar a tu cuenta de Zonaprop,
-lee tus favoritos o cierra esa sesión (ver zonaprop.py); «diagnostico»
+«zonaprop» conecta la cuenta de Zonaprop de un perfil (con el email y
+la contraseña que manda la página, o abriendo Chrome en la PC), lee los
+favoritos o la desconecta (ver zonaprop.py); «diagnostico»
 resume el estado de la base (para saber qué pasa si algo falla).
 
 En el flujo, las opciones de «buscar» llegan también por variables de
@@ -246,8 +248,8 @@ def cmd_diagnostico(_args):
 
 
 def cmd_zonaprop(args):
-    """Entra a la cuenta de Zonaprop, lee los favoritos o sale."""
-    return zonaprop.run(args.accion)
+    """Conecta una cuenta de Zonaprop, lee o la desconecta."""
+    return zonaprop.run(args.accion, args.perfil)
 
 
 def main(argv=None):
@@ -290,8 +292,10 @@ def main(argv=None):
     c = sub.add_parser("comparar", help="explicar por qué unos avisos se juntan o no")
     c.add_argument("avisos", nargs="+", metavar="AVISO", help="uid o link del aviso")
     c.set_defaults(fn=cmd_comparar)
-    z = sub.add_parser("zonaprop", help="tu cuenta de Zonaprop: entrar, leer los favoritos, salir")
-    z.add_argument("accion", choices=("entrar", "leer", "salir"))
+    z = sub.add_parser("zonaprop", help="las cuentas de Zonaprop: conectar, leer, desconectar")
+    z.add_argument("accion", choices=("entrar", "guardar", "leer", "salir", "clave"))
+    # (o JACARANDA_PERFIL; lo cifrado llega solo por JACARANDA_CUENTA)
+    z.add_argument("--perfil", help="el perfil de Jacarandá de la cuenta")
     z.set_defaults(fn=cmd_zonaprop)
     sub.add_parser("diagnostico", help="resumen del estado de la base").set_defaults(
         fn=cmd_diagnostico
