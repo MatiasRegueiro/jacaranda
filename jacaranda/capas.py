@@ -34,7 +34,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from . import cerca, geo
-from .common import now, now_iso, open_url
+from .common import now, now_iso, open_url, read_json
 from .geom import (
     KX,
     KY,
@@ -590,13 +590,7 @@ def _pba_escuelas_text():
 # Descarga y actualización
 # ----------------------------------------------------------------------
 def _load_vectors():
-    p = _file(VECTOR_FILE)
-    if p.exists():
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except Exception:
-            pass
-    return {"capas": {}, "fechas": {}}
+    return read_json(_file(VECTOR_FILE)) or {"capas": {}, "fechas": {}}
 
 
 def ensure(con, log=print):

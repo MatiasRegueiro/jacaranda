@@ -8,6 +8,7 @@ de la Ciudad y de la Provincia, el mapa del delito y el arbolado.
 
 import io
 import json
+import math
 import tempfile
 import unittest
 from pathlib import Path
@@ -16,7 +17,7 @@ from unittest import mock
 from urllib.error import HTTPError
 
 from jacaranda import capas, cerca, geo
-from jacaranda.geom import meters, poly_dist, simplify
+from jacaranda.geom import Cells, Shape, meters, poly_dist, simplify
 
 D = Path(__file__).parent / "datos" / "entorno"
 
@@ -173,6 +174,39 @@ class GeometriaTest(unittest.TestCase):
         sq[0][0].append(sq[0][0][0])
         self.assertEqual(poly_dist(-58.405, -34.585, sq), 0)
         self.assertAlmostEqual(poly_dist(-58.399, -34.585, sq), 91.6, delta=0.5)
+
+    def test_shape_mide_lo_mismo_que_poly_dist(self):
+        """Shape da lo mismo que poly_dist, también con huecos."""
+        # un parque con muchos vértices y un hueco, y una plaza aparte
+        ring = []
+        for i in range(400):
+            a = i * 2 * math.pi / 400
+            r = 0.01 * (1 + 0.2 * math.sin(5 * a))
+            ring.append([-58.42 + r * math.cos(a), -34.58 + 0.01 * math.sin(a)])
+        ring.append(ring[0])
+        hole = [[-58.421, -34.581], [-58.419, -34.581], [-58.419, -34.579], [-58.421, -34.579]]
+        hole.append(hole[0])
+        plaza = [[-58.40, -34.57], [-58.399, -34.57], [-58.399, -34.569], [-58.40, -34.57]]
+        polys = [[ring, hole], [plaza]]
+        shape = Shape(polys)
+        for i in range(25):
+            for j in range(20):
+                x, y = -58.43 + i * 0.0016, -34.59 + j * 0.0015
+                self.assertAlmostEqual(shape.dist(x, y), poly_dist(x, y, polys), places=6)
+        self.assertGreater(shape.dist(-58.42, -34.58), 0)  # en el hueco: afuera
+        self.assertEqual(shape.dist(-58.425, -34.58), 0)
+
+    def test_celdas_sin_repetir(self):
+        """Lo que ocupa varias celdas aparece una sola vez."""
+        cells = Cells(0.01)
+        cells.add("plaza", -58.43, -34.60, -58.40, -34.57)
+        cells.add("estación", -58.415, -34.585)
+        self.assertEqual(sorted(cells.near(-58.415, -34.585, 500)), ["estación", "plaza"])
+        solo_puntos = Cells(0.01)
+        solo_puntos.add(1, -58.415, -34.585)
+        solo_puntos.add(2, -58.416, -34.585)
+        self.assertEqual(sorted(solo_puntos.near(-58.415, -34.585, 200)), [1, 2])
+        self.assertEqual(solo_puntos.near(-58.30, -34.40, 200), [])
 
     def test_simplificar(self):
         """Saca los puntos casi encima del anterior."""

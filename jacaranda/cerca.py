@@ -21,10 +21,10 @@ import re
 from . import geo
 from .geom import (
     Cells,
+    Shape,
     bbox,
     gkba_to_lnglat,
     meters,
-    poly_dist,
     rnd,
     simplify,
     wkt_point,
@@ -35,8 +35,6 @@ from .geom import (
 AREA = (-58.62, -34.72, -58.33, -34.42)
 RADIO = 1000  # m: lo que está más lejos no se cuenta como "cerca"
 JACARANDA_RADIO = 60  # m: "en la cuadra"
-
-MODOS = {"s": "Subte", "t": "Tren", "m": "Metrobús", "p": "Premetro"}
 
 
 def fix_mojibake(text):
@@ -306,6 +304,7 @@ class Near:
         self.verdes = capas.get("verdes") or []
         self.escuelas = capas.get("escuelas") or []
         self._est, self._ver, self._esc, self._jac = Cells(), Cells(), Cells(), Cells(0.002)
+        self._shapes = {}  # plaza → Shape (se arma la primera vez que hace falta)
         for i, e in enumerate(self.estaciones):
             self._est.add(i, e["lo"], e["la"])
         for i, v in enumerate(self.verdes):
@@ -346,7 +345,10 @@ class Near:
         for gap, i in sorted(boxes):
             if best and gap >= best[1]:
                 break
-            d = poly_dist(lng, lat, self.verdes[i]["p"])
+            shape = self._shapes.get(i)
+            if shape is None:
+                shape = self._shapes[i] = Shape(self.verdes[i]["p"])
+            d = shape.dist(lng, lat)
             if d <= RADIO and (best is None or d < best[1]):
                 best = (i, d)
         return [best[0], int(round(best[1], -1))] if best else None

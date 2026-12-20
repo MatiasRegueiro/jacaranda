@@ -1,5 +1,11 @@
 'use strict';
 
+// Los últimos errores de la página, para el diagnóstico de Ajustes ("Si algo no anda")
+const ERRS = [];
+const keepError = (msg, where = '') => { ERRS.push({ at: new Date().toISOString().slice(0, 19), msg: String(msg).slice(0, 300), where }); ERRS.splice(0, ERRS.length - 10); };
+addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop()}:${e.lineno || ''}`); });
+addEventListener('unhandledrejection', e => keepError(e.reason?.message || e.reason || 'promesa rechazada'));
+
 // ----------------------------------------------------------------------------
 // Utilidades
 // ----------------------------------------------------------------------------
@@ -1519,6 +1525,7 @@ async function setMark(x, key, value) {
 // Zonaprop: si sacás de favoritos uno que sigue guardado allá, no vuelve.
 function syncZonaprop() {
   const z = S.meta?.zonaprop;
+  if (z?.estado === 'sin-sesion' && z.leidos && z.perfil === S.profile) zpExpired();
   if (!z || z.estado !== 'ok' || !z.leidos || z.perfil !== S.profile || S.zp?.leidos === z.leidos) return;
   const now = new Set((z.favoritos || []).filter(f => f.tipo !== 'DEVELOPMENT').map(f => f.uid));
   const before = new Set(S.zp?.aplicados || []);
@@ -1541,6 +1548,16 @@ function syncZonaprop() {
   const parts = [added && (added === 1 ? '1 favorito nuevo' : `${added} favoritos nuevos`),
     removed && (removed === 1 ? 'se sacó 1 que sacaste allá' : `se sacaron ${removed} que sacaste allá`)].filter(Boolean);
   if (parts.length) setTimeout(() => toast(`Zonaprop: ${parts.join(' y ')}.`, 6000), 1500);
+}
+
+// Si la sesión de Zonaprop venció, se avisa una vez por día (no cambia nada hasta volver a conectar)
+function zpExpired() {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    if (localStorage.getItem('zpVencida') === today) return;
+    localStorage.setItem('zpVencida', today);
+  } catch (e) { /* sin almacenamiento: se avisa igual */ }
+  setTimeout(() => toast('La sesión de Zonaprop venció: tus favoritos de allá no se están pasando. Para volver a conectar: Ajustes → Favoritos de Zonaprop.', 9000), 2500);
 }
 
 // ----------------------------------------------------------------------------
@@ -2948,32 +2965,109 @@ function settingsHTML() {
       <div class="radios">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
       <p class="hint">También se cambia con el botón de la luna o el sol, arriba. Se recuerda en esta compu.</p>
     </section>
+    <section>
+      <h3>Si algo no anda</h3>
+      <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo y los últimos errores. No tiene contraseñas ni el token.</p>
+      <div class="row-btns"><button class="ghost small" id="diagCopy">Copiar el diagnóstico</button></div>
+    </section>
 `;
+}
+
+// El resumen de "Si algo no anda": versiones, datos, marcas, búsqueda, Zonaprop y los últimos errores
+function diagText() {
+  const marks = Object.values(S.marks || {});
+  const z = S.meta?.zonaprop, r = S.zpRun;
+  return JSON.stringify({
+    pagina: { direccion: location.host, codigo: (checkCode.base || '').slice(0, 12) || null, navegador: navigator.userAgent, pantalla: `${innerWidth}x${innerHeight}`, tema: document.documentElement.dataset.theme || 'claro' },
+    datos: { version: S.version || null, publicado: S.meta?.publicado || null, ultimaBusqueda: S.meta?.last_ok?.finished || null, departamentos: S.items?.length ?? null, buscando: !!S.running },
+    perfil: { nombre: S.profile || null, favoritos: marks.filter(m => m.fav).length, notas: marks.filter(m => m.note).length, descartados: marks.filter(m => m.discard).length },
+    zonaprop: z ? { estado: z.estado, leidos: z.leidos || null, favoritos: z.favoritos?.length || 0, perfil: z.perfil || null, aplicados: S.zp?.aplicados?.length ?? null, error: z.error || null } : null,
+    corrida: r ? { estado: r.estado, resultado: r.resultado, nombre: r.nombre, url: r.url || null } : null,
+    errores: ERRS,
+  }, null, 1);
+}
+
+async function copyDiag(btn) {
+  const text = diagText();
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('Listo: el diagnóstico quedó copiado. Pegalo en un mensaje.', 5000);
+  } catch (e) {
+    // sin permiso para copiar: se muestra para copiarlo a mano
+    const box = document.createElement('textarea');
+    box.className = 'diag-text';
+    box.readOnly = true;
+    box.value = text;
+    btn.closest('section').appendChild(box);
+    box.select();
+  }
 }
 
 // Ajustes → Favoritos de Zonaprop. La PC de casa entra a tu cuenta (vos escribís el email y la contraseña en la
 // ventana de Chrome que se abre ahí; Jacarandá no los ve) y lee tus favoritos al empezar cada búsqueda.
 const zpLink = uid => `https://www.zonaprop.com.ar/propiedades/-${encodeURIComponent(uid.slice(3))}.html`;
-const zpWhen = iso => (iso ? `${daysText(iso)} a las ${iso.slice(11, 16)}` : '');
+const zpWhen = iso => (iso ? esc(`${daysText(iso)} a las ${iso.slice(11, 16)}`) : '');
 const zpWhy = f => (f.tipo === 'DEVELOPMENT' ? 'es un emprendimiento entero (en Zonaprop, guardá la unidad que te interesa)'
   : f.online === false ? 'ya no está publicado' : 'se suma en la próxima búsqueda');
 
+// Cómo va lo que se le pidió a la PC: tres pasos (avisarle a la PC, lo de Zonaprop, publicar), con un reloj para
+// que se vea que avanza. Los pasos salen de los de la corrida de GitHub (zonaprop.yml).
+const ZP_ACT = {
+  entrar: ['Avisarle a la PC de casa', 'Entrar a tu cuenta de Zonaprop', 'Pasar tus favoritos a la página'],
+  leer: ['Avisarle a la PC de casa', 'Leer tus favoritos', 'Pasarlos a la página'],
+  salir: ['Avisarle a la PC de casa', 'Cerrar la sesión', 'Avisarle a la página'],
+};
+const zpAccion = r => (/entrar/i.test(r.nombre) ? 'entrar' : /cerrar|salir/i.test(r.nombre) ? 'salir' : r.nombre ? 'leer' : S.zpWatchAccion || 'leer');
+const clock = secs => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
+const since = iso => Math.max(0, (Date.now() - Date.parse(iso)) / 1000) || 0;
+
+// En qué paso está (0, 1, 2; 3 = terminó), desde cuándo y, si falló, en cuál
+function zpPhase(r) {
+  const steps = r.pasos || [], find = re => steps.find(x => re.test(x.nombre));
+  const zp = find(/^Zonaprop/), pub = find(/^Publicar/);
+  const started = x => x && x.estado !== 'queued' && x.estado !== 'pending';
+  if (r.estado === 'completed') {
+    const bad = steps.find(x => x.resultado === 'failure');
+    return { step: 3, ok: r.resultado === 'success', failed: !bad ? 0 : bad === zp ? 1 : bad === pub ? 2 : 0 };
+  }
+  if (started(pub)) return { step: 2, from: pub.inicio };
+  if (started(zp)) return { step: 1, from: zp.inicio };
+  return { step: 0, from: r.inicio || r.creada, waiting: r.estado !== 'in_progress' };
+}
+
 function zpRunHTML() {
   const r = S.zpRun;
-  if (!r || (r.estado === 'completed' && r.id !== S.zpWatch)) return '';
-  const entrar = /entrar/i.test(r.nombre || '') || (S.zpWatchAccion === 'entrar' && r.id === S.zpWatch);
-  let msg;
-  if (r.estado === 'completed') {
-    msg = r.resultado === 'success' ? 'Listo.'
-      : entrar ? 'No se pudo entrar a la cuenta: se cerró la ventana o pasaron los 10 minutos. Probá de nuevo.'
-        : `No se pudo${r.url ? `: <a href="${esc(r.url)}" target="_blank" rel="noopener">ver el detalle en GitHub</a>` : '.'}`;
-  } else if (r.estado === 'in_progress') {
-    msg = entrar ? '<b>Se abre Chrome en la PC de casa:</b> entrá a tu cuenta de Zonaprop en esa ventana, con tu email y tu contraseña (tenés 10 minutos). Cuando entrás, se cierra sola y se leen tus favoritos.'
-      : /salir|cerrar/i.test(r.nombre || '') ? 'Cerrando la sesión en la PC de casa…' : 'Leyendo tus favoritos en la PC de casa…';
+  if (!r || (r.estado === 'completed' && r.id !== S.zpWatch)) return '<div id="zpRun"></div>';
+  const act = zpAccion(r), labels = ZP_ACT[act], ph = zpPhase(r), t = since(ph.from);
+  let detail;
+  if (ph.step === 3) {
+    detail = ph.ok ? (act === 'salir' ? 'Listo: se cerró la sesión.' : 'Listo: tus favoritos ya están en la página.')
+      : r.resultado === 'cancelled' ? 'Se canceló.'
+        : ph.failed === 1 && act === 'entrar' ? 'No se entró a la cuenta: se cerró la ventana o pasaron los 10 minutos. Probá de nuevo.'
+          : ph.failed === 2 ? 'Se leyeron, pero no se pudieron publicar: aparecen después de la próxima búsqueda.'
+            : `No se pudo${r.url ? ` (<a href="${esc(r.url)}" target="_blank" rel="noopener">ver el detalle en GitHub</a>)` : ''}. Probá de nuevo.`;
+  } else if (ph.step === 0) {
+    detail = !ph.waiting ? `La PC se está preparando… <span class="zp-clock">${clock(t)}</span>`
+      : S.running ? 'La PC está buscando novedades: sigue cuando termine.'
+        : `Esperando a la PC de casa (tiene que estar prendida)… <span class="zp-clock">${clock(t)}</span>`;
+  } else if (ph.step === 1) {
+    detail = act === 'entrar'
+      ? `<b>Se abrió Chrome en la PC de casa:</b> entrá a tu cuenta de Zonaprop en esa ventana, con tu email y tu contraseña. Cuando entrás, se cierra sola. <span class="zp-clock">Quedan ${clock(Math.max(0, 600 - t))}</span>`
+      : `${act === 'salir' ? 'Cerrando la sesión' : 'Leyendo tus favoritos'}… <span class="zp-clock">${clock(t)}</span>`;
   } else {
-    msg = 'Esperando a la PC de casa (tiene que estar prendida; si está buscando novedades, sigue cuando termine)…';
+    detail = `Publicando para la página… <span class="zp-clock">${clock(t)}</span>`;
   }
-  return `<p class="zp-run${r.estado === 'completed' && r.resultado !== 'success' ? ' bad' : ''}" role="status">${msg}</p>`;
+  const failedAt = ph.step === 3 && !ph.ok ? ph.failed : -1, upTo = failedAt >= 0 ? failedAt : ph.step;
+  const items = labels.map((label, i) => {
+    const cls = i === failedAt ? 'bad' : i < upTo ? 'done' : i === ph.step ? 'now' : '';
+    return `<li class="${cls}">${esc(label)}</li>`;
+  }).join('');
+  const pct = failedAt >= 0 ? (failedAt + 1) * 100 / 3 : ph.step === 3 ? 100
+    : (ph.step + Math.min(0.9, t / (ph.step === 1 && act === 'entrar' ? 600 : ph.step === 2 ? 15 : 60))) * 100 / 3;
+  return `<div id="zpRun" class="zp-run${failedAt >= 0 ? ' bad' : ph.step === 3 ? ' ok' : ''}" role="status" aria-live="polite">
+      <ol class="zp-steps">${items}</ol>
+      <div class="run-bar${ph.step < 3 ? ' busy' : ''}"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <p>${detail}</p></div>`;
 }
 
 function zpHTML() {
@@ -3010,17 +3104,33 @@ function renderZp() {
   if (open) box.querySelector('details')?.setAttribute('open', '');
 }
 
-// Se fija cómo va lo que se le pidió a la PC (cada 5 segundos mientras no termina)
+// Se fija cómo va lo que se le pidió a la PC: cada 4 segundos mientras no termina (y el reloj, cada segundo)
 async function zpPoll() {
   clearTimeout(zpPoll.t);
-  try { S.zpRun = await J().corridaZonaprop(); } catch (e) { return; }
-  const r = S.zpRun;
-  renderZp();
-  if (r && r.estado !== 'completed') { zpPoll.t = setTimeout(zpPoll, 5000); return; }
-  if (r && r.id === S.zpWatch && !zpPoll.done?.has(r.id)) {
+  let r;
+  try { r = await J().corridaZonaprop({ pasos: true }); } catch (e) { zpPoll.t = setTimeout(zpPoll, 15000); return; }
+  const asked = S.zpAsked || 0;  // cuándo se pidió desde acá (la corrida tarda unos segundos en aparecer)
+  const ours = r && (r.id === S.zpWatch || (asked && Date.parse(r.creada) >= asked - 10000));
+  if (asked && !ours && Date.now() - asked < 120000) { zpPoll.t = setTimeout(zpPoll, 3000); return; }
+  S.zpAsked = 0;
+  if (r && (ours || r.estado !== 'completed')) S.zpWatch = r.id;  // también una lanzada desde otra pestaña
+  const busy = x => !!x && x.estado !== 'completed';
+  const changed = busy(S.zpRun) !== busy(r);
+  S.zpRun = r;
+  if (changed) renderZp(); else zpTick();  // (al cambiar, se habilitan o no los botones)
+  clearInterval(zpPoll.tick);
+  if (busy(r)) {
+    zpPoll.tick = setInterval(zpTick, 1000);
+    zpPoll.t = setTimeout(zpPoll, 4000);
+  } else if (r && r.id === S.zpWatch && !zpPoll.done?.has(r.id)) {
     (zpPoll.done ||= new Set()).add(r.id);
     pollStatus();  // publicó para la página: se leen los datos nuevos (y se pasan los favoritos)
   }
+}
+
+function zpTick() {
+  const el = $('#zpRun');
+  if (el) el.outerHTML = zpRunHTML();
 }
 
 async function zpAction(accion, btn) {
@@ -3031,11 +3141,14 @@ async function zpAction(accion, btn) {
     const perfil = accion === 'entrar' || accion === 'mio' ? S.profile : null;
     const id = await J().zonaprop(accion === 'mio' ? 'leer' : accion, perfil);
     S.zpWatch = id;
-    S.zpWatchAccion = accion;
-    S.zpRun = { id, estado: 'queued', nombre: accion === 'entrar' ? 'entrar' : '' };
+    S.zpAsked = Date.now();
+    S.zpWatchAccion = accion === 'mio' ? 'leer' : accion;
+    S.zpRun = { id, estado: 'queued', nombre: '', creada: new Date().toISOString() };
     renderZp();
-    zpPoll.t = setTimeout(zpPoll, 4000);
-    if (accion === 'entrar') toast('En unos segundos se abre Chrome en la PC de casa: entrá ahí a tu cuenta de Zonaprop.', 7000);
+    clearInterval(zpPoll.tick);
+    zpPoll.tick = setInterval(zpTick, 1000);
+    clearTimeout(zpPoll.t);
+    zpPoll.t = setTimeout(zpPoll, 3000);
   } catch (e) {
     toast(`No se pudo: ${e.message}`, 6000);
     btn.disabled = false;
@@ -3160,6 +3273,7 @@ function wireExtras() {
     }
     const zb = e.target.closest('[data-zp]');
     if (zb) { zpAction(zb.dataset.zp, zb); return; }
+    if (e.target.closest('#diagCopy')) { copyDiag(e.target.closest('#diagCopy')); return; }
     const del = e.target.closest('#redoDetails, #dropRange, #wipeAll');
     if (del) clearData({ wipeAll: 'todo', dropRange: 'precio', redoDetails: 'fichas' }[del.id], del);
   });

@@ -1257,7 +1257,7 @@ async def amain(args):
         "==="
     )
     status, stats, t0 = "ok", {}, time.monotonic()
-    if "zonaprop" in sources and cuenta.connected():
+    if "zonaprop" in sources and cuenta.connected(con):
         # los favoritos de tu cuenta, con otro Chrome (no el que busca)
         prog.set(mensaje="Leyendo tus favoritos de Zonaprop…")
         try:

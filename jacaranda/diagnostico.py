@@ -1,0 +1,141 @@
+"""El estado de la base en pocas líneas: qué pasa cuando algo falla.
+
+    python -m jacaranda diagnostico
+
+Cuántos avisos hay por portal (activos, dados de baja, sin ficha, con
+error), las últimas búsquedas, las marcas de cada perfil, los favoritos
+de Zonaprop, las versiones (normalización, datos) y el tamaño de la base
+y de los perfiles del navegador. Solo lee: no cambia nada. Corre al
+final de cada búsqueda (queda en el registro de GitHub Actions).
+"""
+
+import json
+from datetime import datetime
+
+from . import db as dbm
+from . import zonaprop
+from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, load_config
+from .rebuild import NORM_VERSION
+
+
+def _mb(path):
+    """MB de un archivo o una carpeta (0 si no está)."""
+    if not path.exists():
+        return 0.0
+    files = [path] if path.is_file() else (f for f in path.rglob("*") if f.is_file())
+    total = 0
+    for f in files:
+        try:
+            total += f.stat().st_size
+        except OSError:
+            pass  # (un archivo que se borró mientras se contaba)
+    return total / 1e6
+
+
+def _n(x):
+    return f"{x or 0:,}".replace(",", ".")
+
+
+def _duration(started, finished):
+    try:
+        secs = (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
+    except (TypeError, ValueError):
+        return "—"
+    return f"{secs / 60:.0f} min"
+
+
+def report(con):
+    """Las líneas del resumen."""
+    out = []
+    add = out.append
+    wal = DB_PATH.with_name(DB_PATH.name + "-wal")
+    add(f"Base: {DB_PATH} ({_mb(DB_PATH):.0f} MB, WAL {_mb(wal):.0f} MB)")
+    cfg = load_config()
+    low, high = cfg.get("precio_min_usd"), cfg.get("precio_max_usd")
+    add(f"Rango de precios: USD {_n(low)} a {_n(high)}" if low else f"Tope: USD {_n(high)}")
+
+    add("Avisos por portal (activos · de baja · sin ficha · con error de ficha):")
+    for r in con.execute(
+        "SELECT source, SUM(active), SUM(1 - active), "
+        "SUM(active AND detail_json IS NULL AND parent IS NULL), "
+        "SUM(active AND detail_error IS NOT NULL AND detail_error <> 'baja') "
+        "FROM listings GROUP BY source ORDER BY source"
+    ):
+        label = SOURCE_LABEL.get(r[0], r[0])
+        add(f"  {label}: {_n(r[1])} · {_n(r[2])} · {_n(r[3])} · {_n(r[4])}")
+    units = con.execute("SELECT COUNT(*), SUM(active) FROM listings WHERE parent IS NOT NULL")
+    n_units, live_units = units.fetchone()
+    favs = con.execute(
+        "SELECT COUNT(*) FROM listings WHERE seg=? AND active=1", (dbm.FAV_SEG,)
+    ).fetchone()[0]
+    add(f"Unidades de emprendimientos: {_n(live_units)} activas de {_n(n_units)}")
+    clusters = con.execute(
+        "SELECT COUNT(DISTINCT COALESCE(cluster, uid)) FROM listings WHERE active=1"
+    ).fetchone()[0]
+    dirty = con.execute("SELECT COUNT(*) FROM listings WHERE dirty=1").fetchone()[0]
+    add(f"Departamentos (grupos de avisos activos): {_n(clusters)} · por normalizar: {_n(dirty)}")
+
+    norm = dbm.meta_get(con, "norm_version")
+    add(
+        f"Versiones: normalización {norm} (el programa usa {NORM_VERSION})"
+        f" · datos {dbm.meta_get(con, 'data_version')}"
+    )
+    fulls = {s: dbm.meta_get(con, f"completa_{s}") for s in ("zonaprop", "argenprop")}
+    add("Última búsqueda completa: " + ", ".join(f"{s} {v or 'nunca'}" for s, v in fulls.items()))
+
+    add("Últimas búsquedas:")
+    for r in con.execute(
+        "SELECT id, started, finished, status, stats FROM runs ORDER BY id DESC LIMIT 5"
+    ):
+        try:
+            stats = json.loads(r["stats"] or "{}")
+        except ValueError:
+            stats = {}
+        new = stats.get("departamentos_nuevos")
+        extra = f" · {_n(new)} nuevos" if isinstance(new, int) else ""
+        took = (
+            f"{stats['minutos']} min"
+            if stats.get("minutos")
+            else _duration(r["started"], r["finished"])
+        )
+        add(
+            f"  #{r['id']} {r['started'] or '?'} · {r['status'] or 'sin terminar'} · {took}{extra}"
+        )
+
+    add("Marcas por perfil (favoritos · notas · descartados):")
+    for r in con.execute(
+        "SELECT profile, SUM(fav), SUM(COALESCE(note, '') <> ''), SUM(discard) "
+        "FROM marks GROUP BY profile ORDER BY profile"
+    ):
+        add(f"  {r[0]}: {_n(r[1])} · {_n(r[2])} · {_n(r[3])}")
+
+    z = dbm.meta_get(con, zonaprop.META) or {}
+    state = z.get("estado") or "sin conectar"
+    if not zonaprop.connected(con) and state != "sin conectar":
+        state += " (sin sesión en esta PC)"
+    add(
+        f"Zonaprop: {state} · {len(z.get('favoritos') or [])} favoritos"
+        f" · última lectura {z.get('leidos') or 'nunca'} · {favs} sumados a la búsqueda"
+        + (f" · error: {z['error']}" if z.get("error") else "")
+    )
+    logs = sorted(LOGS.glob("*.log"))
+    add(
+        f"Perfiles de Chrome: búsqueda {_mb(BROWSER_PROFILE):.0f} MB, "
+        f"cuenta de Zonaprop {_mb(zonaprop.ACCOUNT):.0f} MB · "
+        f"registros: {len(logs)}" + (f" (el último, {logs[-1].name})" if logs else "")
+    )
+    return out
+
+
+def run(log=print):
+    """Imprime el resumen."""
+    if not DB_PATH.exists():
+        log(f"No hay base en {DB_PATH}.")
+        return 1
+    con = dbm.connect()
+    try:
+        for line in report(con):
+            log(line)
+    finally:
+        con.close()
+    return 0

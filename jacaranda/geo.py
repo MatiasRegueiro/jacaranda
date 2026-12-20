@@ -14,6 +14,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 from .common import DATA, read_url
+from .geom import in_ring
 
 GEO_DIR = DATA / "geo"
 # Partidos del Gran Buenos Aires que se buscan, con su código del INDEC
@@ -248,19 +249,6 @@ class Index:
         """Dice si hay límites para ese barrio (o partido)."""
         return any(it[0] == name for it in self.items)
 
-    @staticmethod
-    def _in_ring(x, y, ring):
-        inside = False
-        n = len(ring)
-        j = n - 1
-        for i in range(n):
-            xi, yi = ring[i][0], ring[i][1]
-            xj, yj = ring[j][0], ring[j][1]
-            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / ((yj - yi) or 1e-15) + xi:
-                inside = not inside
-            j = i
-        return inside
-
     def distance(self, name, lat, lng, limit=math.inf):
         """Metros desde un punto hasta el borde de un barrio.
 
@@ -297,9 +285,7 @@ class Index:
             if not (x0 <= x <= x1 and y0 <= y <= y1):
                 continue
             for poly in polys:
-                if self._in_ring(x, y, poly[0]) and not any(
-                    self._in_ring(x, y, h) for h in poly[1:]
-                ):
+                if in_ring(x, y, poly[0]) and not any(in_ring(x, y, h) for h in poly[1:]):
                     return name, comuna
         return None, None
 

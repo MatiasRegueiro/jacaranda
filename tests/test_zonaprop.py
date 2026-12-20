@@ -15,7 +15,8 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import db as dbm
-from jacaranda import zonaprop
+from jacaranda import diagnostico, estado, zonaprop
+from jacaranda.gh import GitHubError
 
 FAVORITOS = json.loads(
     (Path(__file__).parent / "datos" / "favoritos-leidos.json").read_text("utf-8")
@@ -173,6 +174,150 @@ class SumarTest(unittest.TestCase):
         self.assertEqual(aviso(con, "zo:55000090")["active"], 0)
         self.assertEqual(aviso(con, "zo:55000002")["active"], 1)
         self.assertEqual(aviso(con, "zo:55000002")["parent"], "zo:9")
+
+
+class SinCerrar:
+    """La conexión de la prueba, para quien la cierra al terminar."""
+
+    def __init__(self, con):
+        """con: la base de la prueba."""
+        self.con = con
+
+    def __getattr__(self, name):
+        """Lo mismo que la conexión."""
+        return getattr(self.con, name)
+
+    def close(self):
+        """No la cierra (la prueba sigue usándola)."""
+
+
+class DesconectadaTest(unittest.TestCase):
+    """Después de «Desconectar» no se lee más, aunque quede algo."""
+
+    def test_no_se_lee_si_se_desconecto(self):
+        """En Windows puede quedar algún archivo del perfil."""
+        con = base(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            cuenta = Path(tmp) / "cuenta"
+            (cuenta / "chrome").mkdir(parents=True)
+            with mock.patch.object(zonaprop, "ACCOUNT", cuenta):
+                self.assertTrue(zonaprop.connected(con))
+                with mock.patch.object(zonaprop.shutil, "rmtree"):  # no se pudo borrar
+                    zonaprop.forget(con)
+                self.assertTrue(cuenta.exists())
+                self.assertFalse(zonaprop.connected(con))
+                with (
+                    mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
+                    mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
+                ):
+                    self.assertEqual(zonaprop.run("leer"), 1)  # sin abrir Chrome
+                # volver a entrar la vuelve a conectar
+                zonaprop.save(con, LEIDOS)
+                self.assertTrue(zonaprop.connected(con))
+
+
+class GitHubFalso:
+    """Lo mínimo de la API de GitHub para publicar (con lo pedido)."""
+
+    def __init__(self, publicado=None):
+        """publicado: el árbol de «publicado» (None si no hay)."""
+        self.publicado, self.pedidos = publicado, []
+
+    def call(self, method, path, body=None):
+        """Responde como GitHub (y anota el pedido)."""
+        self.pedidos.append((method, path.split("?")[0], body))
+        if method == "GET" and path.startswith("/git/trees/"):
+            if self.publicado is None:
+                raise GitHubError(404, "no hay")
+            return self.publicado
+        if path == "/git/blobs":
+            return {"sha": f"blob{len(self.pedidos)}"}
+        return {"sha": "nuevo"}
+
+
+class PublicarTest(unittest.TestCase):
+    """Publicar solo meta.json (al leer los favoritos) o todo."""
+
+    def setUp(self):
+        """Una base cualquiera (publicar se reemplaza)."""
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        db = Path(tmp.name) / "buscador.db"
+        db.write_bytes(b"")
+        patches = [
+            mock.patch.object(estado, "DB_PATH", db),
+            mock.patch.object(estado, "BLOB_PAUSE", 0),
+            mock.patch.object(estado.publicar, "publish_meta", side_effect=self.solo_meta),
+            mock.patch.object(estado.publicar, "publish", side_effect=self.todo),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    @staticmethod
+    def solo_meta(out):
+        """En lugar de publicar.publish_meta."""
+        out.mkdir(parents=True)
+        (out / "meta.json").write_text('{"zonaprop": {}}')
+        return out
+
+    @staticmethod
+    def todo(out, _log):
+        """En lugar de publicar.publish."""
+        out.mkdir(parents=True)
+        for name in ("meta.json", "lista.json.gz", "fichas/00.json.gz"):
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_text(name)
+        return out
+
+    def test_solo_meta_sobre_lo_publicado(self):
+        """Sube meta.json y arma el árbol sobre el anterior."""
+        gh = GitHubFalso({"sha": "arbol-viejo", "tree": [{"type": "blob", "sha": "x"}]})
+        estado.publish(gh, lambda *_: None, only_meta=True)
+        blobs = [p for p in gh.pedidos if p[1] == "/git/blobs"]
+        tree = next(p[2] for p in gh.pedidos if p[1] == "/git/trees")
+        self.assertEqual(len(blobs), 1)
+        self.assertEqual(tree["base_tree"], "arbol-viejo")
+        self.assertEqual([e["path"] for e in tree["tree"]], ["meta.json"])
+        commit = next(p[2] for p in gh.pedidos if p[1] == "/git/commits")
+        self.assertEqual(commit["parents"], [])  # sin historia, como siempre
+
+    def test_si_no_hay_nada_publicado_publica_todo(self):
+        """La primera vez no hay sobre qué: va todo."""
+        gh = GitHubFalso(None)
+        estado.publish(gh, lambda *_: None, only_meta=True)
+        tree = next(p[2] for p in gh.pedidos if p[1] == "/git/trees")
+        self.assertNotIn("base_tree", tree)
+        self.assertEqual(len(tree["tree"]), 3)
+        # lo que ya está publicado (mismo sha) no se vuelve a subir
+        meta = estado._blob_sha(b"meta.json")
+        gh = GitHubFalso({"sha": "a", "tree": [{"type": "blob", "sha": meta}]})
+        estado.publish(gh, lambda *_: None)
+        self.assertEqual(len([p for p in gh.pedidos if p[1] == "/git/blobs"]), 2)
+
+
+class DiagnosticoTest(unittest.TestCase):
+    """El resumen del estado de la base."""
+
+    def test_resumen(self):
+        """Avisos, búsquedas, marcas y favoritos de Zonaprop."""
+        con = base(self)
+        dbm.upsert_list_item(con, 1, FAVORITOS[0], seg="Coghlan")
+        zonaprop.add_missing(con, 1, FAVORITOS)
+        con.execute(
+            "INSERT INTO runs(started, finished, status, stats) VALUES(?, ?, 'ok', ?)",
+            ("2026-12-19T09:00:00", "2026-12-19T09:20:00", '{"departamentos_nuevos": 12}'),
+        )
+        con.execute("INSERT INTO marks(profile, uid, fav, note) VALUES('Matías', 'zo:1', 1, 'x')")
+        zonaprop.save(con, LEIDOS)
+        with mock.patch.object(diagnostico, "load_config", return_value={"precio_max_usd": 1}):
+            texto = "\n".join(diagnostico.report(con))
+        self.assertIn("Zonaprop: 2 · 0 · 2 · 0", texto)  # 2 activos, 2 sin ficha
+        self.assertIn("#1 2026-12-19T09:00:00 · ok · 20 min · 12 nuevos", texto)
+        self.assertIn("Matías: 1 · 1 · 0", texto)
+        self.assertIn("Zonaprop: ok", texto)
+        self.assertIn("3 favoritos", texto)
+        self.assertIn("1 sumados a la búsqueda", texto)
 
 
 if __name__ == "__main__":

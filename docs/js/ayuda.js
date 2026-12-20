@@ -77,7 +77,7 @@ function helpMarcas() {
     <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
     <h3>Favoritos de Zonaprop</h3>
     <p>Los departamentos que guardás en tu cuenta de Zonaprop pueden pasar solos a tus favoritos de Jacarandá. Se conecta una vez, en <b>Ajustes → Favoritos de Zonaprop → Conectar</b>: en la PC de casa se abre Chrome y entrás ahí a tu cuenta, con tu email y tu contraseña (Jacarandá no los ve ni los guarda). Desde entonces, al empezar cada búsqueda la PC lee tus favoritos: los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en esa búsqueda.</p>
-    <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Si la sesión de Zonaprop vence, no se cambia nada y en Ajustes aparece para volver a conectar. Los favoritos van al perfil de quien tocó Conectar.</p>
+    <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va (y, al entrar, cuánto tiempo queda). Si la sesión de Zonaprop vence, no se cambia nada y se avisa para volver a conectar. Los favoritos van al perfil de quien tocó Conectar.</p>
     <h3>Notas, visitas y descartados</h3>
     <p>En el detalle de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
@@ -111,6 +111,8 @@ const helpNovedades = () => `
       <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin tener la página abierta (la PC de casa tiene que estar prendida).</li>
       <li>Hacer una búsqueda completa cuando quieras.</li>
       <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
+      <li>Conectar tu cuenta de Zonaprop, para que pasen tus favoritos de allá (ver arriba).</li>
+      <li><b>Si algo no anda</b>: un resumen para copiar y mandar a quien te ayuda (qué versión de la página y de los datos ves y los últimos errores; sin contraseñas ni el token).</li>
     </ul>`;
 
 const helpOrden = () => `

@@ -2,10 +2,12 @@
 
     python -m jacaranda buscar [--completa] [--borrar QUÉ]
     python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
+                               [--solo-meta]
     python -m jacaranda programa
     python -m jacaranda publicar CARPETA
     python -m jacaranda comparar AVISO [AVISO ...]
     python -m jacaranda zonaprop {entrar,leer,salir}
+    python -m jacaranda diagnostico
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
 la base en GitHub y publica los archivos de la página; «programa» lanza
@@ -13,10 +15,11 @@ la búsqueda automática si toca; «publicar» solo los arma en una
 carpeta; «comparar» explica por qué unos avisos se juntan o no (para
 depurar; AVISO es el uid, como zo:60147074, o el link del aviso);
 «zonaprop» abre Chrome en la PC para entrar a tu cuenta de Zonaprop,
-lee tus favoritos o cierra esa sesión (ver zonaprop.py).
+lee tus favoritos o cierra esa sesión (ver zonaprop.py); «diagnostico»
+resume el estado de la base (para saber qué pasa si algo falla).
 
 En el flujo, las opciones de «buscar» llegan también por variables de
-entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo.
+entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo|precio.
 """
 
 import argparse
@@ -28,6 +31,7 @@ import sys
 
 from . import (
     capas,
+    diagnostico,
     estado,
     geo,
     gh,
@@ -159,7 +163,7 @@ def cmd_estado(args):
     elif args.accion == "guardar":
         estado.guardar(client, log, every_days=args.cada_dias)
     else:
-        estado.publish(client, log)
+        estado.publish(client, log, only_meta=args.solo_meta)
     return 0
 
 
@@ -236,6 +240,11 @@ def cmd_comparar(args):
         con.close()
 
 
+def cmd_diagnostico(_args):
+    """Resume el estado de la base."""
+    return diagnostico.run(cm.Log("diagnostico"))
+
+
 def cmd_zonaprop(args):
     """Entra a la cuenta de Zonaprop, lee los favoritos o sale."""
     return zonaprop.run(args.accion)
@@ -268,6 +277,9 @@ def main(argv=None):
     e = sub.add_parser("estado", help="la base y lo publicado, en GitHub")
     e.add_argument("accion", choices=("traer", "guardar", "publicar"))
     e.add_argument("--cada-dias", type=float, default=0, help="guardar solo si pasaron N días")
+    e.add_argument(
+        "--solo-meta", action="store_true", help="publicar solo meta.json (favoritos de Zonaprop)"
+    )
     e.set_defaults(fn=cmd_estado)
     sub.add_parser("programa", help="lanzar la búsqueda automática si toca").set_defaults(
         fn=cmd_programa
@@ -281,6 +293,9 @@ def main(argv=None):
     z = sub.add_parser("zonaprop", help="tu cuenta de Zonaprop: entrar, leer los favoritos, salir")
     z.add_argument("accion", choices=("entrar", "leer", "salir"))
     z.set_defaults(fn=cmd_zonaprop)
+    sub.add_parser("diagnostico", help="resumen del estado de la base").set_defaults(
+        fn=cmd_diagnostico
+    )
     args = ap.parse_args(argv)
     return args.fn(args)
 

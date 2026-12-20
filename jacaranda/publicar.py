@@ -66,41 +66,50 @@ def search_words(text):
     return " ".join(sorted(set(fold(text).split())))
 
 
-def listing_detail(con, cid):
-    """Los avisos de un departamento, con su historial de precios.
+def listing_details(con, ids):
+    """Los avisos de cada departamento, con su historial de precios.
 
-    Solo lo que muestra la ficha de la página (de lo normalizado, las
-    características: el resto ya está en la lista).
+    {departamento: [aviso, ...]}. Solo lo que muestra la ficha de la
+    página (de lo normalizado, las características: el resto ya está en
+    la lista). Lee la base de una pasada (no un pedido por cada uno).
     """
-    rows = con.execute("SELECT * FROM listings WHERE cluster=? OR uid=?", (cid, cid)).fetchall()
-    res = []
-    for r in rows:
+    want = set(ids)
+    groups, hist = {}, {}
+    for uid, day, price, currency in con.execute(
+        "SELECT uid, day, price, currency FROM prices ORDER BY uid, day"
+    ):
+        hist.setdefault(uid, []).append({"day": day, "price": price, "currency": currency})
+    for r in con.execute(
+        "SELECT uid, cluster, source, url, active, norm_json FROM listings ORDER BY rowid"
+    ):
+        cids = {c for c in (r["cluster"], r["uid"]) if c in want}
+        if not cids:
+            continue
         n = json.loads(r["norm_json"] or "{}")
-        hist = [
-            {"day": x["day"], "price": x["price"], "currency": x["currency"]}
-            for x in con.execute(
-                "SELECT day, price, currency FROM prices WHERE uid=? ORDER BY day", (r["uid"],)
-            )
-        ]
-        res.append(
-            {
-                "uid": r["uid"],
-                "source": r["source"],
-                "label": SOURCE_LABEL.get(r["source"]),
-                "url": r["url"],
-                "active": r["active"],
-                "description": n.get("description"),
-                "raw_features": n.get("raw_features"),
-                "photos": n.get("photos"),
-                "publisher": n.get("publisher"),
-                "published_at": n.get("published_at"),
-                "price": n.get("price"),
-                "currency": n.get("currency"),
-                "history": hist,
-                "features": n.get("features") or {},
-            }
-        )
-    return res
+        rec = {
+            "uid": r["uid"],
+            "source": r["source"],
+            "label": SOURCE_LABEL.get(r["source"]),
+            "url": r["url"],
+            "active": r["active"],
+            "description": n.get("description"),
+            "raw_features": n.get("raw_features"),
+            "photos": n.get("photos"),
+            "publisher": n.get("publisher"),
+            "published_at": n.get("published_at"),
+            "price": n.get("price"),
+            "currency": n.get("currency"),
+            "history": hist.get(r["uid"], []),
+            "features": n.get("features") or {},
+        }
+        for c in cids:
+            groups.setdefault(c, []).append(rec)
+    return {c: groups.get(c, []) for c in ids}
+
+
+def listing_detail(con, cid):
+    """Los avisos de un departamento (ver listing_details)."""
+    return listing_details(con, [cid])[cid]
 
 
 def meta(con, cfg):
@@ -146,6 +155,18 @@ def meta(con, cfg):
     }
 
 
+def publish_meta(out):
+    """Solo meta.json (cambia al leer los favoritos de Zonaprop)."""
+    out = Path(out)
+    shutil.rmtree(out, ignore_errors=True)
+    con = dbm.connect()
+    try:
+        _write(out / "meta.json", meta(con, load_config()))
+    finally:
+        con.close()
+    return out
+
+
 def publish(out, log=print):
     """Escribe todo en la carpeta out (se borra antes)."""
     out = Path(out)
@@ -170,8 +191,8 @@ def publish(out, log=print):
             gz=True,
         )
         buckets = {}
-        for x in items:
-            buckets.setdefault(ficha_bucket(x["id"]), {})[x["id"]] = listing_detail(con, x["id"])
+        for cid, detail in listing_details(con, [x["id"] for x in items]).items():
+            buckets.setdefault(ficha_bucket(cid), {})[cid] = detail
         for name, data in buckets.items():
             _write(out / "fichas" / f"{name}.json.gz", data, gz=True)
         try:

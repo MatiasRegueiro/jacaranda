@@ -5,6 +5,7 @@ Combate de los Pozos 700 en Zonaprop y Mercado Libre, y Entre Ríos 700
 en Argenprop y Cabaprop.
 """
 
+import gzip
 import io
 import json
 import sqlite3
@@ -15,7 +16,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import common, geo, lista, publicar
+from jacaranda import common, geo, lista, publicar, zonaprop
 from jacaranda import db as dbm
 from jacaranda.__main__ import main
 from jacaranda.normalize import normalize
@@ -67,6 +68,7 @@ class ReconstruirTest(unittest.TestCase):
     def test_normaliza_y_agrupa(self):
         """Normaliza todo y junta los avisos de cada departamento."""
         con = base()
+        self.addCleanup(con.close)
         con.execute("UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=1")
         log = []
         with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):  # sin límites
@@ -87,7 +89,9 @@ class ListaTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Arma la lista una vez."""
-        items, cls.textos = lista.build(base())
+        con = base()
+        items, cls.textos = lista.build(con)
+        con.close()
         cls.items = {it["id"]: it for it in items}
 
     def test_un_departamento_por_grupo(self):
@@ -141,7 +145,9 @@ class FichaTest(unittest.TestCase):
 
     def test_avisos_con_historial(self):
         """Los avisos del grupo, cada uno con su historial."""
-        res = {d["uid"]: d for d in publicar.listing_detail(base(), "me:MLA1847954027")}
+        con = base()
+        self.addCleanup(con.close)
+        res = {d["uid"]: d for d in publicar.listing_detail(con, "me:MLA1847954027")}
         self.assertEqual(set(res), {"zo:59428722", "me:MLA1847954027"})
         zo = res["zo:59428722"]
         self.assertEqual([h["price"] for h in zo["history"]], [75000, 69900])
@@ -155,6 +161,7 @@ class FichasParaBajarTest(unittest.TestCase):
     def test_orden(self):
         """Únicas primero; con ficha en otro portal, hasta fill_max."""
         con = base()
+        self.addCleanup(con.close)
         # Cabaprop no tiene ficha, pero su departamento sí (Argenprop)
         plan, later = dbm.details_plan(con, "cabaprop")
         self.assertEqual((plan, later), ([], ["ca:6aa315a33e6a16a1804ba38d"]))
@@ -185,6 +192,44 @@ class RangoDePreciosTest(unittest.TestCase):
         cfg = self.config({"precio_min_usd": 120000, "precio_max_usd": 115000})
         self.assertEqual((cfg["precio_min_usd"], cfg["precio_max_usd"]), (0, 115000))
         self.assertEqual(self.config({"precio_min_usd": "55000"})["precio_min_usd"], 0)
+
+
+class PublicarTest(unittest.TestCase):
+    """Los archivos que lee la página, de punta a punta."""
+
+    def test_publica_todo_y_solo_meta(self):
+        """La lista, las fichas, las palabras y meta.json."""
+        carpeta = Path(tempfile.mkdtemp())
+        db = carpeta / "buscador.db"
+        con = base(sqlite3.connect(db))
+        zonaprop.save(con, {"status": "ok", "items": [{"id": "59428722", "kind": "PROPERTY"}]})
+        con.close()
+        with (
+            mock.patch.object(dbm, "DB_PATH", db),
+            mock.patch.object(geo, "GEO_DIR", carpeta / "geo"),
+            mock.patch.object(zonaprop, "settings", return_value={"zonaprop": {"perfil": "Ana"}}),
+            mock.patch.object(zonaprop, "connected", return_value=True),
+        ):
+            out = publicar.publish(carpeta / "pub", lambda *_: None)
+            lista_ = json.loads(gzip.decompress((out / "lista.json.gz").read_bytes()))
+            self.assertEqual(len(lista_["items"]), 2)
+            fichas = {}
+            for f in (out / "fichas").glob("*.json.gz"):
+                fichas.update(json.loads(gzip.decompress(f.read_bytes())))
+            self.assertEqual(set(fichas), {"me:MLA1847954027", "ar:20436126"})
+            for cid in fichas:  # cada una en el archivo que calcula la página
+                f = out / "fichas" / f"{publicar.ficha_bucket(cid)}.json.gz"
+                self.assertIn(cid, json.loads(gzip.decompress(f.read_bytes())))
+            palabras = json.loads(gzip.decompress((out / "buscar.json.gz").read_bytes()))
+            self.assertIn("balvanera", palabras["palabras"]["me:MLA1847954027"])
+            meta = json.loads((out / "meta.json").read_text())
+            self.assertEqual(meta["zonaprop"]["perfil"], "Ana")
+            self.assertEqual(meta["zonaprop"]["favoritos"][0]["uid"], "zo:59428722")
+            # solo meta.json: lo mismo, sin lo demás
+            solo = publicar.publish_meta(carpeta / "meta")
+            self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])
+            meta2 = json.loads((solo / "meta.json").read_text())
+            self.assertEqual(meta2["zonaprop"], meta["zonaprop"])
 
 
 class CompararTest(unittest.TestCase):

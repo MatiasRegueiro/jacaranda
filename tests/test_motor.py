@@ -227,6 +227,7 @@ class BaseTest(unittest.TestCase):
     def test_ficha_vieja_conserva_la_ubicacion(self):
         """De una ficha vieja olvidada queda dónde está."""
         con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
         con.executescript(dbm.SCHEMA)
         det = {"ok": True, "lat": -34.6, "lng": -58.4, "photos": ["a.jpg"], "description": "x"}
         con.execute(
@@ -240,6 +241,7 @@ class BaseTest(unittest.TestCase):
     def test_finalizado_que_sigue_en_el_listado(self):
         """Ficha con 410: el listado no lo revive hasta revisarla."""
         con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
         con.row_factory = sqlite3.Row
         con.executescript(dbm.SCHEMA)
         hace = (dbm.now() - programa.timedelta(days=2)).isoformat(timespec="seconds")

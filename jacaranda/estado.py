@@ -121,20 +121,27 @@ def _blob_sha(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
-def publish(gh, log=print):
-    """Arma los archivos de la página y los sube a «publicado»."""
+def publish(gh, log=print, only_meta=False):
+    """Arma los archivos de la página y los sube a «publicado».
+
+    only_meta: solo meta.json; lo demás queda como está (si todavía no
+    hay nada publicado, se publica todo).
+    """
     if not DB_PATH.exists():
         log("No hay base: no hay nada para publicar.")
         return False
     with tempfile.TemporaryDirectory() as tmp:
-        out = publicar.publish(Path(tmp) / "publicado", log)
         try:
-            tree = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")["tree"]
-            have = {x["sha"] for x in tree if x.get("type") == "blob"}
+            current = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")
+            have = {x["sha"] for x in current["tree"] if x.get("type") == "blob"}
         except GitHubError as e:
             if e.status not in (404, 409):
                 raise
-            have = set()
+            current, have = None, set()
+        if only_meta and current:
+            out = publicar.publish_meta(Path(tmp) / "publicado")
+        else:
+            out, only_meta = publicar.publish(Path(tmp) / "publicado", log), False
         entries, sent = [], 0
         for f in sorted(p for p in out.rglob("*") if p.is_file()):
             data = f.read_bytes()
@@ -149,7 +156,9 @@ def publish(gh, log=print):
                 time.sleep(BLOB_PAUSE)
             path = f.relative_to(out).as_posix()
             entries.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
-    tree_sha = gh.call("POST", "/git/trees", {"tree": entries})["sha"]
+    # (con base_tree, lo que no se manda queda como estaba)
+    base = {"base_tree": current["sha"]} if only_meta else {}
+    tree_sha = gh.call("POST", "/git/trees", {"tree": entries, **base})["sha"]
     commit = gh.call(
         "POST", "/git/commits", {"message": "Datos publicados", "tree": tree_sha, "parents": []}
     )["sha"]
@@ -159,5 +168,6 @@ def publish(gh, log=print):
         if e.status not in (404, 422):
             raise
         gh.call("POST", "/git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": commit})
-    log(f"Publicado para la página ({len(entries)} archivos, {sent} nuevos).")
+    what = "meta.json" if only_meta else f"{len(entries)} archivos, {sent} nuevos"
+    log(f"Publicado para la página ({what}).")
     return True

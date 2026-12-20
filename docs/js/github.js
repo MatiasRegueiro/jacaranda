@@ -274,6 +274,18 @@ export class GitHub {
     }));
   }
 
+  /** Los pasos de una corrida (los de su primer trabajo), para mostrar cómo va. */
+  async pasos(repo, id) {
+    if (!Number.isSafeInteger(Number(id))) return [];
+    const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/actions/runs/${Number(id)}/jobs?per_page=1`);
+    return (datos?.jobs?.[0]?.steps ?? []).map((x) => ({
+      nombre: String(x.name ?? ""),
+      estado: String(x.status ?? ""), // queued, in_progress, completed
+      resultado: x.conclusion ? String(x.conclusion) : null,
+      inicio: x.started_at ? String(x.started_at) : null,
+    }));
+  }
+
   async cancelar(repo, id) {
     if (!Number.isSafeInteger(Number(id))) return;
     await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/runs/${Number(id)}/cancel`);

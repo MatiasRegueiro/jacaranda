@@ -19,6 +19,7 @@ En cada búsqueda se leen los favoritos con esa sesión y:
 """
 
 import asyncio
+import functools
 import shutil
 import time
 from urllib.parse import urlsplit
@@ -33,34 +34,34 @@ HOME = "https://www.zonaprop.com.ar/"
 LOGIN = "https://www.zonaprop.com.ar/panel/actividad/favoritos"
 LOGIN_MINUTES = 10
 META = "zonaprop"
-# lo que se guarda de cada favorito para la página
-SUMMARY = {
-    "tipo": "kind",
-    "online": "online",
-    "titulo": "title",
-    "precio": "price",
-    "moneda": "currency",
-    "zona": None,
-    "direccion": "address",
-    "agregado": "added_at",
-}
 
 
-def connected():
-    """Si alguna vez se entró a la cuenta en esta PC."""
-    return ACCOUNT.is_dir() and any(ACCOUNT.iterdir())
+def connected(con=None):
+    """Si hay una sesión guardada en esta PC (y no se desconectó)."""
+    if not (ACCOUNT.is_dir() and any(ACCOUNT.iterdir())):
+        return False
+    # (en Windows, borrar el perfil puede dejar algún archivo trabado)
+    return con is None or (dbm.meta_get(con, META) or {}).get("estado") != "desconectada"
 
 
+@functools.cache
 def _favorites_js():
-    code = scrape.EXTRACTORS
-    return "async () => {\n" + code + "\n;return await window.__BD.zp.favorites();\n}"
+    return "async () => {\n" + scrape.EXTRACTORS + "\n;return await window.__BD.zp.favorites();\n}"
 
 
 def _summary(f):
-    out = {"uid": f"zo:{f['id']}"}
-    for k, src in SUMMARY.items():
-        out[k] = (f.get("loc_chain") or [None])[0] if src is None else f.get(src)
-    return out
+    """Lo que se guarda de cada favorito para la página."""
+    return {
+        "uid": f"zo:{f['id']}",
+        "tipo": f.get("kind"),
+        "online": f.get("online"),
+        "titulo": f.get("title"),
+        "precio": f.get("price"),
+        "moneda": f.get("currency"),
+        "zona": (f.get("loc_chain") or [None])[0],
+        "direccion": f.get("address"),
+        "agregado": f.get("added_at"),
+    }
 
 
 def save(con, res):
@@ -105,7 +106,7 @@ def for_page(con):
     data = dbm.meta_get(con, META)
     if not data:
         return None
-    if data.get("estado") != "desconectada" and not connected():
+    if not connected(con):
         data = {**data, "estado": "desconectada"}
     perfil = (settings().get("zonaprop") or {}).get("perfil")
     return {**data, "perfil": perfil if isinstance(perfil, str) else None}
@@ -137,24 +138,26 @@ def add_missing(con, run_id, items):
     return added
 
 
-async def _read_with(br):
-    page = br.ctx.pages[0] if br.ctx.pages else await br.ctx.new_page()
-    await page.goto(HOME, wait_until="domcontentloaded", timeout=90000)
-    for attempt in range(3):
-        try:
-            return await page.evaluate(_favorites_js())
-        except Exception as e:
-            if attempt == 2:
-                return {"status": "error", "error": str(e).split("\n")[0][:100]}
-            await asyncio.sleep(3)
-            await page.goto(HOME, wait_until="domcontentloaded", timeout=90000)
-    return {"status": "error", "error": "page"}
+async def read(cfg, log, tries=3):
+    """Lee los favoritos con la sesión guardada (ventana oculta).
 
-
-async def read(cfg, log):
-    """Lee los favoritos con la sesión guardada (ventana oculta)."""
+    Si la página falla o Zonaprop pide una verificación (suele pasar
+    sola en unos segundos), prueba de nuevo.
+    """
     async with scrape.Browser(cfg, log, profile=ACCOUNT) as br:
-        return await _read_with(br)
+        page = br.ctx.pages[0] if br.ctx.pages else await br.ctx.new_page()
+        res = {}
+        for attempt in range(tries):
+            if attempt:
+                await asyncio.sleep(5)
+            try:
+                await page.goto(HOME, wait_until="domcontentloaded", timeout=90000)
+                res = await page.evaluate(_favorites_js())
+            except Exception as e:
+                res = {"status": "error", "error": str(e).split("\n")[0][:100]}
+            if res.get("status") != "error":
+                break
+        return res
 
 
 def _report(log, data):
@@ -226,8 +229,8 @@ def run(accion):
             forget(con)
             log("Listo: se cerró la sesión de Zonaprop en esta PC.")
             return 0
-        if accion == "leer" and not connected():
-            log("Todavía no se entró a la cuenta de Zonaprop en esta PC.")
+        if accion == "leer" and not connected(con):
+            log("No hay una sesión de Zonaprop en esta PC: primero hay que entrar a la cuenta.")
             return 1
         try:
             res = asyncio.run(login(log) if accion == "entrar" else read(load_config(), log))

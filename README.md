@@ -190,8 +190,9 @@ usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/avisos.json`), un emprendimiento de Zonaprop con sus unidades
 (`tests/datos/emprendimiento.json`), filas de cada archivo del entorno
 (`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
-inventados (`tests/datos/favoritos.json`); las de la página y de los
-extractores de los portales, en `tests/*.test.js`.
+inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
+interfaz, el cifrado y los datos) y de los extractores de los portales, en
+`tests/*.test.js`.
 
 El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
 Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver
@@ -205,6 +206,13 @@ python -m jacaranda comparar zo:60147074 https://departamento.mercadolibre.com.a
 muestra los datos de cada uno, con quién está agrupado y, para cada par, qué
 coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 «portales distintos: pueden ser el mismo (puntaje 4.7)»…).
+
+Para ver cómo está la base (avisos por portal, fichas que faltan, últimas
+búsquedas, marcas, favoritos de Zonaprop, versiones, tamaños):
+`python -m jacaranda diagnostico`. Corre también al final de cada búsqueda, así
+que queda en el registro de GitHub Actions. En la página, **Ajustes → Si algo
+no anda → Copiar el diagnóstico** copia las versiones de la página y de los
+datos y los últimos errores (sin contraseñas ni el token).
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`

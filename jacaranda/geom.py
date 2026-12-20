@@ -127,6 +127,78 @@ def poly_dist(x, y, polys):
     return math.sqrt(best)
 
 
+def _seg_d2(px, py, pts, best):
+    """La menor distancia² de un punto a los tramos de pts (o best)."""
+    ax, ay = pts[0]
+    for bx, by in pts[1:]:
+        dx, dy = bx - ax, by - ay
+        len2 = dx * dx + dy * dy
+        t = ((px - ax) * dx + (py - ay) * dy) / len2 if len2 else 0.0
+        t = 0.0 if t < 0 else 1.0 if t > 1 else t
+        ex, ey = px - ax - t * dx, py - ay - t * dy
+        d2 = ex * ex + ey * ey
+        if d2 < best:  # noqa: PLR1730 (más rápido que min() en este lazo)
+            best = d2
+        ax, ay = bx, by
+    return best
+
+
+class Shape:
+    """Unos polígonos listos para medir muchas distancias.
+
+    Guarda la caja de cada anillo (un punto fuera de la caja no está
+    adentro) y los bordes en metros, de a CHUNK tramos con su caja: un
+    punto solo mide los tramos que pueden quedar más cerca que lo
+    mejor que ya encontró. Da lo mismo que poly_dist, mucho más rápido
+    con plazas grandes (un parque tiene miles de vértices).
+    """
+
+    CHUNK = 16
+
+    def __init__(self, polys):
+        """polys: [[anillo exterior, huecos...], ...] en lng/lat."""
+        self.polys = [[(_box(r), r) for r in p] for p in polys]
+        self.chunks = []
+        for p in polys:
+            for ring in p:
+                pts = [(pt[0] * KX, pt[1] * KY) for pt in ring]
+                for k in range(0, max(1, len(pts) - 1), self.CHUNK):
+                    part = pts[k : k + self.CHUNK + 1]
+                    xs, ys = [q[0] for q in part], [q[1] for q in part]
+                    self.chunks.append((min(xs), min(ys), max(xs), max(ys), part))
+
+    def contains(self, x, y):
+        """Dice si el punto (lng, lat) cae adentro."""
+
+        def inside(box, ring):
+            return box[0] <= x <= box[2] and box[1] <= y <= box[3] and in_ring(x, y, ring)
+
+        return any(inside(*p[0]) and not any(inside(*h) for h in p[1:]) for p in self.polys)
+
+    def dist(self, x, y):
+        """Metros del punto (lng, lat) al borde (0 adentro)."""
+        if self.contains(x, y):
+            return 0.0
+        px, py = x * KX, y * KY
+        near = []
+        for x0, y0, x1, y1, part in self.chunks:
+            dx = x0 - px if px < x0 else px - x1 if px > x1 else 0.0
+            dy = y0 - py if py < y0 else py - y1 if py > y1 else 0.0
+            near.append((dx * dx + dy * dy, part))
+        near.sort(key=lambda t: t[0])
+        best = math.inf
+        for gap, part in near:
+            if gap >= best:
+                break
+            best = _seg_d2(px, py, part, best)
+        return math.sqrt(best)
+
+
+def _box(ring):
+    xs, ys = [pt[0] for pt in ring], [pt[1] for pt in ring]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def bbox(polys):
     """[lng0, lat0, lng1, lat1] de unos polígonos."""
     xs = [pt[0] for p in polys for pt in p[0]]
@@ -196,14 +268,17 @@ class Cells:
         """cell: lado de la celda, en grados."""
         self.cell = cell
         self.cells = defaultdict(list)
+        self.spread = False  # si algo quedó en más de una celda
 
     def add(self, item, x0, y0, x1=None, y1=None):
         """Agrega algo con su punto o su rectángulo (lng, lat)."""
         x1 = x0 if x1 is None else x1
         y1 = y0 if y1 is None else y1
         c = self.cell
-        for cx in range(int(x0 // c), int(x1 // c) + 1):
-            for cy in range(int(y0 // c), int(y1 // c) + 1):
+        xs, ys = range(int(x0 // c), int(x1 // c) + 1), range(int(y0 // c), int(y1 // c) + 1)
+        self.spread = self.spread or len(xs) * len(ys) > 1
+        for cx in xs:
+            for cy in ys:
                 self.cells[(cx, cy)].append(item)
 
     def near(self, x, y, radius):
@@ -211,10 +286,12 @@ class Cells:
         c = self.cell
         rx, ry = math.ceil(radius / (c * KX)), math.ceil(radius / (c * KY))
         cx, cy = int(x // c), int(y // c)
-        seen = set()
+        get, out = self.cells.get, []
         for i in range(cx - rx, cx + rx + 1):
             for j in range(cy - ry, cy + ry + 1):
-                for item in self.cells.get((i, j), ()):
-                    if id(item) not in seen:
-                        seen.add(id(item))
-                        yield item
+                if got := get((i, j)):
+                    out.extend(got)
+        if self.spread:  # (los puntos están en una sola celda: no se repiten)
+            seen = set()
+            out = [it for it in out if id(it) not in seen and not seen.add(id(it))]
+        return out

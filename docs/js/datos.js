@@ -512,10 +512,11 @@ export class Datos {
     return this.#gh.lanzar(this.#repo, { accion }, FLUJO_ZONAPROP);
   }
 
-  /** La última corrida de la cuenta de Zonaprop (o null). */
-  async corridaZonaprop() {
-    const [run] = await this.#gh.corridas(this.#repo, 1, FLUJO_ZONAPROP);
-    return run || null;
+  /** La última corrida de la cuenta de Zonaprop lanzada desde la página (o null), con sus pasos si no terminó. */
+  async corridaZonaprop({ pasos = false } = {}) {
+    const run = (await this.#gh.corridas(this.#repo, 3, FLUJO_ZONAPROP)).find((x) => x.evento === "workflow_dispatch");
+    if (!run) return null;
+    return pasos ? { ...run, pasos: await this.#gh.pasos(this.#repo, run.id) } : run;
   }
 
   /** Direcciones o lugares para "Cerca de…": [{ label, lat, lng }]. */
