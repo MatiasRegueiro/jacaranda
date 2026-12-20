@@ -147,7 +147,10 @@ class FichaTest(unittest.TestCase):
         """Los avisos del grupo, cada uno con su historial."""
         con = base()
         self.addCleanup(con.close)
-        res = {d["uid"]: d for d in publicar.listing_detail(con, "me:MLA1847954027")}
+        res = {
+            d["uid"]: d
+            for d in publicar.listing_details(con, ["me:MLA1847954027"])["me:MLA1847954027"]
+        }
         self.assertEqual(set(res), {"zo:59428722", "me:MLA1847954027"})
         zo = res["zo:59428722"]
         self.assertEqual([h["price"] for h in zo["history"]], [75000, 69900])

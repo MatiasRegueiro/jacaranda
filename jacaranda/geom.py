@@ -105,28 +105,6 @@ def in_polys(x, y, polys):
     return any(in_ring(x, y, p[0]) and not any(in_ring(x, y, h) for h in p[1:]) for p in polys)
 
 
-def poly_dist(x, y, polys):
-    """Metros de un punto al borde de unos polígonos (0 adentro)."""
-    if in_polys(x, y, polys):
-        return 0.0
-    px, py = x * KX, y * KY
-    best = math.inf
-    for p in polys:
-        for ring in p:
-            ax, ay = ring[0][0] * KX, ring[0][1] * KY
-            for pt in ring[1:]:
-                bx, by = pt[0] * KX, pt[1] * KY
-                dx, dy = bx - ax, by - ay
-                len2 = dx * dx + dy * dy
-                t = ((px - ax) * dx + (py - ay) * dy) / len2 if len2 else 0.0
-                t = 0.0 if t < 0 else 1.0 if t > 1 else t
-                ex, ey = px - ax - t * dx, py - ay - t * dy
-                d2 = ex * ex + ey * ey
-                best = min(best, d2)
-                ax, ay = bx, by
-    return math.sqrt(best)
-
-
 def _seg_d2(px, py, pts, best):
     """La menor distancia² de un punto a los tramos de pts (o best)."""
     ax, ay = pts[0]
@@ -149,7 +127,7 @@ class Shape:
     Guarda la caja de cada anillo (un punto fuera de la caja no está
     adentro) y los bordes en metros, de a CHUNK tramos con su caja: un
     punto solo mide los tramos que pueden quedar más cerca que lo
-    mejor que ya encontró. Da lo mismo que poly_dist, mucho más rápido
+    mejor que ya encontró: mucho más rápido que medir todos los tramos
     con plazas grandes (un parque tiene miles de vértices).
     """
 

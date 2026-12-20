@@ -107,11 +107,6 @@ def listing_details(con, ids):
     return {c: groups.get(c, []) for c in ids}
 
 
-def listing_detail(con, cid):
-    """Los avisos de un departamento (ver listing_details)."""
-    return listing_details(con, [cid])[cid]
-
-
 def meta(con, cfg):
     """Datos generales para la página."""
     last_ok = con.execute(

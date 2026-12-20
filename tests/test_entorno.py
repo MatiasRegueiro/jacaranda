@@ -7,6 +7,7 @@ de la Ciudad y de la Provincia, el mapa del delito y el arbolado.
 """
 
 import io
+import itertools
 import json
 import math
 import tempfile
@@ -17,9 +18,27 @@ from unittest import mock
 from urllib.error import HTTPError
 
 from jacaranda import capas, cerca, geo
-from jacaranda.geom import Cells, Shape, meters, poly_dist, simplify
+from jacaranda.geom import KX, KY, Cells, Shape, in_polys, meters, simplify
 
 D = Path(__file__).parent / "datos" / "entorno"
+
+
+def todos_los_tramos(x, y, polys):
+    """Metros al borde, midiendo todos los tramos (lento)."""
+    if in_polys(x, y, polys):
+        return 0.0
+    px, py = x * KX, y * KY
+    best = math.inf
+    for p in polys:
+        for ring in p:
+            pts = [(a * KX, b * KY) for a, b in ring]
+            for (ax, ay), (bx, by) in itertools.pairwise(pts):
+                dx, dy = bx - ax, by - ay
+                len2 = dx * dx + dy * dy
+                t = ((px - ax) * dx + (py - ay) * dy) / len2 if len2 else 0.0
+                t = min(max(t, 0.0), 1.0)
+                best = min(best, (px - ax - t * dx) ** 2 + (py - ay - t * dy) ** 2)
+    return math.sqrt(best)
 
 
 def leer(nombre):
@@ -172,11 +191,11 @@ class GeometriaTest(unittest.TestCase):
         """Al borde más cercano; 0 adentro."""
         sq = [[[[-58.41, -34.59], [-58.40, -34.59], [-58.40, -34.58], [-58.41, -34.58]]]]
         sq[0][0].append(sq[0][0][0])
-        self.assertEqual(poly_dist(-58.405, -34.585, sq), 0)
-        self.assertAlmostEqual(poly_dist(-58.399, -34.585, sq), 91.6, delta=0.5)
+        self.assertEqual(Shape(sq).dist(-58.405, -34.585), 0)
+        self.assertAlmostEqual(Shape(sq).dist(-58.399, -34.585), 91.6, delta=0.5)
 
-    def test_shape_mide_lo_mismo_que_poly_dist(self):
-        """Shape da lo mismo que poly_dist, también con huecos."""
+    def test_shape_mide_lo_mismo_que_todos_los_tramos(self):
+        """Shape mide lo mismo que todos los tramos, con huecos."""
         # un parque con muchos vértices y un hueco, y una plaza aparte
         ring = []
         for i in range(400):
@@ -192,7 +211,7 @@ class GeometriaTest(unittest.TestCase):
         for i in range(25):
             for j in range(20):
                 x, y = -58.43 + i * 0.0016, -34.59 + j * 0.0015
-                self.assertAlmostEqual(shape.dist(x, y), poly_dist(x, y, polys), places=6)
+                self.assertAlmostEqual(shape.dist(x, y), todos_los_tramos(x, y, polys), places=6)
         self.assertGreater(shape.dist(-58.42, -34.58), 0)  # en el hueco: afuera
         self.assertEqual(shape.dist(-58.425, -34.58), 0)
 

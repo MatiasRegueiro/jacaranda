@@ -42,16 +42,11 @@ ignore = [
     "S110",     # try/except/pass: usado a propósito donde fallar no importa (y está comentado)
     "S608",     # SQL armado con f-string: solo con nombres de columna fijos, los datos van como parámetros
     "SIM105",   # contextlib.suppress: se prefiere try/except explícito
-    "PERF203",  # try/except dentro de un ciclo: son ciclos cortos (reintentos, codificaciones)
-    "RET504", "RET505",
-    "PLR0904", "PLR0911", "PLR0912", "PLR0913", "PLR0914", "PLR0915", "PLR0917",  # largo de funciones: se mide en la revisión, no con un número
+    "PLR0911", "PLR0912", "PLR0913", "PLR0914", "PLR0915", "PLR0917",  # largo de funciones: se mide en la revisión, no con un número
     "PLR2004",  # números en comparaciones: son datos del dominio (m², años, precios)
     "PLW0603",  # "global": un indicador de la base ya preparada, a propósito
-    "RUF001", "RUF002", "RUF003",  # caracteres "ambiguos": son tildes y signos del castellano
+    "RUF001", "RUF002",  # caracteres "ambiguos": son tildes y signos del castellano
 ]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/*" = ["INP001", "S101"]
 
 [tool.ruff.lint.pycodestyle]
 max-doc-length = 72
