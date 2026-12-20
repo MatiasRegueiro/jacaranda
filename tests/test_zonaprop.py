@@ -318,6 +318,7 @@ class DiagnosticoTest(unittest.TestCase):
         self.assertIn("Zonaprop: ok", texto)
         self.assertIn("3 favoritos", texto)
         self.assertIn("1 sumados a la búsqueda", texto)
+        self.assertTrue(texto.startswith("Python 3."))
 
 
 if __name__ == "__main__":

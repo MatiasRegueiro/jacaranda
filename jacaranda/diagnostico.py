@@ -10,7 +10,9 @@ final de cada búsqueda (queda en el registro de GitHub Actions).
 """
 
 import json
+import platform
 from datetime import datetime
+from importlib import metadata
 
 from . import db as dbm
 from . import zonaprop
@@ -44,10 +46,18 @@ def _duration(started, finished):
     return f"{secs / 60:.0f} min"
 
 
+def _version(package):
+    try:
+        return metadata.version(package)
+    except metadata.PackageNotFoundError:
+        return "no está"
+
+
 def report(con):
     """Las líneas del resumen."""
     out = []
     add = out.append
+    add(f"Python {platform.python_version()} · patchright {_version('patchright')}")
     wal = DB_PATH.with_name(DB_PATH.name + "-wal")
     add(f"Base: {DB_PATH} ({_mb(DB_PATH):.0f} MB, WAL {_mb(wal):.0f} MB)")
     cfg = load_config()

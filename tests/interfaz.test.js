@@ -7,19 +7,25 @@ import test from "node:test";
 import vm from "node:vm";
 import * as espree from "espree";
 
-const APP = readFileSync(new URL("../docs/js/app.js", import.meta.url), "utf8");
-const AST = espree.parse(APP, { ecmaVersion: 2024, range: true });
+// Los archivos de la interfaz, ya leídos: { código, árbol }
+const ARCHIVOS = Object.fromEntries(["app", "exportar"].map((nombre) => {
+  const codigo = readFileSync(new URL(`../docs/js/${nombre}.js`, import.meta.url), "utf8");
+  return [nombre, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }];
+}));
 
-// Las declaraciones de nivel superior de app.js con esos nombres, corridas en un contexto con `globales`.
+// Las declaraciones de nivel superior con esos nombres (de app.js o exportar.js), corridas en un contexto con
+// `globales`.
 function cargar(nombres, globales = {}) {
-  const partes = AST.body.filter((n) => {
-    const nombre = n.type === "FunctionDeclaration" ? n.id.name : n.type === "VariableDeclaration" ? n.declarations[0].id.name : null;
-    return nombres.includes(nombre);
-  });
-  assert.equal(partes.length, nombres.length, `no están todas en app.js: ${nombres}`);
-  const ctx = vm.createContext({ ...globales });
-  const codigo = partes.map((n) => APP.slice(...n.range)).join("\n");
-  return vm.runInContext(`${codigo};({${nombres.join(",")}})`, ctx);
+  const partes = [];
+  for (const { codigo, arbol } of Object.values(ARCHIVOS)) {
+    for (const n of arbol.body) {
+      const nombre = n.type === "FunctionDeclaration" ? n.id.name : n.type === "VariableDeclaration" ? n.declarations[0].id.name : null;
+      if (nombres.includes(nombre)) partes.push(codigo.slice(...n.range));
+    }
+  }
+  assert.equal(partes.length, nombres.length, `no están todas en la interfaz: ${nombres}`);
+  const ctx = vm.createContext({ TextEncoder, ...globales });
+  return vm.runInContext(`${partes.join("\n")};({${nombres.join(",")}})`, ctx);
 }
 
 // (pasado a JSON: los objetos de otro contexto no se comparan bien con assert)
@@ -232,4 +238,100 @@ test("filtros guardados rotos no rompen la página", () => {
   assert.equal(st.sold, "show");
   assert.deepEqual(st.compare, []);
   assert.equal(plano(normalizeState(null)).sort, "score");
+});
+
+// ---------------------------------------------------------------------------
+// Descargar los favoritos (exportar.js)
+// ---------------------------------------------------------------------------
+
+// Lee un .zip sin comprimir: { nombre: texto }, comprobando el CRC de cada archivo
+function leerZip(bytes, crc32) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), out = {};
+  let at = 0;
+  while (dv.getUint32(at, true) === 0x04034b50) {
+    const crc = dv.getUint32(at + 14, true), size = dv.getUint32(at + 18, true), largo = dv.getUint16(at + 26, true);
+    const nombre = new TextDecoder().decode(bytes.subarray(at + 30, at + 30 + largo));
+    const cuerpo = bytes.subarray(at + 30 + largo, at + 30 + largo + size);
+    assert.equal(crc32(cuerpo), crc, `CRC de ${nombre}`);
+    out[nombre] = new TextDecoder().decode(cuerpo);
+    at += 30 + largo + size;
+  }
+  assert.equal(dv.getUint32(bytes.length - 22, true), 0x06054b50, "falta el final del .zip");
+  assert.equal(dv.getUint16(bytes.length - 22 + 8, true), Object.keys(out).length);
+  return out;
+}
+
+const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook",
+  "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
+  "exportAntig", "exportVs", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
+  "exportKitchen", "exportStatus"];
+
+// Dos favoritos con lo que usa la planilla (las funciones de app.js, simplificadas)
+function planilla() {
+  const xs = [
+    { id: "zo:1", u: ["zo:1"], s: [["zonaprop", "https://www.zonaprop.com.ar/propiedades/-1.html"]], a: "THAMES 1174", b: "Palermo",
+      p: 85000, ex: 95000, m2: 2742, sc: 28, st: 31, am: 1, do: 0, ba: 1, an: 0, di: "Contrafrente", or: "NO", f: { balcon: 1, aire: -1, pileta: 1, sum: 2 } },
+    { id: "ar:2", u: ["ar:2"], s: [["argenprop", ["javascript", "alert(1)"].join(":")]], a: "Conde 2700 & <Otra>", b: "Coghlan", p: null, f: {}, gn: "2026-12-01" },
+  ];
+  const marks = { "zo:1": { fav: 1, note: "Llamar el sábado" } };
+  const globales = {
+    S: { profile: "Matías", state: { useDesc: true } },
+    fmt: (n) => n.toLocaleString("es-AR"), tidy: (t) => t, placeName: (x) => x.b, srcNames: (x) => x.s.map((s) => s[0]),
+    markFor: (x) => marks[x.id] || {}, featLabel: (k) => ({ balcon: "Balcón", pileta: "Pileta", sum: "SUM" })[k] || k,
+    listingUrl: (u) => (/^https:\/\//.test(u || "") ? u : "#"), totalPrice: (x) => x.p, enObra: () => false, ORIENT: { NO: "Noroeste" },
+    cocheras: () => null, nearRail: () => null, station: () => null, lineName: () => "", fmtDist: (m) => `${m} m`,
+    dayDb: () => null, noiseBand: () => "", hasSpot: () => false, isPartido: () => false, isFlood: () => false,
+    dmy: () => "20/12/2026",
+  };
+  return { xs, f: cargar(EXPORTAR, globales) };
+}
+
+test("el CRC de los .zip es el estándar", () => {
+  const { crc32 } = cargar(["CRC_TABLE", "crc32"]);
+  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
+});
+
+test("las columnas sin ningún dato no van a la planilla", () => {
+  const { xs, f } = planilla();
+  const cols = f.exportTable(xs).flatMap((g) => g.cols.map((c) => c.h));
+  assert.ok(cols.includes("Mi nota") && cols.includes("Amenities") && cols.includes("Balcón o terraza"));
+  for (const h of ["Subte o tren", "Cochera", "Bajó de precio", "Forma de pago", "Visitado"]) assert.ok(!cols.includes(h), h);
+  // las de siempre van aunque estén vacías
+  assert.deepEqual(plano(cols.slice(0, 3)), ["Aviso", "Dirección", "Precio (USD)"]);
+});
+
+test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezado fijo", () => {
+  const { xs, f } = planilla();
+  const zip = leerZip(f.favoritesXlsx(xs), cargar(["CRC_TABLE", "crc32"]).crc32);
+  assert.deepEqual(Object.keys(zip).sort(), [
+    "[Content_Types].xml", "_rels/.rels", "docProps/app.xml", "docProps/core.xml", "xl/_rels/workbook.xml.rels",
+    "xl/styles.xml", "xl/workbook.xml", "xl/worksheets/_rels/sheet1.xml.rels", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml",
+  ]);
+  const hoja = zip["xl/worksheets/sheet1.xml"];
+  assert.match(zip["xl/workbook.xml"], /<sheet name="Matías" sheetId="1"/);
+  assert.match(zip["xl/workbook.xml"], /_xlnm\._FilterDatabase" localSheetId="0" hidden="1">'Matías'!\$A\$2:\$[A-Z]+\$4</);
+  assert.match(hoja, /<pane xSplit="2" ySplit="2" topLeftCell="C3"/);
+  assert.match(hoja, /<autoFilter ref="A2:[A-Z]+4"\/>/);
+  assert.match(hoja, /<mergeCell ref="A1:B1"\/>/);  // IDENTIFICACIÓN sobre Aviso y Dirección
+  assert.match(hoja, /<t xml:space="preserve">IDENTIFICACIÓN<\/t>/);
+  // el precio es un número (con su formato), el texto se escapa, sin dato va "—"
+  assert.match(hoja, /<c r="C3" s="\d+"><v>85000<\/v><\/c>/);
+  assert.match(hoja, /Conde 2700 &amp; &lt;Otra&gt;/);
+  assert.match(hoja, /<c r="C4" s="\d+" t="inlineStr"><is><t xml:space="preserve">—<\/t>/);
+  assert.match(hoja, /Ya no está publicado/);
+  assert.match(hoja, /Llamar el sábado/);
+  // solo el aviso con un enlace web lleva enlace
+  assert.match(hoja, /<hyperlink ref="A3" r:id="rId1"\/>/);
+  assert.doesNotMatch(hoja, /ref="A4" r:id/);
+  assert.match(zip["xl/worksheets/_rels/sheet1.xml.rels"], /Target="https:\/\/www\.zonaprop\.com\.ar\/propiedades\/-1\.html" TargetMode="External"/);
+  assert.match(zip["xl/styles.xml"], /formatCode="&quot;USD &quot;#,##0"/);
+  assert.match(zip["xl/worksheets/sheet2.xml"], /Favoritos de Matías/);
+});
+
+test("nombres de hoja y de columnas como los pide Excel", () => {
+  const { colName, sheetName, sheetRef, xmlEsc } = cargar(["colName", "sheetName", "sheetRef", "xmlEsc"]);
+  assert.deepEqual([0, 25, 26, 27, 701, 702].map(colName), ["A", "Z", "AA", "AB", "ZZ", "AAA"]);
+  assert.equal(sheetName("Ana/Juan [casa]: 2026 y algo más largo que treinta y un"), "Ana Juan casa 2026 y algo más l");
+  assert.equal(sheetRef("O'Brien"), "'O''Brien'");
+  assert.equal(xmlEsc("a\u0001b<c>\"d\""), "ab&lt;c&gt;&quot;d&quot;");
 });

@@ -3,9 +3,9 @@ import globals from "globals";
 
 // Los archivos de la página son de dos tipos:
 // - módulos (acceso, cifrado, cuenta, datos, github, principal, sesion…), con import/export;
-// - los de la interfaz (app, ayuda, asistente, evolucion, credito, tema), que comparten
+// - los de la interfaz (app, ayuda, asistente, evolucion, credito, tema, exportar), que comparten
 //   funciones y variables globales entre sí (se cargan en orden desde index.html).
-const INTERFAZ = ["app", "ayuda", "asistente", "evolucion", "credito", "tema"].map((n) => `docs/js/${n}.js`);
+const INTERFAZ = ["app", "ayuda", "asistente", "evolucion", "credito", "tema", "exportar"].map((n) => `docs/js/${n}.js`);
 
 export default [
   js.configs.recommended,

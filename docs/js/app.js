@@ -1312,55 +1312,75 @@ function sortItems(arr) {
   for (let i = 0; i < rows.length; i++) arr[i] = rows[i].x;
 }
 
+// Los filtros puestos, arriba de la lista. Con muchos, uno por grupo del panel ("Ubicación: Palermo, Belgrano y 14
+// más"), que se abre para ver y quitar cada uno; con pocos, todos sueltos.
+const ACTIVE_LOOSE = 6;  // hasta cuántos se muestran sueltos
 function renderActive() {
   const st = S.state, parts = [];
-  const add = (label, clear) => parts.push({ label, clear });
+  const add = (group, label, clear, short = label) => parts.push({ group, label, short, clear });
   const cap = t => t[0].toUpperCase() + t.slice(1);
-  if (priceTxt(st)) add(cap(priceTxt(st)), () => { st.price = { min: null, max: null }; });
-  if (st.m2max) add(`Hasta USD ${fmt(st.m2max)}/m²`, () => { st.m2max = null; });
-  if (st.expmax) add(`Expensas hasta $ ${fmt(st.expmax)}`, () => { st.expmax = null; });
-  if (st.antig.min != null || st.antig.max != null) {
-    add(`Antigüedad: ${rangeTxt(st.antig.min, st.antig.max, ' años')}`, () => { st.antig = { min: null, max: null }; });
-  }
-  if (st.supc.min || st.supc.max) add(`Sup. cubierta: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')}`, () => { st.supc = { min: null, max: null }; });
-  if (st.supt.min || st.supt.max) add(`Sup. total: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')}`, () => { st.supt = { min: null, max: null }; });
-  if (st.q) add(`Texto: “${st.q}”`, () => { st.q = ''; $('#q').value = ''; S.searchIds = null; });
-  if (pubTxt(st)) add(`Publicados: ${pubTxt(st)}`, () => { st.pubFrom = null; st.pub = 0; });
-  if (st.onlyNew) add('Solo nuevos', () => { st.onlyNew = false; });
-  if (st.onlyDrop) add('Solo bajas de precio', () => { st.onlyDrop = false; });
-  if (st.onlyDeal) add('Más baratos que parecidos', () => { st.onlyDeal = false; });
-  if (st.sold === 'hide') add('Sin reservados ni vendidos', () => { st.sold = 'show'; });
-  if (st.sold === 'only') add('Solo reservados o vendidos', () => { st.sold = 'show'; });
-  if (st.hideOdd) add('Sin datos para revisar', () => { st.hideOdd = false; });
-  if (st.avoidFlood) add('Sin zonas inundables', () => { st.avoidFlood = false; });
-  if (st.maxNoise) add(`Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
-  if (st.noBoliche) add('Sin boliches cerca', () => { st.noBoliche = false; });
-  if (st.maxCrime) add(`Robos y hurtos: ${CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase()}`, () => { st.maxCrime = null; });
-  if (st.inBounds) add(mapShown() ? 'Solo lo que se ve en el mapa' : 'Solo lo que se ve en el mapa (no filtra: el mapa está oculto)', () => { st.inBounds = false; $('#inBounds').checked = false; });
-  if (st.marks !== 'all') add(`Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
-  if (st.noPrice === 'hide') add('Sin los que no dicen el precio', () => { st.noPrice = 'show'; });
-  if (st.noPrice === 'only') add('Solo los que no dicen el precio', () => { st.noPrice = 'show'; });
+  if (priceTxt(st)) add('precio', cap(priceTxt(st)), () => { st.price = { min: null, max: null }; });
+  if (st.m2max) add('precio', `Hasta USD ${fmt(st.m2max)}/m²`, () => { st.m2max = null; });
+  if (st.expmax) add('precio', `Expensas hasta $ ${fmt(st.expmax)}`, () => { st.expmax = null; });
+  if (st.noPrice === 'hide') add('precio', 'Sin los que no dicen el precio', () => { st.noPrice = 'show'; });
+  if (st.noPrice === 'only') add('precio', 'Solo los que no dicen el precio', () => { st.noPrice = 'show'; });
+  if (st.near) add('barrios', `A menos de ${fmtDist(st.near.r)} de ${st.near.label}`, () => { st.near = null; renderNear(); });
   for (const [k, d] of Object.entries(RANGES)) {
     const r = st.rng[k];
     if (r.min == null && r.max == null) continue;
     const t = r.min != null && r.max != null ? (r.min === r.max ? `${r.min}` : `${r.min} a ${r.max}`) : r.min != null ? `${r.min} o más` : `hasta ${r.max}`;
-    add(`${d.label}: ${t}`, () => { st.rng[k] = { min: null, max: null }; });
+    add('tamano', `${d.label}: ${t}`, () => { st.rng[k] = { min: null, max: null }; });
   }
-  if (st.near) add(`A menos de ${fmtDist(st.near.r)} de ${st.near.label}`, () => { st.near = null; renderNear(); });
-  const html = parts.map((p, i) => `<span class="chip">${esc(p.label)}<button data-clear="${i}" aria-label="Quitar">×</button></span>`);
+  if (st.supc.min || st.supc.max) add('tamano', `Sup. cubierta: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')}`, () => { st.supc = { min: null, max: null }; });
+  if (st.supt.min || st.supt.max) add('tamano', `Sup. total: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')}`, () => { st.supt = { min: null, max: null }; });
+  if (st.antig.min != null || st.antig.max != null) {
+    add('antig', `Antigüedad: ${rangeTxt(st.antig.min, st.antig.max, ' años')}`, () => { st.antig = { min: null, max: null }; });
+  }
+  if (st.avoidFlood) add('entorno', 'Sin zonas inundables', () => { st.avoidFlood = false; });
+  if (st.maxNoise) add('entorno', `Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
+  if (st.noBoliche) add('entorno', 'Sin boliches cerca', () => { st.noBoliche = false; });
+  if (st.maxCrime) add('entorno', `Robos y hurtos: ${CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase()}`, () => { st.maxCrime = null; });
+  if (pubTxt(st)) add('pub', `Publicados: ${pubTxt(st)}`, () => { st.pubFrom = null; st.pub = 0; });
+  if (st.onlyNew) add('pub', 'Solo nuevos', () => { st.onlyNew = false; });
+  if (st.onlyDrop) add('pub', 'Solo bajas de precio', () => { st.onlyDrop = false; });
+  if (st.onlyDeal) add('avanzado', 'Más baratos que parecidos', () => { st.onlyDeal = false; });
+  if (st.sold === 'hide') add('avanzado', 'Sin reservados ni vendidos', () => { st.sold = 'show'; });
+  if (st.sold === 'only') add('avanzado', 'Solo reservados o vendidos', () => { st.sold = 'show'; });
+  if (st.hideOdd) add('avanzado', 'Sin datos para revisar', () => { st.hideOdd = false; });
+  if (st.marks !== 'all') add('avanzado', `Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
+  if (st.inBounds) add('avanzado', mapShown() ? 'Solo lo que se ve en el mapa' : 'Solo lo que se ve en el mapa (no filtra: el mapa está oculto)', () => { st.inBounds = false; $('#inBounds').checked = false; });
+  if (st.q) add('q', `Texto: “${st.q}”`, () => { st.q = ''; $('#q').value = ''; S.searchIds = null; });
   for (const [k, s] of Object.entries(st.tri)) {
     if (!s) continue;
     const [dim, ...rest] = k.split(':');
-    const val = rest.join(':');
-    const label = dim === 'f' ? (S.meta.features.find(f => f.key === val)?.label || val) : dim === 'cm' ? `Comuna ${val}`
-      : dim === 'b' && isPartido(val) ? `Partido: ${val}` : DIMS[dim]?.active ? DIMS[dim].active(val)
-      : `${DIMS[dim]?.label}: ${DIMS[dim]?.fmt ? DIMS[dim].fmt(val) : val}`;
-    html.push(`<span class="chip s${s}">${esc(label)}<button data-untri="${esc(k)}" aria-label="Quitar">×</button></span>`);
+    const val = rest.join(':'), d = DIMS[dim];
+    const short = dim === 'f' ? featLabel(val) : dim === 'cm' ? `Comuna ${val}` : d?.active ? d.active(val) : d?.fmt ? d.fmt(val) : val;
+    const label = dim === 'f' || dim === 'cm' || d?.active ? short : dim === 'b' && isPartido(val) ? `Partido: ${val}` : `${d?.label}: ${short}`;
+    parts.push({ group: dim === 'f' ? 'caract' : d?.group || 'caract', label, short, tri: k, s, clear: () => { delete st.tri[k]; } });
   }
-  $('#activeFilters').innerHTML = S.favView
-    ? `<div class="fav-banner">Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></div>`
-    : html.join('');
   renderActive.parts = parts;
+  if (S.favView) {
+    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>
+      <span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span></div>`;
+  } else {
+    const one = (p, i, text = p.label) => `<span class="chip${p.s ? ` s${p.s}` : ''}">${esc(text)}<button data-clear="${i}" aria-label="Quitar ${esc(p.label)}">×</button></span>`;
+    let html;
+    if (parts.length <= ACTIVE_LOOSE) html = parts.map(one).join('');
+    else {
+      const open = (renderActive.open ||= new Set());
+      const names = Object.fromEntries([...FILTER_GROUPS, ['q', 'Texto']]);
+      const groups = [...new Set(parts.map(p => p.group))].sort((a, b) => Object.keys(names).indexOf(a) - Object.keys(names).indexOf(b));
+      html = groups.map(g => {
+        const idx = parts.map((p, i) => (p.group === g ? i : -1)).filter(i => i >= 0);
+        if (idx.length === 1) return one(parts[idx[0]], idx[0]);
+        const shorts = idx.map(i => (parts[i].s === -1 ? `sin ${parts[i].short}` : parts[i].short));
+        const sum = shorts.length > 3 ? `${shorts.slice(0, 2).join(', ')} y ${shorts.length - 2} más` : shorts.join(', ');
+        const isOpen = open.has(g);
+        return `<span class="chip agroup${isOpen ? ' open' : ''}"><button class="ag-name" data-agroup="${esc(g)}" aria-expanded="${isOpen}" title="${isOpen ? 'Cerrar' : 'Ver cada uno'}"><b>${esc(names[g] || g)}</b> ${esc(sum)} <span class="ag-n">${idx.length}</span></button><button data-aclear="${esc(g)}" aria-label="Quitar los filtros de ${esc(names[g] || g)}">×</button></span>${isOpen ? `<span class="ag-items">${idx.map(i => one(parts[i], i, parts[i].short)).join('')}</span>` : ''}`;
+      }).join('') + '<button class="link a-clear" data-aclear="*">Quitar todos</button>';
+    }
+    $('#activeFilters').innerHTML = html;
+  }
   if ($('#presetMenu')) renderPresetMenu();
 }
 
@@ -2367,7 +2387,7 @@ function _renderRun(p) {
         <div class="run-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
         <span class="run-msg">${esc(x.mensaje || '')}${extra}</span>
       </div>`;
-    }).join('') : `<div class="run-row"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`}</div>
+    }).join('') : `<div class="run-row solo"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`}</div>
     <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza cuando termina.</p>`;
 }
 
@@ -2551,10 +2571,22 @@ function wireUI() {
   });
 
   $('#activeFilters').addEventListener('click', e => {
-    const c = e.target.closest('[data-clear]');
-    const u = e.target.closest('[data-untri]');
-    if (c) { renderActive.parts[+c.dataset.clear].clear(); renderFilters(); changed(); }
-    if (u) { delete S.state.tri[u.dataset.untri]; renderFilters(); changed(); }
+    const ex = e.target.closest('[data-export]');
+    if (ex) { (ex.dataset.export === 'xlsx' ? exportExcel : exportPdf)(); return; }
+    const c = e.target.closest('[data-clear]'), g = e.target.closest('[data-agroup]'), all = e.target.closest('[data-aclear]');
+    if (g) {  // abrir o cerrar un grupo
+      const open = (renderActive.open ||= new Set());
+      open.has(g.dataset.agroup) ? open.delete(g.dataset.agroup) : open.add(g.dataset.agroup);
+      renderActive();
+      return;
+    }
+    const gone = c ? [renderActive.parts[+c.dataset.clear]]
+      : all ? renderActive.parts.filter(p => all.dataset.aclear === '*' || p.group === all.dataset.aclear) : [];
+    if (!gone.length) return;
+    for (const p of gone) p.clear();
+    renderFilters();
+    changed();
+    if (all && gone.length > 1) toast(`Se quitaron ${gone.length} filtros`, 3000);
   });
 
   $('#q').addEventListener('input', debounce(async e => {

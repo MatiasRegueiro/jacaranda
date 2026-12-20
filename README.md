@@ -91,12 +91,16 @@ minutos a 48 horas), en **Settings → Pages** marcá **Enforce HTTPS**.
 
 ### 4. Que la PC de casa busque
 
-En la PC (Windows, con Python y Chrome o Edge), abrí **Instalar en esta
-PC.bat** (carpeta `instalar`) con doble clic. Instala el *runner* de GitHub: en
-un momento abre una página de GitHub y pide pegar el código que aparece después
-de `--token`. Desde ahí arranca solo al prender la compu, sin ventana, y guarda
-la base de avisos en `%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera
-búsqueda trae la última copia guardada en GitHub).
+En la PC (Windows, con Chrome o Edge), abrí **Instalar en esta PC.bat**
+(carpeta `instalar`) con doble clic. Instala el *runner* de GitHub: en un
+momento abre una página de GitHub y pide pegar el código que aparece después de
+`--token`. Desde ahí arranca solo al prender la compu, sin ventana, y guarda la
+base de avisos en `%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera
+búsqueda trae la última copia guardada en GitHub). Python no hace falta
+instalarlo: antes de cada búsqueda, `instalar/python.ps1` prepara con
+[uv](https://docs.astral.sh/uv/) el Python que usa Jacarandá (3.15) en la
+carpeta del runner, sin tocar Windows; para pasar a otra versión, se cambia
+ahí.
 
 ### 5. Configuración inicial
 
