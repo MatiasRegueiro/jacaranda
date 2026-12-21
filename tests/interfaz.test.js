@@ -566,3 +566,53 @@ test("fuera de tus filtros: cada filtro que no cumple, con su valor", () => {
   assert.ok(f.evaluate(bien, C, {}, ok));
   assert.deepEqual([...ok], []);
 });
+
+// ---------------------------------------------------------------------------
+// Etapa 0: escala de precio, parecidos, etiquetas de la foto y datos viejos
+// ---------------------------------------------------------------------------
+
+test("la escala de precio: los cortes de los parecidos y dónde cae este", () => {
+  const S = { simGroups: new Map([["Palermo|2", [2000, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800, 3000]]]), simSorted: new Map() };
+  const f = cargar(["simStats", "priceScaleHTML", "DEAL", "esc", "fmt", "NUM"], { S, Intl });
+  const st = f.simStats("Palermo|2");
+  assert.deepEqual(plano(st), { n: 10, p10: 2100, p25: 2200, p50: 2500, p75: 2700, p90: 2800 });
+  assert.equal(f.simStats("Nada|1"), null);
+  const x = { m2: 1900, _c: { k: "Palermo|2", n: 9, d: -24 } };
+  const html = f.priceScaleHTML(x);
+  assert.match(html, /class="pscale barato"/);
+  assert.match(html, /aria-label="Precio por m² comparado con 9 parecidos: la mitad pide entre USD 2\.200 y USD 2\.700; este pide USD 1\.900, 24 % menos que el del medio\."/);
+  assert.match(html, /class="ps-dot" style="left:5.5%"/);  // el más barato de todos, cerca de la punta
+  assert.equal(f.priceScaleHTML({ m2: 2000 }), "");  // sin parecidos, sin escala
+  assert.match(f.priceScaleHTML({ m2: 2500, _c: { k: "Palermo|2", n: 9, d: 0 } }), /pscale habitual.*igual que el del medio/s);
+});
+
+test("los parecidos: mismo grupo, comparables y sin datos para revisar", () => {
+  const y = (id, k, extra = {}) => ({ id, m2: 2000, b: "Palermo", _sk: ["x", k, "Palermo"], _q: [], ...extra });
+  const items = [y("a", "Palermo|2"), y("b", "Palermo|2"), y("c", "Palermo|3"), y("d", "Palermo|2", { _q: ["raro"] }), y("e", "Palermo|2", { aq: [1, "e"] })];
+  const f = cargar(["similarItems", "comparable"], { S: { items } });
+  assert.deepEqual(f.similarItems({ _c: { lvl: 1, k: "Palermo|2" } }).map((x) => x.id), ["a", "b"]);
+  assert.deepEqual(plano(f.similarItems({})), []);
+});
+
+test("etiquetas sobre la foto: a estrenar primero y hasta dos", () => {
+  const f = cargar(["photoTags", "PHOTO_TAGS"], {
+    enObra: (x) => x.eo === "En construcción", pozoDudoso: () => false, featLabel: (k) => k.toUpperCase(),
+  });
+  const tags = (x) => plano(f.photoTags({ f: {}, ...x })).map((t) => t[1]);
+  assert.deepEqual(tags({ an: 0, f: { pileta: 1, balcon: 1, terraza: 1 } }), ["A estrenar", "PILETA"]);
+  assert.deepEqual(tags({ an: 5, f: { balcon: 1, cochera: 1, terraza: 2 } }), ["BALCON", "COCHERA"]);  // (2: lo dice la descripción)
+  assert.deepEqual(tags({ an: 0, eo: "En construcción" }), []);
+});
+
+test("los datos que se cargan a mano avisan cuando quedan viejos", () => {
+  const { dataDate, staleHTML } = cargar(["MESES", "dataDate", "staleHTML"]);
+  const ymd = (d) => [d.getFullYear(), d.getMonth() + 1, d.getDate()];
+  assert.deepEqual(ymd(dataDate("noviembre de 2026")), [2026, 11, 30]);  // sin día: todo el mes
+  assert.deepEqual(ymd(dataDate("1 de noviembre de 2026")), [2026, 11, 1]);
+  assert.deepEqual(ymd(dataDate("2026-12-20")), [2026, 12, 20]);
+  assert.equal(dataDate("hace poco"), null);
+  const hoy = new Date(2026, 11, 21);
+  assert.equal(staleHTML("noviembre de 2026", 45, hoy), "");
+  assert.match(staleHTML("1 de noviembre de 2026", 45, hoy), /Tiene más de 45 días/);
+  assert.equal(staleHTML("algo raro", 45, hoy), "");
+});

@@ -132,7 +132,7 @@ function creditoHTML() {
     <div id="crOut"></div>
     <h3>De dónde salen los datos</h3>
     <ul class="steps src-list">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what)}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
-    <p class="hint">Es una simulación con las condiciones que publicaba cada banco en ${esc(CR.data.fecha || 'noviembre de 2026')}. No incluye los seguros de vida e incendio (suelen sumar entre 0,1 % y 0,2 % del saldo por año), el IVA ni otros cargos del costo financiero total (CFT), y la aprobación depende de cada banco. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
+    <p class="hint">Es una simulación con las condiciones que publicaba cada banco en ${esc(CR.data.fecha || 'noviembre de 2026')}.${staleHTML(CR.data.fecha || 'noviembre de 2026')} No incluye los seguros de vida e incendio (suelen sumar entre 0,1 % y 0,2 % del saldo por año), el IVA ni otros cargos del costo financiero total (CFT), y la aprobación depende de cada banco. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
   </div>`;
 }
 

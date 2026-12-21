@@ -569,7 +569,7 @@ function similar(x, groups, meds, inside) {
     if (n < MIN_PARECIDOS) continue;
     let med = meds.get(ks[lvl]);
     if (med == null) meds.set(ks[lvl], med = median(arr));
-    return { med: Math.round(med), n, lvl, am: ambGroup(x), ag: antGroup(x) };
+    return { med: Math.round(med), n, lvl, k: ks[lvl], am: ambGroup(x), ag: antGroup(x) };
   }
   return null;
 }
@@ -592,17 +592,68 @@ function analyze() {
     x._ant = med && (enObra(x) || pozoDudoso(x)) && !x.aq && x.m2 < med * 0.45 ? med : 0;
   }
   // 1) con todos los avisos con precio por m², para detectar valores fuera de escala
-  const base = x => x.m2 && x.b && !x.alq && !x.aq && !x._ant;
+  const base = comparable;
   const all = grouped(base), allMeds = new Map();
   for (const x of S.items) x._q = oddData(x, x.m2 && x.b ? similar(x, all, allMeds, base(x)) : null);
   S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo || x.tp || x.dl);
   // 2) sin los que tienen datos raros, para la comparación que se muestra
   const usable = x => base(x) && !x._q.length;
   const clean = grouped(usable), meds = new Map();
+  S.simGroups = clean;  // para la escala de precio de la ficha (simStats) y "Ver los parecidos"
+  S.simSorted = new Map();
   for (const x of S.items) {
     const c = x.m2 && x.b && !x._q.length ? similar(x, clean, meds, usable(x)) : null;
     x._c = c && Object.assign(c, { d: Math.round((x.m2 / c.med - 1) * 100) });
   }
+}
+
+// Los que cuentan para comparar precios: con precio por m² y barrio, sin anticipos ni "alquiler" en el título
+const comparable = x => !!(x.m2 && x.b && !x.alq && !x.aq && !x._ant);
+
+// El precio por m² de los parecidos de un grupo: los cortes del 10, 25, 50, 75 y 90 % (de menor a mayor)
+function simStats(k) {
+  let a = S.simSorted?.get(k);
+  if (!a) {
+    a = [...(S.simGroups?.get(k) || [])].sort((p, q) => p - q);
+    S.simSorted?.set(k, a);
+  }
+  if (!a.length) return null;
+  const at = f => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))];
+  return { n: a.length, p10: at(0.1), p25: at(0.25), p50: at(0.5), p75: at(0.75), p90: at(0.9) };
+}
+
+// La escala de la ficha: dónde cae el precio por m² entre el de los parecidos (la franja es la mitad del medio)
+function priceScaleHTML(x) {
+  const st = x._c && x.m2 ? simStats(x._c.k) : null;
+  if (!st) return '';
+  const lo = Math.min(st.p10, x.m2) * 0.97, hi = Math.max(st.p90, x.m2) * 1.03;
+  const pos = v => `${Math.round(((v - lo) / (hi - lo)) * 1000) / 10}%`;
+  const d = x._c.d, word = d <= DEAL ? 'barato' : d >= -DEAL ? 'caro' : 'habitual';
+  const vs = d === 0 ? 'igual que el del medio' : `${Math.abs(d)} % ${d < 0 ? 'menos' : 'más'} que el del medio`;
+  const label = `Precio por m² comparado con ${fmt(x._c.n)} parecidos: la mitad pide entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}; este pide USD ${fmt(x.m2)}, ${vs}.`;
+  return `<div class="pscale ${word}" role="img" aria-label="${esc(label)}">
+      <div class="ps-track"><span class="ps-mid" style="left:${pos(st.p25)};width:calc(${pos(st.p75)} - ${pos(st.p25)})"></span><span class="ps-med" style="left:${pos(st.p50)}"></span><span class="ps-dot" style="left:${pos(x.m2)}"></span></div>
+      <div class="ps-ends" aria-hidden="true"><span>Más barato</span><span>Más caro</span></div>
+      <p class="ps-txt" aria-hidden="true">Este: <b>USD ${fmt(x.m2)}/m²</b>, ${vs}. La mitad de los ${fmt(x._c.n)} parecidos pide entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}.</p>
+    </div>`;
+}
+
+// Los parecidos con los que se compara un departamento (los mismos que usa la escala)
+function similarItems(x) {
+  if (!x._c) return [];
+  const lvl = x._c.lvl, k = x._c.k;
+  return S.items.filter(y => y._sk?.[lvl] === k && comparable(y) && !y._q.length);
+}
+
+// "Ver los parecidos": la lista muestra solo esos (sin los filtros), de más barato a más caro por m²
+function showSimilar(id) {
+  const x = S.byId.get(id), items = x ? similarItems(x) : [];
+  if (!items.length) return;
+  const c = x._c, kind = c.lvl === 2 ? 'departamentos' : c.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.am]}`;
+  S.simView = { ids: new Set(items.map(y => y.id)), of: x.id, label: `${c.lvl === 0 ? `${kind} ${ANT_TXT[c.ag]}` : kind} en ${x.b}` };
+  S.favView = false;
+  closeDetail();
+  refresh();
 }
 
 const isDeal = x => !!(x._c && x._c.d <= DEAL);
@@ -634,7 +685,10 @@ function priceNote(x) {
     return `<div class="pnote">Precio total según la descripción; el aviso publica solo el anticipo (${a})</div>`;
   }
   if (x._ant) return `<div class="pnote warn">Muy barato para un pozo en ${esc(x.b)}: puede ser solo el anticipo</div>`;
-  if (x.mo === 'pesos') return `<div class="pnote">Publicado en pesos ($ ${fmt(x.ars)}), pasado a dólares al MEP</div>`;
+  if (x.mo === 'pesos') {
+    const d = S.meta.dolar;
+    return `<div class="pnote">Publicado en pesos ($ ${fmt(x.ars)}), pasado a dólares al MEP${d?.venta ? ` ($ ${fmt(Math.round(d.venta))}${d.at ? ` del ${dmy(d.at)}` : ''})` : ''}</div>`;
+  }
   return '';
 }
 
@@ -1285,6 +1339,11 @@ function refresh(keepScroll = false) {
   const out = [];
   S.evals = new Map();
   for (const x of S.items) {
+    if (S.simView) {  // los parecidos a uno (sin filtros, como los favoritos)
+      if (!S.simView.ids.has(x.id)) continue;
+      out.push(x); S.evals.set(x.id, evaluate(x, C, ctx) || { score: 0, max: 0, met: [], miss: [] });
+      continue;
+    }
     const ev = evaluate(x, C, ctx);
     if (S.favView) {  // solo favoritos, sin filtros: los que no cumplen los filtros igual aparecen (con por qué)
       if (!markFor(x).fav) continue;
@@ -1295,11 +1354,12 @@ function refresh(keepScroll = false) {
   if (S.favView) {
     for (const x of S.goneFavs || []) if (markFor(x).fav) { out.push(x); S.evals.set(x.id, { score: 0, max: 0, met: [], miss: [] }); }
   }
-  sortItems(out);
+  if (S.simView) out.sort((a, b) => a.m2 - b.m2);
+  else sortItems(out);
   S.filtered = out;
   $('#count').textContent = fmt(out.length);
   $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
-  $('#quick').hidden = !!S.favView;
+  $('#quick').hidden = !!(S.favView || S.simView);
   document.body.classList.toggle('fav-view', !!S.favView);
   const onMap = out.reduce((n, x) => n + (hasSpot(x) ? 1 : 0), 0), off = out.length - onMap;
   $('#mapCount').textContent = `${fmt(onMap)} en el mapa${off ? ` · ${fmt(off)} sin ubicar` : ''}`;
@@ -1399,7 +1459,11 @@ function renderActive() {
     parts.push({ group: dim === 'f' ? 'caract' : d?.group || 'caract', label, short, tri: k, s, clear: () => { delete st.tri[k]; } });
   }
   renderActive.parts = parts;
-  if (S.favView) {
+  if (S.simView) {
+    const ref = S.byId.get(S.simView.of);
+    const n = S.simView.ids.size - (S.simView.ids.has(S.simView.of) ? 1 : 0);
+    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo los ${fmt(n)} parecidos a ${esc(tidy(ref?.a || ref?.t || 'este departamento'))} (${esc(S.simView.label)}) y a ese, marcado: de más barato a más caro por m², sin tus filtros. <button class="link" data-simexit>Volver a la búsqueda</button></span></div>`;
+  } else if (S.favView) {
     $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
       <span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span></div>`;
   } else {
@@ -1445,6 +1509,7 @@ const PAGE = 40;
 
 function renderList(reset) {
   const list = $('#list');
+  list.removeAttribute('aria-busy');
   if (reset) {
     S.shown = 0;
     list.innerHTML = '';
@@ -1495,6 +1560,14 @@ function srcNames(x) {
     return total[s[0]] > 1 ? `${name} ${(seen[s[0]] = (seen[s[0]] || 0) + 1)}` : name;
   });
 }
+// Hasta dos etiquetas sobre la foto (lo que más se mira de un vistazo), si el portal lo dice
+const PHOTO_TAGS = ['pileta', 'terraza', 'balcon', 'patio', 'cochera'];
+function photoTags(x) {
+  const tags = [];
+  if (x.an === 0 && !enObra(x) && !pozoDudoso(x)) tags.push(['nuevo', 'A estrenar']);
+  for (const k of PHOTO_TAGS) if (tags.length < 2 && x.f[k] === 1) tags.push([k, featLabel(k)]);
+  return tags;
+}
 const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'luminoso', 'lavadero', 'lavarropas', 'suite', 'pileta', 'parrilla', 'sum', 'gimnasio', 'aire', 'calefaccion', 'mascotas', 'apto_profesional'];
 const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
 
@@ -1520,6 +1593,7 @@ function card(x) {
   const seen = isSeen(x);
   const cmp = S.state.compare.includes(x.id);
   const flags = [];
+  if (S.simView?.of === x.id) flags.push('<span class="flag ref">El que estabas mirando</span>');
   if (isNewFor(x)) flags.push('<span class="flag new">Nuevo</span>');
   if (x.dr) flags.push(`<span class="flag drop">Bajó ${String(x.dr).replace('.', ',')}%</span>`);
   if (x._q.length) flags.push(`<span class="flag odd" title="${esc(x._q.join('\n'))}">Revisar datos</span>`);
@@ -1533,17 +1607,19 @@ function card(x) {
     feats = ev.met.map(k => `<span class="ok${x.f[k] === 2 ? ' desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('')
       + ev.miss.map(k => `<span class="miss">${esc(featLabel(k))}</span>`).join('');
   } else {
-    feats = SHOWCASE.filter(k => x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc)).slice(0, 5)
+    const onPhoto = new Set(photoTags(x).map(t => t[0]));
+    feats = SHOWCASE.filter(k => !onPhoto.has(k) && (x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc))).slice(0, 5)
       .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
   }
   const meter = ev.max ? `<div class="match" title="Cuántas de las opciones que marcaste como deseables tiene"><span class="meter">${Array.from({ length: Math.min(ev.max, 14) }, (_, i) => `<i class="${i < Math.round(ev.score * Math.min(ev.max, 14) / ev.max) ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span></div>` : '';
   const names = srcNames(x);
   const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
-  return `<article class="card${S.selected === x.id ? ' sel' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
+  return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
     <div class="ph" data-i="0">
       ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
       ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       <div class="flags">${flags.join('')}</div>
+      ${ph.length ? `<div class="ph-tags">${photoTags(x).map(t => `<span>${esc(t[1])}</span>`).join('')}</div>` : ''}
       ${saleBand(x)}
       <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
@@ -2292,6 +2368,7 @@ function detailHTML(x, det) {
         ${x.ev ? `<div class="d-alert${x.ev === 'Vendido' ? ' sold' : ''}"><b>${x.ev === 'Vendido' ? 'Dice que está vendido' : 'Dice que está reservado'}</b>, aunque el aviso sigue publicado. Antes de ir, preguntá si sigue disponible.</div>` : ''}
         <div class="line1"><span class="price">${priceHTML(x)}</span>${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span class="exp">+ $ ${fmt(x.ex)} de expensas</span>` : ''}</div>
         ${priceNote(x)}
+        ${priceScaleHTML(x)}
         ${totalPrice(x) ? `<div class="d-total">Con los gastos de compra necesitás alrededor de <b>USD ${fmt(x.p + calcGastos(x.p, gastosParams(), whereOf(x)).total)}</b>. <button class="link" data-calc="${x.p}|${whereOf(x)}">Ver el cálculo</button> · <button class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button></div>` : ''}
         <h2>${esc(tidy(x.t))}</h2>
         <div class="place">${placeHTML(x)} <span>${esc(tidy(x.a))}</span></div>
@@ -2314,6 +2391,7 @@ function detailHTML(x, det) {
       </dl>
       ${envSection(x)}
       ${x._c ? `<div class="d-sec"><h3>Comparado con parecidos</h3>${isDeal(x) ? `<div class="deal">${dealLabel(x)}</div>` : ''}<p class="d-cmp">${esc(dealText(x))}</p>
+        <div class="row-btns"><button class="ghost small" data-sim>Ver los ${fmt(x._c.n)} parecidos</button></div>
         <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (dentro del rango de precios de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
       <div class="d-sec" id="dTrend" hidden></div>
       <div class="d-sec"><h3>Ubicación</h3>
@@ -2745,6 +2823,7 @@ function wireUI() {
     const img = e.target.closest('[data-lb]');
     if (img) { lightbox(Number(img.dataset.lb)); return; }
     if (e.target.closest('[data-onmap]')) { showOnMap(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
+    if (e.target.closest('[data-sim]')) { showSimilar(S.selected); return; }
     if (e.target.closest('[data-jaca]')) { toggleJacarandas(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
     if (e.target.closest('[data-seentoggle]')) {
       const x = S.byId.get(S.selected);
@@ -3433,6 +3512,7 @@ async function saveSchedule() {
 
 function setFavView(on) {
   S.favView = on;
+  S.simView = null;
   refresh();
   if (on && !S.favN) toast('Todavía no tenés favoritos: tocá el ♡ de un departamento para guardarlo');
 }
@@ -3443,12 +3523,13 @@ function wireExtras() {
   $('#themeBtn').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
   applyTheme();
   $('#activeFilters').addEventListener('click', e => {
+    if (e.target.closest('[data-simexit]')) { S.simView = null; refresh(); return; }
     if (e.target.closest('[data-favexit]')) setFavView(false);
     else if (e.target.closest('[data-zpread]')) zpAction('leer', e.target.closest('[data-zpread]'));
     else if (e.target.closest('[data-zpset]')) openSettings('zonaprop');
   });
   // Tocar un filtro mientras se ven los favoritos vuelve a la búsqueda (si no, el cambio no se vería)
-  const leaveFav = e => { if (S.favView && e.target.closest('button, input, select, label')) { S.favView = false; } };
+  const leaveFav = e => { if ((S.favView || S.simView) && e.target.closest('button, input, select, label')) { S.favView = false; S.simView = null; } };
   $('#filters').addEventListener('click', leaveFav, true);
   $('#filters').addEventListener('input', leaveFav, true);
   const pm = $('#presetMenu');

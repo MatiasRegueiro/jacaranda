@@ -14,6 +14,26 @@ const HELP_GROUPS = [
   ['Referencia', [['glosario', 'Palabras de los avisos']]],
 ];
 
+// Fechas de los datos que se cargan a mano: "noviembre de 2026", "1 de noviembre de 2026" o "2026-12-20"
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function dataDate(text) {
+  const t = String(text || '').trim().toLowerCase();
+  let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  m = /^(?:(\d{1,2}) de )?([a-zá-ú]+) de (\d{4})$/.exec(t);
+  const mes = m ? MESES.indexOf(m[2].replace('setiembre', 'septiembre')) : -1;
+  // sin día: el último del mes (el dato vale para todo ese mes)
+  return mes < 0 ? null : m[1] ? new Date(Number(m[3]), mes, Number(m[1])) : new Date(Number(m[3]), mes + 1, 0);
+}
+// Si un dato cargado a mano ya tiene más de tantos días, un aviso para revisarlo ('' si está al día)
+function staleHTML(text, dias = 45, now = new Date()) {
+  const d = dataDate(text);
+  if (!d || (now - d) / 86400000 <= dias) return '';
+  return ` <span class="stale">Tiene más de ${dias} días: puede haber cambiado.</span>`;
+}
+// Cuándo se revisaron por última vez los valores de los gastos de compra y de venta
+const GASTOS_REVISADO = '2026-12-20';
+
 const median = arr => {
   const a = arr.filter(v => v != null && isFinite(v)).sort((x, y) => x - y);
   if (!a.length) return null;
@@ -194,7 +214,7 @@ function helpM2() {
       <td class="num">${n(r.jm2)}</td>
       <td class="num dim">${r.jn ? fmt(r.jn) : '—'}</td></tr>`).join('');
   return `
-    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} (datos al ${esc(R.fecha)}), junto con lo que juntó Jacarandá en tu búsqueda. Para ver cómo cambió con los años, mirá ${helpLink('evol', 'El m² en el tiempo')}.</p>
+    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} (datos al ${esc(R.fecha)}${staleHTML(R.fecha)}), junto con lo que juntó Jacarandá en tu búsqueda. Para ver cómo cambió con los años, mirá ${helpLink('evol', 'El m² en el tiempo')}.</p>
     <div class="facts">
       <div><b>USD ${fmt(c.m2)}</b><span>el m² en toda la Ciudad (mediana de ${fmt(c.avisos)} avisos)</span></div>
       <div><b>USD ${fmt(c.venta2)}</b><span>precio típico de un 2 ambientes</span></div>
@@ -646,6 +666,7 @@ function calcHTML(price) {
     <p class="hint">Si sacás un crédito hipotecario: ${pba ? 'preguntale al escribano si la hipoteca paga sellos y sumá' : 'la hipoteca para vivienda única no paga sellos, pero hay que sumar'} los honorarios del escribano por la hipoteca, la tasación y los seguros del banco. <button class="link" data-credito="${Math.round(price || 100000)}||${LUGAR.where}">Simular un crédito</button></p>
     <p><button class="link" id="calcReset">Volver a los valores por defecto</button></p>
     <h3>De dónde salen los valores</h3>
+    <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
     <ul class="steps src-list">${CALC_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación. Pedile al escribano un presupuesto cerrado antes de reservar.</p>
   </div>`;
@@ -797,6 +818,7 @@ function ventaHTML(price) {
     <p class="hint">Antes de escriturar, las expensas, el ABL, la AySA y los demás servicios tienen que estar al día: el escribano pide los certificados de libre deuda. Si comprás otra vivienda con lo que cobrás, mirá también los <button class="link" data-help="gastos">gastos de compra</button>.</p>
     <p><button class="link" id="ventaReset">Volver a los valores por defecto</button></p>
     <h3>De dónde salen los valores</h3>
+    <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
     <ul class="steps src-list">${VENTA_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación, no un consejo impositivo: si vendés como empresa o te dedicás a comprar y vender, la cuenta es otra. Pedile al escribano un presupuesto antes de firmar.</p>
   </div>`;
