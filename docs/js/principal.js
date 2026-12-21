@@ -49,8 +49,15 @@ function entrar(sesion) {
 
 // Los scripts de la interfaz (los comunes de index.html) ya corrieron y están todos. Si el navegador mezcló archivos
 // de dos versiones de la página (los guarda un rato), alguno no arranca: se vuelven a pedir todos, una sola vez.
+// (los scripts comunes terminan de correr justo antes de DOMContentLoaded; "interactive" llega antes que eso)
+const SCRIPTS_LISTOS = new Promise((r) => {
+  if (document.readyState === "complete") return r();
+  document.addEventListener("DOMContentLoaded", r, { once: true });
+  addEventListener("load", r, { once: true });
+});
+
 async function interfazLista() {
-  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
+  await SCRIPTS_LISTOS;
   const MARCA = "jacaranda-recarga-total";
   const recargada = (() => {
     try {
