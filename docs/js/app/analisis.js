@@ -5,7 +5,7 @@
 // ----------------------------------------------------------------------------
 // Datos para revisar y comparación con departamentos parecidos
 // ----------------------------------------------------------------------------
-// median() está en ayuda.js
+// median() está en comun.js
 const DEAL = -15;           // % por debajo de los parecidos para mostrar "más barato que parecidos"
 const MIN_PARECIDOS = 8;    // con menos, la comparación no dice mucho
 const ambGroup = x => (x.am == null ? null : Math.min(x.am, 4));

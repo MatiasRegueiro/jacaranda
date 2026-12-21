@@ -36,6 +36,18 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   base en GitHub (Releases → «estado»).
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
+- **Herramientas sin entrar**: el simulador de crédito
+  (`/creditos-hipotecarios/`), los gastos de compra y de venta
+  (`/gastos/compra/` y `/gastos/venta/`), el precio del m² por barrio
+  (`/precios/`) y las guías (`/ayuda/`) se usan sin cuenta y no tocan nada
+  privado: no cargan la sesión ni el token, y solo piden el dólar y la UVA del
+  día (dolarapi.com y el Banco Central). Quedan fuera de los buscadores
+  (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
+  referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
+  por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
+- **La lista se actualiza por partes**: cada búsqueda publica también
+  `lista-cambios.json.gz`, con lo que cambió en las últimas 10; la página la
+  aplica sobre la que tiene guardada en vez de bajar la entera.
 - **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
   la PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás
   allá se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada

@@ -8,7 +8,7 @@ import vm from "node:vm";
 import * as espree from "espree";
 
 // Los archivos de la interfaz, ya leídos: { código, árbol }
-const ARCHIVOS = Object.fromEntries([...readdirSync(new URL("../docs/js/app/", import.meta.url)).map((n) => `app/${n.slice(0, -3)}`), "ayuda", "credito", "exportar"].map((nombre) => {
+const ARCHIVOS = Object.fromEntries([...readdirSync(new URL("../docs/js/app/", import.meta.url)).map((n) => `app/${n.slice(0, -3)}`), "comun", "guias", "calculadoras", "precios", "ayuda", "credito", "exportar"].map((nombre) => {
   const codigo = readFileSync(new URL(`../docs/js/${nombre}.js`, import.meta.url), "utf8");
   return [nombre, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }];
 }));
@@ -484,7 +484,7 @@ function calculadoras({ dolar = 1500, gastos = {}, venta = {} } = {}) {
   const guardado = { gastos: JSON.stringify(gastos), gastosVenta: JSON.stringify(venta) };
   return cargar(["GASTOS_DEF", "VENTA_DEF", "LUGAR", "gastosDefaults", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos",
     "ownVenta", "ventaParams", "calcVenta", "dec"], {
-    S: { meta: { dolar: { venta: dolar } } }, store: (k) => guardado[k] ?? null, fmt: (n) => NUM_AR.format(Math.round(n)),
+    DIA: { dolar: { venta: dolar } }, store: (k) => guardado[k] ?? null, fmt: (n) => NUM_AR.format(Math.round(n)),
   });
 }
 const redondo = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === "number" ? Math.round(v * 100) / 100 : v]));

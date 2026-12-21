@@ -98,8 +98,6 @@ function clearSelection() {
   $(`.card[data-id="${CSS.escape(prev)}"]`)?.classList.remove('sel');
 }
 
-const listY = (a, y = 'y') => (a.length > 1 ? `${a.slice(0, -1).join(', ')} ${y} ${a[a.length - 1]}` : a[0] || '');
-
 function closeDetail() {
   clearSelection();
   if (S.dmap) { S.dmap.remove(); S.dmap = null; }

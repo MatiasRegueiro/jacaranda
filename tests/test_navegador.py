@@ -30,17 +30,30 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from test_pagina import base
+
 from jacaranda import db as dbm
 from jacaranda import geo, publicar
 
 # el de la búsqueda (patchright) o, con JACARANDA_NAVEGADOR=playwright,
 # el común
-if os.environ.get("JACARANDA_NAVEGADOR") == "playwright":
-    from playwright.sync_api import sync_playwright
-else:
+PATCHRIGHT = os.environ.get("JACARANDA_NAVEGADOR") != "playwright"
+if PATCHRIGHT:
     from patchright.sync_api import sync_playwright
+else:
+    from playwright.sync_api import sync_playwright
 
-from test_pagina import base
+
+def ev(pg, expresion):
+    """Evalúa en la página (patchright, si no, lo hace aparte).
+
+    Patchright corre lo evaluado en un contexto aislado (para que los
+    portales no lo noten): así no vería S, WZ ni las funciones.
+    """
+    if PATCHRIGHT:
+        return pg.evaluate(expresion, isolated_context=False)
+    return pg.evaluate(expresion)
+
 
 RAIZ = Path(__file__).resolve().parent.parent
 REPO = "MatiasRegueiro/jacaranda-datos"
@@ -196,7 +209,7 @@ def esperar(pg, expresion, segundos=30):
     por su Content-Security-Policy.)
     """
     for _ in range(int(segundos * 5)):
-        if pg.evaluate(expresion):
+        if ev(pg, expresion):
             return
         pg.wait_for_timeout(200)
     raise AssertionError(f"no pasó: {expresion}")
@@ -233,7 +246,10 @@ class NavegadorTest(unittest.TestCase):
         cls.server = Servidor()
         cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}/"
         cls.pw = sync_playwright().start()
-        cls.browser = cls.pw.chromium.launch()
+        # (JACARANDA_CHROMIUM: otro Chromium, si no está el suyo)
+        cls.browser = cls.pw.chromium.launch(
+            executable_path=os.environ.get("JACARANDA_CHROMIUM") or None
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -266,10 +282,10 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".card:not(.sk)")
         # la primera vez de cada perfil: el asistente y la recorrida
         pg.wait_for_timeout(1000)
-        if pg.evaluate("!!WZ.el"):
-            pg.evaluate("closeWizard(false)")
+        if ev(pg, "!!WZ.el"):
+            ev(pg, "closeWizard(false)")
             pg.wait_for_timeout(900)  # al cerrar el asistente arranca la recorrida
-        pg.evaluate("endTour()")
+        ev(pg, "endTour()")
         return pg, errores
 
     def test_compu(self):
@@ -280,15 +296,73 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".pscale, .d-head")
         self.assertIn("USD", pg.locator(".d-head").first.inner_text())
         pg.keyboard.press("Escape")
-        antes = pg.evaluate("S.filtered.length")
+        antes = ev(pg, "S.filtered.length")
         pg.fill("[data-num='price.max']", "60.000")
         pg.keyboard.press("Enter")
         pg.wait_for_timeout(800)
-        self.assertLess(pg.evaluate("S.filtered.length"), antes)
+        self.assertLess(ev(pg, "S.filtered.length"), antes)
         pg.locator("[data-view='map']:visible").first.click()
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
-        pg.evaluate("openSettings()")
+        ev(pg, "openSettings()")
         pg.wait_for_selector("#modalBody .card, #modalBody h2, #modalBody section")
+        self.assertEqual(errores, [])
+
+    def test_paginas_abiertas(self):
+        """Crédito, gastos, precios y ayuda: sin entrar y sin GitHub."""
+        ctx = self.browser.new_context(viewport={"width": 1300, "height": 900})
+        self.addCleanup(ctx.close)
+        pedidos_github = []
+
+        def afuera(route):
+            url = route.request.url
+            if "api.github.com" in url:
+                pedidos_github.append(url)
+                return route.abort()
+            if "dolarapi.com" in url:
+                return route.fulfill(
+                    json={"venta": 1500, "fechaActualizacion": "2026-12-21T12:00:00Z"}
+                )
+            if "api.bcra.gob.ar" in url:
+                detalle = [{"fecha": "2026-12-21", "valor": 2245.5}]
+                return route.fulfill(json={"results": [{"idVariable": 31, "detalle": detalle}]})
+            return route.fulfill(status=204)
+
+        ctx.route(re.compile(r"https://.*"), afuera)
+        pg = ctx.new_page()
+        errores = []
+        pg.on("pageerror", lambda e: errores.append(str(e)))
+        # crédito: con el precio del link, el dólar y la UVA de hoy
+        pg.goto(self.url + "creditos-hipotecarios/?precio=150000&donde=caba")
+        pg.wait_for_selector("#crOut table")
+        self.assertEqual(pg.input_value("[data-cr=precio]"), "150000")
+        self.assertEqual(pg.input_value("[data-cr=dolar]"), "1500")
+        self.assertEqual(pg.input_value("[data-cr=uva]"), "2245.5")
+        # gastos de compra: el total cambia con el precio; «Simular un
+        # crédito» lleva al crédito con ese precio
+        pg.goto(self.url + "gastos/compra/")
+        pg.wait_for_selector("#calc [data-out=total]")
+        antes = pg.inner_text("[data-out=grand]")
+        pg.fill("#calcPrice", "200000")
+        self.assertNotEqual(pg.inner_text("[data-out=grand]"), antes)
+        pg.click("#calc [data-credito]")
+        pg.wait_for_url("**/creditos-hipotecarios/?precio=200000*")
+        # gastos de venta
+        pg.goto(self.url + "gastos/venta/")
+        pg.wait_for_selector("#venta [data-vout=neto]")
+        self.assertIn("USD", pg.inner_text("[data-vout=neto]"))
+        # precio del m²: el informe, sin lo de tu búsqueda; se ordena
+        pg.goto(self.url + "precios/")
+        pg.wait_for_selector("table.m2t tbody tr")
+        self.assertNotIn("tu búsqueda", pg.inner_text("table.m2t thead"))
+        pg.click("[data-m2sort=barrio]")
+        pg.wait_for_selector("th[aria-sort] [data-m2sort=barrio]")
+        # ayuda: una guía por tema, con su dirección
+        pg.goto(self.url + "ayuda/#glosario")
+        pg.wait_for_selector("#helpBody .gloss, #helpBody dl, #helpBody h2")
+        self.assertIn("Palabras de los avisos", pg.inner_text("#helpBody h2"))
+        pg.click(".help-nav [data-guia=visita]")
+        esperar(pg, "location.hash === '#visita'", 5)
+        self.assertEqual(pedidos_github, [])
         self.assertEqual(errores, [])
 
     def test_celular(self):

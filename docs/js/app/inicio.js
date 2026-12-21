@@ -12,13 +12,8 @@ addEventListener('unhandledrejection', e => keepError(e.reason?.message || e.rea
 // ----------------------------------------------------------------------------
 // Utilidades
 // ----------------------------------------------------------------------------
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mapVisible = () => { const el = S.map?.getContainer(); return !!el && el.offsetWidth > 0 && el.offsetHeight > 0; };
 const mapShown = () => !!S.map && S.state.view !== 'list' && mapVisible();
-// Enlaces y fotos que vienen de afuera: solo direcciones web comunes (nunca "javascript:" u otros esquemas)
-const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
 // Enlace a un aviso: además, solo a los portales que se leen
 const PORTALES = /^https:\/\/([a-z0-9-]+\.)*(zonaprop\.com\.ar|argenprop\.com|mercadolibre\.com\.ar|cabaprop\.com\.ar)\//i;
 const listingUrl = u => (PORTALES.test(u || '') ? u : '#');
@@ -40,20 +35,23 @@ const tidy = (s, nombre = false) => {
     return w[0].toUpperCase() + w.slice(1);
   });
 };
-const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });  // uno solo: crearlo en cada número es lento
-const fmt = n => (n == null || isNaN(n) ? '' : NUM.format(Math.round(n)));
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 // Fechas "AAAA-MM-DD" en la hora de acá (toISOString da la de Greenwich: después de las 21 h ya era mañana)
 const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const todayISO = () => isoDate(new Date());
 const daysAgoISO = n => { const d = new Date(); d.setDate(d.getDate() - n); return isoDate(d); };
-const dmy = iso => iso.slice(0, 10).split('-').reverse().join('/');
 // Días de calendario entre una fecha "AAAA-MM-DD" y hoy (ayer = 1, aunque hayan pasado menos de 24 horas).
 const daysSince = iso => {
   if (!iso) return 9999;
   const [y, m, d] = iso.slice(0, 10).split('-').map(Number), t = new Date();
   return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 86400000);
 };
+
+// El dólar y la UVA que usan las calculadoras: los que trajo la última búsqueda (y sus partidos, para la ayuda)
+function diaDeLaBusqueda() {
+  Object.assign(DIA, { dolar: S.meta?.dolar || null, uva: S.meta?.uva || null, fuente: 'el de la última búsqueda' });
+  if (S.meta?.partidos) PARTIDOS.splice(0, PARTIDOS.length, ...S.meta.partidos);
+}
 
 // Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.
 const J = () => window.Jacaranda.datos;
@@ -108,8 +106,6 @@ async function checkCode() {
   bar.querySelector('.link').addEventListener('click', () => bar.remove());
   document.body.appendChild(bar);
 }
-
-function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
 // ----------------------------------------------------------------------------
 // Modo claro / oscuro: "auto" sigue a la compu. Se guarda en este navegador (index.html lo aplica antes de pintar).
@@ -214,6 +210,7 @@ async function boot() {
   profileAhead.catch(() => {});  // si falla, lo informa loadProfile
   try {
     S.meta = await J().meta();
+    diaDeLaBusqueda();
   } catch (e) {
     $('#list').innerHTML = `<div class="empty"><h3>No se pudieron leer los datos</h3><p>${esc(e.message)}</p></div>`;
     return;
@@ -247,7 +244,12 @@ async function boot() {
     toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
     pollStatus();
   }).catch(() => {});
-  if (!maybeStartWizard()) maybeStartTour();
+  // ?ayuda=tema (desde las páginas abiertas): la ayuda en ese tema; si no, la primera vez, el asistente o el recorrido
+  const tema = new URLSearchParams(location.search).get('ayuda');
+  if (tema) {
+    history.replaceState(null, '', location.pathname);
+    openHelp(tema);
+  } else if (!maybeStartWizard()) maybeStartTour();
   setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
   setTimeout(zpOnOpen, 5000);
 }

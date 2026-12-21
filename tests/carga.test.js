@@ -32,20 +32,65 @@ test("juntos no les falta ni les sobra nada", () => {
 
 const NAVEGADOR = new Set([...Object.keys(globals.browser), "L"]);
 
+// Un navegador de mentira: cualquier cosa devuelve algo que se puede usar como cualquier cosa
+const algo = new Proxy(function () {}, {
+  get: (_, k) => (k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? function* () {} : algo),
+  apply: () => algo,
+  construct: () => algo,
+  set: () => true,
+});
+const contexto = () => new Proxy({ console, Math, JSON, Date, Object, Array, Set, Map, Promise, Intl, Number, String, RegExp, Symbol, Error, URL, URLSearchParams, structuredClone, setTimeout, clearTimeout }, {
+  // solo lo que tiene un navegador: un nombre de otro script que todavía no se cargó tiene que fallar
+  get: (o, k) => (k in o ? o[k] : NAVEGADOR.has(k) ? algo : undefined),
+  has: (o, k) => k in o || NAVEGADOR.has(k),
+});
+
 test("al cargarse no usan nada antes de que esté declarado", () => {
-  // un navegador de mentira: cualquier cosa devuelve algo que se puede usar como cualquier cosa
-  const algo = new Proxy(function () {}, {
-    get: (_, k) => (k === Symbol.toPrimitive ? () => "" : k === Symbol.iterator ? function* () {} : algo),
-    apply: () => algo,
-    construct: () => algo,
-    set: () => true,
-  });
-  const ctx = vm.createContext(new Proxy({ console, Math, JSON, Date, Object, Array, Set, Map, Promise, Intl, Number, String, RegExp, Symbol, Error, URL, URLSearchParams, structuredClone, setTimeout, clearTimeout }, {
-    // solo lo que tiene un navegador: un nombre de otro script que todavía no se cargó tiene que fallar
-    get: (o, k) => (k in o ? o[k] : NAVEGADOR.has(k) ? algo : undefined),
-    has: (o, k) => k in o || NAVEGADOR.has(k),
-  }));
+  const ctx = vm.createContext(contexto());
   for (const ruta of SCRIPTS) {
     assert.doesNotThrow(() => vm.runInContext(codigo(ruta), ctx, { filename: ruta }), ruta);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Las páginas que se abren sin entrar (créditos, gastos, precios, ayuda)
+// ---------------------------------------------------------------------------
+const ABIERTAS = ["creditos-hipotecarios", "gastos/compra", "gastos/venta", "precios", "ayuda"].map((ruta) => {
+  const pagina = readFileSync(new URL(`${ruta}/index.html`, DOCS), "utf8");
+  const scripts = [...pagina.matchAll(/<script[^>]*src="\/(js\/[^"]+)"/g)].map((m) => m[1]);
+  return { ruta, pagina, scripts };
+});
+
+test("las páginas abiertas no tocan nada privado y no aparecen en los buscadores", () => {
+  for (const { ruta, pagina, scripts } of ABIERTAS) {
+    const csp = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(pagina)?.[1] ?? "";
+    assert.match(csp, /default-src 'none'; script-src 'self';/, ruta);
+    assert.doesNotMatch(csp, /github/, ruta); // sin GitHub: ni la sesión ni el token
+    assert.match(pagina, /<meta name="robots" content="noindex, nofollow">/, ruta);
+    // nada de lo que usa la sesión
+    for (const s of ["js/principal.js", "js/datos.js", "js/sesion.js", "js/github.js"]) assert.ok(!scripts.includes(s), `${ruta}: ${s}`);
+    assert.deepEqual([scripts[0], scripts[1], scripts.at(-1)], ["js/tema.js", "js/comun.js", "js/paginas.js"], ruta);
+  }
+});
+
+test("las páginas abiertas tienen el mismo encabezado (con la suya marcada)", () => {
+  const encabezado = (p) => /<header[\s\S]*?<\/header>/.exec(p)[0].replace(' aria-current="page"', "");
+  const primero = encabezado(ABIERTAS[0].pagina);
+  for (const { ruta, pagina } of ABIERTAS) {
+    assert.equal(encabezado(pagina), primero, ruta);
+    assert.equal((pagina.match(/aria-current="page"/g) || []).length, 1, ruta);
+  }
+});
+
+test("los scripts de las páginas abiertas: nada sin declarar y se cargan sin errores", () => {
+  const todos = [...new Set(ABIERTAS.flatMap((p) => p.scripts))];
+  const errores = new Linter().verify(todos.map(codigo).join("\n;\n"), [{
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: { ...globals.browser } },
+    rules: { "no-undef": "error", "no-redeclare": "error" },
+  }]);
+  assert.deepEqual(errores.map((e) => `${e.ruleId}: ${e.message}`), []);
+  for (const { ruta, scripts } of ABIERTAS) {
+    const ctx = vm.createContext(contexto());
+    for (const s of scripts) assert.doesNotThrow(() => vm.runInContext(codigo(s), ctx, { filename: s }), `${ruta}: ${s}`);
   }
 });

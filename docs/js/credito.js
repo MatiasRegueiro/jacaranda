@@ -1,6 +1,7 @@
 'use strict';
 // Simulador de crédito hipotecario UVA: compara los bancos con los datos de creditos-uva.json, la UVA del día
-// (Banco Central) y el dólar de la última búsqueda. Usa las utilidades de app/*.js y calcGastos de ayuda.js.
+// (Banco Central) y el dólar (DIA, en comun.js). Usa comun.js y calcGastos de calculadoras.js; lo usan la ayuda del
+// buscador y la página /creditos-hipotecarios/.
 
 const CR = { data: null, bank: '', precio: 100000, m2: null };
 const CR_DEF = { pct: 70, plazo: 20, ingreso: 0, sueldo: '', unica: true, brecha: 0, gastosCred: 1 };
@@ -8,7 +9,7 @@ const CR_YEARS = [0, 1, 2, 3, 5, 10, 15, 20, 25];
 const CR_BRECHA = [[5, 'suben 5 puntos más que la inflación'], [0, 'suben igual que la inflación'], [-5, 'suben 5 puntos menos'], [-10, 'suben 10 puntos menos'], [-20, 'suben 20 puntos menos']];
 
 async function loadCreditos() {
-  if (!CR.data) CR.data = await fetch('datos/creditos-uva.json').then(r => r.json()).catch(() => ({ bancos: [], fuentes: [] }));
+  if (!CR.data) CR.data = await fetch(SITIO + 'datos/creditos-uva.json').then(r => r.json()).catch(() => ({ bancos: [], fuentes: [] }));
   return CR.data;
 }
 
@@ -22,9 +23,9 @@ function crOwn() {
   return own;
 }
 function crAuto() {
-  const u = S.meta?.uva || {}, ref = CR.data || {};
+  const u = DIA.uva || {}, ref = CR.data || {};
   return {
-    dolar: Math.round(S.meta?.dolar?.venta || GASTOS_DEF.dolar),
+    dolar: Math.round(DIA.dolar?.venta || GASTOS_DEF.dolar),
     uva: u.valor || ref.uva_ref?.valor || 2218.01,
     uvaFecha: u.fecha || ref.uva_ref?.fecha,
     inflacion: u.inflacion ?? u.anual ?? ref.inflacion_ref?.valor ?? 30,
@@ -126,7 +127,7 @@ function creditoHTML() {
         <label>Tus ingresos<select data-cr="brecha">${CR_BRECHA.map(([v, l]) => opt(v, P.brecha, l)).join('')}</select></label>
         <label>Tasación y gastos del banco (% del préstamo)<input type="number" min="0" step="0.1" data-cr="gastosCred" value="${P.gastosCred}"></label>
       </div>
-      <p class="hint">UVA: ${pesos(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. ${S.meta?.uva?.inflacion != null ? `Inflación de los últimos 12 meses: ${dec(S.meta.uva.inflacion)} %${S.meta.uva.inflacion_fecha ? ` (${dmy(S.meta.uva.inflacion_fecha)})` : ''}.` : ''} El dólar es el de la última búsqueda.</p>
+      <p class="hint">UVA: ${pesos(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. ${DIA.uva?.inflacion != null ? `Inflación de los últimos 12 meses: ${dec(DIA.uva.inflacion)} %${DIA.uva.inflacion_fecha ? ` (${dmy(DIA.uva.inflacion_fecha)})` : ''}.` : ''} ${DIA.dolar?.venta ? `El dólar es ${esc(DIA.fuente || 'el de la última búsqueda')}.` : 'El dólar es uno de referencia: poné el de hoy.'}</p>
     </details>
     <p><button class="link" id="crReset">Volver a los valores por defecto</button></p>
     <div id="crOut"></div>
@@ -214,16 +215,6 @@ function updateCredito() {
   if (out) out.innerHTML = crOutHTML();
 }
 
-async function openCredito(precio, m2, where) {
-  await loadCreditos();
-  CR.precio = Math.round(precio || CR.precio);
-  CR.m2 = m2 || null;
-  if (where) LUGAR.where = where;
-  CR.bank = '';
-  openModal(`<h2 class="m-title">Crédito hipotecario UVA</h2>${creditoHTML()}`, 'wide');
-  updateCredito();
-}
-
 function wireCredito() {
   const read = el => (el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' && el.dataset.cr === 'sueldo' ? el.value : Number(el.value) || 0);
   const onInput = e => {
@@ -273,11 +264,7 @@ function wireCredito() {
     let p = Number(ps);
     const m = Number(ms) || null;
     if (c.closest('#calc')) p = Number($('#calcPrice')?.value) || p;  // el precio que quedó en la calculadora
-    if (c.closest('#helpBody')) {  // dentro de la ayuda: pasa a la pestaña del crédito con ese precio
-      CR.precio = Math.round(p || CR.precio);
-      CR.bank = '';
-      if (where) LUGAR.where = where;
-      showHelpTab('credito');
-    } else openCredito(p, m, where);
+    // en el buscador se abre en una ventana o en la ayuda; en las páginas abiertas, la página del crédito
+    irACredito(Math.round(p || CR.precio), m, where, c);
   });
 }

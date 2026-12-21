@@ -1,0 +1,38 @@
+# Dos veces por mes revisa los datos que se cargan a mano (créditos de cada
+# banco, m² de referencia y gastos de compra y venta) y, si alguno ya está
+# viejo, abre un aviso (issue) para actualizarlo. Ver jacaranda/recordatorio.py.
+name: Recordatorio de datos
+on:
+  schedule:
+    - cron: "17 11 2,16 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  revisar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Avisar si hay algo para revisar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITULO: Revisar los datos que se cargan a mano
+        run: |
+          cuerpo="$(python3 -m jacaranda.recordatorio)"
+          if [ -z "$cuerpo" ]; then
+            echo "Todo al día."
+            exit 0
+          fi
+          echo "$cuerpo"
+          abiertos="$(gh issue list --state open --search "in:title \"$TITULO\"" --json number --jq length)"
+          if [ "$abiertos" = "0" ]; then
+            gh issue create --title "$TITULO" --body "$cuerpo"
+          else
+            echo "Ya hay un aviso abierto."
+          fi

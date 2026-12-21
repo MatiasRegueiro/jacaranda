@@ -114,6 +114,7 @@ async function pollStatus() {
     if (st.version && st.version !== S.version && (!st.running || !S.items.length || Date.now() - (pollStatus.lastReload || 0) > 90000)) {
       pollStatus.lastReload = Date.now();
       S.meta = await J().meta();
+      diaDeLaBusqueda();
       await loadData(true);
       if (wasRunning && !st.running) toast('Búsqueda terminada: la lista está actualizada');
     }

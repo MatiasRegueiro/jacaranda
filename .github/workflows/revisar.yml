@@ -47,7 +47,7 @@ jobs:
   navegador:
     # La página de punta a punta en Chromium, con datos inventados
     # (tests/test_navegador.py): entrar, la lista, el detalle, un filtro,
-    # el mapa, los ajustes y el celular.
+    # el mapa, los ajustes, el celular y las páginas que se abren sin entrar.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -65,4 +65,11 @@ jobs:
         run: |
           uv pip sync --require-hashes requirements.txt requirements-dev.txt
           python -m patchright install --with-deps chromium
-          python -m unittest discover -s tests -p test_navegador.py -v
+          # si falla, el final de la salida queda como aviso de la corrida
+          # (se ve sin entrar a GitHub: los registros piden entrar)
+          python -m unittest discover -s tests -p test_navegador.py -v 2>&1 | tee salida.txt
+          estado=${PIPESTATUS[0]}
+          if [ "$estado" -ne 0 ]; then
+            echo "::error title=Página en el navegador::$(tail -c 3000 salida.txt | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"
+          fi
+          exit "$estado"
