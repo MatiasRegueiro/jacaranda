@@ -34,23 +34,29 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
+from . import candado, scrape, secretos
 from . import db as dbm
-from . import scrape, secretos
 from .common import DATA, PKG, Log, load_config, now, now_iso, settings, slugify
 
 ACCOUNTS = DATA / "zonaprop"
 OLD_ACCOUNT = DATA / "cuenta-zonaprop"  # la de antes, cuando había una sola
 KEY_PROFILE = ACCOUNTS / "_clave"
 HOME = "https://www.zonaprop.com.ar/"
+# para leer los favoritos alcanza con estar en el sitio: una página
+# de texto carga en una décima de segundo (la de inicio, en varios)
+LIGHT = HOME + "robots.txt"
 # sin sesión muestra el formulario para entrar; después, los favoritos
 LOGIN = "https://www.zonaprop.com.ar/panel/actividad/favoritos"
 LOGIN_MINUTES = 10
 META = "zonaprop"
 KEY_META = "zonaprop_clave"  # la clave pública, para la página
 KEY_NAME = "Zonaprop/clave"  # (dónde se guarda la privada, en la PC)
-# si volver a entrar falló sin respuesta de Zonaprop, se reintenta
-# después de unas horas
+# si volver a entrar falló sin respuesta de Zonaprop, en las búsquedas
+# se reintenta después de unas horas («Leer ahora» prueba siempre)
 RETRY_HOURS = 6
+# cuánto se espera a que otra tarea de la PC suelte la cuenta (con dos
+# runners, por ejemplo, la búsqueda la está leyendo)
+LOCK_WAIT = 180
 # una página https cualquiera, sin internet (crypto.subtle pide un
 # sitio seguro)
 SAFE = "https://jacaranda.invalid/"
@@ -63,6 +69,12 @@ def account_dir(perfil):
 
 def _secret(perfil):
     return f"Zonaprop/{perfil}"
+
+
+def _lock(perfil, log, wait=LOCK_WAIT):
+    """El candado del Chrome de la cuenta (no se abre dos veces)."""
+    why = f"la cuenta de Zonaprop de {perfil} está en uso"
+    return candado.alock(f"zonaprop-{perfil}", wait=wait, log=log, why=why)
 
 
 def mask(email):
@@ -251,10 +263,17 @@ async def _safe_page(ctx):
 
 
 async def make_key(con, cfg, log):
-    """Arma el par de claves de la PC (lo hace Chrome)."""
-    async with scrape.Browser(cfg, log, profile=KEY_PROFILE) as br:
-        page = await _safe_page(br.ctx)
-        k = await page.evaluate(_js("clave"), [])
+    """Arma el par de claves de la PC (lo hace Chrome).
+
+    Con un candado: si otra tarea de la PC la estaba armando, se usa
+    esa (dos claves distintas harían que la página cifre con la otra).
+    """
+    async with candado.alock("zonaprop-clave", log=log, why="armando la clave de la PC"):
+        if has_key(con):
+            return
+        async with scrape.Browser(cfg, log, profile=KEY_PROFILE) as br:
+            page = await _safe_page(br.ctx)
+            k = await page.evaluate(_js("clave"), [])
     shutil.rmtree(KEY_PROFILE, ignore_errors=True)
     secretos.save(KEY_NAME, "Jacarandá", k["privada"])
     dbm.meta_set(con, KEY_META, k["publica"])
@@ -269,17 +288,19 @@ def _hours_since(iso):
         return float("inf")
 
 
-def saved_login(con, perfil, log=None):
+def saved_login(con, perfil, log=None, now_too=False):
     """El (email, contraseña) para volver a entrar solo, o None.
 
-    No se usa si Zonaprop ya los rechazó (hasta que se guarden otros)
-    ni si el último intento falló hace menos de unas horas.
+    No se usa si Zonaprop ya los rechazó (hasta que se guarden otros).
+    Si el último intento falló hace menos de unas horas, tampoco, salvo
+    now_too (cuando alguien tocó «Leer ahora»).
     """
     data = _cuentas(con).get(perfil) or {}
     auto = data.get("auto") or {}
     if not data.get("guardada") or auto.get("resultado") == "rechazada":
         return None
-    if auto.get("resultado") == "error" and _hours_since(auto.get("fecha")) < RETRY_HOURS:
+    recent = _hours_since(auto.get("fecha")) < RETRY_HOURS
+    if auto.get("resultado") == "error" and recent and not now_too:
         return None
     try:
         return secretos.load(_secret(perfil))
@@ -294,15 +315,17 @@ def saved_login(con, perfil, log=None):
 async def _favorites(page, tries=3):
     """Lee los favoritos.
 
-    Si la página falla o Zonaprop pide una verificación (suele pasar
-    sola en unos segundos), prueba de nuevo.
+    Primero desde una página liviana del sitio; si falla o Zonaprop
+    pide una verificación (suele pasar sola en unos segundos), prueba
+    de nuevo desde la de inicio.
     """
     res = {}
     for attempt in range(tries):
         if attempt:
-            await asyncio.sleep(5)
+            await asyncio.sleep(3 + 2 * attempt)
         try:
-            await page.goto(HOME, wait_until="domcontentloaded", timeout=90000)
+            url = HOME if attempt else LIGHT
+            await page.goto(url, wait_until="domcontentloaded", timeout=90000)
             res = await page.evaluate(_js("favoritos"))
         except Exception as e:
             res = {"status": "error", "error": str(e).split("\n")[0][:100]}
@@ -311,13 +334,16 @@ async def _favorites(page, tries=3):
     return res
 
 
-async def read(cfg, log, perfil, creds=None):
+async def read(cfg, log, perfil, creds=None, wait=LOCK_WAIT):
     """Lee los favoritos de la cuenta de un perfil (ventana oculta).
 
     Si la sesión venció y hay email y contraseña guardados (creds),
     vuelve a entrar con ellos y lee de nuevo.
     """
-    async with scrape.Browser(cfg, log, profile=account_dir(perfil)) as br:
+    async with (
+        _lock(perfil, log, wait),
+        scrape.Browser(cfg, log, profile=account_dir(perfil)) as br,
+    ):
         page = br.ctx.pages[0] if br.ctx.pages else await br.ctx.new_page()
         res = await _favorites(page)
         if res.get("status") == "sin-sesion" and creds:
@@ -341,7 +367,7 @@ async def store(cfg, log, perfil, cifrado):
         return {"status": "error", "error": f"no pude leer la clave de la PC ({e})"}
     if not key:
         return {"status": "error", "error": "la PC no tiene su clave: volvé a cargar la página"}
-    async with scrape.Browser(cfg, log, profile=account_dir(perfil)) as br:
+    async with _lock(perfil, log), scrape.Browser(cfg, log, profile=account_dir(perfil)) as br:
         safe = await _safe_page(br.ctx)
         try:
             datos = await safe.evaluate(_js("abrir"), [key[1], cifrado])
@@ -353,7 +379,7 @@ async def store(cfg, log, perfil, cifrado):
         if datos.get("perfil") != perfil or not datos.get("email") or not datos.get("password"):
             return {"status": "error", "error": "los datos no son de este perfil"}
         page = br.ctx.pages[0] if br.ctx.pages else await br.ctx.new_page()
-        await page.goto(HOME, wait_until="domcontentloaded", timeout=90000)
+        await page.goto(LIGHT, wait_until="domcontentloaded", timeout=90000)
         login = await page.evaluate(_js("entrar"), [datos["email"], datos["password"]])
         if login.get("estado") != "ok":
             return {"status": "sin-sesion", "login": login}
@@ -370,7 +396,11 @@ async def login(log, perfil, minutes=LOGIN_MINUTES):
     Devuelve lo leído (o "sin-sesion" si no entró a tiempo, "cerrada"
     si cerró la ventana).
     """
-    async with scrape.Browser(load_config(), log, profile=account_dir(perfil), visible=True) as br:
+    cfg = load_config()
+    async with (
+        _lock(perfil, log),
+        scrape.Browser(cfg, log, profile=account_dir(perfil), visible=True) as br,
+    ):
         page = br.ctx.pages[0] if br.ctx.pages else await br.ctx.new_page()
         await page.goto(LOGIN, wait_until="domcontentloaded", timeout=90000)
         await br.front(page)
@@ -431,7 +461,11 @@ async def sync(con, run_id, cfg, log, prog=None):
         if prog:
             prog.set(mensaje=f"Leyendo los favoritos de Zonaprop de {perfil}…")
         try:
-            res = await read(cfg, log, perfil, saved_login(con, perfil, log))
+            # (si otra tarea de la PC la está leyendo, no se la espera)
+            res = await read(cfg, log, perfil, saved_login(con, perfil, log), wait=20)
+        except candado.BusyError:
+            log(f"Zonaprop ({perfil}): la está leyendo otra tarea de la PC; sigo")
+            continue
         except Exception as e:
             res = {"status": "error", "error": f"{e.__class__.__name__}: {e}"}
         data = save(con, perfil, res)
@@ -517,7 +551,11 @@ def run(accion, perfil=None, cifrado=None):
                 elif accion == "guardar":
                     res = asyncio.run(store(cfg, log, p, cifrado))
                 else:
-                    res = asyncio.run(read(cfg, log, p, saved_login(con, p, log)))
+                    # pedido a mano: aunque haya fallado hace poco
+                    creds = saved_login(con, p, log, now_too=bool(perfil))
+                    res = asyncio.run(read(cfg, log, p, creds))
+            except candado.BusyError:
+                res = {"status": "error", "error": "otra tarea de la PC está usando la cuenta"}
             except Exception as e:
                 res = {"status": "error", "error": f"{e.__class__.__name__}: {e}"[:120]}
             if accion == "guardar":

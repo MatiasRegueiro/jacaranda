@@ -128,9 +128,9 @@ test("si la sesión venció, se avisa (a quien recibe los favoritos)", () => {
 });
 
 // El progreso de lo que se le pidió a la PC (zonaprop.yml), según los pasos de la corrida
-function progreso(run, accion = "entrar", cuenta = null) {
-  const S = { zpRun: run, zpWatch: run.id, zpWatchAccion: accion, running: false, profile: "Matías", meta: { zonaprop: { cuentas: { Matías: cuenta } } } };
-  const f = cargar(["esc", "ZP_ACT", "zpAccion", "clock", "since", "zpPhase", "zpRunHTML", "zpAccount", "zpTried", "zpWhen"], {
+function progreso(run, accion = "entrar", cuenta = null, extra = {}) {
+  const S = { zpRun: run, zpWatch: run.id, zpWatchAccion: accion, running: false, profile: "Matías", meta: { zonaprop: { cuentas: { Matías: cuenta } } }, ...extra };
+  const f = cargar(["esc", "ZP_ACT", "ZP_ASLEEP", "zpSearchEta", "minsTxt", "zpAccion", "clock", "since", "zpPhase", "zpRunHTML", "zpAccount", "zpTried", "zpWhen"], {
     S, daysText: () => "hoy",
   });
   const html = f.zpRunHTML();
@@ -148,7 +148,7 @@ const PASOS = (zp, pub) => [
 test("el progreso: esperando, entrando a la cuenta (con lo que queda), publicando, listo", () => {
   let p = progreso({ id: 1, estado: "queued", nombre: "Zonaprop: entrar a la cuenta", creada: hace(5) });
   assert.deepEqual(p.pasos, ["now", "-", "-"]);
-  assert.match(p.texto, /Esperando a la PC de casa .* 0:0[5-6]/);
+  assert.match(p.texto, /Esperando a la PC de casa… 0:0[5-6]/);
 
   p = progreso({ id: 1, estado: "in_progress", nombre: "Zonaprop: entrar a la cuenta", pasos: PASOS({ estado: "in_progress", inicio: hace(90) }, { estado: "queued" }) });
   assert.deepEqual(p.pasos, ["done", "now", "-"]);
@@ -162,6 +162,83 @@ test("el progreso: esperando, entrando a la cuenta (con lo que queda), publicand
   p = progreso({ id: 1, estado: "completed", resultado: "success", nombre: "Zonaprop: entrar a la cuenta", pasos: [] });
   assert.deepEqual(p.pasos, ["done", "done", "done"]);
   assert.equal(p.texto, "Avisarle a la PC de casa Entrar a tu cuenta de Zonaprop Pasar tus favoritos a la página Listo: tus favoritos ya están en la página.");
+});
+
+test("esperando a la PC: si está buscando, cuánto le falta; si no responde, que está apagada o suspendida", () => {
+  const cola = (segundos) => ({ id: 1, estado: "queued", nombre: "Zonaprop: leer los favoritos (Matías)", creada: hace(segundos) });
+  let p = progreso(cola(20), "leer");
+  assert.match(p.texto, /Esperando a la PC de casa… 0:2[01]/);
+  p = progreso(cola(120), "leer");
+  assert.match(p.texto, /La PC de casa no responde: debe estar apagada o suspendida\. Se hace sola cuando se prenda/);
+  p = progreso(cola(120), "leer", null, { running: true, progress: { portals: { zonaprop: { eta: 700 }, argenprop: { eta: 300 } } } });
+  assert.match(p.texto, /La PC está buscando novedades: sigue cuando termine \(faltan ~12 min\)\. Podés cerrar esta ventana\./);
+  p = progreso(cola(120), "leer", null, { running: true, progress: { portals: {} } });
+  assert.match(p.texto, /sigue cuando termine\. Podés/);
+});
+
+// La línea de Zonaprop en la vista de favoritos
+function lineaFavs(cuenta, extra = {}) {
+  const S = { profile: "Matías", running: false, meta: { zonaprop: { cuentas: { Matías: cuenta } } }, ...extra };
+  const f = cargar(["esc", "ZP_ASLEEP", "zpSearchEta", "minsTxt", "since", "zpPhase", "zpAccount", "zpWhen", "zpFavLine"], {
+    S, daysText: () => "hoy",
+  });
+  return f.zpFavLine().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+test("favoritos: de cuándo son los de Zonaprop, si se están leyendo o si venció la sesión", () => {
+  assert.equal(lineaFavs(null), "");
+  assert.equal(lineaFavs({ estado: "desconectada" }), "");
+  assert.equal(lineaFavs({ estado: "ok", leidos: "2026-12-21T12:25:43" }), "Zonaprop: leídos hoy a las 12:25. Leer ahora");
+  assert.match(lineaFavs({ estado: "sin-sesion" }), /la sesión venció .* Volver a conectar/);
+  const leyendo = { id: 1, estado: "in_progress", pasos: [{ nombre: "Zonaprop", estado: "in_progress", inicio: hace(3) }] };
+  assert.equal(lineaFavs({ estado: "ok" }, { zpRun: leyendo }), "Zonaprop: leyendo tus favoritos…");
+  const cola = { id: 1, estado: "queued", creada: hace(90) };
+  assert.match(lineaFavs({ estado: "ok" }, { zpRun: cola, running: true, progress: { portals: { zonaprop: { eta: 120 } } } }), /cuando la PC termine de buscar \(faltan ~2 min\)/);
+  assert.equal(lineaFavs({ estado: "ok" }, { zpRun: cola }), "Zonaprop: se leen cuando se prenda la PC de casa");
+});
+
+// Al abrir: se vuelven a leer si hace rato que no se leen (y no hay nada pedido ni una búsqueda andando)
+async function alAbrir(cuenta, { corrida = null, running = false } = {}) {
+  const pedidos = [], vistos = [];
+  const S = { profile: "Matías", running, meta: { zonaprop: { cuentas: { Matías: cuenta } } } };
+  const J = () => ({
+    corridaZonaprop: async () => corrida,
+    zonaprop: async (accion, perfil) => { pedidos.push([accion, perfil]); return 77; },
+  });
+  const f = cargar(["ZP_STALE_MIN", "zpAccount", "zpOnOpen"], {
+    S, J, Date, zpWatch: (id, accion) => vistos.push(["ver", id, accion]), zpPoll: () => vistos.push(["seguir", S.zpWatch]),
+  });
+  await f.zpOnOpen();
+  return { pedidos, vistos };
+}
+const local = (minutos) => {  // la hora de la PC, sin zona (como la guarda zonaprop.py)
+  const d = new Date(Date.now() - minutos * 60000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+};
+
+test("al abrir, se leen solos si hace más de media hora que no se leen", async () => {
+  let r = await alAbrir({ estado: "ok", fecha: local(90) });
+  assert.deepEqual(r.pedidos, [["leer", "Matías"]]);
+  assert.deepEqual(r.vistos, [["ver", 77, "leer"]]);
+  r = await alAbrir({ estado: "ok", fecha: local(10) });  // recién leídos
+  assert.deepEqual(r.pedidos, []);
+  r = await alAbrir({ estado: "ok", fecha: local(90) }, { running: true });  // la búsqueda los lee al empezar
+  assert.deepEqual(r.pedidos, []);
+  r = await alAbrir({ estado: "sin-sesion", fecha: local(90) });  // sin contraseña guardada no hay cómo
+  assert.deepEqual(r.pedidos, []);
+  r = await alAbrir({ estado: "sin-sesion", guardada: true, fecha: local(90) });  // la PC vuelve a entrar sola
+  assert.deepEqual(r.pedidos, [["leer", "Matías"]]);
+  r = await alAbrir({ estado: "ok", guardada: true, fecha: local(90), auto: { resultado: "rechazada" } });
+  assert.deepEqual(r.pedidos, []);
+  r = await alAbrir({ estado: "desconectada", fecha: local(90) });
+  assert.deepEqual(r.pedidos, []);
+  // ya hay uno pedido (otra pestaña, la búsqueda automática): se muestra cómo va
+  r = await alAbrir({ estado: "ok", fecha: local(90) }, { corrida: { id: 5, estado: "queued", creada: new Date().toISOString() } });
+  assert.deepEqual(r.pedidos, []);
+  assert.deepEqual(r.vistos, [["seguir", 5]]);
+  // uno que terminó hace menos de 10 minutos (y falló, si no la fecha sería nueva): no se repite enseguida
+  r = await alAbrir({ estado: "ok", fecha: local(90) }, { corrida: { id: 5, estado: "completed", creada: new Date(Date.now() - 4 * 60000).toISOString() } });
+  assert.deepEqual(r.pedidos, []);
 });
 
 test("si falla, se marca el paso y se dice qué hacer", () => {

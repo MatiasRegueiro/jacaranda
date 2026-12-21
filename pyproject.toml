@@ -1,7 +1,8 @@
 # Jacarandá: el buscador (paquete jacaranda/, corre en GitHub Actions).
 # Normas de estilo del código Python (PEP 8 y PEP 257), revisadas con ruff:
 #   ruff format jacaranda tests && ruff check jacaranda tests
-# Seguridad: bandit -r jacaranda (y pip-audit -r requirements.txt para las dependencias).
+# Seguridad: bandit -r jacaranda (y pip-audit --disable-pip -r requirements.txt para las dependencias).
+# Las herramientas, con su versión y su hash: requirements-dev.txt (se instalan con uv).
 [project]
 name = "jacaranda"
 version = "23.0.0"

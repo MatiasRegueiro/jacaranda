@@ -170,13 +170,21 @@ def cmd_estado(args):
 
 
 def cmd_programa(_args):
-    """Lanza la búsqueda automática si toca (corre cada 15 minutos)."""
+    """Lanza la búsqueda automática si toca (corre cada 15 minutos).
+
+    Si no toca, pide leer los favoritos de Zonaprop si hace rato que
+    no se leen.
+    """
     log = cm.Log("programa")
     client = gh.from_env()
     if not client:
         log("Falta GITHUB_TOKEN y GITHUB_REPOSITORY (corre dentro de GitHub Actions).")
         return 2
-    programa.run(client, cm.settings(), log)
+    if not programa.run(client, cm.settings(), log):
+        try:
+            programa.zonaprop(client, log)
+        except Exception as e:  # (no frena la búsqueda automática)
+            log(f"No pude pedir los favoritos de Zonaprop: {e}")
     return 0
 
 

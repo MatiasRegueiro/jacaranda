@@ -37,8 +37,10 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
 - **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
-  en cada búsqueda la PC pasa sus favoritos a ese perfil: los nuevos se marcan
-  y los que sacás allá se sacan acá (`jacaranda/zonaprop.py`). El email y la
+  la PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás
+  allá se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada
+  búsqueda, cada hora (los pide la búsqueda automática) y al abrir la página
+  si hace más de media hora que no se leen. El email y la
   contraseña se cifran en el navegador con la clave pública de la PC y la PC
   los guarda en el Administrador de credenciales de Windows, para volver a
   entrar sola cuando vence la sesión (también se puede entrar a mano, en un
@@ -103,6 +105,13 @@ instalarlo: antes de cada búsqueda, `instalar/python.ps1` prepara con
 [uv](https://docs.astral.sh/uv/) el Python que usa Jacarandá (3.15) en la
 carpeta del runner, sin tocar Windows; para pasar a otra versión, se cambia
 ahí.
+
+Opcional: **Agregar un segundo runner.bat** instala otro en la misma PC (pide
+otro código de GitHub, igual que el primero). Así lo que se pide desde la
+página mientras busca, como conectar la cuenta de Zonaprop o leer los
+favoritos, no espera a que termine la búsqueda (unos 20 minutos). Los dos
+usan la misma base; un candado por cuenta y otro para publicar
+(`jacaranda/candado.py`) evitan que se pisen.
 
 ### 5. Configuración inicial
 
@@ -187,13 +196,21 @@ token. Las demás solo pueden cambiar su contraseña.
 
 ## Para programar
 
+Con [uv](https://docs.astral.sh/uv/) (en lugar de pip):
+
 ```sh
-pip install --require-hashes -r requirements.txt
+uv venv && source .venv/bin/activate   # en Windows: .venv\Scripts\activate
+uv pip sync --require-hashes requirements.txt requirements-dev.txt
 ruff format jacaranda tests && ruff check jacaranda tests  # PEP 8 y 257
-bandit -c pyproject.toml -r jacaranda && pip-audit -r requirements.txt
+bandit -c pyproject.toml -r jacaranda
+pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
 python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
+
+Las versiones de todo, con su hash, están en `requirements.txt` (lo que usa la
+PC de la búsqueda) y `requirements-dev.txt` (las herramientas para revisar);
+se arman con `uv pip compile` (ver el principio de los `.in`).
 
 El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,

@@ -8,6 +8,7 @@ suman a la base y los que siguen aunque queden fuera del rango.
 """
 
 import asyncio
+import contextlib
 import json
 import sqlite3
 import tempfile
@@ -15,8 +16,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from jacaranda import candado, diagnostico, estado, programa, secretos, zonaprop
 from jacaranda import db as dbm
-from jacaranda import diagnostico, estado, secretos, zonaprop
 from jacaranda.gh import GitHubError
 
 FAVORITOS = json.loads(
@@ -53,6 +54,7 @@ class Carpetas(unittest.TestCase):
             mock.patch.object(zonaprop, "OLD_ACCOUNT", self.tmp / "cuenta-zonaprop"),
             mock.patch.object(zonaprop, "settings", side_effect=lambda: self.ajustes),
             mock.patch.object(secretos, "FILE", self.tmp / "secretos.json"),
+            mock.patch.object(candado, "LOCKS", self.tmp / "candados"),
         ]
         for p in patches:
             p.start()
@@ -189,6 +191,11 @@ class ContrasenaTest(Carpetas):
         self.assertIsNone(zonaprop.saved_login(con, "Matías"))
         self.guardada(con, resultado="error", fecha="2026-01-01T00:00:00-03:00")
         self.assertIsNotNone(zonaprop.saved_login(con, "Matías"))
+        # «Leer ahora» (a mano) prueba igual, salvo si la rechazó
+        self.guardada(con, resultado="error", fecha=zonaprop.now_iso())
+        self.assertIsNotNone(zonaprop.saved_login(con, "Matías", now_too=True))
+        self.guardada(con, resultado="rechazada", fecha=zonaprop.now_iso())
+        self.assertIsNone(zonaprop.saved_login(con, "Matías", now_too=True))
         # con la contraseña guardada está conectada (sin Chrome)
         self.assertTrue(zonaprop.connected(con, "Matías"))
 
@@ -428,6 +435,7 @@ class PublicarTest(unittest.TestCase):
         patches = [
             mock.patch.object(estado, "DB_PATH", db),
             mock.patch.object(estado, "BLOB_PAUSE", 0),
+            mock.patch.object(candado, "LOCKS", Path(tmp.name) / "candados"),
             mock.patch.object(estado.publicar, "publish_meta", side_effect=self.solo_meta),
             mock.patch.object(estado.publicar, "publish", side_effect=self.todo),
         ]
@@ -503,10 +511,6 @@ class DiagnosticoTest(unittest.TestCase):
         self.assertIn("Zonaprop (Matías): ok · 3 favoritos", texto)
         self.assertIn("Zonaprop: 1 sumados a la búsqueda · clave de la PC: no", texto)
         self.assertTrue(texto.startswith("Python 3."))
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class PaginaFalsa:
@@ -609,3 +613,185 @@ class EntrarSolaTest(Carpetas):
         secretos.delete(zonaprop.KEY_NAME)
         res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
         self.assertIn("no tiene su clave", res["error"])
+
+
+class PaginaLivianaTest(Carpetas):
+    """Los favoritos se leen desde una página liviana del sitio."""
+
+    def test_primero_la_liviana_y_si_falla_la_de_inicio(self):
+        """La de inicio tarda varios segundos: solo si hace falta."""
+        pagina = PaginaFalsa({"favoritos": [LEIDOS]})
+        with mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(pagina)):
+            res = asyncio.run(zonaprop.read({}, print, "Matías"))
+        self.assertEqual((res["status"], pagina.url), ("ok", zonaprop.LIGHT))
+        visitas = []
+
+        class Contada(PaginaFalsa):
+            async def goto(self, url, **_):
+                visitas.append(url)
+
+        pagina = Contada({"favoritos": [{"status": "error", "error": "challenge"}, LEIDOS]})
+        with (
+            mock.patch.object(zonaprop.scrape, "Browser", ChromeFalso(pagina)),
+            mock.patch.object(zonaprop.asyncio, "sleep", new=mock.AsyncMock()),
+        ):
+            res = asyncio.run(zonaprop.read({}, print, "Matías"))
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(visitas, [zonaprop.LIGHT, zonaprop.HOME])
+
+
+class DosTareasTest(Carpetas):
+    """Con dos runners: la búsqueda y una tarea de Zonaprop a la vez."""
+
+    def test_la_cuenta_no_se_abre_dos_veces(self):
+        """La segunda espera; si tarda demasiado, avisa (BusyError)."""
+
+        async def probar():
+            async with zonaprop._lock("Matías", print):
+                with self.assertRaises(candado.BusyError):
+                    async with zonaprop._lock("Matías", print, wait=0.2):
+                        pass
+                async with zonaprop._lock("Camila", print, wait=0.2):
+                    pass  # otra cuenta, sin esperar
+            async with zonaprop._lock("Matías", print, wait=0.2):
+                pass  # suelta: ahora sí
+
+        asyncio.run(probar())
+
+    def test_la_busqueda_saltea_la_cuenta_ocupada(self):
+        """Si otra tarea la está leyendo, la búsqueda sigue."""
+        con = base(self)
+        secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
+        dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
+        zonaprop.save(con, "Matías", LEIDOS)
+        zonaprop.save(con, "Camila", LEIDOS)
+        self.chrome("Matías")
+        self.chrome("Camila")
+        antes = zonaprop._cuentas(con)["Matías"]["fecha"]
+        leer = mock.AsyncMock(side_effect=[candado.BusyError("zonaprop-matias"), LEIDOS])
+        logs = []
+        with mock.patch.object(zonaprop, "read", new=leer):
+            asyncio.run(zonaprop.sync(con, 2, {}, logs.append))
+        self.assertEqual(leer.await_count, 2)
+        self.assertEqual(leer.await_args_list[0].kwargs, {"wait": 20})
+        self.assertEqual(zonaprop._cuentas(con)["Matías"]["fecha"], antes)  # sin tocar
+        self.assertIn("la está leyendo otra tarea", " ".join(logs))
+
+    def test_leer_ahora_aunque_haya_fallado_hace_poco(self):
+        """A mano prueba la contraseña guardada igual."""
+        con = base(self)
+        secretos.save("Zonaprop/Matías", "m@x.com", "clave")
+        zonaprop.save(con, "Matías", LEIDOS, guardada=True)
+        data = {**zonaprop._cuentas(con)["Matías"]}
+        data["auto"] = {"resultado": "error", "fecha": zonaprop.now_iso()}
+        zonaprop._put(con, "Matías", data)
+        leer = mock.AsyncMock(return_value=LEIDOS)
+        with (
+            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
+            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
+            mock.patch.object(zonaprop, "load_config", return_value={}),
+            mock.patch.object(zonaprop, "has_key", return_value=True),
+            mock.patch.object(zonaprop, "read", new=leer),
+        ):
+            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 0)
+            self.assertEqual(leer.await_args.args[3], ("m@x.com", "clave"))
+            # la automática (todas las cuentas) respeta la espera
+            data["auto"] = {"resultado": "error", "fecha": zonaprop.now_iso()}
+            zonaprop._put(con, "Matías", data)
+            self.assertEqual(zonaprop.run("leer", perfil=""), 0)
+            self.assertIsNone(leer.await_args.args[3])
+            # si la cuenta está ocupada, se dice por qué
+            leer.side_effect = candado.BusyError("zonaprop-matias")
+            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)
+        self.assertIn("otra tarea de la PC", zonaprop._cuentas(con)["Matías"]["error"])
+
+    def test_publicar_espera_a_la_otra(self):
+        """Publicar toma el candado «publicar»."""
+        tomados = []
+
+        @contextlib.contextmanager
+        def anotar(name, **_):
+            tomados.append(name)
+            yield
+
+        with (
+            mock.patch.object(estado.candado, "lock", side_effect=anotar),
+            mock.patch.object(estado, "DB_PATH", self.tmp / "buscador.db"),
+            mock.patch.object(estado, "_publish", return_value=True) as publicar,
+        ):
+            (self.tmp / "buscador.db").write_bytes(b"")
+            self.assertTrue(estado.publish(GitHubFalso(), print, only_meta=True))
+        self.assertEqual(tomados, ["publicar"])
+        publicar.assert_called_once()
+
+
+class ProgramaZonapropTest(Carpetas):
+    """La búsqueda automática pide leer los favoritos cada hora."""
+
+    def test_cuales_toca_leer(self):
+        """Las conectadas con la lectura vieja (y que pueden andar)."""
+        ahora = programa.datetime(2026, 12, 21, 12, 0)
+        hace = lambda m: (ahora - programa.timedelta(minutes=m)).isoformat()  # noqa: E731
+        cuentas = {
+            "vieja": {"estado": "ok", "fecha": hace(75)},
+            "nueva": {"estado": "ok", "fecha": hace(20)},
+            "vencida-sin-clave": {"estado": "sin-sesion", "fecha": hace(300)},
+            "vencida-con-clave": {"estado": "sin-sesion", "guardada": True, "fecha": hace(300)},
+            "rechazada": {
+                "estado": "sin-sesion",
+                "guardada": True,
+                "fecha": hace(300),
+                "auto": {"resultado": "rechazada"},
+            },
+            "con-error": {"estado": "error", "fecha": hace(61)},
+            "sin-fecha": {"estado": "ok"},
+        }
+        self.assertEqual(
+            programa.zonaprop_due(cuentas, ahora),
+            ["vieja", "vencida-con-clave", "con-error", "sin-fecha"],
+        )
+
+    def test_la_pide_si_la_pc_esta_libre(self):
+        """No si está buscando o ya hay una tarea de Zonaprop pedida."""
+        con = base(self)
+        zonaprop.save(con, "Matías", LEIDOS)
+        self.chrome("Matías")
+        data = {**zonaprop._cuentas(con)["Matías"], "fecha": "2026-01-01T09:00:00"}
+        zonaprop._put(con, "Matías", data)
+
+        class Corridas:
+            def __init__(self, ocupado=None):
+                self.ocupado, self.pedidos = ocupado, []
+
+            def call(self, method, path, body=None):
+                self.pedidos.append((method, path, body))
+                if method == "GET":
+                    flujo = path.split("/")[3]
+                    st = "in_progress" if flujo == self.ocupado else "completed"
+                    return {"workflow_runs": [{"status": st}]}
+                return None
+
+        db = self.tmp / "buscador.db"
+        db.write_bytes(b"")
+        with (
+            mock.patch.object(programa, "DB_PATH", db),
+            mock.patch.object(programa.dbm, "connect", return_value=SinCerrar(con)),
+        ):
+            gh = Corridas()
+            self.assertTrue(programa.zonaprop(gh, lambda *_: None))
+            post = gh.pedidos[-1]
+            self.assertEqual(post[1], "/actions/workflows/zonaprop.yml/dispatches")
+            self.assertEqual(post[2]["inputs"], {"accion": "leer", "perfil": "", "cuenta": ""})
+            for ocupado in ("buscar.yml", "zonaprop.yml"):
+                gh = Corridas(ocupado)
+                self.assertFalse(programa.zonaprop(gh, lambda *_: None))
+                self.assertNotIn("POST", [m for m, *_ in gh.pedidos])
+            # recién leída: nada
+            zonaprop.save(con, "Matías", LEIDOS)
+            gh = Corridas()
+            self.assertFalse(programa.zonaprop(gh, lambda *_: None))
+            self.assertEqual(gh.pedidos, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

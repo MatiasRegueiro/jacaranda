@@ -2,9 +2,11 @@
 #
 # Usa uv (de Astral) para tener la versión de Python que usa Jacarandá sin
 # instalar nada en Windows: uv y ese Python quedan en la carpeta de
-# herramientas del runner. Si la versión cambia, arma el entorno de nuevo; si
-# algo falla, sigue con el que había (el programa anda también con 3.12, la
-# mínima, con la que también se prueba en GitHub).
+# herramientas del runner. uv también instala los paquetes (mucho más rápido
+# que pip), con la lista exacta y sus huellas (requirements.txt). Si la
+# versión cambia, arma el entorno de nuevo; si algo falla, sigue con el que
+# había (el programa anda también con 3.12, la mínima, con la que también se
+# prueba en GitHub).
 param([string]$Codigo = 'codigo')
 # (los programas como uv escriben avisos en stderr: no son errores; se mira el
 # código de salida de cada uno)
@@ -26,6 +28,16 @@ $env:UV_CACHE_DIR = Join-Path $Tools 'uv-cache'
 $env:UV_NO_PROGRESS = '1'
 
 $Requisitos = Join-Path $Codigo 'requirements.txt'
+
+# Instala los paquetes de la lista, en sus versiones y con sus huellas (con
+# uv; si uv no está, con pip, como antes)
+function Install-Paquetes($venv) {
+    if (Test-Path $Uv) {
+        & $Uv pip install -q --python "$venv\Scripts\python.exe" --require-hashes -r $Requisitos
+    } else {
+        & "$venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q --require-hashes -r $Requisitos
+    }
+}
 
 function Get-PyVersion($python) {
     if (Test-Path $python) { (& $python -c "import sys; print('%d.%d' % sys.version_info[:2])") }
@@ -55,7 +67,7 @@ if ((Get-PyVersion "$Venv\Scripts\python.exe") -ne $Python) {
         & $Uv venv --python $Python --seed $new
         if ($LASTEXITCODE) { throw 'no pude armar el entorno' }
         # los paquetes, antes de cambiar el entorno: si no se instalan, queda el de antes
-        & "$new\Scripts\python.exe" -m pip install --disable-pip-version-check -q --require-hashes -r $Requisitos
+        Install-Paquetes $new
         if ($LASTEXITCODE) { throw 'no pude instalar los paquetes' }
         # el cambio, con nombres (si algo está trabado, vuelve el de antes)
         $old = "$Venv-viejo"
@@ -70,6 +82,6 @@ if ((Get-PyVersion "$Venv\Scripts\python.exe") -ne $Python) {
         if (-not (Test-Path "$Venv\Scripts\python.exe")) { py -3 -m venv $Venv }
     }
 }
-& "$Venv\Scripts\python.exe" -m pip install --disable-pip-version-check -q --require-hashes -r $Requisitos
+Install-Paquetes $Venv
 if ($LASTEXITCODE) { exit $LASTEXITCODE }
 & "$Venv\Scripts\python.exe" --version

@@ -20,7 +20,7 @@ from base64 import b64encode
 from datetime import datetime
 from pathlib import Path
 
-from . import publicar
+from . import candado, publicar
 from .common import DATA, DB_PATH, now
 from .gh import GitHubError
 
@@ -30,6 +30,8 @@ KEEP = 3
 BRANCH = "publicado"
 # GitHub limita los pedidos que crean contenido (unos 80 por minuto)
 BLOB_PAUSE = 0.8
+# lo más que se espera a que otra tarea de la PC termine de publicar
+PUBLISH_WAIT = 900
 
 
 def _release(gh, create=False):
@@ -125,11 +127,18 @@ def publish(gh, log=print, only_meta=False):
     """Arma los archivos de la página y los sube a «publicado».
 
     only_meta: solo meta.json; lo demás queda como está (si todavía no
-    hay nada publicado, se publica todo).
+    hay nada publicado, se publica todo). Con un candado: si otra tarea
+    de la PC está publicando, se espera y se arma después (con lo de
+    las dos), para que la última no borre lo de la otra.
     """
     if not DB_PATH.exists():
         log("No hay base: no hay nada para publicar.")
         return False
+    with candado.lock("publicar", wait=PUBLISH_WAIT, log=log, why="está publicando"):
+        return _publish(gh, log, only_meta)
+
+
+def _publish(gh, log, only_meta):
     with tempfile.TemporaryDirectory() as tmp:
         try:
             current = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")

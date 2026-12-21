@@ -6,6 +6,11 @@
 # %LOCALAPPDATA%\Jacaranda\datos (fuera de OneDrive, que no se lleva bien
 # con una base que cambia seguido); en una PC nueva, la primera búsqueda
 # trae la última copia guardada en GitHub.
+#
+# Con -Segundo instala otro runner en la misma PC: así lo que se pide
+# desde la página (por ejemplo, conectar la cuenta de Zonaprop o leer los
+# favoritos) no espera a que termine la búsqueda. Usan la misma base.
+param([switch]$Segundo)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest baja mucho más rápido
 
@@ -16,14 +21,19 @@ $Version  = '2.338.2'
 $Sha256   = 'a1f17aa987fc8158bc7521d284912267a0d01b7c2c4684b33c86783b5e8221cc'
 $Base     = Join-Path $env:LOCALAPPDATA 'Jacaranda'
 $Datos    = Join-Path $Base 'datos'
-$Runner   = Join-Path $Base 'runner'
+$Runner   = Join-Path $Base $(if ($Segundo) { 'runner-2' } else { 'runner' })
+$Nombre   = if ($Segundo) { "$env:COMPUTERNAME-2" } else { $env:COMPUTERNAME }
+$Atajo    = if ($Segundo) { 'Jacaranda (buscador 2).lnk' } else { 'Jacaranda (buscador).lnk' }
 
 function Paso($texto) { Write-Host ''; Write-Host "  $texto" -ForegroundColor Cyan }
 
 try {
     New-Item -ItemType Directory -Force -Path $Datos, $Runner | Out-Null
 
-    Paso 'Instalando el programa que busca en esta PC (runner de GitHub)...'
+    if ($Segundo -and -not (Test-Path (Join-Path $Base 'runner\.runner'))) {
+        throw 'Primero instalá el buscador (Instalar en esta PC.bat).'
+    }
+    Paso $(if ($Segundo) { 'Instalando un segundo runner (para lo que se pide mientras busca)...' } else { 'Instalando el programa que busca en esta PC (runner de GitHub)...' })
     if (Test-Path (Join-Path $Runner '.runner')) {
         Write-Host '       Ya estaba instalado.'
     } else {
@@ -48,7 +58,7 @@ try {
         if ($token -notmatch '^[A-Za-z0-9]{20,}$') { throw 'Eso no parece el código de GitHub.' }
         Push-Location $Runner
         try {
-            & .\config.cmd --unattended --url $Repo --token $token --name "$env:COMPUTERNAME" --labels jacaranda --work _work --replace
+            & .\config.cmd --unattended --url $Repo --token $token --name $Nombre --labels jacaranda --work _work --replace
             if ($LASTEXITCODE -ne 0) { throw 'GitHub no aceptó el código (¿venció?). Volvé a abrir este archivo.' }
         } finally { Pop-Location }
     }
@@ -70,18 +80,24 @@ try {
     $vbs = Join-Path $Runner 'iniciar-oculto.vbs'
     Set-Content -Path $vbs -Encoding ASCII -Value ('CreateObject("WScript.Shell").Run """' + $vigilar + '""", 0, False')
     $ws = New-Object -ComObject WScript.Shell
-    $lnk = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) 'Jacaranda (buscador).lnk'))
+    $lnk = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Startup')) $Atajo))
     $lnk.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
     $lnk.Arguments = '"' + $vbs + '"'
     $lnk.WorkingDirectory = $Runner
     $lnk.Description = 'Recibe las búsquedas de jacaranda.dev.ar'
     $lnk.Save()
-    if (-not (Get-Process -Name 'Runner.Listener' -ErrorAction SilentlyContinue)) {
+    $andando = Get-CimInstance Win32_Process -Filter "Name = 'Runner.Listener.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -like "$Runner\*" }
+    if (-not $andando) {
         Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList ('"' + $vbs + '"')
     }
 
     Write-Host ''
-    Write-Host '  Listo. Esta PC ya recibe las búsquedas de jacaranda.dev.ar.' -ForegroundColor Green
+    if ($Segundo) {
+        Write-Host '  Listo. Lo que se pide desde la página ya no espera a que termine la búsqueda.' -ForegroundColor Green
+    } else {
+        Write-Host '  Listo. Esta PC ya recibe las búsquedas de jacaranda.dev.ar.' -ForegroundColor Green
+    }
     Write-Host '  Avisale a Claude.'
     exit 0
 } catch {

@@ -240,11 +240,13 @@ async function boot() {
   // Si GitHub no lanzó la búsqueda de todos los días, la pide la página
   J().buscarSiFalta().then(ok => {
     if (!ok) return;
+    S.searchAsked = true;  // (la búsqueda lee los favoritos de Zonaprop al empezar: no hace falta pedirlos aparte)
     toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
     pollStatus();
   }).catch(() => {});
   if (!maybeStartWizard()) maybeStartTour();
   setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
+  setTimeout(zpOnOpen, 5000);
 }
 
 // Lee el perfil de quien entró (si todavía no existe, lo crea vacío). Devuelve false si no se pudo.
@@ -1398,7 +1400,7 @@ function renderActive() {
   }
   renderActive.parts = parts;
   if (S.favView) {
-    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>
+    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
       <span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span></div>`;
   } else {
     const one = (p, i, text = p.label) => `<span class="chip${p.s ? ` s${p.s}` : ''}">${esc(text)}<button data-clear="${i}" aria-label="Quitar ${esc(p.label)}">×</button></span>`;
@@ -1602,7 +1604,7 @@ function zpAccount(perfil = S.profile) {
   return z.cuentas ? z.cuentas[perfil] || null : z.perfil === perfil ? z : null;
 }
 
-// Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda; ver
+// Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda, cada hora y al abrir; ver
 // jacaranda/zonaprop.py): se marcan los que guardaste allá desde la última lectura y se desmarcan los que sacaste.
 // Solo con una lectura completa (si la sesión venció o falló, no se toca nada). Lo que hagas en Jacarandá no cambia
 // Zonaprop: si sacás de favoritos uno que sigue guardado allá, no vuelve.
@@ -3039,6 +3041,7 @@ function openSettings(seccion) {
   zpPoll();
   window.Jacaranda.cuenta.mostrar($('#cuentaBox'));
   if (seccion === 'cuenta') $('#cuentaBox').scrollIntoView({ block: 'start' });
+  if (seccion === 'zonaprop') $('#zpBox').scrollIntoView({ block: 'start' });
 }
 
 // "hoy", "ayer", "hace 3 días"
@@ -3138,6 +3141,14 @@ const zpAccion = r => (/desconectar|cerrar/i.test(r.nombre) ? 'salir' : /entrar 
 const clock = secs => `${Math.floor(secs / 60)}:${String(Math.floor(secs % 60)).padStart(2, '0')}`;
 const since = iso => Math.max(0, (Date.now() - Date.parse(iso)) / 1000) || 0;
 
+// Si después de tanto la PC no tomó el pedido (y no está buscando), está apagada o suspendida: tomarlo tarda 5 s
+const ZP_ASLEEP = 45;
+// Cuánto le falta a la búsqueda en curso (si se sabe): " (faltan ~12 min)"
+function zpSearchEta() {
+  const etas = Object.values(S.progress?.portals || {}).map(x => x.eta).filter(e => e != null);
+  return etas.length ? ` (faltan ${minsTxt(Math.max(...etas))})` : '';
+}
+
 // En qué paso está (0, 1, 2; 3 = terminó), desde cuándo y, si falló, en cuál
 function zpPhase(r) {
   const steps = r.pasos || [], find = re => steps.find(x => re.test(x.nombre));
@@ -3176,8 +3187,9 @@ function zpRunHTML() {
               : `No se pudo${r.url ? ` (<a href="${esc(r.url)}" target="_blank" rel="noopener">ver el detalle en GitHub</a>)` : ''}. Probá de nuevo.`;
   } else if (ph.step === 0) {
     detail = !ph.waiting ? `La PC se está preparando… <span class="zp-clock">${clock(t)}</span>`
-      : S.running ? 'La PC está buscando novedades: sigue cuando termine.'
-        : `Esperando a la PC de casa (tiene que estar prendida)… <span class="zp-clock">${clock(t)}</span>`;
+      : S.running ? `La PC está buscando novedades: sigue cuando termine${zpSearchEta()}. Podés cerrar esta ventana.`
+        : t > ZP_ASLEEP ? `La PC de casa no responde: debe estar apagada o suspendida. Se hace sola cuando se prenda; podés cerrar esta ventana. <span class="zp-clock">${clock(t)}</span>`
+          : `Esperando a la PC de casa… <span class="zp-clock">${clock(t)}</span>`;
   } else if (ph.step === 1) {
     detail = act === 'entrar'
       ? `<b>Se abrió Chrome en la PC de casa:</b> entrá a tu cuenta de Zonaprop en esa ventana. Cuando entrás, se cierra sola. <span class="zp-clock">Quedan ${clock(Math.max(0, 600 - t))}</span>`
@@ -3222,7 +3234,7 @@ function zpHTML() {
   const head = '<h3>Favoritos de Zonaprop</h3>';
   const tried = zpTried(z) ? `<p class="hint zp-warn">${zpTried(z)}</p>` : '';
   if (st === 'off') {
-    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Cada perfil conecta su propia cuenta; después se leen solos al empezar cada búsqueda.</p>
+    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Cada perfil conecta su propia cuenta; después se leen solos cada hora, al empezar cada búsqueda y al abrir Jacarandá.</p>
       ${tried}${zpFormHTML(busy)}${zpRunHTML()}`;
   }
   const favs = z.favoritos || [], missing = favs.filter(f => !S.byUid?.get(f.uid));
@@ -3235,18 +3247,18 @@ function zpHTML() {
   const auto = z.auto || {};
   let state, form;
   if (st === 'ok') {
-    state = `<p class="hint">Conectado${who}: tus favoritos de allá pasan a los tuyos al empezar cada búsqueda.${z.guardada ? ' Si la sesión vence, la PC vuelve a entrar sola.' : ''}${last}</p>`;
+    state = `<p class="hint">Conectado${who}: tus favoritos de allá pasan a los tuyos cada hora, al empezar cada búsqueda y al abrir Jacarandá.${z.guardada ? ' Si la sesión vence, la PC vuelve a entrar sola.' : ''}${last}</p>`;
     form = `<details class="more-b"${tried ? ' open' : ''}><summary>${z.guardada ? 'Cambiar el email o la contraseña' : 'Guardar el email y la contraseña, para que la PC vuelva a entrar sola'}</summary>${tried}${zpFormHTML(busy, 'Guardar')}</details>`;
   } else if (st === 'sin-sesion') {
     const why = z.guardada && auto.resultado === 'rechazada'
       ? `La sesión de Zonaprop venció y Zonaprop no aceptó tu contraseña guardada${auto.error ? ` (“${esc(auto.error)}”)` : ''}: ¿la cambiaste? Escribila de nuevo`
       : z.guardada && auto.resultado === 'error'
-        ? `La sesión de Zonaprop venció y la PC no pudo volver a entrar ${zpWhen(auto.fecha)}${auto.error ? ` (${esc(auto.error)})` : ''}; prueba de nuevo en la próxima búsqueda. Si no, conectá de nuevo`
+        ? `La sesión de Zonaprop venció y la PC no pudo volver a entrar ${zpWhen(auto.fecha)}${auto.error ? ` (${esc(auto.error)})` : ''}; probá con <b>Leer ahora</b> o esperá a la próxima lectura. Si no, conectá de nuevo`
         : `${z.leidos ? 'La sesión de Zonaprop en la PC de casa venció' : 'Todavía no se entró a tu cuenta de Zonaprop en la PC de casa'}: tus favoritos no se están pasando (no se cambió nada). Para conectar, escribí tu email y tu contraseña`;
     state = `<p class="hint zp-warn">${why}.</p>${tried}`;
     form = zpFormHTML(busy);
   } else {
-    state = `<p class="hint zp-warn">No se pudieron leer tus favoritos ${zpWhen(z.fecha)} (no se cambió nada); se reintenta en la próxima búsqueda.${last}</p>`;
+    state = `<p class="hint zp-warn">No se pudieron leer tus favoritos ${zpWhen(z.fecha)} (no se cambió nada); se reintenta en la próxima lectura (cada hora).${last}</p>`;
     form = z.guardada ? '' : `<details class="more-b"><summary>Guardar el email y la contraseña</summary>${tried}${zpFormHTML(busy, 'Guardar')}</details>`;
   }
   const read = st === 'sin-sesion' ? '' : btn('leer', 'Leer ahora');
@@ -3278,7 +3290,7 @@ async function zpPoll() {
   const busy = x => !!x && x.estado !== 'completed';
   const changed = busy(S.zpRun) !== busy(r);
   S.zpRun = r;
-  if (changed) renderZp(); else zpTick();  // (al cambiar, se habilitan o no los botones)
+  if (changed) { renderZp(); zpFavRefresh(); } else zpTick();  // (al cambiar, se habilitan o no los botones)
   clearInterval(zpPoll.tick);
   if (busy(r)) {
     zpPoll.tick = setInterval(zpTick, 1000);
@@ -3292,6 +3304,44 @@ async function zpPoll() {
 function zpTick() {
   const el = $('#zpRun');
   if (el) el.outerHTML = zpRunHTML();
+  zpFavRefresh();
+}
+
+// En la vista de favoritos: de cuándo son los de Zonaprop y, si se están leyendo, cómo va (con «Leer ahora»)
+function zpFavLine() {
+  const z = zpAccount();
+  if (!z || z.estado === 'desconectada') return '';
+  const r = S.zpRun;
+  if (r && r.estado !== 'completed') {
+    const ph = zpPhase(r);
+    const txt = !ph.waiting || ph.step > 0 ? 'leyendo tus favoritos…'
+      : S.running ? `se leen cuando la PC termine de buscar${zpSearchEta()}`
+        : since(ph.from) > ZP_ASLEEP ? 'se leen cuando se prenda la PC de casa' : 'esperando a la PC de casa…';
+    return `<span class="zp-line busy">Zonaprop: ${txt}</span>`;
+  }
+  if (z.estado === 'sin-sesion') return `<span class="zp-line warn">Zonaprop: la sesión venció y no se están pasando. <button class="link" data-zpset>Volver a conectar</button></span>`;
+  const when = z.leidos ? `leídos ${zpWhen(z.leidos)}` : 'todavía no se leyeron';
+  return `<span class="zp-line">Zonaprop: ${when}. <button class="link" data-zpread>Leer ahora</button></span>`;
+}
+
+function zpFavRefresh() {
+  const el = $('.zp-line');
+  if (el) el.outerHTML = zpFavLine() || '<span class="zp-line" hidden></span>';
+}
+
+// Al abrir Jacarandá: si tus favoritos de Zonaprop se leyeron hace más de media hora, se vuelven a leer solos (la
+// PC de casa tarda unos 30 segundos); así lo que guardaste o sacaste allá aparece enseguida. No mientras busca
+// (la búsqueda los lee al empezar) ni si ya se pidió hace poco (desde otra pestaña o la búsqueda automática).
+const ZP_STALE_MIN = 30;
+async function zpOnOpen() {
+  const z = zpAccount();
+  if (!z || z.estado === 'desconectada' || (z.estado === 'sin-sesion' && !z.guardada) || z.auto?.resultado === 'rechazada') return;
+  if (S.running || S.searchAsked || Date.now() - Date.parse(z.fecha || 0) < ZP_STALE_MIN * 60000) return;
+  let r;
+  try { r = await J().corridaZonaprop({ perfil: S.profile }); } catch (e) { return; }
+  if (r && r.estado !== 'completed') { S.zpWatch = r.id; zpPoll(); return; }  // ya hay uno pedido: se muestra cómo va
+  if (r && Date.now() - Date.parse(r.creada) < 10 * 60000) return;
+  try { zpWatch(await J().zonaprop('leer', S.profile), 'leer'); } catch (e) { /* sin conexión: queda para la próxima búsqueda */ }
 }
 
 // Se le pidió algo a la PC: se muestra cómo va
@@ -3301,6 +3351,7 @@ function zpWatch(id, accion) {
   S.zpWatchAccion = accion;
   S.zpRun = { id, estado: 'queued', nombre: '', creada: new Date().toISOString() };
   renderZp();
+  zpFavRefresh();
   clearInterval(zpPoll.tick);
   zpPoll.tick = setInterval(zpTick, 1000);
   clearTimeout(zpPoll.t);
@@ -3391,7 +3442,11 @@ function wireExtras() {
   $('#wizardBtn').addEventListener('click', () => openWizard(false));
   $('#themeBtn').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
   applyTheme();
-  $('#activeFilters').addEventListener('click', e => { if (e.target.closest('[data-favexit]')) setFavView(false); });
+  $('#activeFilters').addEventListener('click', e => {
+    if (e.target.closest('[data-favexit]')) setFavView(false);
+    else if (e.target.closest('[data-zpread]')) zpAction('leer', e.target.closest('[data-zpread]'));
+    else if (e.target.closest('[data-zpset]')) openSettings('zonaprop');
+  });
   // Tocar un filtro mientras se ven los favoritos vuelve a la búsqueda (si no, el cambio no se vería)
   const leaveFav = e => { if (S.favView && e.target.closest('button, input, select, label')) { S.favView = false; } };
   $('#filters').addEventListener('click', leaveFav, true);

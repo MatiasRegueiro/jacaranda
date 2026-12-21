@@ -9,6 +9,7 @@
 """
 
 import io
+import re
 import ssl
 import tempfile
 import unittest
@@ -117,6 +118,35 @@ class RepositorioTest(unittest.TestCase):
             texto = path.read_text("utf-8", errors="ignore")
             for s in sospechosos:
                 self.assertNotIn(s, texto, f"{s} en {path.relative_to(ROOT)}")
+
+
+class DependenciasTest(unittest.TestCase):
+    """Versiones fijas: lo que se instala es lo que se revisó."""
+
+    def test_paquetes_con_version_y_hash(self):
+        """Cada paquete de Python, con su versión exacta y su hash."""
+        for name in ("requirements.txt", "requirements-dev.txt"):
+            texto = (ROOT / name).read_text(encoding="utf-8")
+            bloques = re.split(r"\n(?=[a-z0-9])", texto.split("\n", 2)[2].strip())
+            self.assertTrue(bloques, name)
+            for b in bloques:
+                self.assertRegex(b, r"^[a-z0-9._-]+==[\w.]+ ", f"{name}: {b[:40]}")
+                self.assertIn("--hash=sha256:", b, f"{name}: {b[:40]}")
+
+    def test_acciones_por_su_commit(self):
+        """Las acciones de GitHub, por su commit (no por etiqueta)."""
+        for wf in (ROOT / ".github" / "workflows").glob("*.yml"):
+            for uso in re.findall(r"uses:\s*(\S+)", wf.read_text(encoding="utf-8")):
+                self.assertRegex(uso, r"@[0-9a-f]{40}$", f"{wf.name}: {uso}")
+
+    def test_sin_pip_para_instalar(self):
+        """Se instala con uv (pip queda solo si en la PC falta uv)."""
+        revisar = (ROOT / ".github" / "workflows" / "revisar.yml").read_text(encoding="utf-8")
+        self.assertNotIn("pip install", revisar)
+        self.assertIn("uv pip sync --require-hashes", revisar)
+        ps1 = (ROOT / "instalar" / "python.ps1").read_text(encoding="utf-8-sig")
+        self.assertIn("& $Uv pip install -q", ps1)
+        self.assertEqual(ps1.count("-m pip install"), 1)  # (la de repuesto)
 
 
 if __name__ == "__main__":

@@ -19,17 +19,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      # uv (de Astral) en lugar de pip: baja Python y los paquetes, con su hash
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
+          version: "0.14.0"
           python-version: ${{ matrix.python }}
+          activate-environment: true
       - name: Python
         run: |
-          pip install --require-hashes -r requirements.txt
-          pip install ruff bandit pip-audit
+          uv pip sync --require-hashes requirements.txt requirements-dev.txt
           ruff format --check jacaranda tests
           ruff check jacaranda tests
           bandit -q -c pyproject.toml -r jacaranda
-          pip-audit -r requirements.txt
+          pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
           python -m unittest discover -s tests
       - name: Página
         run: |

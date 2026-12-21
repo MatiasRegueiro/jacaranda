@@ -735,6 +735,11 @@ body.has-compare .results { padding-bottom: 110px; }
 .fav-btn.on > span[aria-hidden] { color: #fff; }
 .fav-banner { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--jaca-soft); color: var(--jaca-ink); font-size: 13.5px; width: 100%; }
 .fav-dl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.fav-banner .zp-line { order: 3; flex: 1 1 100%; font-size: 13px; color: var(--ink-2); }
+.fav-banner .zp-line.warn { color: var(--warn-ink); }
+.fav-banner .zp-line.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--jaca); vertical-align: 1px; animation: zp-pulse 1.2s ease-in-out infinite; }
+@keyframes zp-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .fav-banner .zp-line.busy::before { animation: none; } }
 .fav-dl .ghost { background: var(--surface); }
 .flag.off { background: var(--glass); color: var(--warn-ink); border: 1px solid var(--warn-line); cursor: help; }
 .flag.gone { background: var(--ink); color: var(--paper); cursor: help; }
