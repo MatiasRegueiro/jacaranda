@@ -39,8 +39,9 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Direcciones**: `/` es la portada (entrar y las herramientas; si ya
   entraste en esa compu, va directo al buscador, salvo con `/?inicio`). El
   buscador está en `/buscar/` y lleva los filtros en la dirección
-  (`/buscar/?barrio=Palermo&barrio=~Belgrano&con=balcon&con=-cochera&precio=-120000`:
-  sin marca es obligatoria, `~` deseable y `-` excluida), así una búsqueda se
+  (`/buscar/?barrio=Palermo&barrio-deseable=Belgrano&con=balcon&sin=cochera&precio=-120000`:
+  cada lista con `-deseable` o `-excluida` detrás; las características, `con`,
+  `prefiero` y `sin`), así una búsqueda se
   guarda o se manda con un link. Cada ficha tiene la suya (`/depto/?id=…`),
   igual que `/favoritos/`, `/ajustes/` y `/estado/` (las últimas búsquedas y
   lecturas de Zonaprop, con su resultado); Atrás las cierra. Son copias de

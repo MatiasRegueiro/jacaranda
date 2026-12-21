@@ -88,16 +88,23 @@ async function rutaInicial() {
 }
 
 // ----------------------------------------------------------------------------
-// Los filtros en la dirección: /buscar/?barrio=Palermo&barrio=~Belgrano&con=balcon&con=-cochera&precio=-120000
-// Cada opción de una lista va sola: sin marca es obligatoria, con ~ deseable y con - excluida. Los rangos van como
-// "desde-hasta" (cualquiera de los dos puede faltar). Solo va lo que no está como viene.
+// Los filtros en la dirección: /buscar/?barrio=Palermo&barrio-deseable=Belgrano&con=balcon&sin=cochera&precio=-120000
+// Cada opción de una lista va sola, con el nombre de la lista (obligatoria), -deseable o -excluida detrás; las
+// características van como con, prefiero y sin. Los rangos, "desde-hasta" (cualquiera de los dos puede faltar). Solo
+// va lo que no está como viene.
 // ----------------------------------------------------------------------------
 const DIM_PARAM = {
   b: 'barrio', zo: 'zona', cm: 'comuna', su: 'tipo', an: 'antiguedad', di: 'disposicion', or: 'orientacion',
   src: 'portal', tp: 'cerca', pv: 'plaza', es: 'escuela', f: 'con',
 };
-const PARAM_DIM = Object.fromEntries(Object.entries(DIM_PARAM).map(([k, v]) => [v, k]));
-const MARCA_DE = { 2: '', 1: '~', '-1': '-' };
+// el nombre del parámetro de cada lista para obligatoria (2), deseable (1) y excluida (-1)
+const nombreDe = (dim, s) => {
+  const base = DIM_PARAM[dim] || dim;
+  if (base === 'con') return { 2: 'con', 1: 'prefiero', '-1': 'sin' }[s];
+  return { 2: base, 1: `${base}-deseable`, '-1': `${base}-excluida` }[s];
+};
+// parámetro → [lista, marca]
+const PARAM_DIM = Object.fromEntries(Object.keys(DIM_PARAM).flatMap(dim => [2, 1, -1].map(s => [nombreDe(dim, s), [dim, s]])));
 // [parámetro, clave en S.state, tipo]
 const FILTROS_URL = [
   ['precio', 'price', 'rango'], ['m2-hasta', 'm2max', 'num'], ['expensas-hasta', 'expmax', 'num'],
@@ -124,9 +131,8 @@ function filtrosAParams(st) {
     else if (v != null && v !== '' && v !== def) p.set(param, String(v));
   }
   for (const [clave, s] of Object.entries(st.tri || {})) {
-    if (!(String(s) in MARCA_DE)) continue;
-    const i = clave.indexOf(':');
-    p.append(DIM_PARAM[clave.slice(0, i)] || clave.slice(0, i), MARCA_DE[s] + clave.slice(i + 1));
+    const i = clave.indexOf(':'), nombre = nombreDe(clave.slice(0, i), s);
+    if (nombre) p.append(nombre, clave.slice(i + 1));
   }
   if (st.near?.lat != null) {
     p.set('lugar', [st.near.lat, st.near.lng, st.near.r ?? ''].join(','));
@@ -158,10 +164,11 @@ function filtrosDeParams(p, base = defaultState()) {
   }
   const tri = {};
   for (const [param, valor] of p) {
-    const dim = PARAM_DIM[param];
-    if (!dim || !valor) continue;
-    const marca = valor[0] === '~' ? 1 : valor[0] === '-' ? -1 : 2;
-    tri[`${dim}:${marca === 2 ? valor : valor.slice(1)}`] = marca;
+    const [dim, s] = PARAM_DIM[param] || [];
+    // (los primeros links marcaban con ~ y - delante: barrio=~Belgrano)
+    const viejo = s === 2 && /^[~-]./.test(valor);
+    const marca = viejo ? (valor[0] === '~' ? 1 : -1) : s, v = viejo ? valor.slice(1) : valor;
+    if (dim && v) tri[`${dim}:${v.slice(0, 120)}`] = marca;
   }
   st.tri = tri;
   const [lat, lng, r] = (p.get('lugar') || '').split(',').map(numero);
