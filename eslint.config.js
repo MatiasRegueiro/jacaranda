@@ -29,7 +29,7 @@ export default [
     languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.browser },
   },
   {
-    files: ["tests/**/*.js", "eslint.config.js"],
+    files: ["tests/**/*.js", "tests/**/*.mjs", "herramientas/**/*.mjs", "eslint.config.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: globals.node },
   },
   {

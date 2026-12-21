@@ -11,10 +11,10 @@
 // lo que cambió desde la última vez. De la lista, si la guardada es de hace
 // pocas búsquedas, se bajan solo los cambios (lista-cambios.json.gz).
 
-import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js";
-import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
-import { claveDeArchivo } from "./texto.js";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, deGzip, esperar } from "./github.js";
+import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=61645e67ed";
+import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
+import { claveDeArchivo } from "./texto.js?v=2353b9d319";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, deGzip, esperar } from "./github.js?v=e4e717abc0";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";

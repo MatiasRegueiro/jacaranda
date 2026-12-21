@@ -1,12 +1,12 @@
 // Arranque: entrar con usuario y contraseña y, recién entonces, abrir
 // Jacarandá (app/ventanas.js espera a `Jacaranda.listo`).
 
-import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js";
-import { usuariosDe } from "./cifrado.js";
-import { Cuenta } from "./cuenta.js";
-import { Datos } from "./datos.js";
-import { ErrorDeToken, GitHub } from "./github.js";
-import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
+import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=aa41391cd0";
+import { usuariosDe } from "./cifrado.js?v=61645e67ed";
+import { Cuenta } from "./cuenta.js?v=4592c822a5";
+import { Datos } from "./datos.js?v=14a0e64a3d";
+import { ErrorDeToken, GitHub } from "./github.js?v=e4e717abc0";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=eefdd1d82a";
 
 let arrancar;
 const Jacaranda = {
@@ -40,8 +40,46 @@ function entrar(sesion) {
         : `No se pudieron guardar los cambios: ${error?.message || "sin conexión"}. Se reintenta con el próximo cambio.`;
     globalThis.toast?.(texto, 8000);
   });
-  document.getElementById("app").hidden = false;
-  arrancar();
+  interfazLista().then((lista) => {
+    if (!lista) return;
+    document.getElementById("app").hidden = false;
+    arrancar();
+  });
+}
+
+// Los scripts de la interfaz (los comunes de index.html) ya corrieron y están todos. Si el navegador mezcló archivos
+// de dos versiones de la página (los guarda un rato), alguno no arranca: se vuelven a pedir todos, una sola vez.
+async function interfazLista() {
+  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
+  const MARCA = "jacaranda-recarga-total";
+  const recargada = (() => {
+    try {
+      return sessionStorage.getItem(MARCA);
+    } catch {
+      return "1"; // sin sessionStorage no se puede saber si ya se intentó: no se recarga sola
+    }
+  })();
+  if (typeof window.boot === "function") {
+    try {
+      sessionStorage.removeItem(MARCA);
+    } catch {
+      // nada
+    }
+    return true;
+  }
+  if (recargada) {
+    mostrarFalla("La página no terminó de cargar. Recargala con Ctrl+Shift+R (en el celular, cerrala y volvé a abrirla).");
+    return false;
+  }
+  try {
+    sessionStorage.setItem(MARCA, "1");
+  } catch {
+    // nada
+  }
+  const urls = [...document.querySelectorAll("script[src], link[rel=stylesheet], link[rel=modulepreload]")].map((e) => e.src || e.href);
+  await Promise.all(urls.map((u) => fetch(u, { cache: "reload" }).catch(() => {})));
+  location.reload();
+  return false;
 }
 
 function mostrarFalla(texto) {

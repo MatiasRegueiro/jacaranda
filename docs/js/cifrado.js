@@ -16,7 +16,7 @@
 // Sin un servidor propio esto ordena la app pero no es una barrera: todas las
 // personas usan el mismo token.
 
-import { ErrorDeValidacion, LARGO, claveDeArchivo, limpiar, sinTildes, validarTexto } from "./texto.js";
+import { ErrorDeValidacion, LARGO, claveDeArchivo, limpiar, sinTildes, validarTexto } from "./texto.js?v=2353b9d319";
 
 const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;

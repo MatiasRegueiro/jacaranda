@@ -18,10 +18,10 @@ import {
   validarContrasenia,
   validarNombreUsuario,
   validarToken,
-} from "./cifrado.js";
-import { GitHub } from "./github.js";
-import { cerrarSesion, guardarAcceso, leerAcceso } from "./sesion.js";
-import { claveDeArchivo } from "./texto.js";
+} from "./cifrado.js?v=61645e67ed";
+import { GitHub } from "./github.js?v=e4e717abc0";
+import { cerrarSesion, guardarAcceso, leerAcceso } from "./sesion.js?v=eefdd1d82a";
+import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

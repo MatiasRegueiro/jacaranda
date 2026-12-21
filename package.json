@@ -5,8 +5,9 @@
   "description": "Buscador de departamentos en venta en la Ciudad de Buenos Aires y zona norte.",
   "type": "module",
   "scripts": {
-    "test": "node --test \"tests/*.test.js\"",
-    "lint": "eslint docs/js jacaranda/cuenta.js tests eslint.config.js"
+    "test": "node --import ./tests/ganchos.mjs --test \"tests/*.test.js\"",
+    "lint": "eslint docs/js jacaranda/cuenta.js tests herramientas eslint.config.js",
+    "versiones": "node herramientas/versiones.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -6,12 +6,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { Linter } from "eslint";
+import { versionar } from "../herramientas/versiones.mjs";
 import globals from "globals";
 
 const DOCS = new URL("../docs/", import.meta.url);
 const html = readFileSync(new URL("index.html", DOCS), "utf8");
 // los scripts comunes propios, en orden (sin los módulos ni lo de vendor/)
-const SCRIPTS = [...html.matchAll(/<script(?![^>]*type="module")[^>]*src="(js\/[^"]+)"/g)].map((m) => m[1]);
+const SCRIPTS = [...html.matchAll(/<script(?![^>]*type="module")[^>]*src="(js\/[^"?]+)(?:\?v=[0-9a-f]+)?"/g)].map((m) => m[1]);
 const codigo = (ruta) => readFileSync(new URL(ruta, DOCS), "utf8");
 
 test("index.html carga los scripts de la interfaz en orden", () => {
@@ -57,7 +58,7 @@ test("al cargarse no usan nada antes de que esté declarado", () => {
 // ---------------------------------------------------------------------------
 const ABIERTAS = ["creditos-hipotecarios", "gastos/compra", "gastos/venta", "precios", "ayuda"].map((ruta) => {
   const pagina = readFileSync(new URL(`${ruta}/index.html`, DOCS), "utf8");
-  const scripts = [...pagina.matchAll(/<script[^>]*src="\/(js\/[^"]+)"/g)].map((m) => m[1]);
+  const scripts = [...pagina.matchAll(/<script[^>]*src="\/(js\/[^"?]+)(?:\?v=[0-9a-f]+)?"/g)].map((m) => m[1]);
   return { ruta, pagina, scripts };
 });
 
@@ -93,4 +94,11 @@ test("los scripts de las páginas abiertas: nada sin declarar y se cargan sin er
     const ctx = vm.createContext(contexto());
     for (const s of scripts) assert.doesNotThrow(() => vm.runInContext(codigo(s), ctx, { filename: s }), `${ruta}: ${s}`);
   }
+});
+
+test("cada archivo de la página se pide con la versión que tiene (npm run versiones)", () => {
+  // si no, el navegador puede mezclar un archivo nuevo con uno viejo que guardó, y la página no arranca
+  assert.deepEqual(versionar().map((c) => c.ruta), []);
+  assert.match(html, /src="js\/comun\.js\?v=[0-9a-f]{10}"/);
+  assert.match(html, /href="css\/estilos\.css\?v=[0-9a-f]{10}"/);
 });

@@ -221,6 +221,11 @@ python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
 
+Después de cambiar un `.js` o un `.css` de la página: `npm run versiones`. Pone
+la huella de cada archivo en su dirección (`js/comun.js?v=…`) para que el
+navegador no mezcle un archivo nuevo con uno viejo que tenía guardado (`npm
+test` falla si quedó alguno sin actualizar).
+
 La página de punta a punta, en Chromium y con datos inventados
 (`tests/test_navegador.py`):
 
