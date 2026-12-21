@@ -87,19 +87,19 @@ const RESULTADO = {
   skipped: ['No hizo falta', 'gris'],
 };
 const EN_CURSO = { queued: 'Esperando a la PC', waiting: 'Esperando a la PC', pending: 'Esperando a la PC', requested: 'Pedida', in_progress: 'En curso' };
-const COMO = { schedule: 'Automática', workflow_dispatch: 'Pedida desde la página' };
 const horaLocal = iso => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-function corridasHTML(lista, conNombre) {
+// Cada corrida con su nombre (lo pone el flujo: «Búsqueda automática», «Buscar novedades», «Zonaprop: leer…»)
+function corridasHTML(lista) {
   if (!lista.length) return '<p class="hint">Todavía no hay ninguna.</p>';
   const filas = lista.map(c => {
     const [txt, cls] = c.estado === 'completed' ? (RESULTADO[c.resultado] || [c.resultado || 'Terminó', 'gris']) : [EN_CURSO[c.estado] || c.estado, 'curso'];
     const min = c.fin && c.inicio ? (new Date(c.fin) - new Date(c.inicio)) / 60000 : null;
-    const nombre = conNombre ? esc(c.nombre.replace(/^Zonaprop:\s*/, '')) : esc(COMO[c.evento] || 'Otra');
+    const nombre = esc(c.nombre.replace(/^Zonaprop:\s*/, '') || 'Búsqueda');
     return `<tr><td>${esc(horaLocal(c.inicio))}</td><td>${nombre}</td><td class="num">${min == null ? '—' : min < 1 ? 'menos de 1 min' : `${Math.round(min)} min`}</td>
       <td><span class="corrida ${cls}">${esc(txt)}</span></td><td><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Ver en GitHub</a></td></tr>`;
   }).join('');
-  return `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>${conNombre ? 'Qué' : 'Cómo'}</th><th class="num">Tardó</th><th>Resultado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+  return `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>Qué</th><th class="num">Tardó</th><th>Resultado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
 }
 
 function openEstado() {
@@ -113,14 +113,14 @@ function openEstado() {
     </div>`, 'wide');
   S.modalRuta = 'estado';
   irA('estado');
-  const llenar = async (id, flujo, conNombre) => {
+  const llenar = async (id, flujo) => {
     let html;
-    try { html = corridasHTML(await J().historial(flujo, 10), conNombre); } catch (e) { html = `<p class="hint">No se pudo leer de GitHub: ${esc(e.message)}</p>`; }
+    try { html = corridasHTML(await J().historial(flujo, 10)); } catch (e) { html = `<p class="hint">No se pudo leer de GitHub: ${esc(e.message)}</p>`; }
     const caja = $(`#${id}`);
     if (caja) caja.innerHTML = html;
   };
-  llenar('estBuscar', 'buscar.yml', false);
-  llenar('estZonaprop', 'zonaprop.yml', true);
+  llenar('estBuscar', 'buscar.yml');
+  llenar('estZonaprop', 'zonaprop.yml');
 }
 
 // "hoy", "ayer", "hace 3 días"
