@@ -15,6 +15,7 @@ async function openDetail(id) {
   $('#drawer').classList.add('open');
   $('#drawer').setAttribute('aria-hidden', 'false');
   $('#drawerBg').hidden = false;
+  irA('depto', { id }, { reemplazar: rutaDe().vista === 'depto' });  // su dirección: /depto/?id=… (rutas.js)
   let det = [];
   try { det = await J().ficha(id); } catch (e) { /* se muestra lo que hay en la lista */ }
   if (S.selected !== id) return;
@@ -104,6 +105,7 @@ function closeDetail() {
   $('#drawer').classList.remove('open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   $('#drawerBg').hidden = true;
+  salirDe('depto');
 }
 
 function histSVG(hist) {

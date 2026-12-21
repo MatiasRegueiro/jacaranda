@@ -1,12 +1,30 @@
-// Arranque: entrar con usuario y contraseña y, recién entonces, abrir
-// Jacarandá (app/ventanas.js espera a `Jacaranda.listo`).
+// Arranque. En la portada (/): entrar con usuario y contraseña (o la configuración inicial) y pasar al buscador; si ya
+// entraste en esta compu, va directo. En el buscador (/buscar/ y las direcciones de la ficha, Favoritos, Ajustes y
+// Estado): sin sesión, vuelve a la portada; con sesión, abre Jacarandá (app/ventanas.js espera a `Jacaranda.listo`).
 
-import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=aa41391cd0";
-import { usuariosDe } from "./cifrado.js?v=61645e67ed";
-import { Cuenta } from "./cuenta.js?v=4592c822a5";
-import { Datos } from "./datos.js?v=14a0e64a3d";
+import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=947bca4c27";
+import { usuariosDe } from "./cifrado.js?v=e2a5310c55";
+import { Cuenta } from "./cuenta.js?v=8c933d4f37";
+import { Datos } from "./datos.js?v=3433db8ad5";
 import { ErrorDeToken, GitHub } from "./github.js?v=e4e717abc0";
-import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=eefdd1d82a";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=97cc1dcaf7";
+
+const PORTADA = document.documentElement.dataset.pagina === "portada";
+const RAIZ = new URL("../", import.meta.url);
+
+// Adónde ir después de entrar: la dirección que se pidió antes (?volver=, solo de este sitio) o el buscador. Los
+// links viejos a la ayuda (/?ayuda=tema) siguen andando.
+function destino(url = location.href) {
+  const q = new URL(url).searchParams;
+  const volver = q.get("volver");
+  if (volver) {
+    const u = new URL(volver, RAIZ);
+    if (u.origin === RAIZ.origin && !u.pathname.startsWith("//")) return u.pathname + u.search + u.hash;
+  }
+  const buscar = new URL("buscar/", RAIZ);
+  if (q.get("ayuda")) buscar.searchParams.set("ayuda", q.get("ayuda"));
+  return buscar.pathname + buscar.search;
+}
 
 let arrancar;
 const Jacaranda = {
@@ -99,6 +117,19 @@ function mostrarFalla(texto) {
   puerta.append(p);
 }
 
+// A la portada para entrar, y después de vuelta acá
+function aLaPortada() {
+  const portada = new URL(RAIZ);
+  portada.searchParams.set("volver", location.pathname + location.search + location.hash);
+  location.replace(portada.href);
+}
+
+// Desde la portada: se guarda la sesión y se pasa al buscador
+async function entrarDesdeLaPortada(sesion) {
+  await guardarSesion(sesion).catch(() => {});
+  location.assign(destino());
+}
+
 async function iniciar() {
   // No se deja usar dentro de otra página (así nadie la "disfraza").
   if (window.top !== window.self) {
@@ -112,20 +143,29 @@ async function iniciar() {
     mostrarFalla(`No se pudo abrir Jacarandá: ${error.message} Probá recargar la página.`);
     return;
   }
-  if (!usuariosDe(acceso).length) {
-    mostrarConfiguracion(entrar);
+  const hayPersonas = usuariosDe(acceso).length > 0;
+  let sesion = hayPersonas ? await leerSesion() : null;
+  // Si a la persona la borraron, se le cierra la sesión.
+  if (sesion && !usuariosDe(acceso).some((u) => u.clave === sesion.clave)) {
+    cerrarSesion("Tu usuario ya no está en Jacarandá.");
+    sesion = null;
+  }
+  if (!PORTADA) {
+    if (sesion) entrar({ ...sesion, tokenVence: typeof acceso.token_vence === "string" ? acceso.token_vence : "" });
+    else aLaPortada();
     return;
   }
-  const sesion = await leerSesion();
-  if (sesion) {
-    // Si a la persona la borraron, se le cierra la sesión.
-    if (usuariosDe(acceso).some((u) => u.clave === sesion.clave)) {
-      entrar(sesion);
-      return;
-    }
-    cerrarSesion("Tu usuario ya no está en Jacarandá.");
+  if (!hayPersonas) {
+    mostrarConfiguracion(entrarDesdeLaPortada);
+  } else if (sesion && !new URLSearchParams(location.search).has("inicio")) {
+    location.replace(destino()); // ya entraste: directo al buscador
+  } else if (sesion) {
+    document.getElementById("portadaNombre").textContent = sesion.nombre;
+    document.getElementById("puerta").hidden = false;
+    document.getElementById("portadaSesion").hidden = false;
+  } else {
+    mostrarAcceso(acceso, entrarDesdeLaPortada, leerAviso());
   }
-  mostrarAcceso(acceso, entrar, leerAviso());
 }
 
 iniciar();

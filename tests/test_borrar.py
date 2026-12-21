@@ -211,6 +211,25 @@ class OrdenarCarpetaTest(unittest.TestCase):
         )
         self.assertIn("perfil-navegador/chrome/Default/Cache/Cache_Data/f_000001", left)
 
+    def test_registros_del_runner(self):
+        """Los del runner (_diag): los de más de DIAG_DAYS días."""
+        runner = Path(tempfile.mkdtemp())
+        (runner / "_work" / "_temp").mkdir(parents=True)
+        (runner / "_diag" / "pages").mkdir(parents=True)
+        for nombre in ("Runner_1.log", "Worker_1.log", "Worker_2.log", "pages/x.log"):
+            (runner / "_diag" / nombre).write_text("x")
+        viejo = time.time() - (common.DIAG_DAYS + 1) * 86400
+        for nombre in ("Runner_1.log", "Worker_1.log", "pages/x.log"):
+            os.utime(runner / "_diag" / nombre, (viejo, viejo))
+        with mock.patch.dict(os.environ, {"RUNNER_TEMP": str(runner / "_work" / "_temp")}):
+            common.tidy(log=lambda *_: None)
+        quedan = {
+            p.relative_to(runner / "_diag").as_posix() for p in (runner / "_diag").rglob("*.log")
+        }
+        self.assertEqual(quedan, {"Worker_2.log", "pages/x.log"})
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertIsNone(common.runner_diag())
+
     def test_borrar_todo(self):
         """Borrar todo: también lo que guardó el navegador."""
         common.tidy(everything=True, log=lambda *_: None)

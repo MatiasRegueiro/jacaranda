@@ -18,9 +18,10 @@ import {
   validarContrasenia,
   validarNombreUsuario,
   validarToken,
-} from "./cifrado.js?v=61645e67ed";
+  validarVencimiento,
+} from "./cifrado.js?v=e2a5310c55";
 import { GitHub } from "./github.js?v=e4e717abc0";
-import { cerrarSesion, guardarAcceso, leerAcceso } from "./sesion.js?v=eefdd1d82a";
+import { cerrarSesion, guardarAcceso, leerAcceso } from "./sesion.js?v=97cc1dcaf7";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 
 const esc = (s) =>
@@ -71,11 +72,13 @@ export class Cuenta {
           </form>
         </details>
         <h3>Token de GitHub</h3>
-        <p class="hint">Si GitHub avisa que el token venció, creá uno nuevo (paso 1 de la guía del repositorio jacaranda) y pegalo acá. Las contraseñas de todos siguen igual.</p>
+        <p class="hint" id="ctaVence"></p>
+        <p class="hint">Para cambiarlo, creá uno nuevo (paso 1 de la guía del repositorio jacaranda), con vencimiento de 90 días, y pegalo acá con la fecha en que vence. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
           <summary>Cambiar el token</summary>
           <form class="cuenta-form" id="ctaFormToken" novalidate>
             <label for="ctaToken">Token nuevo</label><input id="ctaToken" type="password" autocomplete="off" spellcheck="false" maxlength="255">
+            <label for="ctaTokenVence">Vence el</label><input id="ctaTokenVence" type="date">
             ${CAMPO_CLAVE("ctaTokenMia", "Tu contraseña")}
             <button class="primary small" type="submit">Guardar el token</button>
           </form>
@@ -102,7 +105,7 @@ export class Cuenta {
     if (accion === "salir") {
       this.#datos.guardarPendientes().finally(() => {
         cerrarSesion();
-        location.reload();
+        location.assign(new URL("../", import.meta.url)); // a la portada
       });
     } else if (accion === "clave") {
       const form = this.#caja.querySelector("#ctaFormClave");
@@ -178,6 +181,10 @@ export class Cuenta {
         <button class="link danger-link" data-cuenta="borrar-perfil" data-perfil="${esc(p.clave)}" data-nombre="${esc(p.nombre)}">Borrar el perfil</button></li>`);
     }
     zona.querySelector("#ctaPersonas").innerHTML = filas.join("");
+    const vence = typeof acceso.token_vence === "string" ? acceso.token_vence : "";
+    zona.querySelector("#ctaVence").textContent = vence
+      ? `El token vence el ${vence.split("-").reverse().join("/")}. Jacarandá avisa dos semanas antes.`
+      : "No está cargada la fecha en que vence el token: si no vence nunca y se filtra, sirve para siempre.";
     const lista = zona.querySelector("#ctaPersonaPerfil");
     lista.replaceChildren(new Option("Uno nuevo, con su nombre", ""));
     for (const p of sueltos) lista.add(new Option(`${p.nombre} (sin persona)`, p.clave));
@@ -261,10 +268,11 @@ export class Cuenta {
 
   async #cambiarToken() {
     const token = validarToken(this.#valor("ctaToken"));
+    const vence = validarVencimiento(this.#valor("ctaTokenVence"));
     // Se usa el token nuevo para todo: el viejo puede haber vencido.
     await this.#modificarAcceso({
       contrasenia: this.#valor("ctaTokenMia"),
-      cambio: (acceso, claveDeDatos) => cambiarToken(acceso, claveDeDatos, token),
+      cambio: (acceso, claveDeDatos) => cambiarToken(acceso, claveDeDatos, token, vence),
       mensaje: "Token de GitHub reemplazado",
       soloAdmin: true,
       github: new GitHub(token),

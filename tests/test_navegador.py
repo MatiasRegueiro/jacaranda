@@ -209,10 +209,13 @@ def esperar(pg, expresion, segundos=30):
     por su Content-Security-Policy.)
     """
     for _ in range(int(segundos * 5)):
-        if ev(pg, expresion):
-            return
+        try:
+            if ev(pg, expresion):
+                return
+        except Exception:  # la página está cambiando de dirección
+            pg.wait_for_timeout(100)
         pg.wait_for_timeout(200)
-    raise AssertionError(f"no pasó: {expresion}")
+    raise AssertionError(f"no pasó: {expresion} (en {pg.url})")
 
 
 class Servidor(http.server.ThreadingHTTPServer):
@@ -226,10 +229,22 @@ class Servidor(http.server.ThreadingHTTPServer):
 
 
 class Silencioso(http.server.SimpleHTTPRequestHandler):
-    """Sin anotar cada pedido."""
+    """Sin anotar cada pedido; si no existe, 404.html (como Pages)."""
 
     def log_message(self, *args):
         """Nada."""
+
+    def send_error(self, code, message=None, explain=None):
+        """Para 404, la página propia."""
+        if code != 404:
+            return super().send_error(code, message, explain)
+        cuerpo = (RAIZ / "docs" / "404.html").read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+        return None
 
 
 @unittest.skipUnless(os.environ.get("JACARANDA_NAVEGADOR"), "necesita Chromium (ver arriba)")
@@ -260,8 +275,8 @@ class NavegadorTest(unittest.TestCase):
         cls.server.server_close()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
-    def abrir(self, **opciones):
-        """Una pestaña nueva, ya adentro (con la lista cargada)."""
+    def contexto(self, **opciones):
+        """Un navegador nuevo, con GitHub de mentira y sin internet."""
         ctx = self.browser.new_context(**opciones)
         self.addCleanup(ctx.close)
         ctx.route("https://api.github.com/**", self.gh.responder)
@@ -271,13 +286,20 @@ class NavegadorTest(unittest.TestCase):
         )
         # sin internet: ni mapas ni fotos
         ctx.route(re.compile(r"https://(?!api\.github\.com).*"), lambda r: r.fulfill(status=204))
+        return ctx
+
+    def abrir(self, **opciones):
+        """Una pestaña nueva, ya adentro (con la lista cargada)."""
+        ctx = self.contexto(**opciones)
         pg = ctx.new_page()
         errores = []
         pg.on("pageerror", lambda e: errores.append(str(e)))
-        pg.goto(self.url + "index.html")
+        # la portada: se entra y pasa al buscador
+        pg.goto(self.url)
         pg.fill("#accesoUsuario", "Matías")
         pg.fill("#accesoClave", CLAVE)
         pg.click("#formAcceso button[type=submit]")
+        pg.wait_for_url("**/buscar/**")
         esperar(pg, f"typeof S !== 'undefined' && S.items?.length === {self.n}")
         pg.wait_for_selector(".card:not(.sk)")
         # la primera vez de cada perfil: el asistente y la recorrida
@@ -287,6 +309,74 @@ class NavegadorTest(unittest.TestCase):
             pg.wait_for_timeout(900)  # al cerrar el asistente arranca la recorrida
         ev(pg, "endTour()")
         return pg, errores
+
+    def listo(self, pg):
+        """Espera a que el buscador termine de arrancar."""
+        esperar(pg, f"typeof S !== 'undefined' && S.items?.length === {self.n} && R.lista")
+
+    def test_direcciones(self):
+        """Ficha, Favoritos, Ajustes y Estado con dirección; filtros."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        base = self.url.rstrip("/")
+        # la ficha: /depto/?id=…, y Atrás vuelve a la lista
+        pg.locator(".card:not(.sk) .title").first.click()
+        pg.wait_for_url("**/depto/?id=*")
+        self.assertTrue(ev(pg, "$('#drawer').classList.contains('open')"))
+        pg.go_back()
+        esperar(pg, "!$('#drawer').classList.contains('open')", 5)
+        self.assertTrue(pg.url.startswith(base + "/buscar/"))
+        # el link de una ficha abre la ficha (también si se recarga)
+        cid = ev(pg, "S.items[3].id")
+        pg.goto(f"{base}/depto/?id={cid}")
+        self.listo(pg)
+        abierta = f"S.selected === {json.dumps(cid)} && $('#drawer').classList.contains('open')"
+        esperar(pg, abierta, 10)
+        pg.click("#drawerClose")
+        esperar(pg, "location.pathname === '/buscar/'", 5)
+        # Favoritos, Ajustes y Estado
+        pg.click("#favBtn")
+        pg.wait_for_url("**/favoritos/")
+        pg.go_back()
+        esperar(pg, "!S.favView && location.pathname === '/buscar/'", 5)
+        pg.click("#settingsBtn")
+        pg.wait_for_url("**/ajustes/")
+        pg.keyboard.press("Escape")
+        esperar(pg, "location.pathname === '/buscar/' && $('#modalBg').hidden", 5)
+        pg.goto(f"{base}/estado/")
+        self.listo(pg)
+        pg.wait_for_selector("#estBuscar .hint")
+        self.assertIn("Todavía no hay ninguna", pg.inner_text("#estBuscar"))
+        # los filtros van en la dirección y un link los aplica
+        pg.goto(f"{base}/buscar/?precio=-60000&ambientes=2-")
+        self.listo(pg)
+        self.assertEqual(ev(pg, "[S.state.price.max, S.state.rng.am.min]"), [60000, 2])
+        self.assertIn("precio=-60000", pg.url)
+        self.assertTrue(ev(pg, "S.state.presets.some(p => p.name === 'Antes del link')"))
+        self.assertEqual(errores, [])
+
+    def test_portada_y_links_viejos(self):
+        """Con sesión, la portada va al buscador; links viejos."""
+        pg, errores = self.abrir(viewport={"width": 1300, "height": 900})
+        base = self.url.rstrip("/")
+        pg.goto(base + "/")
+        pg.wait_for_url("**/buscar/**")
+        pg.goto(base + "/?inicio")
+        pg.wait_for_selector("#portadaSesion:not([hidden])")
+        self.assertIn("Matías", pg.inner_text("#portadaNombre"))
+        pg.goto(base + "/credito")
+        pg.wait_for_url("**/creditos-hipotecarios/")
+        pg.goto(base + "/no-existe")
+        pg.wait_for_selector("#perdida:not([hidden])")
+        # sin sesión: a la portada, y de vuelta después de entrar
+        ctx = self.contexto(viewport={"width": 1300, "height": 900})
+        otra = ctx.new_page()
+        otra.goto(base + "/favoritos/")
+        otra.wait_for_url("**/?volver=*")
+        otra.fill("#accesoUsuario", "Matías")
+        otra.fill("#accesoClave", CLAVE)
+        otra.click("#formAcceso button[type=submit]")
+        otra.wait_for_url("**/favoritos/")
+        self.assertEqual(errores, [])
 
     def test_compu(self):
         """La lista, el detalle, un filtro, el mapa y los ajustes."""

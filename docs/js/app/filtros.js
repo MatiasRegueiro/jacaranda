@@ -749,6 +749,7 @@ function refresh(keepScroll = false) {
   renderMarkers();
   updateBadges();
   renderCompareBar();
+  actualizarDireccion();  // los filtros, en la dirección (rutas.js)
 }
 
 // Orden de la lista. Se calcula la clave de cada aviso una sola vez y se compara con < y > (con funciones y

@@ -428,7 +428,7 @@ function printViewHTML(xs) {
         <p class="pv-links">${links}</p>
       </div></article>`;
   }).join('');
-  return `<header class="pv-head"><div><h1>Favoritos de ${esc(S.profile || '')}</h1><p>${plural(xs.length, 'departamento', 'departamentos')} · ${esc(today)} · jacaranda.dev.ar</p></div><img src="icon.svg" alt="" class="pv-logo"></header>
+  return `<header class="pv-head"><div><h1>Favoritos de ${esc(S.profile || '')}</h1><p>${plural(xs.length, 'departamento', 'departamentos')} · ${esc(today)} · jacaranda.dev.ar</p></div><img src="${SITIO}icon.svg" alt="" class="pv-logo"></header>
     <table class="pv-table"><thead><tr><th>#</th><th>Dirección</th><th class="r">Precio</th><th class="r">USD/m²</th><th class="r">Expensas</th><th class="c">Amb.</th><th class="c">m² (cub. / tot.)</th><th>Antigüedad</th><th>Vs. parecidos</th></tr></thead><tbody>${rows}</tbody></table>
     <section class="pv-cards">${cards}</section>`;
 }

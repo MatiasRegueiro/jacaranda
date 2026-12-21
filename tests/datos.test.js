@@ -67,3 +67,15 @@ test("los cambios se aplican solo si son posteriores a la lista guardada", async
   assert.deepEqual(desde2.items, [{ id: "a", p: 2 }, { id: "c", p: 1 }]);
   assert.equal(aplicarCambios(base(), 1, { ...cambios, n: 3 }), null);
 });
+
+test("la fecha en que vence el token se guarda en acceso.json (o nada)", async () => {
+  const { crearAcceso, cambiarToken, validarVencimiento } = await import("../docs/js/cifrado.js");
+  assert.equal(validarVencimiento(""), "");
+  assert.equal(validarVencimiento("2027-03-21"), "2027-03-21");
+  assert.throws(() => validarVencimiento("2027-02-30"), /Revisá la fecha/);
+  const token = "github_pat_" + "A".repeat(60);
+  const acceso = await crearAcceso({ token, repoDatos: "a/b", repoSitio: "a/c", usuarios: [], tokenVence: "2027-03-21" });
+  assert.equal(acceso.token_vence, "2027-03-21");
+  await cambiarToken(acceso, crypto.getRandomValues(new Uint8Array(32)), token, "");
+  assert.ok(!("token_vence" in acceso));
+});

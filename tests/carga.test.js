@@ -1,5 +1,5 @@
-// Los scripts de la interfaz (los comunes de index.html: app/*.js, ayuda.js, …) comparten funciones y variables.
-// Se revisan juntos, en el orden en que los carga index.html: que no falte ni sobre nada entre archivos y que al
+// Los scripts de la interfaz (los comunes de buscar/index.html: app/*.js, ayuda.js, …) comparten funciones y variables.
+// Se revisan juntos, en el orden en que los carga el buscador: que no falte ni sobre nada entre archivos y que al
 // cargarse no usen algo que todavía no se declaró.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,16 +10,16 @@ import { versionar } from "../herramientas/versiones.mjs";
 import globals from "globals";
 
 const DOCS = new URL("../docs/", import.meta.url);
-const html = readFileSync(new URL("index.html", DOCS), "utf8");
+const html = readFileSync(new URL("buscar/index.html", DOCS), "utf8");
 // los scripts comunes propios, en orden (sin los módulos ni lo de vendor/)
-const SCRIPTS = [...html.matchAll(/<script(?![^>]*type="module")[^>]*src="(js\/[^"?]+)(?:\?v=[0-9a-f]+)?"/g)].map((m) => m[1]);
+const SCRIPTS = [...html.matchAll(/<script(?![^>]*type="module")[^>]*src="\/(js\/[^"?]+)(?:\?v=[0-9a-f]+)?"/g)].map((m) => m[1]);
 const codigo = (ruta) => readFileSync(new URL(ruta, DOCS), "utf8");
 
-test("index.html carga los scripts de la interfaz en orden", () => {
+test("el buscador carga los scripts de la interfaz en orden", () => {
   assert.equal(SCRIPTS[0], "js/tema.js");
   assert.ok(SCRIPTS.includes("js/app/inicio.js") && SCRIPTS.at(-1) === "js/exportar.js", SCRIPTS.join());
   assert.ok(SCRIPTS.indexOf("js/app/inicio.js") < SCRIPTS.indexOf("js/app/ventanas.js"));
-  assert.ok(!SCRIPTS.includes("js/app.js")); // queda solo para las páginas viejas
+  assert.ok(SCRIPTS.indexOf("js/app/ventanas.js") < SCRIPTS.indexOf("js/app/rutas.js"));
 });
 
 test("juntos no les falta ni les sobra nada", () => {
@@ -99,6 +99,26 @@ test("los scripts de las páginas abiertas: nada sin declarar y se cargan sin er
 test("cada archivo de la página se pide con la versión que tiene (npm run versiones)", () => {
   // si no, el navegador puede mezclar un archivo nuevo con uno viejo que guardó, y la página no arranca
   assert.deepEqual(versionar().map((c) => c.ruta), []);
-  assert.match(html, /src="js\/comun\.js\?v=[0-9a-f]{10}"/);
-  assert.match(html, /href="css\/estilos\.css\?v=[0-9a-f]{10}"/);
+  assert.match(html, /src="\/js\/comun\.js\?v=[0-9a-f]{10}"/);
+  assert.match(html, /href="\/css\/estilos\.css\?v=[0-9a-f]{10}"/);
+});
+
+test("las direcciones del buscador son copias de buscar/index.html, cada una con su vista", () => {
+  for (const vista of ["depto", "favoritos", "ajustes", "estado"]) {
+    const copia = readFileSync(new URL(`${vista}/index.html`, DOCS), "utf8");
+    assert.match(copia, new RegExp(`data-pagina="buscador" data-vista="${vista}"`));
+    const sinVista = (t) => t.replace(/<!-- Copia[^>]*-->\n/, "").replace(/data-vista="\w+"/, "").replace(/<title>[^<]*<\/title>/, "");
+    assert.equal(sinVista(copia), sinVista(html), vista);
+  }
+});
+
+test("la portada: entrar y las herramientas, sin los scripts del buscador", () => {
+  const portada = readFileSync(new URL("index.html", DOCS), "utf8");
+  assert.match(portada, /data-pagina="portada"/);
+  assert.match(portada, /id="formAcceso"/);
+  assert.match(portada, /id="formConfigurar"/);
+  assert.match(portada, /<meta name="robots" content="noindex, nofollow">/);
+  const scripts = [...portada.matchAll(/<script[^>]*src="\/(js\/[^"?]+)/g)].map((m) => m[1]);
+  assert.deepEqual(scripts, ["js/tema.js", "js/principal.js"]);
+  for (const ruta of ["creditos-hipotecarios", "gastos/compra", "gastos/venta", "precios", "ayuda"]) assert.match(portada, new RegExp(`href="/${ruta}/"`));
 });

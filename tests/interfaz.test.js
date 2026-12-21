@@ -616,3 +616,47 @@ test("los datos que se cargan a mano avisan cuando quedan viejos", () => {
   assert.match(staleHTML("1 de noviembre de 2026", 45, hoy), /Tiene más de 45 días/);
   assert.equal(staleHTML("algo raro", 45, hoy), "");
 });
+
+// ---------------------------------------------------------------------------
+// Los filtros en la dirección (rutas.js)
+// ---------------------------------------------------------------------------
+function rutas() {
+  return cargar(["filtrosAParams", "filtrosDeParams", "defaultState", "normalizeState", "PRESET_SKIP", "DIM_PARAM", "PARAM_DIM",
+    "MARCA_DE", "FILTROS_URL", "leer", "poner", "numero", "SORT_ALIAS", "PARAMS_DE_FILTROS", "soloFiltros"], { URLSearchParams });
+}
+
+test("los filtros van a la dirección y vuelven iguales", () => {
+  const f = rutas();
+  const st = f.defaultState();
+  st.price = { min: null, max: 120000 };
+  st.rng.am = { min: 2, max: 3 };
+  st.tri = { "b:Palermo": 2, "b:Belgrano": 1, "f:balcon": 2, "f:cochera": -1, "an:A estrenar, pero parece pozo": -1 };
+  st.useDesc = false;
+  st.sort = "price";
+  st.near = { lat: -34.58, lng: -58.43, label: "Plaza Serrano", q: "Plaza Serrano", r: 800 };
+  st.presets = [{ id: "p1", name: "Mío", f: {} }];
+  const p = f.filtrosAParams(st);
+  assert.equal(p.get("precio"), "-120000");
+  assert.equal(p.get("ambientes"), "2-3");
+  assert.deepEqual(p.getAll("barrio"), ["Palermo", "~Belgrano"]);
+  assert.deepEqual(p.getAll("con"), ["balcon", "-cochera"]);
+  assert.equal(p.get("usar-descripcion"), "0");
+  assert.ok(!p.has("vista") && !p.has("presets"));
+  // de texto y de vuelta: lo mismo (y lo que no es filtro sale de la base)
+  const vuelta = f.filtrosDeParams(new URLSearchParams(p.toString()), { ...f.defaultState(), presets: st.presets, view: "map" });
+  for (const k of ["price", "rng", "tri", "useDesc", "sort", "presets"]) assert.deepEqual(plano(vuelta[k]), plano(st[k]), k);
+  assert.equal(vuelta.view, "map");
+  assert.deepEqual(plano(vuelta.near), plano(st.near));
+  // sin filtros en la dirección: nada que aplicar
+  assert.equal(f.filtrosDeParams(new URLSearchParams("ayuda=uso")), null);
+  assert.equal(f.filtrosAParams(f.defaultState()).toString(), "");
+});
+
+test("el token: aviso dos semanas antes de que venza, y después", () => {
+  const { textoVencimiento } = cargar(["textoVencimiento", "dmy", "todayISO", "isoDate"]);
+  assert.equal(textoVencimiento("2027-03-01", "2027-02-01"), "");  // falta un mes
+  assert.equal(textoVencimiento("", "2027-02-01"), "");
+  assert.match(textoVencimiento("2027-03-01", "2027-02-20", { admin: true }), /vence el 01\/03\/2027 \(en 9 días\).*Ajustes → Token/);
+  assert.match(textoVencimiento("2027-03-01", "2027-02-28", { adminNombre: "Matías" }), /mañana.*Avisale a Matías/);
+  assert.match(textoVencimiento("2027-03-01", "2027-03-05"), /venció el 01\/03\/2027/);
+});

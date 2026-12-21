@@ -47,7 +47,7 @@ async function diaPublico({ uva = false } = {}) {
 function urlDelTema(id) {
   if (PAGINAS_ABIERTAS[id]) return SITIO + PAGINAS_ABIERTAS[id];
   if (GUIAS[id]) return `${SITIO}ayuda/#${id}`;
-  return `${SITIO}?ayuda=${encodeURIComponent(id)}`;
+  return `${SITIO}buscar/?ayuda=${encodeURIComponent(id)}`;
 }
 
 // «Simular un crédito» (credito.js y la calculadora de gastos): la página del crédito con ese precio
@@ -66,7 +66,7 @@ function wireEnlaces() {
       location.href = urlDelTema(h.dataset.help);
       return;
     }
-    if (e.target.closest('[data-tour]')) { location.href = SITIO; return; }
+    if (e.target.closest('[data-tour]')) { location.href = `${SITIO}buscar/`; return; }
     const gl = e.target.closest('[data-gl]');  // las letras del glosario
     if (gl) { $(`#gl-${gl.dataset.gl}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     const c = e.target.closest('[data-credito]');

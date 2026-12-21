@@ -72,6 +72,19 @@ export function validarContrasenia(contrasenia, repetida = contrasenia) {
   return texto;
 }
 
+/**
+ * La fecha en que vence el token ("AAAA-MM-DD"), o "" si no se sabe. GitHub la muestra al crearlo; con ella la página
+ * avisa dos semanas antes.
+ */
+export function validarVencimiento(fecha) {
+  const limpio = String(fecha ?? "").trim();
+  if (!limpio) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(limpio);
+  const d = m && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (!d || d.toISOString().slice(0, 10) !== limpio) throw new ErrorDeValidacion("Revisá la fecha en que vence el token.");
+  return limpio;
+}
+
 export function validarToken(token) {
   const limpio = String(token ?? "").trim();
   if (!TOKEN.test(limpio)) {
@@ -124,12 +137,14 @@ const contextoDeUsuario = (clave) => `jacaranda:usuario:${clave}`;
 const CONTEXTO_TOKEN = "jacaranda:token";
 
 /** Crea acceso.json con el token y las personas indicadas. */
-export async function crearAcceso({ token, repoDatos, repoSitio, usuarios }) {
+export async function crearAcceso({ token, repoDatos, repoSitio, usuarios, tokenVence = "" }) {
   const claveDeDatos = crypto.getRandomValues(new Uint8Array(32));
+  const vence = validarVencimiento(tokenVence);
   const acceso = {
     version: 1,
     repo_datos: repoDatos,
     repo_sitio: repoSitio,
+    ...(vence ? { token_vence: vence } : {}),
     token: await cifrar(
       await importarClaveDeDatos(claveDeDatos),
       codificador.encode(validarToken(token)),
@@ -233,8 +248,11 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
   }
 }
 
-/** Reemplaza el token (por ejemplo, cuando vence). */
-export async function cambiarToken(acceso, claveDeDatos, token) {
+/** Reemplaza el token (por ejemplo, cuando vence), con la fecha en que vence el nuevo ("" si no se sabe). */
+export async function cambiarToken(acceso, claveDeDatos, token, vence = "") {
+  const fecha = validarVencimiento(vence);
+  if (fecha) acceso.token_vence = fecha;
+  else delete acceso.token_vence;
   acceso.token = await cifrar(
     await importarClaveDeDatos(claveDeDatos),
     codificador.encode(validarToken(token)),

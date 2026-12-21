@@ -103,6 +103,9 @@ def write_json(path, data):
 
 # Registros: se guardan los de los últimos 90 días
 LOG_DAYS = 90
+# Los registros del runner de GitHub en la PC (su carpeta _diag): crecen
+# unos 2 MB por día y el runner no los borra nunca
+DIAG_DAYS = 30
 # Lo que el navegador guarda de los portales para no volver a bajarlo
 # (páginas, scripts, imágenes): se borra con "Borrar todo". Las cookies
 # y lo demás del perfil quedan (sin ellas, los portales piden de nuevo
@@ -121,13 +124,26 @@ BROWSER_CACHES = (
 )
 
 
+def runner_diag():
+    """La carpeta _diag del runner de GitHub que corre esto (o None).
+
+    RUNNER_TEMP es <runner>/_work/_temp; fuera de GitHub no hay.
+    """
+    temp = os.environ.get("RUNNER_TEMP")
+    if not temp:
+        return None
+    diag = Path(temp).resolve().parent.parent / "_diag"
+    return diag if diag.is_dir() else None
+
+
 def tidy(everything=False, log=print):
     """Ordena la carpeta de datos antes de una búsqueda.
 
     Borra archivos a medio escribir (*.tmp, de una búsqueda que se
-    cortó), los registros de más de LOG_DAYS días y, con everything, lo
-    que el navegador guardó de los portales. No hay otra búsqueda
-    corriendo (GitHub las pone en fila). Devuelve los MB liberados.
+    cortó), los registros de más de LOG_DAYS días, los del runner de
+    GitHub de más de DIAG_DAYS y, con everything, lo que el navegador
+    guardó de los portales. No hay otra búsqueda corriendo (GitHub las
+    pone en fila). Devuelve los MB liberados.
     """
     freed = 0
 
@@ -154,13 +170,21 @@ def tidy(everything=False, log=print):
     for folder in (DATA, DATA / "geo"):
         for p in folder.glob("*.tmp"):
             drop(p)
-    cutoff = time.time() - LOG_DAYS * 86400
-    for p in LOGS.glob("*.log"):
-        try:
-            if p.stat().st_mtime < cutoff:
-                drop(p)
-        except OSError:
-            pass
+
+    def old_logs(folder, days, pattern="*.log"):
+        cutoff = time.time() - days * 86400
+        for p in folder.glob(pattern):
+            try:
+                if p.stat().st_mtime < cutoff:
+                    drop(p)
+            except OSError:
+                pass
+
+    old_logs(LOGS, LOG_DAYS)
+    diag = runner_diag()
+    if diag:
+        for pattern in ("Runner_*.log", "Worker_*.log"):
+            old_logs(diag, DIAG_DAYS, pattern)
     if everything and BROWSER_PROFILE.is_dir():
         for prof in BROWSER_PROFILE.iterdir():
             for sub in BROWSER_CACHES:

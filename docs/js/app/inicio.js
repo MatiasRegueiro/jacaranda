@@ -53,6 +53,12 @@ function diaDeLaBusqueda() {
   if (S.meta?.partidos) PARTIDOS.splice(0, PARTIDOS.length, ...S.meta.partidos);
 }
 
+// Lo que guardaban versiones anteriores de la página en este navegador y ya no se usa
+try {
+  localStorage.removeItem('perfil');  // el perfil elegido, de antes de entrar con usuario y contraseña
+  sessionStorage.removeItem('jacaranda-recarga');  // de js/app.js, que avisaba a las páginas viejas (ya no está)
+} catch (e) { /* sin almacenamiento: nada que borrar */ }
+
 // Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.
 const J = () => window.Jacaranda.datos;
 
@@ -77,8 +83,8 @@ function toast(msg, ms = 3200) {
 // Versión nueva de la página. Suele quedar abierta días enteros: cada tanto se fija si se publicó una versión nueva
 // de sus archivos y, si hay, ofrece recargarla (bajándolos de nuevo: si no, el navegador usaría los que guardó).
 // ----------------------------------------------------------------------------
-const codeFiles = () => [...new Set([...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')]
-  .map(e => e.src || e.href).filter(u => u.startsWith(location.origin) && /\/(js|css)\//.test(u)))];
+const codeFiles = () => [...new Set([location.origin + location.pathname, ...[...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')]
+  .map(e => e.src || e.href).filter(u => u.startsWith(location.origin) && /\/(js|css)\//.test(u))])];
 // La "huella" de los archivos: con 'force-cache', los que se están usando; con 'no-cache', los publicados. Es la de
 // su contenido: GitHub Pages cambia la fecha (y el ETag) de todos los archivos cada vez que se publica algo, aunque
 // no hayan cambiado.
@@ -244,12 +250,15 @@ async function boot() {
     toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
     pollStatus();
   }).catch(() => {});
-  // ?ayuda=tema (desde las páginas abiertas): la ayuda en ese tema; si no, la primera vez, el asistente o el recorrido
+  // Lo que pide la dirección: una ficha, Favoritos, Ajustes, Estado o los filtros de un link (rutas.js). ?ayuda=tema
+  // (desde las páginas abiertas) abre la ayuda en ese tema. Si no, la primera vez, el asistente o el recorrido.
   const tema = new URLSearchParams(location.search).get('ayuda');
-  if (tema) {
-    history.replaceState(null, '', location.pathname);
-    openHelp(tema);
-  } else if (!maybeStartWizard()) maybeStartTour();
+  if (tema) history.replaceState(null, '', location.pathname);
+  await rutaInicial();
+  if (S.avisoLink) toast(S.avisoLink, 7000);
+  avisoDelToken();
+  if (tema) openHelp(tema);
+  else if (rutaDe().vista === 'buscar' && !S.filtrosDelLink && !maybeStartWizard()) maybeStartTour();
   setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
   setTimeout(zpOnOpen, 5000);
 }
@@ -265,8 +274,9 @@ async function loadProfile(clave, nombre, ahead = null) {
     return false;
   }
   S.profile = perfil.nombre;
-  const st = normalizeState(perfil.estado);
+  const st = filtrosDeLaDireccion(normalizeState(perfil.estado));  // un link con filtros manda (rutas.js)
   S.state = st;
+  if (S.filtrosDelLink) saveState();
   try { S.seen = new Set(JSON.parse(store('vistos:' + S.profile) || '[]')); } catch (e) { S.seen = new Set(); }
   S.marks = perfil.marcas;
   S.zp = perfil.zonaprop;  // qué favoritos de Zonaprop ya se pasaron a este perfil

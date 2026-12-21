@@ -58,12 +58,12 @@ function helpM2(busqueda = null) {
       ${busqueda ? `<td class="num">${n(r.jm2)}</td>
       <td class="num dim">${r.jn ? fmt(r.jn) : '—'}</td>` : ''}</tr>`).join('');
   return `
-    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} (datos al ${esc(R.fecha)}${staleHTML(R.fecha)})${busqueda ? `, junto con lo que juntó Jacarandá en tu búsqueda. Para ver cómo cambió con los años, mirá <button class="link" data-help="evol">El m² en el tiempo</button>` : ''}.</p>
+    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} con datos al ${esc(R.fecha)}${busqueda ? ', junto con lo que juntó Jacarandá en tu búsqueda' : ''}.${staleHTML(R.fecha)}${busqueda ? ' Para ver cómo cambió con los años, mirá <button class="link" data-help="evol">El m² en el tiempo</button>.' : ''}</p>
     <div class="facts">
       <div><b>USD ${fmt(c.m2)}</b><span>el m² en toda la Ciudad (mediana de ${fmt(c.avisos)} avisos)</span></div>
       <div><b>USD ${fmt(c.venta2)}</b><span>precio típico de un 2 ambientes</span></div>
       <div><b>${dec(c.anios2)} años</b><span>de alquiler para pagar un 2 ambientes (rinde ${dec(c.renta2)} % por año)</span></div>
-      <div><b>${c.cierre} %</b><span>diferencia típica entre el precio publicado y el de venta</span></div>
+      <div><b>${dec(Math.abs(c.cierre))} %</b><span>menos que el precio publicado: lo típico al cerrar la venta</span></div>
     </div>
     <div class="m2-tools">
       ${busqueda ? `<div class="radios">${[['mine', 'Tus barrios'], ['all', 'Toda la Ciudad']].map(([v, l]) => `<label><input type="radio" name="m2scope" value="${v}"${M2.scope === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>` : ''}
@@ -82,7 +82,7 @@ function helpM2(busqueda = null) {
       <li><b>La mitad entre:</b> la mitad de los departamentos del barrio se publica entre esos dos precios (en dólares).</li>
       <li><b>Años de alquiler:</b> cuántos años de alquiler de un 2 ambientes hacen falta para pagar lo que cuesta comprarlo. Menos años quiere decir que comprar para alquilar rinde más.</li>
       ${busqueda ? '<li><b>m² en Jacarandá:</b> puede dar distinto que el del mercado porque tu búsqueda tiene un rango de precios. Con un máximo suele dar más bajo: entran más departamentos chicos, usados o en zonas más baratas del barrio.</li>' : ''}
-      <li>Son precios <b>publicados</b>: las ventas se cierran, en mediana, alrededor de un ${c.cierre} % por debajo.</li>
+      <li>Son precios <b>publicados</b>: las ventas se cierran, en mediana, alrededor de un ${dec(Math.abs(c.cierre))} % por debajo.</li>
       ${busqueda?.partidos?.length ? `<li>El informe es de la Ciudad: de ${esc(listY(busqueda.partidos))} solo está lo de tu búsqueda.</li>` : ''}
       <li>Si un departamento está muy por debajo del m² de su barrio, vale la pena preguntar por qué: estado, piso, ruido, contrafrente interno, deudas o algún problema legal.</li>
     </ul>

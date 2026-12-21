@@ -11,7 +11,7 @@
 // lo que cambió desde la última vez. De la lista, si la guardada es de hace
 // pocas búsquedas, se bajan solo los cambios (lista-cambios.json.gz).
 
-import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=61645e67ed";
+import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=e2a5310c55";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, deGzip, esperar } from "./github.js?v=e4e717abc0";
@@ -543,6 +543,11 @@ export class Datos {
    * La última corrida de Zonaprop lanzada desde la página para ese perfil (o sin perfil), o null; con sus pasos si se
    * piden.
    */
+  /** Las últimas corridas de un flujo (buscar.yml o zonaprop.yml), para la página de estado. */
+  historial(flujo, cantidad = 10) {
+    return this.#gh.corridas(this.#repo, cantidad, flujo);
+  }
+
   async corridaZonaprop({ pasos = false, perfil = "" } = {}) {
     const deEse = (x) => !perfil || x.nombre.endsWith(`(${perfil})`) || !x.nombre.endsWith(")");
     const run = (await this.#gh.corridas(this.#repo, 6, FLUJO_ZONAPROP)).find((x) => x.evento === "workflow_dispatch" && deEse(x));

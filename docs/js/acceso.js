@@ -9,9 +9,10 @@ import {
   validarContrasenia,
   validarNombreUsuario,
   validarToken,
-} from "./cifrado.js?v=61645e67ed";
+  validarVencimiento,
+} from "./cifrado.js?v=e2a5310c55";
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "./github.js?v=e4e717abc0";
-import { guardarAcceso } from "./sesion.js?v=eefdd1d82a";
+import { guardarAcceso } from "./sesion.js?v=97cc1dcaf7";
 import { ErrorDeValidacion, claveDeArchivo, limpiar, sinTildes } from "./texto.js?v=2353b9d319";
 
 const USUARIO_GITHUB = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -147,6 +148,7 @@ async function cargarPerfiles() {
 function leerConfiguracion() {
   const { repoSitio, repoDatos } = repos();
   const token = validarToken($("#confToken").value);
+  const tokenVence = validarVencimiento($("#confTokenVence").value);
   const usuarios = [];
   for (const n of [1, 2]) {
     const nombre = $(`#confNombre${n}`).value;
@@ -163,7 +165,7 @@ function leerConfiguracion() {
   if (usuarios.length === 2 && usuarios[0].perfil === usuarios[1].perfil) {
     throw new ErrorDeValidacion("Cada persona tiene que tener su propio perfil.");
   }
-  return { token, repoSitio, repoDatos, usuarios };
+  return { token, tokenVence, repoSitio, repoDatos, usuarios };
 }
 
 function validarRepoEscrito(usuario, nombre) {
@@ -174,7 +176,7 @@ function validarRepoEscrito(usuario, nombre) {
   }
 }
 
-async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
+async function configurar({ token, tokenVence, repoSitio, repoDatos, usuarios }, avisar) {
   const github = new GitHub(token);
 
   avisar("Probando el token…");
@@ -200,7 +202,7 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
   }
 
   avisar("Preparando los perfiles…");
-  const { Datos } = await import("./datos.js?v=14a0e64a3d");
+  const { Datos } = await import("./datos.js?v=3433db8ad5");
   const perfiles = new Datos({ github, repoDatos });
   for (const [i, u] of usuarios.entries()) {
     try {
@@ -211,7 +213,7 @@ async function configurar({ token, repoSitio, repoDatos, usuarios }, avisar) {
   }
 
   avisar("Cifrando el token con las contraseñas…");
-  const acceso = await crearAcceso({ token, repoDatos, repoSitio, usuarios });
+  const acceso = await crearAcceso({ token, tokenVence, repoDatos, repoSitio, usuarios });
 
   avisar("Guardando…");
   try {

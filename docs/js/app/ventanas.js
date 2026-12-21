@@ -6,12 +6,23 @@
 // Ventanas: ayuda, ajustes, comparación
 // ----------------------------------------------------------------------------
 function openModal(html, cls = '') {
+  // si había otra ventana con dirección (Ajustes, Estado), la dirección vuelve al buscador
+  if (S.modalRuta) {
+    if (rutaDe().vista === S.modalRuta) irA('buscar', {}, { reemplazar: true });
+    S.modalRuta = null;
+  }
   $('#modal').className = 'modal ' + cls;
   $('#modalBody').innerHTML = html;
   $('#modalBg').hidden = false;
   $('#modalClose').focus();
 }
-function closeModal() { $('#modalBg').hidden = true; $('#modalBody').innerHTML = ''; }
+function closeModal() {
+  const ruta = S.modalRuta;
+  S.modalRuta = null;
+  $('#modalBg').hidden = true;
+  $('#modalBody').innerHTML = '';
+  if (ruta) salirDe(ruta);
+}
 
 // La búsqueda automática se consulta aparte (está en el flujo de GitHub Actions)
 function schedHTML(sc) {
@@ -35,11 +46,81 @@ async function loadSched() {
 
 function openSettings(seccion) {
   openModal(`<h2 class="m-title">Ajustes</h2><div class="settings" id="settingsBody">${settingsHTML()}</div>`);
+  S.modalRuta = 'ajustes';
+  irA('ajustes', { seccion: ['cuenta', 'zonaprop', 'diag'].includes(seccion) ? seccion : '' });
   loadSched();
   zpPoll();
   window.Jacaranda.cuenta.mostrar($('#cuentaBox'));
   if (seccion === 'cuenta') $('#cuentaBox').scrollIntoView({ block: 'start' });
   if (seccion === 'zonaprop') $('#zpBox').scrollIntoView({ block: 'start' });
+  if (seccion === 'diag') $('#diagBox').scrollIntoView({ block: 'start' });
+}
+
+// El aviso de que el token de GitHub vence pronto (dos semanas antes) o ya venció ('' si falta más o no se sabe)
+function textoVencimiento(vence, hoy = todayISO(), { admin = false, adminNombre = '' } = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(vence || '')) return '';
+  const dias = Math.round((Date.parse(vence) - Date.parse(hoy)) / 86400000);
+  if (dias > 14) return '';
+  const cuando = dias < 0 ? `venció el ${dmy(vence)}` : dias === 0 ? 'vence hoy' : `vence el ${dmy(vence)} (${dias === 1 ? 'mañana' : `en ${dias} días`})`;
+  const que = admin ? 'Creá uno nuevo en GitHub y cargalo en Ajustes → Token de GitHub.' : `Avisale a ${adminNombre || 'quien administra Jacarandá'} que cargue uno nuevo.`;
+  return `El token de GitHub ${cuando}: después Jacarandá no va a poder leer ni guardar nada. ${que}`;
+}
+
+function avisoDelToken() {
+  const yo = window.Jacaranda.sesion || {};
+  const texto = textoVencimiento(yo.tokenVence, todayISO(), yo);
+  if (!texto || store('avisoToken') === todayISO()) return;
+  const bar = document.createElement('div');
+  bar.className = 'update-bar';
+  bar.setAttribute('role', 'alert');
+  bar.innerHTML = `${esc(texto)} ${yo.admin ? '<button class="primary small">Ajustes</button>' : ''}<button class="link" aria-label="Más tarde">Más tarde</button>`;
+  bar.querySelector('.primary')?.addEventListener('click', () => { bar.remove(); openSettings('cuenta'); });
+  bar.querySelector('.link').addEventListener('click', () => { store('avisoToken', todayISO()); bar.remove(); });
+  document.body.appendChild(bar);
+}
+
+// ----------------------------------------------------------------------------
+// Estado de la búsqueda (/estado/): cómo va y las últimas búsquedas y lecturas de Zonaprop, con su resultado
+// ----------------------------------------------------------------------------
+const RESULTADO = {
+  success: ['Terminó bien', 'ok'], failure: ['Falló', 'mal'], cancelled: ['Cancelada', 'gris'], timed_out: ['Se pasó de tiempo', 'mal'],
+  skipped: ['No hizo falta', 'gris'],
+};
+const EN_CURSO = { queued: 'Esperando a la PC', waiting: 'Esperando a la PC', pending: 'Esperando a la PC', requested: 'Pedida', in_progress: 'En curso' };
+const COMO = { schedule: 'Automática', workflow_dispatch: 'Pedida desde la página' };
+const horaLocal = iso => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function corridasHTML(lista, conNombre) {
+  if (!lista.length) return '<p class="hint">Todavía no hay ninguna.</p>';
+  const filas = lista.map(c => {
+    const [txt, cls] = c.estado === 'completed' ? (RESULTADO[c.resultado] || [c.resultado || 'Terminó', 'gris']) : [EN_CURSO[c.estado] || c.estado, 'curso'];
+    const min = c.fin && c.inicio ? (new Date(c.fin) - new Date(c.inicio)) / 60000 : null;
+    const nombre = conNombre ? esc(c.nombre.replace(/^Zonaprop:\s*/, '')) : esc(COMO[c.evento] || 'Otra');
+    return `<tr><td>${esc(horaLocal(c.inicio))}</td><td>${nombre}</td><td class="num">${min == null ? '—' : min < 1 ? 'menos de 1 min' : `${Math.round(min)} min`}</td>
+      <td><span class="corrida ${cls}">${esc(txt)}</span></td><td><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Ver en GitHub</a></td></tr>`;
+  }).join('');
+  return `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>${conNombre ? 'Qué' : 'Cómo'}</th><th class="num">Tardó</th><th>Resultado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`;
+}
+
+function openEstado() {
+  const sched = S.sched?.supported && S.sched.enabled ? `Busca sola todos los días a las ${esc(S.sched.hora)}.` : '';
+  openModal(`<h2 class="m-title">Estado de la búsqueda</h2>
+    <div class="estado">
+      <p class="m-lead">${esc($('#statusText').textContent)}. ${sched} Si la PC de casa está apagada, lo pedido queda «Esperando a la PC» hasta 24 horas.</p>
+      <section><h3>Búsquedas</h3><div class="cmp-wrap" id="estBuscar"><p class="hint">Cargando…</p></div></section>
+      <section><h3>Favoritos de Zonaprop</h3><div class="cmp-wrap" id="estZonaprop"><p class="hint">Cargando…</p></div></section>
+      <p class="hint">Si alguna falla seguido, en <button class="link" data-estado-diag>Ajustes → Si algo no anda</button> está el resumen para mandar.</p>
+    </div>`, 'wide');
+  S.modalRuta = 'estado';
+  irA('estado');
+  const llenar = async (id, flujo, conNombre) => {
+    let html;
+    try { html = corridasHTML(await J().historial(flujo, 10), conNombre); } catch (e) { html = `<p class="hint">No se pudo leer de GitHub: ${esc(e.message)}</p>`; }
+    const caja = $(`#${id}`);
+    if (caja) caja.innerHTML = html;
+  };
+  llenar('estBuscar', 'buscar.yml', false);
+  llenar('estZonaprop', 'zonaprop.yml', true);
 }
 
 // "hoy", "ayer", "hace 3 días"
@@ -79,7 +160,7 @@ function settingsHTML() {
       <div class="radios">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
       <p class="hint">También se cambia con el botón de la luna o el sol, arriba. Se recuerda en esta compu.</p>
     </section>
-    <section>
+    <section id="diagBox">
       <h3>Si algo no anda</h3>
       <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo y los últimos errores. No tiene contraseñas ni el token.</p>
       <div class="row-btns"><button class="ghost small" id="diagCopy">Copiar el diagnóstico</button></div>
@@ -432,12 +513,14 @@ async function saveSchedule() {
 function setFavView(on) {
   S.favView = on;
   S.simView = null;
+  if (on) irA('favoritos'); else salirDe('favoritos');
   refresh();
   if (on && !S.favN) toast('Todavía no tenés favoritos: tocá el ♡ de un departamento para guardarlo');
 }
 
 function wireExtras() {
   $('#favBtn').addEventListener('click', () => setFavView(!S.favView));
+  $('#statusText').addEventListener('click', openEstado);
   $('#wizardBtn').addEventListener('click', () => openWizard(false));
   $('#themeBtn').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
   applyTheme();
@@ -508,6 +591,7 @@ function wireExtras() {
     const zb = e.target.closest('[data-zp]');
     if (zb) { zpAction(zb.dataset.zp, zb); return; }
     if (e.target.closest('#diagCopy')) { copyDiag(e.target.closest('#diagCopy')); return; }
+    if (e.target.closest('[data-estado-diag]')) { openSettings('diag'); return; }
     const del = e.target.closest('#redoDetails, #dropRange, #wipeAll');
     if (del) clearData({ wipeAll: 'todo', dropRange: 'precio', redoDetails: 'fichas' }[del.id], del);
   });

@@ -6,7 +6,7 @@ import globals from "globals";
 // - los de la interfaz (app/*, comun, ayuda, calculadoras, credito…, y paginas.js en las páginas abiertas), que comparten
 //   funciones y variables globales entre sí (se cargan en orden desde index.html; tests/carga.test.js
 //   los revisa juntos, con lo que falta y lo que sobra).
-const INTERFAZ = ["app/*", "app", "comun", "guias", "calculadoras", "precios", "paginas", "ayuda", "asistente", "evolucion", "credito", "tema", "exportar"].map((n) => `docs/js/${n}.js`);
+const INTERFAZ = ["app/*", "comun", "guias", "calculadoras", "precios", "paginas", "ayuda", "asistente", "evolucion", "credito", "tema", "exportar"].map((n) => `docs/js/${n}.js`);
 
 export default [
   js.configs.recommended,

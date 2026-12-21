@@ -8,7 +8,9 @@ const RUTA_ACCESO = "docs/acceso.json";
 /** Lee acceso.json publicado en la página. Devuelve null si no existe. */
 export async function leerAccesoPublicado() {
   // El parámetro evita la copia guardada por GitHub Pages (hasta 10 minutos).
-  const respuesta = await fetch(`acceso.json?v=${Date.now()}`, { cache: "no-store", credentials: "omit" });
+  const url = new URL("../acceso.json", import.meta.url); // (en la raíz del sitio, se abra desde donde se abra)
+  url.searchParams.set("v", Date.now());
+  const respuesta = await fetch(url, { cache: "no-store", credentials: "omit" });
   if (respuesta.status === 404) return null;
   if (!respuesta.ok) throw new Error(`No se pudo leer acceso.json (${respuesta.status}).`);
   return respuesta.json();

@@ -36,6 +36,16 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   base en GitHub (Releases → «estado»).
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
+- **Direcciones**: `/` es la portada (entrar y las herramientas; si ya
+  entraste en esa compu, va directo al buscador, salvo con `/?inicio`). El
+  buscador está en `/buscar/` y lleva los filtros en la dirección
+  (`/buscar/?barrio=Palermo&barrio=~Belgrano&con=balcon&con=-cochera&precio=-120000`:
+  sin marca es obligatoria, `~` deseable y `-` excluida), así una búsqueda se
+  guarda o se manda con un link. Cada ficha tiene la suya (`/depto/?id=…`),
+  igual que `/favoritos/`, `/ajustes/` y `/estado/` (las últimas búsquedas y
+  lecturas de Zonaprop, con su resultado); Atrás las cierra. Son copias de
+  `docs/buscar/index.html` que arma `npm run versiones`. Los links viejos o
+  parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo (`docs/404.html`).
 - **Herramientas sin entrar**: el simulador de crédito
   (`/creditos-hipotecarios/`), los gastos de compra y de venta
   (`/gastos/compra/` y `/gastos/venta/`), el precio del m² por barrio
@@ -59,7 +69,9 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   Chrome que se abre en la PC).
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
   `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
-  (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM).
+  (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM). Conviene un token que
+  venza a los 90 días: con la fecha cargada (al configurar o en Ajustes →
+  Token de GitHub), la página avisa dos semanas antes.
 
 | Carpeta | Qué hay |
 |---|---|
