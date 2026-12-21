@@ -8,12 +8,13 @@
 //                      (rango de precios y hora de la búsqueda automática)
 //
 // La lista y las fichas se guardan en esta compu por su sha: solo se baja
-// lo que cambió desde la última vez.
+// lo que cambió desde la última vez. De la lista, si la guardada es de hace
+// pocas búsquedas, se bajan solo los cambios (lista-cambios.json.gz).
 
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
 import { claveDeArchivo } from "./texto.js";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, deGzip, esperar } from "./github.js";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, deGzip, esperar } from "./github.js";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -133,12 +134,13 @@ export class Datos {
     this.#leyendo = (async () => {
       const commit = await this.version();
       if (commit && commit !== this.#commit) {
+        const listaVieja = this.#archivos?.["lista.json.gz"]; // queda: con los cambios se arma la nueva
         this.#archivos = await this.#gh.arbol(this.#repo, commit);
         this.#commit = commit;
         this.#fichas.clear();
         this.#palabras = null;
         guardarPreferencia(`publicado:${this.#repo}`, { commit, archivos: this.#archivos });
-        this.#gh.limpiarCache(Object.values(this.#archivos)).catch(() => {});
+        this.#gh.limpiarCache([...Object.values(this.#archivos), listaVieja].filter(Boolean)).catch(() => {});
       }
       this.#anotada = false;
       return commit ? this.#archivos : null;
@@ -189,8 +191,28 @@ export class Datos {
   }
 
   async lista() {
-    const datos = await this.#archivo("lista.json.gz", { opcional: true });
-    return { version: this.#commit, items: datos?.items ?? [], entorno: datos?.entorno ?? {} };
+    const datos = (await this.#listaConCambios().catch(() => null)) ?? (await this.#archivo("lista.json.gz", { opcional: true }));
+    return { version: this.#commit, items: expandirDirecciones(datos?.items ?? [], datos?.prefijos), entorno: datos?.entorno ?? {} };
+  }
+
+  /** La lista nueva armada con la guardada en esta compu y los cambios, sin bajarla entera (o null). */
+  async #listaConCambios() {
+    const archivos = await this.#publicados();
+    const sha = archivos?.["lista.json.gz"];
+    const shaCambios = archivos?.["lista-cambios.json.gz"];
+    if (!sha || !shaCambios) return null;
+    const guardados = await this.#gh.guardados();
+    if (guardados.has(sha) || ![...guardados].some((s) => s !== shaCambios)) return null; // ya está, o es la primera vez
+    const cambios = await this.#archivo("lista-cambios.json.gz");
+    const shaBase = Object.keys(cambios?.bases ?? {}).find((s) => guardados.has(s));
+    if (!shaBase) return null;
+    const nueva = aplicarCambios(await deGzip(await this.#gh.blob(this.#repo, shaBase)), cambios.bases[shaBase], cambios);
+    if (nueva) {
+      // Se guarda como si fuera la publicada: la próxima vez se lee directo (y sirve de base).
+      const texto = JSON.stringify(nueva); // ahora: la página después cambia los renglones
+      aGzip(texto).then((bytes) => this.#gh.guardarComo(sha, bytes)).catch(() => {});
+    }
+    return nueva;
   }
 
   /** Todos los avisos de un departamento, con su historial de precios. */
@@ -541,6 +563,40 @@ export class Datos {
 }
 
 /** Aviso para una búsqueda que terminó sin publicar su resumen. */
+/** Direcciones enteras: "3/resto" es prefijos[3] + "resto" (ver cambios.py). Cambia los renglones. */
+export function expandirDirecciones(items, prefijos) {
+  if (!prefijos?.length) return items;
+  const larga = (url) => {
+    const m = typeof url === "string" ? /^(\d+)\//.exec(url) : null;
+    return m && typeof prefijos[m[1]] === "string" ? prefijos[m[1]] + url.slice(m[0].length) : url;
+  };
+  for (const x of items) {
+    if (Array.isArray(x.s)) for (const s of x.s) s[1] = larga(s[1]);
+    const ph = x.ph;
+    if (Array.isArray(ph) && ph.length) {
+      // con parte común, solo esa (la primera) va acortada
+      const primera = larga(ph[0]);
+      if (ph.length > 1 && primera.endsWith("/")) ph[0] = primera;
+      else for (let i = 0; i < ph.length; i++) ph[i] = larga(ph[i]);
+    }
+  }
+  return items;
+}
+
+/**
+ * La lista nueva: la guardada (de la publicación `verBase`) con lista-cambios.json.gz encima. null si no
+ * cierra la cuenta (entonces se baja la entera).
+ */
+export function aplicarCambios(base, verBase, cambios) {
+  const porId = new Map(expandirDirecciones(base?.items ?? [], base?.prefijos).map((x) => [x.id, x]));
+  for (const [v, id] of cambios.quita ?? []) if (v > verBase) porId.delete(id);
+  const nuevos = (cambios.pone ?? []).filter(([v]) => v > verBase).map(([, x]) => x);
+  for (const x of expandirDirecciones(nuevos, cambios.prefijos)) porId.set(x.id, x);
+  if (porId.size !== cambios.n) return null;
+  const [verEntorno, entorno] = cambios.entorno ?? [];
+  return { version: cambios.version, items: [...porId.values()], entorno: verEntorno > verBase ? entorno : (base?.entorno ?? {}) };
+}
+
 function resumenDeFalla(resultado) {
   const detenida = resultado === "cancelled";
   return {

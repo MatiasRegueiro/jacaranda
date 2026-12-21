@@ -231,3 +231,58 @@ test("el estado de la búsqueda: en cola, preparándose, avanzando o con error",
   await libre.d.buscarNovedades({ completa: true, borrar: "precio" });
   assert.deepEqual(libre.lanzados, [{ completa: "true", borrar: "precio" }]);
 });
+
+// ---------------------------------------------------------------------------
+// La lista: con lo guardado en esta compu y lista-cambios.json.gz, sin bajarla entera
+// ---------------------------------------------------------------------------
+const { gzipSync, gunzipSync } = await import("node:zlib");
+const gunzip = (b) => gunzipSync(b).toString("utf8");
+const gz = (x) => new Uint8Array(gzipSync(JSON.stringify(x)));
+const sha = (c) => c.repeat(40);
+const PREF = ["https://www.zonaprop.com.ar/propiedades/clasificado/", "https://imgar.zonapropcdn.com/avisos/"];
+const corto = (n, p = 100) => ({ id: `zo:${n}`, p, s: [["zonaprop", `0/d-${n}.html`, p, "USD"]], ph: [`1/${n}/`, "1.jpg", "2.jpg"] });
+const largo = (n, p = 100) => ({ id: `zo:${n}`, p, s: [["zonaprop", `${PREF[0]}d-${n}.html`, p, "USD"]], ph: [`${PREF[1]}${n}/`, "1.jpg", "2.jpg"] });
+
+function conLista({ guardadas = [], cambios, completa }) {
+  const bajados = [], comoGuardados = [];
+  const blobs = { [sha("1")]: gz({ items: [corto(1), corto(2), corto(3)], entorno: { e: 1 }, prefijos: PREF }), [sha("c")]: gz(cambios), [sha("2")]: gz(completa) };
+  const github = {
+    ultimoCommit: async () => sha("f"),
+    arbol: async () => ({ "lista.json.gz": sha("2"), "lista-cambios.json.gz": sha("c") }),
+    guardados: async () => new Set(guardadas),
+    blob: async (repo, s) => { if (!guardadas.includes(s)) bajados.push(s); return blobs[s]; },
+    guardarComo: async (s, bytes) => comoGuardados.push(s, bytes),
+    limpiarCache: async () => {},
+  };
+  return { d: new Datos({ github, repoDatos: `${REPO}-${Math.random()}` }), bajados, comoGuardados };
+}
+
+const CAMBIOS = {
+  ver: 3, n: 3, version: "v3", prefijos: PREF,
+  bases: { [sha("1")]: 1, [sha("9")]: 2 },
+  quita: [[2, "zo:2"]],
+  pone: [[2, corto(3, 90)], [3, corto(4)], [1, corto(1)]],
+  entorno: [3, { e: 2 }],
+};
+const COMPLETA = { items: [corto(1), corto(3, 90), corto(4)], entorno: { e: 2 }, prefijos: PREF };
+
+test("lista: con la guardada y los cambios no se baja la entera (y queda guardada)", async () => {
+  const { d, bajados, comoGuardados } = conLista({ guardadas: [sha("1")], cambios: CAMBIOS, completa: COMPLETA });
+  const { items, entorno } = await d.lista();
+  assert.deepEqual(items, [largo(1), largo(3, 90), largo(4)]);
+  assert.deepEqual(entorno, { e: 2 });
+  assert.deepEqual(bajados, [sha("c")]);
+  await new Promise((r) => setTimeout(r, 50));
+  assert.equal(comoGuardados[0], sha("2"));
+  const guardada = JSON.parse(gunzip(comoGuardados[1]));
+  assert.deepEqual(guardada.items, [largo(1), largo(3, 90), largo(4)]);
+});
+
+test("lista: la primera vez, o si no cierra la cuenta, se baja entera", async () => {
+  for (const caso of [{ guardadas: [] }, { guardadas: [sha("5")] }, { guardadas: [sha("1")], cambios: { ...CAMBIOS, n: 4 } }]) {
+    const { d, bajados } = conLista({ cambios: CAMBIOS, completa: COMPLETA, ...caso });
+    const { items } = await d.lista();
+    assert.deepEqual(items, [largo(1), largo(3, 90), largo(4)]);
+    assert.ok(bajados.includes(sha("2")), JSON.stringify(caso.guardadas));
+  }
+});

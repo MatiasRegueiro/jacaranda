@@ -6,6 +6,9 @@ los lee con el token de GitHub de cada persona:
 - meta.json: datos generales (barrios, características, dólar…).
 - lista.json.gz: un renglón por departamento y las estaciones, plazas y
   escuelas a las que apuntan (lo que hay cerca de cada uno).
+- lista-cambios.json.gz: lo que cambió en las últimas publicaciones,
+  para no bajar la lista entera cada vez (ver cambios.py).
+- lista-huellas.json.gz: para armar el anterior la próxima vez.
 - buscar.json.gz: las palabras de cada departamento, para buscar.
 - fichas/XX.json.gz: el detalle de cada departamento, repartido en
   64 archivos según su número (ver ficha_bucket).
@@ -20,7 +23,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import capas, geo, historia, lista, zonaprop
+from . import cambios, capas, geo, historia, lista, zonaprop
 from . import db as dbm
 from .common import (
     FULL_EVERY_DAYS,
@@ -162,8 +165,12 @@ def publish_meta(out):
     return out
 
 
-def publish(out, log=print):
-    """Escribe todo en la carpeta out (se borra antes)."""
+def publish(out, log=print, previo=None, lista_previa=None):
+    """Escribe todo en la carpeta out (se borra antes).
+
+    previo y lista_previa: las huellas y el sha de la lista publicadas
+    la vez anterior, para armar lista-cambios.json.gz.
+    """
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -175,11 +182,29 @@ def publish(out, log=print):
         if env.errors:
             log(f"  ({env.errors} departamentos sin datos de lo que hay cerca: falló la cuenta)")
         version = dbm.meta_get(con, "data_version")
+        entorno = env.tables()
+        prefijos = cambios.tabla_de_prefijos(items)
+        indice = {c: i for i, c in enumerate(prefijos)}
         _write(
             out / "lista.json.gz",
-            {"version": version, "items": items, "entorno": env.tables()},
+            {
+                "version": version,
+                "items": [cambios.compactar(x, indice) for x in items],
+                "entorno": entorno,
+                "prefijos": prefijos,
+            },
             gz=True,
         )
+        huellas, hubo = cambios.calcular(items, entorno, previo, lista_previa)
+        _write(out / "lista-huellas.json.gz", huellas, gz=True)
+        if hubo:
+            hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]
+            _write(
+                out / "lista-cambios.json.gz",
+                {"version": version, "prefijos": prefijos, **hubo},
+                gz=True,
+            )
+            log(f"  Cambios desde las últimas publicaciones: {len(hubo['pone'])} departamentos")
         _write(
             out / "buscar.json.gz",
             {"version": version, "palabras": {c: search_words(t) for c, t in texts.items()}},

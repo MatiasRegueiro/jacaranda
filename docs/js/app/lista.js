@@ -1,0 +1,355 @@
+'use strict';
+
+// La lista de departamentos, los atajos sobre ella, los vistos y la comparación.
+
+// ----------------------------------------------------------------------------
+// Lista
+// ----------------------------------------------------------------------------
+const PAGE = 40;
+
+function renderList(reset) {
+  const list = $('#list');
+  list.removeAttribute('aria-busy');
+  if (reset) {
+    S.shown = 0;
+    list.innerHTML = '';
+    list.parentElement.scrollTop = 0;
+  }
+  if (!S.items.length) {
+    list.innerHTML = S.running ? `<div class="empty"><h3>Buscando departamentos…</h3><p>En unos minutos empiezan a aparecer acá.</p></div>`
+      : `<div class="empty"><h3>Todavía no hay avisos</h3>
+      <p>La primera búsqueda tarda un rato porque revisa todos los portales. Los avisos van apareciendo a medida que avanza.</p>
+      <button class="primary" id="emptyStart">Buscar departamentos</button></div>`;
+    $('#more').textContent = '';
+    return;
+  }
+  if (!S.filtered.length) {
+    list.innerHTML = `<div class="empty"><h3>Ningún departamento cumple todos los filtros</h3>
+      <p>Probá pasar alguna opción de obligatoria a deseable, o quitá algún filtro de arriba con la ×.</p>
+      ${S.state.unknown ? '' : '<p class="hint">Los avisos que no informan un dato que marcaste como obligatorio no se muestran. Podés incluirlos en <b>Mis marcas y otras opciones</b>.</p>'}</div>`;
+    $('#more').textContent = '';
+    return;
+  }
+  const next = S.filtered.slice(S.shown, S.shown + PAGE);
+  list.insertAdjacentHTML('beforeend', next.map(card).join(''));
+  S.shown += next.length;
+  $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : '';
+}
+
+function placeHTML(x) {
+  const b = x.b || 'Barrio sin dato', z = x.zo;
+  // (en un partido, la zona es la localidad: "Olivos, Vicente López")
+  if (!z || isPartido(b) || fold(z).startsWith(fold(b)) || fold(b).startsWith(fold(z))) return esc(placeName(x));
+  return `${esc(b)} <small class="zo" title="El portal lo publicó como ${esc(z)}; según el mapa queda en ${esc(b)}">(el aviso dice ${esc(z)})</small>`;
+}
+const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+const placeName = x => {
+  const b = x.b || 'Barrio sin dato', z = x.zo;
+  if (!z || z.toLowerCase() === b.toLowerCase()) return b;
+  if (isPartido(b)) return `${z}, ${b}`;
+  return z.toLowerCase().startsWith(b.toLowerCase()) ? z : `${b}, ${z}`;
+};
+// Nombre de cada portal donde está publicado; si un portal tiene el mismo departamento dos veces (avisos repetidos),
+// "Zonaprop 1", "Zonaprop 2"
+function srcNames(x) {
+  const total = {}, seen = {};
+  for (const s of x.s) total[s[0]] = (total[s[0]] || 0) + 1;
+  return x.s.map(s => {
+    const name = S.meta.sources[s[0]] || s[0];
+    return total[s[0]] > 1 ? `${name} ${(seen[s[0]] = (seen[s[0]] || 0) + 1)}` : name;
+  });
+}
+// Hasta dos etiquetas sobre la foto (lo que más se mira de un vistazo), si el portal lo dice
+const PHOTO_TAGS = ['pileta', 'terraza', 'balcon', 'patio', 'cochera'];
+function photoTags(x) {
+  const tags = [];
+  if (x.an === 0 && !enObra(x) && !pozoDudoso(x)) tags.push(['nuevo', 'A estrenar']);
+  for (const k of PHOTO_TAGS) if (tags.length < 2 && x.f[k] === 1) tags.push([k, featLabel(k)]);
+  return tags;
+}
+const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'luminoso', 'lavadero', 'lavarropas', 'suite', 'pileta', 'parrilla', 'sum', 'gimnasio', 'aire', 'calefaccion', 'mascotas', 'apto_profesional'];
+const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
+
+function specsHTML(x) {
+  const s = [];
+  // un monoambiente con dormitorio es un monoambiente dividido
+  if (x.am != null) s.push(x.am === 1 ? `<b>Monoambiente</b>${x.do > 0 ? ' dividido' : ''}` : `<b>${x.am}</b> amb.`);
+  if (x.do > 0 && x.am !== 1) s.push(`<b>${x.do}</b> dorm.`);
+  if (x.ba != null) s.push(`<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`);
+  if (x.sc || x.st) s.push(`<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`);
+  if (enObra(x)) s.push(`<b>${esc(x.eo)}</b>`);
+  else if (x.an != null) s.push(x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`);
+  if (x.co >= 1 || x.f.cochera === 1) s.push(`<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`);
+  if (x.di) s.push(esc(x.di));
+  if (x.or) s.push(`Orient. ${esc(ORIENT[x.or] || x.or)}`);
+  return s.map(t => `<span>${t}</span>`).join('');
+}
+
+function card(x) {
+  const ev = S.evals.get(x.id) || { score: 0, max: 0, met: [], miss: [] };
+  const mk = markFor(x);
+  const ph = x.ph || [];
+  const seen = isSeen(x);
+  const cmp = S.state.compare.includes(x.id);
+  const flags = [];
+  if (S.simView?.of === x.id) flags.push('<span class="flag ref">El que estabas mirando</span>');
+  if (isNewFor(x)) flags.push('<span class="flag new">Nuevo</span>');
+  if (x.dr) flags.push(`<span class="flag drop">Bajó ${String(x.dr).replace('.', ',')}%</span>`);
+  if (x._q.length) flags.push(`<span class="flag odd" title="${esc(x._q.join('\n'))}">Revisar datos</span>`);
+  if (x.gn) flags.push(`<span class="flag gone" title="Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron">Ya no está publicado</span>`);
+  else if (ev.off) {
+    const why = ev.why?.length ? `No cumple ${ev.why.length === 1 ? 'este filtro' : 'estos filtros'}:\n• ${ev.why.join('\n• ')}` : 'Está en tus favoritos pero no cumple los filtros que tenés puestos';
+    flags.push(`<button class="flag off" data-why title="${esc(why)}" aria-label="Fuera de tus filtros. ${esc(why)}">Fuera de tus filtros</button>`);
+  }
+  let feats;
+  if (ev.max) {
+    feats = ev.met.map(k => `<span class="ok${x.f[k] === 2 ? ' desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('')
+      + ev.miss.map(k => `<span class="miss">${esc(featLabel(k))}</span>`).join('');
+  } else {
+    const onPhoto = new Set(photoTags(x).map(t => t[0]));
+    feats = SHOWCASE.filter(k => !onPhoto.has(k) && (x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc))).slice(0, 5)
+      .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
+  }
+  const meter = ev.max ? `<div class="match" title="Cuántas de las opciones que marcaste como deseables tiene"><span class="meter">${Array.from({ length: Math.min(ev.max, 14) }, (_, i) => `<i class="${i < Math.round(ev.score * Math.min(ev.max, 14) / ev.max) ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span></div>` : '';
+  const names = srcNames(x);
+  const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
+  return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
+    <div class="ph" data-i="0">
+      ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
+      ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+      <div class="flags">${flags.join('')}</div>
+      ${ph.length ? `<div class="ph-tags">${photoTags(x).map(t => `<span>${esc(t[1])}</span>`).join('')}</div>` : ''}
+      ${saleBand(x)}
+      <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
+      </button>
+      ${seen ? '<button class="seen-tag" data-unseen title="Marcar como no visto">Ya lo viste <b aria-hidden="true">×</b></button>' : ''}
+    </div>
+    <div class="info">
+      <div class="line1">
+        <span class="price">${priceHTML(x)}</span>
+        ${x.dr && x.pp ? `<span class="was">USD ${fmt(x.pp)}</span>` : ''}
+        ${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}
+      </div>
+      ${priceNote(x)}
+      ${isDeal(x) ? `<div class="deal" title="${esc(dealText(x))}">${dealLabel(x)}</div>` : ''}
+      ${x.ex ? `<div class="exp">+ $ ${fmt(x.ex)} de expensas</div>` : ''}
+      <div class="place">${placeHTML(x)}${x.a ? ` <span>${esc(tidy(x.a))}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
+      <div class="specs">${specsHTML(x)}</div>
+      ${envChips(x)}
+      <div class="title">${esc(tidy(x.t))}</div>
+      ${meter}
+      ${feats ? `<div class="fl">${feats}</div>` : ''}
+      ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
+      <div class="foot">
+        <div class="srcs">${srcs}</div>
+        <div class="acts">
+          <button class="act cmp${cmp ? ' on' : ''}" data-cmp aria-pressed="${cmp}" title="Agregar a la comparación (hasta 4)">${cmp ? '✓ Comparando' : 'Comparar'}</button>
+          <button class="act dis${mk.discard ? ' on' : ''}" data-mark="discard" title="No me interesa: lo saca de la lista">${mk.discard ? 'Descartado' : 'Descartar'}</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function rerenderCard(id) {
+  const x = S.byId.get(id);
+  const el = $(`.card[data-id="${CSS.escape(id)}"]`);
+  if (x && el) el.outerHTML = card(x);
+}
+
+async function setMark(x, key, value) {
+  const main = markFor(x).uid || x.u[0];
+  // Al desmarcar se limpia en todos los avisos del grupo (el mismo departamento en otros portales).
+  const targets = key === 'note' || value ? [main] : x.u.filter(u => S.marks[u]?.[key]);
+  for (const uid of targets) {
+    S.marks[uid] = J().marcar(S.profile, uid, { [key]: value });
+  }
+  rerenderCard(x.id);
+  redrawPoints();
+  S.favN = null;
+  renderQuick();
+}
+
+// La cuenta de Zonaprop de un perfil, como la publica la PC (meta.json, «zonaprop.cuentas»; antes había una sola,
+// con el perfil al que iban sus favoritos)
+function zpAccount(perfil = S.profile) {
+  const z = S.meta?.zonaprop;
+  if (!z) return null;
+  return z.cuentas ? z.cuentas[perfil] || null : z.perfil === perfil ? z : null;
+}
+
+// Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda, cada hora y al abrir; ver
+// jacaranda/zonaprop.py): se marcan los que guardaste allá desde la última lectura y se desmarcan los que sacaste.
+// Solo con una lectura completa (si la sesión venció o falló, no se toca nada). Lo que hagas en Jacarandá no cambia
+// Zonaprop: si sacás de favoritos uno que sigue guardado allá, no vuelve.
+function syncZonaprop() {
+  const z = zpAccount();
+  if (z?.estado === 'sin-sesion' && z.leidos) zpExpired(z);
+  if (!z || z.estado !== 'ok' || !z.leidos || S.zp?.leidos === z.leidos) return;
+  const now = new Set((z.favoritos || []).filter(f => f.tipo !== 'DEVELOPMENT').map(f => f.uid));
+  const before = new Set(S.zp?.aplicados || []);
+  let added = 0, removed = 0;
+  for (const uid of now) {
+    const x = S.byUid.get(uid);  // (si todavía no está en la lista, queda marcado para cuando llegue)
+    if (before.has(uid) || (x ? markFor(x).fav : S.marks[uid]?.fav)) continue;
+    S.marks[uid] = J().marcar(S.profile, uid, { fav: 1 });
+    if (x) added++;
+  }
+  for (const uid of before) {
+    if (now.has(uid)) continue;
+    // como al tocar el ♡: se desmarca el departamento entero (el mismo aviso en otros portales)
+    const x = S.byUid.get(uid), uids = (x ? x.u : [uid]).filter(u => S.marks[u]?.fav);
+    for (const u of uids) S.marks[u] = J().marcar(S.profile, u, { fav: 0 });
+    if (x && uids.length) removed++;
+  }
+  S.zp = { aplicados: [...now], leidos: z.leidos };
+  J().guardarZonaprop(S.profile, S.zp);
+  const parts = [added && (added === 1 ? '1 favorito nuevo' : `${added} favoritos nuevos`),
+    removed && (removed === 1 ? 'se sacó 1 que sacaste allá' : `se sacaron ${removed} que sacaste allá`)].filter(Boolean);
+  if (parts.length) setTimeout(() => toast(`Zonaprop: ${parts.join(' y ')}.`, 6000), 1500);
+}
+
+// Si la sesión de Zonaprop venció (y la PC no pudo volver a entrar), se avisa una vez por día
+function zpExpired(z) {
+  const today = new Date().toISOString().slice(0, 10), k = `zpVencida:${S.profile}`;
+  try {
+    if (localStorage.getItem(k) === today) return;
+    localStorage.setItem(k, today);
+  } catch (e) { /* sin almacenamiento: se avisa igual */ }
+  const why = z.auto?.resultado === 'rechazada' ? 'Zonaprop no aceptó tu contraseña guardada (¿la cambiaste?)' : 'La sesión de Zonaprop venció';
+  setTimeout(() => toast(`${why}: tus favoritos de allá no se están pasando. Para volver a conectar: Ajustes → Favoritos de Zonaprop.`, 9000), 2500);
+}
+
+// ----------------------------------------------------------------------------
+// Atajos sobre la lista
+// ----------------------------------------------------------------------------
+const QUICK = [
+  { id: 'new', label: 'Nuevos', title: 'Aparecieron en los últimos 3 días y todavía no los abriste', on: st => st.onlyNew, set: (st, v) => { st.onlyNew = v; } },
+  { id: 'drop', label: 'Bajaron de precio', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
+  { id: 'deal', label: 'Más baratos que parecidos', title: `Piden al menos ${-DEAL} % menos por m² que departamentos parecidos del mismo barrio`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
+  { id: 'credito', label: 'Apto crédito', on: st => st.tri['f:apto_credito'] === 2, set: (st, v) => { if (v) st.tri['f:apto_credito'] = 2; else delete st.tri['f:apto_credito']; } },
+  { id: 'balcon', label: 'Con balcón', on: st => st.tri['f:balcon'] === 2, set: (st, v) => { if (v) st.tri['f:balcon'] = 2; else delete st.tri['f:balcon']; } },
+];
+
+function renderQuick() {
+  if (S.favN == null) S.favN = [...S.items, ...(S.goneFavs || [])].reduce((n, x) => n + (markFor(x).fav ? 1 : 0), 0);  // se recalcula al cambiar las marcas
+  const favs = S.favN;
+  const fb = $('#favBtn');
+  fb.querySelector('.n').textContent = favs ? fmt(favs) : '';
+  fb.classList.toggle('on', !!S.favView);
+  fb.setAttribute('aria-pressed', String(!!S.favView));
+  fb.title = S.favView ? 'Volver a la búsqueda con tus filtros' : 'Ver solo tus favoritos, sin filtros';
+  $('#quick').innerHTML = QUICK.map(q => {
+    const on = q.on(S.state);
+    return `<button class="qchip${on ? ' on' : ''}" data-quick="${q.id}" aria-pressed="${on}"${q.title ? ` title="${esc(q.title)}"` : ''}>${on ? '✓ ' : ''}${esc(q.label)}</button>`;
+  }).join('');
+}
+
+// ----------------------------------------------------------------------------
+// Vistos (abiertos alguna vez en Jacarandá)
+// ----------------------------------------------------------------------------
+// Se guardan todos los avisos del departamento, no solo el identificador del grupo: ese cambia cuando el mismo
+// departamento aparece en otro portal, y la marca se perdía.
+const isSeen = x => S.seen.has(x.id) || x.u.some(u => S.seen.has(u));
+const seenCount = () => S.items.reduce((n, x) => n + (isSeen(x) ? 1 : 0), 0);
+function saveSeen() { store('vistos:' + S.profile, JSON.stringify([...S.seen].slice(-20000))); }
+
+function setSeen(x, on) {
+  if (on === isSeen(x)) return;
+  for (const u of new Set([x.id, ...x.u])) { if (on) S.seen.add(u); else S.seen.delete(u); }
+  saveSeen();
+  rerenderCard(x.id);
+  redrawPoints();
+}
+
+function markSeen(x) {  // al abrir el detalle (la tarjeta se actualiza un poco después, para no cambiarla bajo el mouse)
+  if (isSeen(x)) return;
+  for (const u of new Set([x.id, ...x.u])) S.seen.add(u);
+  saveSeen();
+  setTimeout(() => { rerenderCard(x.id); redrawPoints(); }, 400);
+}
+
+// ----------------------------------------------------------------------------
+// Comparar
+// ----------------------------------------------------------------------------
+const MAX_CMP = 4;
+
+function toggleCompare(id) {
+  const c = S.state.compare;
+  const i = c.indexOf(id);
+  if (i >= 0) c.splice(i, 1);
+  else if (c.length >= MAX_CMP) { toast(`Podés comparar hasta ${MAX_CMP} a la vez. Sacá alguno de abajo.`); return; }
+  else c.push(id);
+  saveState();
+  rerenderCard(id);
+  renderCompareBar();
+}
+
+function renderCompareBar() {
+  const bar = $('#compareBar');
+  S.state.compare = S.state.compare.filter(id => S.byId.has(id));
+  const xs = S.state.compare.map(id => S.byId.get(id));
+  bar.hidden = !xs.length;
+  document.body.classList.toggle('has-compare', xs.length > 0);
+  if (!xs.length) return;
+  bar.innerHTML = `<div class="cmp-items">${xs.map(x => `<div class="cmp-item" title="${esc(tidy(x.t))}">
+      ${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
+      <span><b>${priceHTML(x)}</b><br>${esc(x.b || '')}</span>
+      <button data-uncmp="${esc(x.id)}" aria-label="Sacar de la comparación">×</button></div>`).join('')}
+      ${xs.length === 1 ? '<span class="cmp-hint">Agregá otro con “Comparar”</span>' : ''}</div>
+    <div class="cmp-btns"><button class="link" id="cmpClear">Vaciar</button><button class="primary small" id="cmpOpen"${xs.length < 2 ? ' disabled' : ''}>Comparar (${xs.length})</button></div>`;
+}
+
+function compareHTML() {
+  const xs = S.state.compare.map(id => S.byId.get(id)).filter(Boolean);
+  const best = (vals, low) => {
+    const nums = vals.filter(v => v != null);
+    if (nums.length < 2 || nums.every(v => v === nums[0])) return null;  // si son todos iguales, no hay mejor
+    return low ? Math.min(...nums) : Math.max(...nums);
+  };
+  const yes = v => (v === 1 || (v === 2 && S.state.useDesc) ? '<span class="yes">Sí</span>' : v === -1 ? '<span class="no">No</span>' : '<span class="dim">—</span>');
+  const rows = [
+    ['Precio', x => totalPrice(x), x => priceHTML(x), true],
+    ['USD por m²', x => x.m2, x => (x.m2 ? 'USD ' + fmt(x.m2) : null), true],
+    ['Vs. parecidos', x => x._c?.d, x => (x._c ? (x._c.d < 0 ? `${-x._c.d} % más barato` : x._c.d > 0 ? `${x._c.d} % más caro` : 'Igual') : null), true],
+    ['Expensas', x => x.ex, x => (x.ex ? '$ ' + fmt(x.ex) : null), true],
+    ['Barrio', null, x => placeHTML(x)],
+    ['Dirección', null, x => esc(tidy(x.a))],
+    ['Ambientes', x => x.am, x => x.am],
+    ['Dormitorios', x => x.do, x => x.do],
+    ['Baños', x => x.ba, x => (x.ba != null ? x.ba + (x.to ? ' + toilette' : '') : null)],
+    ['Sup. cubierta', x => x.sc, x => (x.sc ? fmt(x.sc) + ' m²' : null)],
+    ['Sup. total', x => x.st, x => (x.st ? fmt(x.st) + ' m²' : null)],
+    ['Antigüedad', x => (x.an == null || enObra(x) ? null : -x.an), x => (enObra(x) ? esc(x.eo) : x.an == null ? null : x.an === 0 ? 'A estrenar' : `${x.an} año${x.an === 1 ? '' : 's'}`)],
+    ['Disposición', null, x => esc(x.di)],
+    ['Orientación', null, x => (x.or ? ORIENT[x.or] : null)],
+    ['Cochera', null, x => (cocheras(x) ? 'Sí' : cocheras(x) === 0 ? 'No' : null)],
+    ['Datos para revisar', null, x => (x._q.length ? `<span class="no" title="${esc(x._q.join('\n'))}">${x._q.length === 1 ? '1 dato' : x._q.length + ' datos'}</span>` : 'Ninguno')],
+    ['Estado', null, x => (x.ev ? `<span class="no">${esc(x.ev)}</span>` : 'Disponible')],
+    ['Subte o tren', x => nearRail(x)?.[1], x => { const t = nearRail(x); return t ? `${esc(lineName(station(t[0])))}, ${fmtDist(t[1])}` : hasSpot(x) && S.ent?.estaciones?.length ? 'Más de 1 km' : null; }, true],
+    ['Plaza o parque', x => x.pv?.[1], x => (x.pv ? fmtDist(x.pv[1]) : hasSpot(x) && !isPartido(x.b) && S.ent?.verdes?.length ? 'Más de 1 km' : null), true],
+    ['Escuela primaria', x => x.es?.p?.[1], x => (x.es?.p ? fmtDist(x.es.p[1]) : hasSpot(x) && S.ent?.escuelas?.length ? 'Más de 1 km' : null), true],
+    ['Robos y hurtos', x => x.dl?.[1], x => (x.dl ? `${crimeWord(x.dl[1])} de la Ciudad` : null), true],
+    ['Ruido de día', x => dayDb(x), x => (dayDb(x) ? noiseBand(dayDb(x)) : null), true],
+    ['Ruido de noche', x => x.rn, x => (x.rn ? noiseBand(x.rn) : null), true],
+    ['Inundación', null, x => (!hasSpot(x) ? null : isFlood(x) ? `<span class="no" title="${esc(floodText(x))}">Zona inundable</span>` : 'No')],
+    ['Boliches a 300 m', x => (!hasSpot(x) ? null : x.bo ? x.bo[0] : 0), x => (!hasSpot(x) ? null : x.bo && x.bo[0] ? `${x.bo[0]} (a ${fmt(x.bo[1])} m)` : 'Ninguno'), true],
+  ];
+  const featRows = ['apto_credito', 'balcon', 'terraza', 'patio', 'luminoso', 'lavadero', 'lavarropas', 'aire', 'calefaccion', 'pileta', 'sum', 'gimnasio', 'mascotas', 'apto_profesional']
+    .filter(k => S.meta.features.some(f => f.key === k) && xs.some(x => x.f[k] != null));
+  return `<h2 class="m-title">Comparar</h2>
+    <p class="m-lead">En verde, el mejor valor de cada fila.</p>
+    <div class="cmp-wrap"><table class="cmp-table">
+      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver detalle</button></th>`).join('')}</tr></thead>
+      <tbody>
+      ${rows.map(([label, val, show, low]) => {
+        const b = val ? best(xs.map(val), low) : null;
+        return `<tr><th>${label}</th>${xs.map(x => { const v = show(x); const win = b != null && val(x) === b; return `<td class="${win ? 'win' : ''}">${v == null || v === '' ? '<span class="dim">Sin dato</span>' : v}</td>`; }).join('')}</tr>`;
+      }).join('')}
+      ${featRows.map(k => `<tr><th>${esc(featLabel(k))}</th>${xs.map(x => `<td>${yes(x.f[k])}</td>`).join('')}</tr>`).join('')}
+      <tr><th>Publicado en</th>${xs.map(x => { const names = srcNames(x); return `<td>${x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer">${esc(names[i])}</a>`).join(', ')}</td>`; }).join('')}</tr>
+      <tr><th>Mi nota</th>${xs.map(x => `<td class="note-cell">${esc(markFor(x).note || '')}</td>`).join('')}</tr>
+      </tbody></table></div>`;
+}

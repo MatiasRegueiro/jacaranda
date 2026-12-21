@@ -5,7 +5,7 @@
    planillas de compra: columnas agrupadas por tema (identificación, precio, ubicación, superficie,
    características, equipamiento, mis notas), cada grupo con su color, el encabezado fijo, filtros y el enlace a cada
    aviso. Las columnas que no tienen ningún dato no se ponen. El PDF es una vista para imprimir: una tabla para
-   comparar y una ficha por departamento, con su foto. Usa funciones de app.js (S, fmt, tidy, placeName…). */
+   comparar y una ficha por departamento, con su foto. Usa funciones de app/*.js (S, fmt, tidy, placeName…). */
 
 // ----------------------------------------------------------------------------
 // Qué va en cada columna

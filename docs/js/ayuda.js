@@ -1,6 +1,6 @@
 'use strict';
 // Ayuda (contenido y tabla de precios por barrio) y recorrido de bienvenida.
-// Usa las utilidades y el estado de app.js ($, esc, fmt, S, openModal…), que se cargan después pero antes de usarse.
+// Usa las utilidades y el estado de app/*.js ($, esc, fmt, S, openModal…), que se cargan después pero antes de usarse.
 
 // ----------------------------------------------------------------------------
 // Ayuda

@@ -51,7 +51,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 
 | Carpeta | Qué hay |
 |---|---|
-| `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas) |
+| `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas; la interfaz, por tema, en `docs/js/app/`) |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
 | `tests/` | pruebas del buscador y de la página |
 | `instalar/` | instala el buscador en la PC de casa (una sola vez) |
@@ -204,15 +204,27 @@ uv pip sync --require-hashes requirements.txt requirements-dev.txt
 ruff format jacaranda tests && ruff check jacaranda tests  # PEP 8 y 257
 bandit -c pyproject.toml -r jacaranda
 pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
+zizmor --offline .   # los flujos de GitHub Actions
 python -m unittest discover -s tests
 npm ci && npm run lint && npm test
+```
+
+La página de punta a punta, en Chromium y con datos inventados
+(`tests/test_navegador.py`):
+
+```sh
+python -m patchright install chromium
+JACARANDA_NAVEGADOR=1 python -m unittest discover -s tests -p test_navegador.py
 ```
 
 Las versiones de todo, con su hash, están en `requirements.txt` (lo que usa la
 PC de la búsqueda) y `requirements-dev.txt` (las herramientas para revisar);
 se arman con `uv pip compile` (ver el principio de los `.in`).
 
-El flujo `revisar.yml` corre todo eso en cada cambio. Las pruebas de Python
+El flujo `revisar.yml` corre todo eso en cada cambio y una vez por semana
+(por si aparece una falla de seguridad en algún paquete); Dependabot avisa
+una vez por mes si hay versiones nuevas de las acciones de GitHub y de las
+herramientas de la página. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
 emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
 búsqueda sin navegador —bajas, dólar, UVA, series de precios— y seguridad) y
@@ -222,8 +234,8 @@ usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
 inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
 interfaz y las calculadoras, el cifrado, el cliente de GitHub y los datos, la
-cuenta de Zonaprop) y de los extractores de los portales, en
-`tests/*.test.js`. Para ver qué partes cubren:
+cuenta de Zonaprop, los scripts de la interfaz cargados juntos y en orden) y
+de los extractores de los portales, en `tests/*.test.js`. Para ver qué partes cubren:
 `python -m coverage run -m unittest discover -s tests && python -m coverage report`
 y `node --test --experimental-test-coverage tests/*.test.js`.
 

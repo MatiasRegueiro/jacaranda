@@ -1,6 +1,6 @@
 'use strict';
 // Simulador de crédito hipotecario UVA: compara los bancos con los datos de creditos-uva.json, la UVA del día
-// (Banco Central) y el dólar de la última búsqueda. Usa las utilidades de app.js y calcGastos de ayuda.js.
+// (Banco Central) y el dólar de la última búsqueda. Usa las utilidades de app/*.js y calcGastos de ayuda.js.
 
 const CR = { data: null, bank: '', precio: 100000, m2: null };
 const CR_DEF = { pct: 70, plazo: 20, ingreso: 0, sueldo: '', unica: true, brecha: 0, gastosCred: 1 };

@@ -155,7 +155,7 @@ function wizCount() {
   }
 }
 
-let wizRefreshFn = null;  // se arma al usarlo: debounce() está en app.js, que carga después
+let wizRefreshFn = null;  // se arma al usarlo: debounce() está en app/inicio.js, que carga después
 const wizRefresh = () => (wizRefreshFn ||= debounce(() => { refresh(); if (WZ.el) wizCount(); }, 150))();
 
 function closeWizard(keep) {

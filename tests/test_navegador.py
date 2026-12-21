@@ -1,0 +1,305 @@
+"""La página en un navegador de verdad, con datos inventados.
+
+Arma lo publicado con publicar.py (los avisos de tests/datos, repetidos
+con otros números y precios hasta tener unos cientos), sirve docs/ en
+este equipo y contesta lo que la página le pide a GitHub con esos
+datos. Entra con un usuario de prueba y recorre lo principal: la lista,
+el detalle, los filtros, el mapa, los ajustes y el celular; falla si la
+página da algún error.
+
+Necesita Chromium para Playwright: corre solo con
+JACARANDA_NAVEGADOR=1 (en GitHub, en el paso «Página en el navegador»;
+antes, python -m patchright install chromium).
+"""
+
+import base64
+import copy
+import functools
+import gzip
+import hashlib
+import http.server
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from jacaranda import db as dbm
+from jacaranda import geo, publicar
+
+# el de la búsqueda (patchright) o, con JACARANDA_NAVEGADOR=playwright,
+# el común
+if os.environ.get("JACARANDA_NAVEGADOR") == "playwright":
+    from playwright.sync_api import sync_playwright
+else:
+    from patchright.sync_api import sync_playwright
+
+from test_pagina import base
+
+RAIZ = Path(__file__).resolve().parent.parent
+REPO = "MatiasRegueiro/jacaranda-datos"
+SITIO = "MatiasRegueiro/jacaranda"
+CLAVE = "una frase de prueba"
+COPIAS = 80  # cada uno de los departamentos de prueba, repetido
+
+
+def blob_sha(data):
+    """El sha de git de un archivo."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+
+
+def leer_gz(path):
+    """Un .json.gz."""
+    return json.loads(gzip.decompress(path.read_bytes()))
+
+
+def escribir_gz(path, data):
+    """Un .json.gz."""
+    path.write_bytes(gzip.compress(json.dumps(data, ensure_ascii=False).encode(), mtime=0))
+
+
+def publicado(carpeta):
+    """Lo que publica una búsqueda, con unos cientos de deptos."""
+    db = carpeta / "buscador.db"
+    base(sqlite3.connect(db)).close()
+    with (
+        mock.patch.object(dbm, "DB_PATH", db),
+        mock.patch.object(geo, "GEO_DIR", carpeta / "geo"),
+    ):
+        out = publicar.publish(carpeta / "pub", lambda *_: None)
+    lista = leer_gz(out / "lista.json.gz")
+    fichas = {}
+    for f in (out / "fichas").glob("*.json.gz"):
+        fichas.update(leer_gz(f))
+        f.unlink()
+    palabras = leer_gz(out / "buscar.json.gz")
+    items = []
+    for n in range(COPIAS):
+        for x in lista["items"]:
+            y = copy.deepcopy(x)
+            y["id"] = f"{x['id']}{n:03d}" if n else x["id"]
+            y["u"] = [y["id"]]
+            y["p"] = x["p"] + 1500 * (n % 30) - 20000 if x.get("p") else x.get("p")
+            if y.get("la"):
+                y["la"] += (n % 9 - 4) * 0.004
+                y["lo"] += (n // 9 % 9 - 4) * 0.004
+            items.append(y)
+            fichas[y["id"]] = fichas.get(x["id"])
+            palabras["palabras"][y["id"]] = palabras["palabras"].get(x["id"], "")
+    lista["items"] = items
+    escribir_gz(out / "lista.json.gz", lista)
+    escribir_gz(out / "buscar.json.gz", palabras)
+    grupos = {}
+    for cid, f in fichas.items():
+        grupos.setdefault(publicar.ficha_bucket(cid), {})[cid] = f
+    for g, data in grupos.items():
+        escribir_gz(out / "fichas" / f"{g}.json.gz", data)
+    return out, len(items)
+
+
+def acceso():
+    """acceso.json con un token inventado (con docs/js/cifrado.js)."""
+    cifrado = (RAIZ / "docs" / "js" / "cifrado.js").as_uri()
+    codigo = f"""
+import {{ crearAcceso }} from "{cifrado}";
+const a = await crearAcceso({{
+  token: "github_pat_" + "Prueba1234".repeat(6),
+  repoDatos: "{REPO}", repoSitio: "{SITIO}",
+  usuarios: [{{ nombre: "Matías", contrasenia: "{CLAVE}", perfil: "matias" }}],
+}});
+console.log(JSON.stringify(a));
+"""
+    node = shutil.which("node")
+    out = subprocess.run(  # noqa: S603 (node, con código propio)
+        [node, "--input-type=module", "-e", codigo],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    )
+    return out.stdout.strip()
+
+
+class GitHubFalso:
+    """Lo que contesta GitHub (api.github.com) a la página."""
+
+    def __init__(self, pub, acceso_json):
+        """pub: la carpeta con lo publicado."""
+        self.blobs = {}
+        self.arbol = []
+        for f in sorted(p for p in pub.rglob("*") if p.is_file()):
+            data = f.read_bytes()
+            sha = blob_sha(data)
+            self.blobs[sha] = data
+            self.arbol.append({"path": f.relative_to(pub).as_posix(), "type": "blob", "sha": sha})
+        self.acceso = acceso_json
+        self.guardado = {}
+        self.pedidos = []
+
+    def responder(self, route):
+        """Contesta un pedido de la página."""
+        req = route.request
+        path = req.url.split("api.github.com", 1)[1].partition("?")[0]
+        self.pedidos.append(f"{req.method} {path}")
+        cors = {"Access-Control-Allow-Origin": "*"}
+
+        def js(data, status=200):
+            route.fulfill(
+                status=status, body=json.dumps(data), content_type="application/json", headers=cors
+            )
+
+        if path in (f"/repos/{REPO}", f"/repos/{SITIO}"):
+            return js({"private": path.endswith("datos"), "permissions": {"push": True}})
+        if path == f"/repos/{REPO}/git/ref/heads/publicado":
+            return js({"object": {"sha": "c" * 40}})
+        if path.startswith(f"/repos/{REPO}/git/trees/"):
+            return js({"tree": self.arbol})
+        m = re.match(rf"/repos/{REPO}/git/blobs/([0-9a-f]{{40}})$", path)
+        if m and m.group(1) in self.blobs:
+            return route.fulfill(status=200, body=self.blobs[m.group(1)], headers=cors)
+        if path == f"/repos/{SITIO}/contents/docs/acceso.json":
+            texto = base64.b64encode(self.acceso.encode()).decode()
+            return js({"encoding": "base64", "content": texto, "sha": "a" * 40})
+        m = re.match(rf"/repos/{REPO}/contents/(.+)$", path)
+        if m:
+            ruta = m.group(1)
+            if req.method == "PUT":
+                body = json.loads(req.post_data)
+                self.guardado[ruta] = base64.b64decode(body["content"]).decode()
+                return js({"content": {"sha": blob_sha(self.guardado[ruta].encode())}})
+            if ruta in self.guardado:
+                texto = self.guardado[ruta]
+                contenido = base64.b64encode(texto.encode()).decode()
+                return js(
+                    {"encoding": "base64", "content": contenido, "sha": blob_sha(texto.encode())}
+                )
+            if ruta == "datos/perfiles":
+                return js([])
+            return js({"message": "Not Found"}, 404)
+        if path.endswith("/runs"):
+            return js({"workflow_runs": []})
+        if path.endswith("/dispatches"):
+            return route.fulfill(status=204, headers=cors)
+        return js({"message": f"sin respuesta de prueba para {path}"}, 404)
+
+
+def esperar(pg, expresion, segundos=30):
+    """Espera a que la expresión dé verdadero en la página.
+
+    (wait_for_function no sirve: evalúa texto y la página no lo deja,
+    por su Content-Security-Policy.)
+    """
+    for _ in range(int(segundos * 5)):
+        if pg.evaluate(expresion):
+            return
+        pg.wait_for_timeout(200)
+    raise AssertionError(f"no pasó: {expresion}")
+
+
+class Servidor(http.server.ThreadingHTTPServer):
+    """docs/ en un puerto libre de este equipo."""
+
+    def __init__(self):
+        """Arranca en un hilo."""
+        manejador = functools.partial(Silencioso, directory=str(RAIZ / "docs"))
+        super().__init__(("127.0.0.1", 0), manejador)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+
+class Silencioso(http.server.SimpleHTTPRequestHandler):
+    """Sin anotar cada pedido."""
+
+    def log_message(self, *args):
+        """Nada."""
+
+
+@unittest.skipUnless(os.environ.get("JACARANDA_NAVEGADOR"), "necesita Chromium (ver arriba)")
+class NavegadorTest(unittest.TestCase):
+    """De punta a punta, en Chromium."""
+
+    @classmethod
+    def setUpClass(cls):
+        """Datos, servidor y navegador."""
+        cls.tmp = Path(tempfile.mkdtemp())
+        pub, cls.n = publicado(cls.tmp)
+        cls.acceso = acceso()
+        cls.gh = GitHubFalso(pub, cls.acceso)
+        cls.server = Servidor()
+        cls.url = f"http://127.0.0.1:{cls.server.server_address[1]}/"
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch()
+
+    @classmethod
+    def tearDownClass(cls):
+        """Cierra todo."""
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def abrir(self, **opciones):
+        """Una pestaña nueva, ya adentro (con la lista cargada)."""
+        ctx = self.browser.new_context(**opciones)
+        self.addCleanup(ctx.close)
+        ctx.route("https://api.github.com/**", self.gh.responder)
+        ctx.route(
+            re.compile(r".*/acceso\.json(\?.*)?$"),
+            lambda r: r.fulfill(body=self.acceso, content_type="application/json"),
+        )
+        # sin internet: ni mapas ni fotos
+        ctx.route(re.compile(r"https://(?!api\.github\.com).*"), lambda r: r.fulfill(status=204))
+        pg = ctx.new_page()
+        errores = []
+        pg.on("pageerror", lambda e: errores.append(str(e)))
+        pg.goto(self.url + "index.html")
+        pg.fill("#accesoUsuario", "Matías")
+        pg.fill("#accesoClave", CLAVE)
+        pg.click("#formAcceso button[type=submit]")
+        esperar(pg, f"typeof S !== 'undefined' && S.items?.length === {self.n}")
+        pg.wait_for_selector(".card:not(.sk)")
+        # la primera vez de cada perfil: el asistente y la recorrida
+        pg.wait_for_timeout(1000)
+        if pg.evaluate("!!WZ.el"):
+            pg.evaluate("closeWizard(false)")
+            pg.wait_for_timeout(900)  # al cerrar el asistente arranca la recorrida
+        pg.evaluate("endTour()")
+        return pg, errores
+
+    def test_compu(self):
+        """La lista, el detalle, un filtro, el mapa y los ajustes."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        self.assertGreater(pg.locator(".card:not(.sk)").count(), 5)
+        pg.locator(".card:not(.sk) .title").first.click()
+        pg.wait_for_selector(".pscale, .d-head")
+        self.assertIn("USD", pg.locator(".d-head").first.inner_text())
+        pg.keyboard.press("Escape")
+        antes = pg.evaluate("S.filtered.length")
+        pg.fill("[data-num='price.max']", "60.000")
+        pg.keyboard.press("Enter")
+        pg.wait_for_timeout(800)
+        self.assertLess(pg.evaluate("S.filtered.length"), antes)
+        pg.locator("[data-view='map']:visible").first.click()
+        esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
+        pg.evaluate("openSettings()")
+        pg.wait_for_selector("#modalBody .card, #modalBody h2, #modalBody section")
+        self.assertEqual(errores, [])
+
+    def test_celular(self):
+        """En el celular: la lista y el detalle en pantalla completa."""
+        pg, errores = self.abrir(
+            viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
+        )
+        pg.locator(".card:not(.sk) .title").first.click()
+        pg.wait_for_selector(".d-head")
+        self.assertEqual(errores, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

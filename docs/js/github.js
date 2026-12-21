@@ -91,6 +91,11 @@ export async function deGzip(bytes) {
   return JSON.parse(await new Response(flujo).text());
 }
 
+export async function aGzip(texto) {
+  const flujo = new Blob([texto]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(flujo).arrayBuffer());
+}
+
 // Copias de los archivos publicados, guardadas por su sha (no cambian
 // nunca): así cada archivo se baja una sola vez.
 const CACHE = "jacaranda-datos";
@@ -99,6 +104,7 @@ const claveDeCache = (sha) => `https://jacaranda.invalid/blob/${sha}`;
 export class GitHub {
   #token;
   #fetch;
+  #bajando = new Map();
 
   constructor(token, { fetch = globalThis.fetch.bind(globalThis) } = {}) {
     this.#token = token;
@@ -221,7 +227,16 @@ export class GitHub {
   }
 
   /** Contenido de un archivo publicado (bytes), por su sha; queda guardado en esta compu. */
-  async blob(repo, sha) {
+  blob(repo, sha) {
+    // si ya se está bajando (dos partes de la página lo piden a la vez), se espera esa misma bajada
+    const clave = `${repo}/${sha}`;
+    if (!this.#bajando.has(clave)) {
+      this.#bajando.set(clave, this.#blob(repo, sha).finally(() => this.#bajando.delete(clave)));
+    }
+    return this.#bajando.get(clave);
+  }
+
+  async #blob(repo, sha) {
     if (!SHA.test(sha)) throw new ErrorDeGitHub("Archivo inválido.");
     const cache = await abrirCache();
     const guardada = await cache?.match(claveDeCache(sha));
@@ -239,6 +254,23 @@ export class GitHub {
   }
 
   /** Borra de esta compu los archivos publicados que ya no se usan. */
+  /** Los sha de los archivos guardados en esta compu. */
+  async guardados() {
+    const cache = await abrirCache();
+    if (!cache) return new Set();
+    return new Set((await cache.keys()).map((pedido) => pedido.url.split("/").pop()).filter((sha) => SHA.test(sha)));
+  }
+
+  /** Guarda bytes como el archivo `sha` (la lista armada con los cambios, que es la misma). */
+  async guardarComo(sha, bytes) {
+    if (!SHA.test(sha)) return;
+    try {
+      await (await abrirCache())?.put(claveDeCache(sha), new Response(bytes));
+    } catch {
+      // Sin lugar en el disco: la próxima vez se arma o se baja otra vez.
+    }
+  }
+
   async limpiarCache(shasVigentes) {
     const cache = await abrirCache();
     if (!cache) return;

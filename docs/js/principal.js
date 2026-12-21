@@ -1,5 +1,5 @@
 // Arranque: entrar con usuario y contraseña y, recién entonces, abrir
-// Jacarandá (app.js espera a `Jacaranda.listo`).
+// Jacarandá (app/ventanas.js espera a `Jacaranda.listo`).
 
 import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js";
 import { usuariosDe } from "./cifrado.js";

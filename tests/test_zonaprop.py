@@ -451,7 +451,7 @@ class PublicarTest(unittest.TestCase):
         return out
 
     @staticmethod
-    def todo(out, _log):
+    def todo(out, _log, _previo=None, _lista_previa=None):
         """En lugar de publicar.publish."""
         out.mkdir(parents=True)
         for name in ("meta.json", "lista.json.gz", "fichas/00.json.gz"):

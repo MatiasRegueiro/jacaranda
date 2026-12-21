@@ -12,11 +12,12 @@ Todo con la API de GitHub: anda igual en Windows y en Linux, sin git.
 
 import gzip
 import hashlib
+import json
 import sqlite3
 import tarfile
 import tempfile
 import time
-from base64 import b64encode
+from base64 import b64decode, b64encode
 from datetime import datetime
 from pathlib import Path
 
@@ -123,6 +124,25 @@ def _blob_sha(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
 
+def _previous(gh, current, log):
+    """Las huellas de la lista publicada y el sha de esa lista.
+
+    Para armar lista-cambios.json.gz (ver cambios.py). Si no se pueden
+    leer, se publica igual y la página baja la lista entera.
+    """
+    tree = (current or {}).get("tree", [])
+    shas = {x.get("path"): x.get("sha") for x in tree if x.get("type") == "blob"}
+    if "lista-huellas.json.gz" not in shas:
+        return None, None
+    try:
+        blob = gh.call("GET", f"/git/blobs/{shas['lista-huellas.json.gz']}")
+        previo = json.loads(gzip.decompress(b64decode(blob["content"])))
+    except (GitHubError, OSError, ValueError, KeyError, TypeError) as e:
+        log(f"  (no pude leer lo publicado antes: {e}; la página va a bajar la lista entera)")
+        return None, None
+    return previo, shas.get("lista.json.gz")
+
+
 def publish(gh, log=print, only_meta=False):
     """Arma los archivos de la página y los sube a «publicado».
 
@@ -150,7 +170,9 @@ def _publish(gh, log, only_meta):
         if only_meta and current:
             out = publicar.publish_meta(Path(tmp) / "publicado")
         else:
-            out, only_meta = publicar.publish(Path(tmp) / "publicado", log), False
+            previo, lista_previa = _previous(gh, current, log)
+            out = publicar.publish(Path(tmp) / "publicado", log, previo, lista_previa)
+            only_meta = False
         entries, sent = [], 0
         for f in sorted(p for p in out.rglob("*") if p.is_file()):
             data = f.read_bytes()

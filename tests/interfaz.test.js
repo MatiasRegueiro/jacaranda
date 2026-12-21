@@ -1,14 +1,14 @@
-// Pruebas de la interfaz (docs/js/app.js, ayuda.js, credito.js, exportar.js): la lógica que no depende de la pantalla.
+// Pruebas de la interfaz (docs/js/app/*.js, ayuda.js, credito.js, exportar.js): la lógica que no depende de la pantalla.
 // Son scripts comunes (no módulos): se leen de su código solo las funciones que se prueban y se corren aparte, con lo
 // que usan (S, J, toast…) armado en cada prueba.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import * as espree from "espree";
 
 // Los archivos de la interfaz, ya leídos: { código, árbol }
-const ARCHIVOS = Object.fromEntries(["app", "ayuda", "credito", "exportar"].map((nombre) => {
+const ARCHIVOS = Object.fromEntries([...readdirSync(new URL("../docs/js/app/", import.meta.url)).map((n) => `app/${n.slice(0, -3)}`), "ayuda", "credito", "exportar"].map((nombre) => {
   const codigo = readFileSync(new URL(`../docs/js/${nombre}.js`, import.meta.url), "utf8");
   return [nombre, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }];
 }));
@@ -377,7 +377,7 @@ const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetN
   "exportAntig", "exportVs", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
   "exportKitchen", "exportStatus"];
 
-// Dos favoritos con lo que usa la planilla (las funciones de app.js, simplificadas)
+// Dos favoritos con lo que usa la planilla (las funciones de app/*.js, simplificadas)
 function planilla() {
   const xs = [
     { id: "zo:1", u: ["zo:1"], s: [["zonaprop", "https://www.zonaprop.com.ar/propiedades/-1.html"]], a: "THAMES 1174", b: "Palermo",

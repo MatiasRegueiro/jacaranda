@@ -37,3 +37,33 @@ test("la última hora programada es la de Buenos Aires", () => {
   // 22:00 en Buenos Aires ya es el día siguiente en UTC
   assert.equal(new Date(ultimaHora("21:30", Date.UTC(2026, 11, 12, 1))).toISOString(), "2026-12-12T00:30:00.000Z");
 });
+
+test("las direcciones acortadas se arman como en cambios.py", async () => {
+  const { expandirDirecciones } = await import("../docs/js/datos.js");
+  const pref = ["https://a.com/x/", "https://img.com/"];
+  const items = [
+    { id: "1", s: [["zonaprop", "0/1.html", 5, "USD"], ["mercadolibre", null, 5, "USD"], ["argenprop", "https://b.com/2", 5, "USD"]], ph: ["1/9/7/", "12/1.jpg", "2.jpg"] },
+    { id: "2", ph: ["1/a.jpg"] },
+    { id: "3", ph: ["1/a.jpg", "0/b.jpg"] },
+  ];
+  expandirDirecciones(items, pref);
+  assert.deepEqual(items[0].s.map((s) => s[1]), ["https://a.com/x/1.html", null, "https://b.com/2"]);
+  assert.deepEqual(items[0].ph, ["https://img.com/9/7/", "12/1.jpg", "2.jpg"]); // el resto no se toca
+  assert.deepEqual(items[1].ph, ["https://img.com/a.jpg"]);
+  assert.deepEqual(items[2].ph, ["https://img.com/a.jpg", "https://a.com/x/b.jpg"]);
+  const viejo = [{ id: "4", s: [["zonaprop", "0/1.html"]] }];
+  assert.deepEqual(expandirDirecciones(viejo, undefined), viejo); // lista sin prefijos: igual
+});
+
+test("los cambios se aplican solo si son posteriores a la lista guardada", async () => {
+  const { aplicarCambios } = await import("../docs/js/datos.js");
+  const base = () => ({ items: [{ id: "a", p: 1 }, { id: "b", p: 1 }], entorno: { v: 1 } });
+  const cambios = { version: "x", n: 2, quita: [[3, "b"], [1, "z"]], pone: [[2, { id: "a", p: 2 }], [3, { id: "c", p: 1 }]], entorno: [2, { v: 2 }] };
+  const desde1 = aplicarCambios(base(), 1, cambios);
+  assert.deepEqual(desde1.items, [{ id: "a", p: 2 }, { id: "c", p: 1 }]);
+  assert.deepEqual(desde1.entorno, { v: 2 });
+  // la de la versión 2 ya tenía el precio nuevo y el entorno: no hay que tocarlos
+  const desde2 = aplicarCambios({ items: [{ id: "a", p: 2 }, { id: "b", p: 1 }], entorno: { v: 2 } }, 2, cambios);
+  assert.deepEqual(desde2.items, [{ id: "a", p: 2 }, { id: "c", p: 1 }]);
+  assert.equal(aplicarCambios(base(), 1, { ...cambios, n: 3 }), null);
+});

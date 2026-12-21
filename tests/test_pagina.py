@@ -229,6 +229,14 @@ class PublicarTest(unittest.TestCase):
             meta = json.loads((out / "meta.json").read_text())
             cuenta = meta["zonaprop"]["cuentas"]["Ana"]
             self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
+            # la primera vez no hay cambios; después, contra la anterior
+            self.assertFalse((out / "lista-cambios.json.gz").exists())
+            huellas = json.loads(gzip.decompress((out / "lista-huellas.json.gz").read_bytes()))
+            self.assertEqual(huellas["ver"], 1)
+            otra = publicar.publish(carpeta / "pub2", lambda *_: None, huellas, "a" * 40)
+            hubo = json.loads(gzip.decompress((otra / "lista-cambios.json.gz").read_bytes()))
+            self.assertEqual((hubo["ver"], hubo["n"], hubo["bases"]), (2, 2, {"a" * 40: 1}))
+            self.assertEqual((hubo["pone"], hubo["quita"]), ([], []))  # no cambió nada
             # solo meta.json: lo mismo, sin lo demás
             solo = publicar.publish_meta(carpeta / "meta")
             self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])

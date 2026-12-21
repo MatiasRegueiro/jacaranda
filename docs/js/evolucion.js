@@ -1,7 +1,7 @@
 'use strict';
 // Precio del m² en el tiempo: series trimestrales del Instituto de Estadística y Censos de la Ciudad
 // (IDECBA) y una foto diaria de los avisos que junta Jacarandá.
-// Usa las utilidades y el estado de app.js ($, esc, fmt, api, store, S…), que se cargan después pero antes de usarse.
+// Usa las utilidades y el estado de app/*.js ($, esc, fmt, api, store, S…), que se cargan después pero antes de usarse.
 
 const EV = { data: null, loading: null, seg: '2u', years: 10, sel: null, all: false, cand: [], at: -1 };
 const EV_MAX = 4;  // barrios a la vez, además de toda la Ciudad (cada uno conserva su color)
