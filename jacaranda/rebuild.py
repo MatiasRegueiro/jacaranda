@@ -11,15 +11,16 @@ partidos.
 
 import json
 import math
+import re
 from collections import defaultdict
 
 from . import db as dbm
 from . import geo
 from .common import now_iso
 from .dedup import attach, cluster
-from .normalize import DOLAR_DEFAULT, normalize
+from .normalize import DOLAR_DEFAULT, fold, normalize
 
-NORM_VERSION = 27  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 28  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
@@ -50,6 +51,11 @@ BORDE_M = 300  # metros: un punto apenas afuera del barrio que dice el aviso se 
 # metros: un punto en otro barrio pero a esta distancia del que dice el
 # aviso está bien (los portales usan límites distintos)
 CERCA_M = 500
+# metros: una dirección encontrada a esta distancia del barrio que dice
+# el aviso es la suya: los avisos estiran el barrio (French 2800,
+# "Palermo", está en Recoleta). Más lejos puede ser otra calle con el
+# mismo nombre
+ESTIRADO_M = 1500
 
 
 def far(a, b):
@@ -177,10 +183,25 @@ def drop_wildcards(recs):
     return out
 
 
+def _names(n, barrio):
+    """Dice si el título o la descripción nombran ese barrio.
+
+    No cuenta como nombre de una calle ("a metros de Av. Belgrano").
+    """
+    text = fold(f"{n.get('title') or ''} {n.get('description') or ''}")
+    street = r"(?:av|avda|avenida|calle|gral|general|manuel)\.? $"
+    return any(
+        not re.search(street, text[max(0, m.start() - 10) : m.start()])
+        for m in re.finditer(rf"\b{re.escape(fold(barrio))}\b", text)
+    )
+
+
 def locate_by_address(n, idx, cache):
     """Ubica por la dirección un aviso sin punto. True si lo ubicó.
 
-    Solo si cae en el barrio del aviso o cerca. Sin barrio pero con una
+    Solo si cae en el barrio del aviso o cerca, o si el texto nombra el
+    barrio donde cae: Cittadini 2398, cargado en "Abasto", dice en la
+    descripción que está en Villa del Parque. Sin barrio pero con una
     zona que no se reconoce ("Barrio San Pedro"), no: podría ser de otro
     partido y la dirección se buscaría en la Ciudad.
     """
@@ -192,7 +213,11 @@ def locate_by_address(n, idx, cache):
         return False
     b, c = idx.locate(*hit)
     if not b or not (
-        not said or b == said or not idx.has(said) or idx.distance(said, *hit, CERCA_M) <= CERCA_M
+        not said
+        or b == said
+        or not idx.has(said)
+        or idx.distance(said, *hit, ESTIRADO_M) <= ESTIRADO_M
+        or _names(n, b)
     ):
         return False
     n["lat"], n["lng"], n["coord_aprox"] = hit[0], hit[1], True

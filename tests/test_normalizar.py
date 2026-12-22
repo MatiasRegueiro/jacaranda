@@ -213,6 +213,9 @@ class PreciosTest(unittest.TestCase):
         n = leer(sup_total=40, sup_cubierta=50)
         self.assertEqual((n["sup_total"], n["sup_cubierta"], n["usd_m2"]), (50, 40, 2250))
         self.assertIsNone(leer(sup_total=3)["sup_total"])
+        # 10 m² justos es un dato de relleno, no la superficie cubierta
+        n = leer(sup_total=10, sup_cubierta=36)
+        self.assertEqual((n["sup_total"], n["sup_cubierta"]), (None, 36))
 
 
 class PortalesTest(unittest.TestCase):

@@ -75,18 +75,18 @@ const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'lumi
 const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
 
 function specsHTML(x) {
-  const s = [];
+  const s = [];  // [ícono, html, qué es, si el texto solo no lo dice]
   // un monoambiente con dormitorio es un monoambiente dividido
-  if (x.am != null) s.push(x.am === 1 ? `<b>Monoambiente</b>${x.do > 0 ? ' dividido' : ''}` : `<b>${x.am}</b> amb.`);
-  if (x.do > 0 && x.am !== 1) s.push(`<b>${x.do}</b> dorm.`);
-  if (x.ba != null) s.push(`<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`);
-  if (x.sc || x.st) s.push(`<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`);
-  if (enObra(x)) s.push(`<b>${esc(x.eo)}</b>`);
-  else if (x.an != null) s.push(x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`);
-  if (x.co >= 1 || x.f.cochera === 1) s.push(`<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`);
-  if (x.di) s.push(esc(x.di));
-  if (x.or) s.push(`Orient. ${esc(ORIENT[x.or] || x.or)}`);
-  return s.map(t => `<span>${t}</span>`).join('');
+  if (x.am != null) s.push(['ambientes', x.am === 1 ? `<b>Monoambiente</b>${x.do > 0 ? ' dividido' : ''}` : `<b>${x.am}</b> amb.`]);
+  if (x.do > 0 && x.am !== 1) s.push(['dormitorios', `<b>${x.do}</b> dorm.`]);
+  if (x.ba != null) s.push(['banos', `<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`]);
+  if (x.sc || x.st) s.push([x.sc ? 'cubierta' : 'total', `<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`]);
+  if (enObra(x)) s.push(['obra', `<b>${esc(x.eo)}</b>`]);
+  else if (x.an != null) s.push(['antiguedad', x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`]);
+  if (x.co >= 1 || x.f.cochera === 1) s.push(['cochera', `<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`]);
+  if (x.di) s.push(['disposicion', esc(x.di)]);
+  if (x.or) s.push(['orientacion', esc(ORIENT[x.or] || x.or), 'Orientación']);
+  return s.map(([k, t, que]) => `<span${que ? ` title="${que}"` : ''}>${icono(k)}${que ? `<span class="sr">${que}: </span>` : ''}${t}</span>`).join('');
 }
 
 function card(x) {

@@ -326,7 +326,18 @@ def _item(cid, uids, recs, hist, base, gone):
 
     La página completa las claves al recibirlas.
     """
-    m = {k: next((n.get(k) for _, n in recs if n.get(k) not in (None, "")), None) for k in SCALARS}
+
+    def pick(k, among):
+        return next((n[k] for n in among if n.get(k) not in (None, "")), None)
+
+    m = {k: pick(k, [n for _, n in recs]) for k in SCALARS}
+    # si no coinciden en los ambientes, los que dicen más portales (o el
+    # mayor: Argenprop pone 1 cuando no se cargaron)
+    votes = Counter(n["ambientes"] for _, n in recs if n.get("ambientes"))
+    if len(votes) > 1:
+        m["ambientes"] = max(votes, key=lambda k: (votes[k], k))
+        agree = [n for _, n in recs if n.get("ambientes") == m["ambientes"]]
+        m["dormitorios"], m["subtipo"] = pick("dormitorios", agree), pick("subtipo", agree)
     # Un edificio en obra no tiene años: si un aviso dice que está en
     # construcción, o la descripción da una entrega, manda eso sobre el
     # "1 año" de otro portal

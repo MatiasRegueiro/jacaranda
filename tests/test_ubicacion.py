@@ -166,6 +166,26 @@ class DireccionTest(ConLimites):
         cache = {geo.addr_query(n["address"], "Palermo"): (-34.63, -58.47)}
         self.assertFalse(rb.locate_by_address(n, self.idx, cache))
         self.assertIsNone(n["lat"])
+        # nombrar una avenida que se llama como el barrio no alcanza
+        n["description"] = "A metros de Av. Flores y del subte"
+        self.assertFalse(rb.locate_by_address(n, self.idx, cache))
+
+    def test_barrio_mal_cargado(self):
+        """Lejos del barrio del aviso, pero el texto dice dónde está."""
+        n = aviso("Palermo", description="Ubicado en el barrio residencial de Flores.")
+        rb.place_point(n, self.idx)
+        cache = {geo.addr_query(n["address"], "Palermo"): (-34.63, -58.47)}
+        self.assertTrue(rb.locate_by_address(n, self.idx, cache))
+        self.assertEqual((n["barrio"], n["barrio_aviso"]), ("Flores", "Palermo"))
+
+    def test_barrio_estirado(self):
+        """A menos de 1.500 m del barrio que dice, es esa dirección."""
+        for lng, barrio in ((-58.41, "Recoleta"), (-58.402, None)):
+            n = aviso("Palermo")
+            rb.place_point(n, self.idx)
+            cache = {geo.addr_query(n["address"], "Palermo"): (-34.58, lng)}
+            self.assertEqual(rb.locate_by_address(n, self.idx, cache), bool(barrio), lng)
+            self.assertEqual(n["barrio"], barrio or "Palermo")
 
     def test_zona_sin_barrio(self):
         """Sin barrio y con una zona desconocida: no se busca."""
@@ -180,6 +200,13 @@ class DireccionTest(ConLimites):
             "Av. Santa Fe al 3000, Piso 2, Palermo": "Santa Fe 3000",
             "Thames y Honduras": "Thames y Honduras",
             "Gorriti 4000 UF 12": "Gorriti 4000",
+            "Cittadini 2398 3A": "Cittadini 2398",
+            # el número que es parte del nombre no es la altura
+            "11 de Septiembre de 1888 al 2800": "11 de Septiembre 2800",
+            "15 De Noviembre De 1889 1600, Piso 2°": "15 De Noviembre 1600",
+            "Humberto 1° 880": "Humberto 1º 880",
+            "Humberto 1 al 2300": "Humberto 1º 2300",
+            "3 de Febrero 2700": "3 de Febrero 2700",
             "Departamento en venta": None,
         }
         for addr, q in casos.items():

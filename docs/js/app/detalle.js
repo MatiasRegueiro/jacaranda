@@ -125,17 +125,18 @@ function galeriaHTML(fotos) {
 // Lo principal, de un vistazo: [el dato, qué es]
 function datosDe(x) {
   const varios = (n, uno, mas) => `${n} ${n === 1 ? uno : mas}`, d = [];
-  if (x.am === 1) d.push(['Monoambiente', x.do > 0 ? 'dividido' : '']);
-  else if (x.am) d.push([`${x.am} ambientes`, x.do ? varios(x.do, 'dormitorio', 'dormitorios') : '']);
-  if (x.sc) d.push([`${fmt(x.sc)} m²`, 'cubiertos']);
-  if (x.st && x.st !== x.sc) d.push([`${fmt(x.st)} m²`, 'en total']);
-  if (x.ba) d.push([varios(x.ba, 'baño', 'baños'), x.to ? varios(x.to, 'toilette', 'toilettes') : '']);
-  if (enObra(x)) d.push([x.eo, x.po ? `posesión: ${x.po}` : '']);
-  else if (x.an === 0) d.push(['A estrenar', '']);
-  else d.push(x.an == null ? ['Antigüedad', 'sin dato'] : [varios(x.an, 'año', 'años'), 'de antigüedad']);
-  if (x.co) d.push([varios(x.co, 'cochera', 'cocheras'), '']);
-  if (x.di || x.or) d.push([x.di || ORIENT[x.or], x.or ? (x.di ? `orientación ${ORIENT[x.or].toLowerCase()}` : 'orientación') : 'disposición']);
-  if (x.su && !['Estándar', 'Monoambiente'].includes(x.su)) d.push([x.su, 'tipo']);
+  if (x.am === 1) d.push(['ambientes', 'Monoambiente', x.do > 0 ? 'dividido' : '']);
+  else if (x.am) d.push(['ambientes', `${x.am} ambientes`, x.do ? varios(x.do, 'dormitorio', 'dormitorios') : '']);
+  if (x.sc) d.push(['cubierta', `${fmt(x.sc)} m²`, 'cubiertos']);
+  if (x.st && x.st !== x.sc) d.push(['total', `${fmt(x.st)} m²`, 'en total']);
+  if (x.ba) d.push(['banos', varios(x.ba, 'baño', 'baños'), x.to ? varios(x.to, 'toilette', 'toilettes') : '']);
+  if (enObra(x)) d.push(['obra', x.eo, x.po ? `posesión: ${x.po}` : '']);
+  else if (x.an === 0) d.push(['antiguedad', 'A estrenar', '']);
+  else d.push(['antiguedad', ...(x.an == null ? ['Antigüedad', 'sin dato'] : [varios(x.an, 'año', 'años'), 'de antigüedad'])]);
+  if (x.co) d.push(['cochera', varios(x.co, 'cochera', 'cocheras'), '']);
+  if (x.di) d.push(['disposicion', x.di, 'disposición']);
+  if (x.or) d.push(['orientacion', ORIENT[x.or], 'orientación']);
+  if (x.su && !['Estándar', 'Monoambiente'].includes(x.su)) d.push(['tipo', x.su, 'tipo']);
   return d;
 }
 
@@ -161,7 +162,7 @@ function tieneHTML(x, det) {
     return [carga.length && `lo dice ${listY(carga)}`, menciona.length && `está en la descripción de ${listY(menciona)}`, niega.length && `${listY(niega)} dice que no`,
       callan.length && `${listY(callan)} no lo ${callan.length > 1 ? 'mencionan' : 'menciona'}`].filter(Boolean).join('; ');
   };
-  return `${con.length ? `<div class="d-chips">${con.map(f => `<span>${esc(f.label)}${x.f[f.key] === 3 ? ' (dudoso)' : ''}</span>`).join('')}</div>` : ''}
+  return `${con.length ? `<ul class="d-tiene">${con.map(f => `<li>${icono(f.key)}${esc(f.label)}${x.f[f.key] === 3 ? ' (dudoso)' : ''}</li>`).join('')}</ul>` : ''}
     ${sin.length ? `<p class="d-texto">El aviso dice que no tiene: ${esc(listY(sin.map(f => lower1(f.label))))}.</p>` : ''}
     ${det.length ? `<details class="more-b"><summary>Qué dice cada portal</summary><ul class="d-dice">${[...con, ...sin].map(f => `<li><b>${esc(f.label)}:</b> ${esc(quien(f))}.</li>`).join('')}</ul></details>` : ''}`;
 }
@@ -295,7 +296,7 @@ function detailHTML(x, det) {
     <div class="d-cuerpo">
       <div class="d-main">
         <header class="d-cab"><h2>${esc([tidy(x.a), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}</header>
-        <ul class="d-datos">${datosDe(x).map(([dato, que]) => `<li><b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
+        <ul class="d-datos">${datosDe(x).map(([k, dato, que]) => `<li>${icono(k)}<b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
         ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
         ${seccion('Qué tiene', tieneHTML(x, det))}
         ${seccion('Descripción', descripcionHTML(det))}

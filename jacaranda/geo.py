@@ -406,6 +406,11 @@ def street_and_number(addr):
     if not addr:
         return None
     part = re.split(r"[,(]", str(addr))[0]
+    # el número del nombre de la calle no es la altura: "11 de
+    # Septiembre de 1888 2800", "Humberto 1° 2300" (la Ciudad lo busca
+    # con º)
+    part = re.sub(r"\s+de 18\d\d(?=\s+(al\s+)?\d)", "", part, flags=re.IGNORECASE)
+    part = re.sub(r"\b(humberto 1)°?(?=\s+(al\s+)?\d)", r"\1º", part, flags=re.IGNORECASE)
     part = re.sub(
         r"\b(piso|dto|depto|departamento|uf|unidad|pb)\b.*$", "", part, flags=re.IGNORECASE
     )

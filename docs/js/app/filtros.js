@@ -188,9 +188,9 @@ function computeCounts() {
 // ----------------------------------------------------------------------------
 // Panel de filtros
 // ----------------------------------------------------------------------------
-function chip(key, label, count, title) {
+function chip(key, label, count, title, dibujo = '') {
   const s = S.state.tri[key] || 0;
-  return `<button class="chip s${s}${count === 0 ? ' zero' : ''}" data-tri="${esc(key)}" aria-pressed="${s !== 0}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
+  return `<button class="chip s${s}${count === 0 ? ' zero' : ''}" data-tri="${esc(key)}" aria-pressed="${s !== 0}"${title ? ` title="${esc(title)}"` : ''}>${dibujo}${esc(label)}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
 }
 
 function dimChips(dim, values) {
@@ -311,7 +311,7 @@ function featLists() {
   const abc = list => list.slice().sort((a, b) => abcName(a.label, b.label));
   return { top: abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean)), rest: abc(S.meta.features.filter(f => !TOP_FEATS.includes(f.key))) };
 }
-const featChips = list => chipRow(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0)));
+const featChips = list => chipRow(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0, '', icono(f.key))));
 
 // Las secciones del panel, en orden. El asistente pregunta por las mismas, en el mismo orden.
 const FILTER_GROUPS = [['precio', 'Precio y gastos'], ['barrios', 'Ubicación'], ['tamano', 'Tamaño'], ['antig', 'Antigüedad'],

@@ -1022,6 +1022,13 @@ class NavegadorTest(unittest.TestCase):
         x = ev(pg, "S.items.find(x => x.ph?.length > 2 && x.t).id")
         ev(pg, f"openDetail({json.dumps(x)})")
         pg.wait_for_selector(".d-precio")
+        # un ícono en cada dato y en cada característica
+        dibujos = pg.eval_on_selector_all(
+            ".d-datos li, .d-tiene li",
+            "l => l.map(e => e.querySelector('path').getAttribute('d'))",
+        )
+        self.assertGreater(len(dibujos), 6)
+        self.assertNotIn("undefined", dibujos)
         de = [".d-precio", ".d-cab", ".d-datos", ".d-seg", ".d-sec", ".d-pie"]
         alto = [pg.locator(c).first.bounding_box()["y"] for c in de[:-1]]
         self.assertEqual(alto, sorted(alto))

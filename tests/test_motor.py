@@ -7,7 +7,7 @@ import unittest
 from datetime import datetime
 
 from jacaranda import db as dbm
-from jacaranda import dedup, perfiles, programa, publicar
+from jacaranda import dedup, lista, perfiles, programa, publicar
 from jacaranda.lista import short_address
 from jacaranda.normalize import (
     anticipo_plan,
@@ -458,6 +458,45 @@ class DuplicadosTest(unittest.TestCase):
         recs[3]["publisher"] = recs[1]["publisher"] = "Tovado"
         recs[3]["sup_cubierta"] = 33
         self.assertGreater(len(set(dedup.cluster(recs).values())), 1)
+
+    def test_el_mismo_texto(self):
+        """El mismo aviso con un dato mal cargado en un portal."""
+        texto = "Departamento de cuatro ambientes al frente, reciclado, a dos cuadras del subte. "
+        base = {"price_usd": 98000, "address": "San Luis 3100", "description": texto * 2}
+        base.update(sup_cubierta=67, sup_total=67)
+        ar = dict(base, uid="ar:1", source="argenprop", ambientes=1)
+        zo = dict(base, uid="zo:2", source="zonaprop", ambientes=4)
+        me = dict(base, uid="me:3", source="mercadolibre", ambientes=4)
+        self.assertEqual(len(set(dedup.cluster([ar, zo, me]).values())), 1)
+        # sin texto en uno, alcanza con la misma inmobiliaria
+        me["description"], me["publisher"], ar["publisher"] = "", "KINASH PROPIEDADES", "Kinash"
+        self.assertEqual(len(set(dedup.cluster([ar, me]).values())), 1)
+        me["publisher"] = "Otra Inmobiliaria del Barrio"
+        self.assertEqual(len(set(dedup.cluster([ar, me]).values())), 2)
+        # otro texto, otra superficie u otro piso: son dos
+        for cambio in (
+            {"description": "Monoambiente a estrenar en el corazón de Balvanera. " * 3},
+            {"sup_cubierta": 40, "sup_total": 44},
+            {"address": "San Luis 3100 piso 2"},
+        ):
+            a, b = dict(ar, address="San Luis 3100 piso 5"), dict(zo, **cambio)
+            self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2, cambio)
+
+    def test_ambientes_de_la_mayoria(self):
+        """Si no coinciden, manda lo que dicen más portales."""
+        fila = {"url": "https://x.com/a", "first_seen": "2026-12-01T10:00:00", "first_run": 1}
+
+        def ambientes(*datos):
+            recs = [
+                (dict(fila, uid=f"{s}:1", source=s), {"ambientes": a, "dormitorios": d})
+                for s, a, d in datos
+            ]
+            it = lista._item("x", ["x"], recs, {}, {}, set())
+            return it.get("am"), it.get("do")
+
+        ar, zo = ("argenprop", 1, 0), ("zonaprop", 4, 3)
+        self.assertEqual(ambientes(ar, zo), (4, 3))
+        self.assertEqual(ambientes(zo, ar, ("cabaprop", 1, None)), (1, 0))
 
     def test_lejos_en_otro_barrio(self):
         """Dos portales con el punto en barrios lejanos: dos deptos."""

@@ -3,7 +3,9 @@
 Para cada par de avisos cercanos (en el mapa o en la misma cuadra) hay
 tres preguntas:
 
-1. ¿Pueden ser el mismo? (contradict). No, si:
+1. ¿Pueden ser el mismo? (contradict). El mismo aviso en dos portales
+   (same_ad: el mismo texto, lugar, precio y superficie), sí, salvo que
+   la dirección diga otra unidad. Los demás, no, si:
    - el precio difiere más de 6 %;
    - no coinciden los ambientes, la superficie difiere más de 12 % (y
      de 3 m²), o la dirección dice otra unidad (otra UF, otro piso,
@@ -236,6 +238,41 @@ def _orient_gap(x, y):
 # -- 1. ¿pueden ser el mismo? ------------------------------------------
 
 
+def text_key(description):
+    """El principio de la descripción, sin signos ni espacios.
+
+    Cada portal cambia los renglones y las tildes. None si es corta:
+    "Muy luminoso" lo dice cualquiera.
+    """
+    text = fold((description or "")[:600]).replace("²", "2")
+    key = re.sub(r"[^a-z0-9]+", "", text)[:300]
+    return key if len(key) >= 80 else None
+
+
+def same_ad(a, b):
+    """Si es el mismo aviso, cargado en dos portales.
+
+    El mismo texto, a menos de 150 m o en la misma cuadra, al mismo
+    precio y con alguna superficie igual. Lo que no coincide es un dato
+    mal cargado en uno: San Luis 3100, de 67 m², tiene 4 ambientes en
+    dos portales y 1 en Argenprop (el que queda si no se cargan). Si a
+    uno le falta el texto, vale la misma inmobiliaria y ese 1.
+    """
+    if a["source"] == b["source"] or not _close(a.get("price_usd"), b.get("price_usd"), 0.01):
+        return False
+    if a["_tk"] and b["_tk"]:
+        if a["_tk"] != b["_tk"]:
+            return False
+    elif not same_publisher(a, b) or 1 not in (a.get("ambientes"), b.get("ambientes")):
+        return False
+    if not same_block(a["_ak"], b["_ak"]):
+        d = dist_m(a, b)
+        if d is None or d > 150:
+            return False
+    sizes = [(a.get(k), b.get(k)) for k in ("sup_cubierta", "sup_total")]
+    return any(_close(x, y, 0.02, 1) for x, y in sizes)
+
+
 def _yes(value):
     return {True: "sí", False: "no"}.get(value, "sin datos")
 
@@ -353,6 +390,8 @@ def contradiction(a, b):
     pa, pb = a.get("price_usd"), b.get("price_usd")
     if not pa or not pb or not _close(pa, pb, 0.06):
         return "el precio difiere más de 6 %"
+    if same_ad(a, b):
+        return "otra unidad (UF, piso o depto)" if _other_unit(a, b) else ""
     aa, ab = a.get("ambientes"), b.get("ambientes")
     if aa is not None and ab is not None and aa != ab:
         return "otros ambientes"
@@ -419,6 +458,8 @@ def match_score(a, b):
         and _close(a["expensas_ars"], b["expensas_ars"], 0.1)
     ):
         score += 1
+    if a.get("ambientes") and b.get("ambientes") and a["ambientes"] != b["ambientes"]:
+        score -= 3  # el mismo aviso (same_ad), pero antes va uno que coincida en todo
     return score
 
 
@@ -529,12 +570,14 @@ def _prepare(records):
     for r in records:
         r["_ak"] = addr_key(r.get("address"))
         r["_uk"] = unit_key(r.get("address"))
+        r["_tk"] = text_key(r.get("description"))
 
 
 def _cleanup(records):
     for r in records:
         r.pop("_ak", None)
         r.pop("_uk", None)
+        r.pop("_tk", None)
 
 
 def cluster(records):
@@ -673,6 +716,7 @@ def explain(a, b):
             f"{k}: {a.get(k)} y {b.get(k)}"
             for k in ("ambientes", "dormitorios", "sup_cubierta", "sup_total")
         ),
+        f"el mismo texto: {_yes(bool(a['_tk']) and a['_tk'] == b['_tk'])}",
         f"diferencias: {diffs or 'ninguna'}",
     ]
     if why := contradiction(a, b):

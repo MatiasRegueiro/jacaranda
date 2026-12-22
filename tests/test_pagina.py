@@ -20,7 +20,7 @@ from unittest import mock
 from jacaranda import common, geo, lista, publicar, zonaprop
 from jacaranda import db as dbm
 from jacaranda.__main__ import main
-from jacaranda.normalize import normalize
+from jacaranda.normalize import FEATURES, normalize
 from jacaranda.rebuild import NORM_VERSION, rebuild
 
 AVISOS = json.loads((Path(__file__).parent / "datos" / "avisos.json").read_text("utf-8"))
@@ -247,6 +247,19 @@ class PublicarTest(unittest.TestCase):
             self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])
             meta2 = json.loads((solo / "meta.json").read_text())
             self.assertEqual(meta2["zonaprop"], meta["zonaprop"])
+
+
+class IconosTest(unittest.TestCase):
+    """Los íconos de las características (docs/js/app/iconos.js)."""
+
+    def test_uno_para_cada_una(self):
+        """Cada característica tiene el suyo, y ninguno sobra."""
+        js = (Path(__file__).parent.parent / "docs/js/app/iconos.js").read_text("utf-8")
+        dibujos = dict(re.findall(r"^  (\w+): '(M[^']+)',", js, flags=re.MULTILINE))
+        datos = {"ambientes", "dormitorios", "banos", "cubierta", "total", "antiguedad"}
+        datos |= {"obra", "disposicion", "orientacion", "tipo"}
+        self.assertEqual(set(dibujos), datos | {k for k, *_ in FEATURES})
+        self.assertEqual(len(set(dibujos.values())), len(dibujos))
 
 
 class GuiasTest(unittest.TestCase):

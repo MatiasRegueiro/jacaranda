@@ -137,6 +137,7 @@ textarea { width: 100%; resize: vertical; min-height: 64px; }
   transition: background .12s, border-color .12s, color .12s;
 }
 button.chip:hover { border-color: var(--ink-3); }
+.chip .ico { width: 15px; height: 15px; opacity: .75; }
 .chip .n { color: var(--ink-3); font-size: 13px; font-variant-numeric: tabular-nums; }
 .chip.zero { opacity: .55; }
 .chip.demo { padding: 1px 8px; font-size: 13px; }
@@ -480,6 +481,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .place .nomap { font-weight: 400; color: var(--ladrillo); font-size: 13px; margin-left: 6px; }
 .dist { font-style: normal; font-weight: 600; color: var(--jaca-ink); font-size: 13px; margin-left: 6px; }
 .specs { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.specs > span { white-space: nowrap; }
+.specs .ico { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2.5px; color: var(--ink-3); }
 .specs b { font-weight: 600; }
 .title { color: var(--ink-2); font-size: 13px; text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .match { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -607,9 +610,11 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .d-cab h2 { font: 400 30px/1.2 var(--serif); margin: 0 0 6px; }
 .d-cab p { margin: 0; font-size: 16px; color: var(--ink-2); }
 .d-cab .hint { margin-top: 4px; font-size: 14px; }
-.d-datos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 16px 36px; }
-.d-datos li { display: grid; gap: 1px; align-content: start; }
+.d-datos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; }
+.d-datos li { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; align-content: center; }
+.d-datos .ico { grid-row: span 2; align-self: center; width: 28px; height: 28px; stroke-width: 1.5; color: var(--jaca-ink); }
 .d-datos b { font-size: 17px; font-weight: 600; }
+.d-datos b:last-child { grid-row: span 2; align-self: center; }
 .d-datos span { font-size: 14px; color: var(--ink-2); }
 .d-alerta { padding: 12px 16px; border-radius: 10px; background: var(--taxi-soft); color: var(--taxi-text); }
 .d-alerta ul { margin: 4px 0 0; padding-left: 20px; }
@@ -621,8 +626,9 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .d-sec .hint { margin: 0; }
 .d-sec .more-b > summary { font-size: 15px; }
 .d-texto { margin: 0; }
-.d-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.d-chips span { padding: 5px 12px; border-radius: 99px; background: var(--soft); }
+.d-tiene { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px 20px; }
+.d-tiene li { display: flex; align-items: center; gap: 10px; }
+.d-tiene .ico { width: 22px; height: 22px; stroke-width: 1.6; color: var(--ink-2); }
 .d-dice { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: var(--ink-2); }
 .d-dice b { color: var(--ink); font-weight: 600; }
 .d-desc { white-space: pre-wrap; line-height: 1.6; color: var(--ink-2); }
@@ -691,7 +697,7 @@ a.d-aviso { display: flex; align-items: center; justify-content: center; gap: 8p
   .d-main, .d-lat { display: contents; }
   .d-precio { order: -5; } .d-cab { order: -4; } .d-datos { order: -3; } .d-alerta { order: -2; } .d-seg { order: -1; }
   .d-cab h2 { font-size: 24px; }
-  .d-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 14px 12px; }
+  .d-tiene { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
   .d-avisos .primary, .d-botones .fav { display: none; }  /* están abajo */
   .d-map { height: 260px; }
   .d-pie { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 10px; margin: 24px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }

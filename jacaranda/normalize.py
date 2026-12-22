@@ -1540,7 +1540,9 @@ def _set_sizes(r, title_f, desc_f):
         r[k] = intval(r.get(k))
     for k in ("sup_total", "sup_cubierta"):
         v = num(r.get(k))
-        r[k] = v if v and 8 <= v <= 2000 else None
+        # (10 m² justos es relleno: Century 21 lo manda como total a
+        # Mercado Libre, con la superficie cubierta bien)
+        r[k] = v if v and 8 <= v <= 2000 and v != 10 else None
     if r.get("sup_total") and r.get("sup_cubierta") and r["sup_cubierta"] > r["sup_total"] * 1.02:
         r["sup_total"], r["sup_cubierta"] = r["sup_cubierta"], r["sup_total"]
     if r.get("ambientes") is not None and not (1 <= r["ambientes"] <= 15):
