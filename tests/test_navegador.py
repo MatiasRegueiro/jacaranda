@@ -1205,8 +1205,21 @@ class NavegadorTest(unittest.TestCase):
         self.assertIn(str(self.n), pg.inner_text("#verLista"))
         pg.click("#verLista")
         self.assertFalse(pg.is_visible("#filters"))
-        # nada más ancho que la pantalla
+        # nada más ancho que la pantalla; en el mapa tampoco, con el
+        # aviso de una capa que se ve de cerca y muchos sin ubicar
         self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)
+        pg.locator("[data-view=map]:visible").click()
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        cuenta = "<span>1.551 en el mapa</span> · <span>222 sin ubicar</span>"
+        ev(pg, f"$('#mapCount').innerHTML = '{cuenta}'")
+        ev(pg, "S.capas.alternar('compras')")
+        pg.wait_for_selector("#mapLejos button")
+        ancho = (
+            "Math.max(...[...$('.map-top').children].map(e => e.getBoundingClientRect().right))"
+        )
+        self.assertLessEqual(ev(pg, ancho), 390)
+        self.assertEqual(ev(pg, "innerWidth"), 390)
+        pg.locator("[data-view=list]:visible").click()
         pg.locator(".card:not(.sk) .title").first.click()
         pg.wait_for_selector(".d-precio")
         for ruta in (

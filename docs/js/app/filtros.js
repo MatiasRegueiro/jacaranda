@@ -741,7 +741,7 @@ function refresh(keepScroll = false) {
   $('#quick').hidden = !!(S.favView || S.simView);
   panelDeFiltros();
   const onMap = out.reduce((n, x) => n + (hasSpot(x) ? 1 : 0), 0), off = out.length - onMap;
-  $('#mapCount').textContent = `${fmt(onMap)} en el mapa${off ? ` · ${fmt(off)} sin ubicar` : ''}`;
+  $('#mapCount').innerHTML = [`${fmt(onMap)} en el mapa`, off && `${fmt(off)} sin ubicar`].filter(Boolean).map(t => `<span>${t}</span>`).join(' · ');
   $('#mapCount').title = off ? `${fmt(off)} no traen ubicación o la que traen está mal (cae en el río o en otra ciudad); se ubican por la dirección cuando se puede` : '';
   renderActive();
   renderQuick();
