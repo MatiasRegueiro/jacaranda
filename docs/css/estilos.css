@@ -456,7 +456,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .pnote.warn { color: var(--ladrillo); font-weight: 600; }
 /* Entorno: inundación, ruido, boliches */
 .envs { display: flex; flex-wrap: wrap; gap: 4px; }
-.env { font-size: 13px; font-weight: 600; padding: 1px 7px; border-radius: 5px; border: 1px solid; cursor: help; white-space: nowrap; }
+.env { font-size: 13px; font-weight: 600; padding: 1px 7px; border-radius: 5px; border: 1px solid; cursor: help; }
 .env.flood { color: var(--water-ink); background: var(--water-bg); border-color: var(--water-line); }
 .env.loud { color: var(--warn-ink); background: var(--warn-bg); border-color: var(--warn-line); }
 .env.quiet { color: var(--tipa); background: var(--tipa-soft); border-color: transparent; }
@@ -481,8 +481,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .place .nomap { font-weight: 400; color: var(--ladrillo); font-size: 13px; margin-left: 6px; }
 .dist { font-style: normal; font-weight: 600; color: var(--jaca-ink); font-size: 13px; margin-left: 6px; }
 .specs { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
-.specs > span { white-space: nowrap; }
-.specs .ico { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2.5px; color: var(--ink-3); }
+.specs > span { position: relative; padding-left: 20px; }
+.specs .ico { position: absolute; left: 0; top: 2px; width: 15px; height: 15px; color: var(--ink-3); }
 .specs b { font-weight: 600; }
 .title { color: var(--ink-2); font-size: 13px; text-decoration: none; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 .match { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
