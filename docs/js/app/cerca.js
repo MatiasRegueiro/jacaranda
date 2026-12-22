@@ -91,6 +91,11 @@ const renglon = (texto, d, lugar) => {
   const dentro = `<span>${texto}</span>${d == null ? '' : `<b>${fmtDist(d)}</b>`}`;
   return `<li>${lugar ? `<button type="button" data-lugar="${lugar[0]},${lugar[1]}">${dentro}</button>` : `<div>${dentro}</div>`}</li>`;
 };
+// "Farmacia" + "Farmacity" → el rubro y el nombre; "Farmacia" + "Farmacia Charité" → solo el nombre
+const conRubro = (rubro, nombre, extra = '') => {
+  const n = String(nombre || ''), repite = fold(n).startsWith(fold(rubro));
+  return repite ? `${esc(n)}${extra && ` <small>${extra}</small>`}` : `${rubro}${n || extra ? ` <small>${[esc(n), extra].filter(Boolean).join(' ')}</small>` : ''}`;
+};
 const grupoCerca = (capa, renglones) => `<section><h4>${icono(CAPAS[capa].icono)}${CAPAS[capa].nombre}</h4><ul>${renglones.join('')}</ul></section>`;
 
 function transporteCerca(x, lineas, paradas) {
@@ -107,7 +112,7 @@ function transporteCerca(x, lineas, paradas) {
 function escuelasCerca(x) {
   const out = Object.keys(NIVEL).filter(k => x.es?.[k]).map(k => {
     const [i, d] = x.es[k], e = S.ent?.escuelas?.[i];
-    return e && renglon(`${NIVEL[k]} <small>${esc(e[0])} (${e[2] === 'E' ? 'pública' : 'privada'})</small>`, d, [e[4], e[3]]);
+    return e && renglon(conRubro(NIVEL[k], e[0], `(${e[2] === 'E' ? 'pública' : 'privada'})`), d, [e[4], e[3]]);
   }).filter(Boolean);
   return out.length || !S.ent?.escuelas?.length ? out : [renglon('Ninguna a menos de 1 km')];
 }
@@ -126,7 +131,7 @@ async function llenarCerca(x) {
   if (!caja || S.selected !== x.id) return;
   const de = capa => CERCA_RUBROS.filter(r => r[0] === capa).flatMap(([, titulo, subs, n]) => {
     const hay = (pois || []).filter(p => subs.includes(p.sub));
-    return hay.slice(0, n).map(p => renglon(p.nombre ? `${titulo} <small>${esc(p.nombre)}</small>` : titulo, p.d, [p.lo, p.la]));
+    return hay.slice(0, n).map(p => renglon(conRubro(titulo, p.nombre), p.d, [p.lo, p.la]));
   });
   const grupos = [
     ['transporte', transporteCerca(x, lineas, (pois || []).filter(p => p.sub === 'bus_stop'))], ['escuelas', escuelasCerca(x)], ['verde', verdeCerca(x)],

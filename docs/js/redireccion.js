@@ -8,6 +8,7 @@ const DESTINOS = [
   [/^\/(gastos|gastos-de-compra|compra|escritura)\/?$/i, '/gastos/compra/'],
   [/^\/(gastos-de-venta|venta|vender)\/?$/i, '/gastos/venta/'],
   [/^\/(precio|m2|precio-m2|precios-m2|precio-del-m2)\/?$/i, '/precios/'],
+  [/^\/(donde|alcanza|presupuesto|cuanto-me-alcanza)\/?$/i, '/donde-me-alcanza/'],
   [/^\/(guias|guia|glosario)\/?$/i, '/ayuda/'],
   [/^\/(favorito|favs)\/?$/i, '/favoritos/'],
   [/^\/(ajuste|configuracion|cuenta)\/?$/i, '/ajustes/'],

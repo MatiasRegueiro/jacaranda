@@ -36,7 +36,7 @@ async function capaDeGrilla(kind, opacidad) {
   if (!url) throw sinDatos();
   return {
     fuentes: { [`e-${kind}`]: { type: 'image', url, coordinates: [[g.lon0, g.lat1], [g.lon1, g.lat1], [g.lon1, g.lat0], [g.lon0, g.lat0]] } },
-    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': opacidad, 'raster-resampling': 'nearest' } }],
+    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': opacidad } }],
   };
 }
 
@@ -136,7 +136,8 @@ const CAPAS = {
     },
     async leyenda(variante) {
       const cols = (await envData()).ruido_colores?.[variante] || {};
-      return [...Object.entries(cols).map(([lv, c]) => ['zona', `rgb(${c.join(',')})`, noiseBand(Number(lv))]), ['punto', '#c2185b', 'Boliche']];
+      const bandas = new Map(Object.entries(cols).map(([lv, c]) => [noiseBand(Number(lv)), `rgb(${c.join(',')})`]));  // (de 80 para arriba, una sola)
+      return [...[...bandas].map(([txt, c]) => ['zona', c, txt]), ['punto', '#c2185b', 'Boliche']];
     },
   },
   seguridad: {

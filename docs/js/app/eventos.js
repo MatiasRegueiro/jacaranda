@@ -166,11 +166,22 @@ function wireUI() {
     if (all && gone.length > 1) toast(`Se quitaron ${gone.length} filtros`, 3000);
   });
 
+  // La caja de buscar: lo que se reconoce se ofrece como filtros (frases.js); lo demás se busca en los avisos
   $('#q').addEventListener('input', debounce(async e => {
-    S.state.q = e.target.value.trim();
-    await runSearch(S.state.q);
+    const texto = e.target.value.trim(), q = tambienTexto(mostrarFrase(texto), texto) ? texto : '';
+    if (q === S.state.q) return;
+    S.state.q = q;
+    await runSearch(q);
     changed();
   }, 350));
+  $('#q').addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !$('#frase').hidden) { e.stopPropagation(); $('#frase').hidden = true; return; }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (esFrase(mostrarFrase(e.target.value.trim()))) usarFrase();
+  });
+  $('#frase').addEventListener('click', e => { if (e.target.closest('#fraseUsar')) usarFrase(); });
+  document.addEventListener('click', e => { if (!e.target.closest('.search')) $('#frase').hidden = true; });
 
   $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
   $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; syncSort(); changed(); });

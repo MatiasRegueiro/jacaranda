@@ -1,6 +1,6 @@
 'use strict';
-// La tabla de /precios/: el informe de mercado (datos/precios-m2.json) y, si entraste, lo que juntó Jacarandá en tu
-// búsqueda.
+// El precio del m² por barrio: el informe de mercado (datos/precios-m2.json) y, si entraste, lo que juntó Jacarandá en tu
+// búsqueda. El mapa y la tabla de /precios/, y los datos para la página de cada barrio.
 
 const M2 = { ref: null, scope: 'mine', sort: 'm2', dir: -1 };
 
@@ -42,6 +42,14 @@ function m2Rows(busqueda) {
   return out;
 }
 
+// El mapa de colores: en cinco grupos con la misma cantidad de barrios
+function mapaM2HTML() {
+  const de = new Map(M2.ref.barrios.map(r => [r.barrio, r])), quintos = enQuintos(M2.ref.barrios.map(r => r.m2 ?? null));
+  const texto = r => (r?.m2 ? `USD ${fmt(r.m2)} por m²${r.precio ? `<br>Precio típico: USD ${fmt(r.precio)}` : ''}` : 'Sin dato');
+  return `<div class="mb-caja">${mapaBarriosHTML(n => ({ clase: quintos.clase(de.get(n)?.m2 ?? null), tip: texto(de.get(n)) }), { titulo: 'Precio del m² en cada barrio de la Ciudad' })}
+      <div><p class="mb-t">USD por m²</p>${refsBarrios(quintos.refs(fmt))}<p class="hint">Cada color tiene la misma cantidad de barrios. Tocá uno para ver su página: cómo cambió, según el tamaño y el precio de sus vecinos.</p></div></div>`;
+}
+
 function helpM2(busqueda = null) {
   const R = M2.ref, c = R.caba || {};
   const cols = [['barrio', 'Barrio'], ['m2', 'm²', 'USD, mercado'], ['precio', 'Precio típico', 'USD, mercado'], ['p25', 'La mitad entre', 'USD, mercado'],
@@ -49,7 +57,7 @@ function helpM2(busqueda = null) {
   const n = v => (v == null ? '<span class="dim">—</span>' : fmt(v));
   const th = ([k, t, s]) => `<th${M2.sort === k ? ` aria-sort="${M2.dir < 0 ? 'descending' : 'ascending'}"` : ''}${k === 'barrio' ? '' : ' class="num"'}><button data-m2sort="${k}">${t}</button>${s ? `<br><small>${s}</small>` : ''}</th>`;
   const rows = m2Rows(busqueda).map(r => `<tr class="${busqueda && r.mine && M2.scope === 'all' ? 'mine' : ''}">
-      <th>${esc(r.barrio)}${r.avisos != null && r.avisos < 100 ? ' <small class="dim" title="Menos de 100 avisos: el valor es menos representativo">(pocos datos)</small>' : ''}</th>
+      <th>${r.avisos == null ? esc(r.barrio) : linkBarrio(r.barrio)}${r.avisos != null && r.avisos < 100 ? ' <small class="dim" title="Menos de 100 avisos: el valor es menos representativo">(pocos datos)</small>' : ''}</th>
       <td class="num">${r.m2 ? fmt(r.m2) : '<span class="dim">no informado</span>'}</td>
       <td class="num">${n(r.precio)}</td>
       <td class="num">${r.p25 ? `${fmt(r.p25)} – ${fmt(r.p75)}` : '<span class="dim">—</span>'}</td>
@@ -65,6 +73,7 @@ function helpM2(busqueda = null) {
       <div><b>${dec(c.anios2)} años</b><span>de alquiler para pagar un 2 ambientes (rinde ${dec(c.renta2)} % por año)</span></div>
       <div><b>${dec(Math.abs(c.cierre))} %</b><span>menos que el precio publicado: lo típico al cerrar la venta</span></div>
     </div>
+    ${mapaM2HTML()}
     <div class="m2-tools">
       ${busqueda ? `<div class="radios">${[['mine', 'Tus barrios'], ['all', 'Toda la Ciudad']].map(([v, l]) => `<label><input type="radio" name="m2scope" value="${v}"${M2.scope === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>` : ''}
       <span class="hint">Tocá el título de una columna para ordenar.</span>
@@ -105,20 +114,3 @@ function wirePrecios(redibujar) {
     if (e.target.name === 'm2scope') { M2.scope = e.target.value; redibujar(); }
   });
 }
-
-abrirPagina(async caja => {
-  await loadM2Ref();
-  let busqueda = null;
-  const dibujar = () => { caja.innerHTML = `<div class="help-body wide">${helpM2(busqueda)}</div>`; };
-  dibujar();
-  wirePrecios(dibujar);
-  // con la sesión, además, lo que juntó Jacarandá en tu búsqueda (la lista tarda un poco más)
-  if (!(await window.Jacaranda.listo)) return;
-  try {
-    const { datos } = window.Jacaranda, [meta, { items }] = await Promise.all([datos.meta(), datos.lista()]);
-    busqueda = { mias: new Set([...meta.barrios, ...meta.partidos]), avisos: items.filter(x => !x.gn), partidos: meta.partidos };
-    dibujar();
-  } catch (e) {
-    toast(`No se pudo leer tu búsqueda: ${e.message}`);
-  }
-});

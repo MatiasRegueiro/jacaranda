@@ -5,6 +5,11 @@ import { readFileSync } from "node:fs";
 const plantilla = (nombre) => readFileSync(new URL(`plantillas/${nombre}.html`, import.meta.url), "utf8").trimEnd();
 const SITIO = "https://jacaranda.dev.ar/";
 
+// Los 48 barrios de la Ciudad: cada uno tiene su página de precios
+const BARRIOS = JSON.parse(readFileSync(new URL("../docs/datos/barrios.json", import.meta.url), "utf8")).barrios.map((b) => b.nombre);
+// "Villa del Parque" → "villa-del-parque" (igual que en docs/js/mapa-barrios.js)
+export const direccionDe = (barrio) => barrio.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ /g, "-");
+
 const LEMA = "Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.";
 const GITHUB = "https://api.github.com";
 const DOLAR = "https://dolarapi.com";
@@ -27,7 +32,7 @@ const BUSCADOR = {
   mapa: true,
   fotos: true,
   scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/inicio", "app/analisis",
-    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/eventos", "app/ventanas", "app/rutas", "exportar"],
+    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "exportar"],
 };
 
 const PRIVADA = { sesion: "pedida", conectar: [GITHUB] };
@@ -57,12 +62,22 @@ export const PAGINAS = [
   {
     ruta: "precios", pagina: "precios", titulo: "Precio del m² por barrio",
     descripcion: "Cuánto se pide por metro cuadrado en cada barrio de la Ciudad de Buenos Aires.",
-    sesion: "opcional", conectar: [GITHUB], scripts: ["paginas", "precios"],
+    sesion: "opcional", conectar: [GITHUB], scripts: ["paginas", "mapa-barrios", "precios", "paginas/precios"],
+  },
+  ...BARRIOS.map((barrio) => ({
+    ruta: `precios/${direccionDe(barrio)}`, pagina: "barrio", barrio, titulo: `Precio del m² en ${barrio}`,
+    descripcion: `Cuánto se pide por metro cuadrado en ${barrio}, cómo cambió y cómo se compara con sus vecinos.`,
+    sesion: "opcional", conectar: [GITHUB], scripts: ["paginas", "mapa-barrios", "precios", "series", "evolucion", "paginas/barrio"],
+  })),
+  {
+    ruta: "donde-me-alcanza", pagina: "donde", titulo: "¿Dónde me alcanza?",
+    descripcion: "Con tu presupuesto, en qué barrios de la Ciudad entra un departamento de los ambientes y metros que buscás.",
+    sesion: "opcional", conectar: [GITHUB, DOLAR], scripts: ["calculadoras", "paginas", "dia", "mapa-barrios", "precios", "series", "paginas/donde"],
   },
   {
     ruta: "precios/evolucion", pagina: "evolucion", titulo: "El m² en el tiempo",
     descripcion: "Cómo cambió el precio del metro cuadrado en cada barrio de la Ciudad de Buenos Aires desde 2006.",
-    sesion: "opcional", conectar: [GITHUB], scripts: ["paginas", "series", "evolucion"],
+    sesion: "opcional", conectar: [GITHUB], scripts: ["paginas", "series", "evolucion", "paginas/evolucion"],
   },
   {
     ruta: "ayuda", pagina: "ayuda", titulo: "Ayuda y guías",
@@ -86,6 +101,7 @@ const MENU = [
     ["/", "Entrar", { sinSesion: true }],
   ]],
   ["Herramientas", [
+    ["/donde-me-alcanza/", "¿Dónde me alcanza?"],
     ["/creditos-hipotecarios/", "Crédito hipotecario"],
     ["/gastos/compra/", "Gastos de compra"],
     ["/gastos/venta/", "Gastos de venta"],
@@ -137,8 +153,8 @@ ${[buscar, cuenta, ...resto].join("\n")}
 // ----------------------------------------------------------------------------
 // El encabezado
 // ----------------------------------------------------------------------------
-const HERRAMIENTAS = [["/creditos-hipotecarios/", "Crédito"], ["/gastos/compra/", "Gastos de compra"], ["/gastos/venta/", "Gastos de venta"],
-  ["/precios/", "Precio del m²"], ["/ayuda/", "Ayuda"]];
+const HERRAMIENTAS = [["/donde-me-alcanza/", "¿Dónde me alcanza?"], ["/precios/", "Precio del m²"], ["/creditos-hipotecarios/", "Crédito"],
+  ["/gastos/compra/", "Gastos de compra"], ["/gastos/venta/", "Gastos de venta"], ["/ayuda/", "Ayuda"]];
 
 const navVisible = (actual) => `<nav class="pub-nav" aria-label="Herramientas">
     ${HERRAMIENTAS.map(([url, t]) => `<a href="${url}"${url === actual ? ' aria-current="page"' : ""}>${t}</a>`).join("\n    ")}
@@ -148,7 +164,8 @@ const CORAZON = '<span aria-hidden="true">♥</span> <span class="fav-t">Favorit
 
 const EN_EL_BUSCADOR = `<div class="search">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
-    <input id="q" type="search" aria-label="Buscar" placeholder="Buscar palabra o dirección (ej: terraza, Gurruchaga 1500)" autocomplete="off">
+    <input id="q" type="search" aria-label="Buscar: una frase, una palabra o una dirección" placeholder="Ej: 3 ambientes en Palermo hasta 120 mil con balcón" autocomplete="off">
+    <div class="frase" id="frase" role="status" hidden></div>
   </div>
   <a class="status-txt" id="statusText" href="/estado/" title="Estado de la búsqueda: las últimas búsquedas y su resultado">Cargando…</a>
   <button class="hdr-btn fav-btn" id="favBtn" type="button" aria-pressed="false" title="Ver solo tus favoritos, sin filtros">${CORAZON}</button>
@@ -211,7 +228,7 @@ export function html(p) {
   const titulo = p.titulo === "Jacarandá" ? "Jacarandá" : `${p.titulo} · Jacarandá`;
   const conSesion = p.sesion !== undefined;
   const scripts = [...COMUNES, ...p.scripts];
-  const atributos = [`data-pagina="${p.pagina}"`, ...(p.vista ? [`data-vista="${p.vista}"`] : []), ...(conSesion ? [`data-sesion="${p.sesion}"`] : [])].join(" ");
+  const atributos = [`data-pagina="${p.pagina}"`, ...(p.vista ? [`data-vista="${p.vista}"`] : []), ...(p.barrio ? [`data-barrio="${p.barrio}"`] : []), ...(conSesion ? [`data-sesion="${p.sesion}"`] : [])].join(" ");
   return `<!doctype html>
 <!-- La arma npm run armar (herramientas/paginas.mjs): no la cambies acá -->
 <html lang="es-AR" ${atributos}>

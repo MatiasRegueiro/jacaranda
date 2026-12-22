@@ -33,11 +33,7 @@ test("todas las páginas arrancan igual: tema, comunes y encabezado", () => {
   for (const { nombre, scripts } of SITIO) assert.deepEqual(scripts.slice(0, 3), ["js/tema.js", "js/comun.js", "js/encabezado.js"], nombre);
 });
 
-const NAVEGADOR = new Set([...Object.keys(globals.browser), ...VENDOR()]);
-// lo que declara lo de vendor/
-function VENDOR() {
-  return ["L"];
-}
+const NAVEGADOR = new Set(Object.keys(globals.browser));
 
 test("a ninguna página le falta una función o variable", () => {
   for (const { nombre, scripts } of DISTINTAS) {

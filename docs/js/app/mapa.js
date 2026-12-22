@@ -111,14 +111,10 @@ function marcarBase() { for (const b of $$('#mapBase button')) b.setAttribute('a
 // Cambió el modo claro/oscuro: las calles, los puntos y las capas toman los colores nuevos
 function restyleMap() {
   S.pal = null;
+  if (S.fichaMapa) initDetailMap(S.byId.get(S.selected));
   if (!S.mapa) return;
-  S.mapa.base();
-  S.mapa.map.once('style.load', () => {
-    for (const [id, extra] of [['deptos', pinturaDePuntos()], ...CAPAS_DE_PUNTOS().filter(c => c.id !== 'deptos').map(c => [c.id, c.paint])]) {
-      for (const [k, v] of Object.entries(extra)) S.mapa.map.setPaintProperty(id, k, v);
-    }
-    S.capas?.rearmar();
-  });
+  S.mapa.base(undefined, Object.fromEntries(CAPAS_DE_PUNTOS().map(c => [c.id, c.paint])));
+  S.capas?.rearmar();
 }
 
 function puntoBajoElMouse(f) {

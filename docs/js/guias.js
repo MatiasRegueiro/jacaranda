@@ -7,6 +7,9 @@ const helpLink = (url, text) => `<a href="${url}">${text}</a>`;
 const checklist = items => `<ul class="check">${items.map(t => `<li><label><input type="checkbox"><span>${t}</span></label></li>`).join('')}</ul>`;
 
 const helpUso = () => `
+    <h3>Buscar con una frase</h3>
+    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió: tocalo, o apretá Enter, y queda puesto en los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (con, sin, “si se puede”) y lo que querés tener cerca.</p>
+    <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”.</p>
     <h3>Marcar lo que buscás</h3>
     <p>Cada opción de los filtros se toca varias veces y va cambiando:</p>
     <ul class="steps">
@@ -99,7 +102,7 @@ const helpNovedades = () => `
       <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin tener la página abierta (la PC de casa tiene que estar prendida).</li>
       <li>Hacer una búsqueda completa cuando quieras.</li>
       <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
-      <li>Conectar tu cuenta de Zonaprop (cada perfil la suya), para que pasen tus favoritos de allá (ver arriba).</li>
+      <li>Conectar tu cuenta de Zonaprop (cada perfil la suya), para que pasen tus favoritos de allá (ver ${helpLink('#marcas', 'Favoritos y perfiles')}).</li>
       <li><b>Si algo no anda</b>: un resumen para copiar y mandar a quien te ayuda (qué versión de la página y de los datos ves y los últimos errores; sin contraseñas ni el token).</li>
     </ul>`;
 
@@ -116,7 +119,7 @@ const helpOrden = () => `
     <ul class="steps">
       <li><b>Más nuevos:</b> los publicados más recientemente.</li>
       <li><b>Menor precio</b> y <b>Mayor precio.</b></li>
-      <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink('/precios/', 'Precio del m²')}.</li>
+      <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink('/precios/', 'Precio del m²')}, que tiene una página para cada uno.</li>
       <li><b>Más grandes (superficie total)</b> o <b>(superficie cubierta)</b>: la total suma balcones, patios y terrazas; la cubierta, solo lo techado. Si un aviso no dice una, se usa la otra.</li>
       <li><b>Mayor baja de precio:</b> los que más bajaron desde que Jacarandá los vio por primera vez.</li>
       <li><b>Más baratos que parecidos:</b> compara el precio por m² de cada departamento con el de otros parecidos: mismo barrio, misma cantidad de ambientes y antigüedad parecida (si no hay al menos 8 así, compara solo por barrio y ambientes, y si tampoco, con todo el barrio). Se usa el valor del medio: la mitad pide menos y la mitad, más. La tarjeta dice “15 % más barato que parecidos” cuando pide al menos un 15 % menos. No cuenta los avisos con datos para revisar ni los anticipos de pozos. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
@@ -331,7 +334,7 @@ const GLOSARIO = [
   ['Comedor diario', 'Espacio para comer en la cocina o pegado a ella, aparte del living comedor.'],
   ['Comisión inmobiliaria', 'Lo que cobra la inmobiliaria. En la Ciudad, al comprador hasta un 4 % más IVA; muchas veces se negocia.'],
   ['Conexión para lavarropas', 'Toma de agua y desagüe preparados para instalar un lavarropas.'],
-  ['Crédito UVA', 'Préstamo hipotecario en pesos que se ajusta por inflación: la cuota está fija en UVA y sube en pesos con la UVA. Ver la pestaña “Crédito hipotecario”.'],
+  ['Crédito UVA', 'Préstamo hipotecario en pesos que se ajusta por inflación: la cuota está fija en UVA y sube en pesos con la UVA. Ver <a href="/creditos-hipotecarios/">Crédito hipotecario</a>.'],
   ['Dependencia de servicio', 'Cuarto chico, a veces con baño, pensado para personal doméstico. Hoy se usa como escritorio, cuarto de huéspedes o depósito.'],
   ['Dormitorio en suite', 'Dormitorio con baño propio.'],
   ['Dueño directo', 'Lo vende el propietario, sin inmobiliaria: no hay comisión, pero conviene que un escribano revise todo.'],
@@ -341,7 +344,7 @@ const GLOSARIO = [
   ['Escritura', 'La firma ante escribano que te hace dueño.'],
   ['Expensas', 'Lo que se paga por mes para los gastos del edificio (limpieza, encargado, ascensor, luz de los espacios comunes). Las extraordinarias son pagos aparte para obras o arreglos.'],
   ['Final de obra', 'Certificado de la Ciudad (o del municipio, en la Provincia) de que el edificio se terminó según los planos. Sin él no se puede escriturar ni pedir un crédito.'],
-  ['Frente / contrafrente / interno / lateral', 'Hacia dónde dan las ventanas: a la calle, al pulmón de manzana, a un patio interno o a un costado del edificio. Ver “Luz, orientación y ruido”.'],
+  ['Frente / contrafrente / interno / lateral', 'Hacia dónde dan las ventanas: a la calle, al pulmón de manzana, a un patio interno o a un costado del edificio. Ver <a href="#luz">Luz, orientación y ruido</a>.'],
   ['Horno / Solo anafe', 'Muchos departamentos nuevos traen solo anafe (las hornallas, sin horno). Ningún portal lo carga como dato: Jacarandá lo saca de la descripción. “Horno” es que la descripción lo nombra; “Solo anafe” es que nombra el anafe y no el horno. Para sacar los de solo anafe sin perder los que no dicen nada, marcá “Solo anafe” como excluida.'],
   ['Laundry', 'Lavadero común del edificio, con lavarropas y secarropas para todos.'],
   ['Lavadero', 'Espacio para lavar y tender la ropa dentro del departamento. Puede ser independiente o estar integrado a la cocina.'],
@@ -390,7 +393,7 @@ const helpGlosario = () => {
 // Los temas de la ayuda, agrupados: [título del grupo, [[id, título], …]]
 const HELP_GROUPS = [
   ['Usar Jacarandá', [['uso', 'Los filtros'], ['orden', 'El orden de la lista'], ['lista', 'La lista y el mapa'], ['marcas', 'Favoritos y perfiles'], ['novedades', 'Buscar novedades']]],
-  ['Precios', [['m2', 'Precio del m²'], ['evol', 'El m² en el tiempo']]],
+  ['Precios', [['donde', '¿Dónde me alcanza?'], ['m2', 'Precio del m²'], ['evol', 'El m² en el tiempo']]],
   ['Comprar y vender', [['gastos', 'Gastos de compra'], ['venta', 'Gastos de venta'], ['credito', 'Crédito hipotecario'], ['visita', 'Antes de comprar']]],
   ['La zona', [['comunas', 'Barrios y comunas'], ['luz', 'Luz, orientación y ruido'], ['entorno', 'El entorno']]],
   ['Referencia', [['glosario', 'Palabras de los avisos']]],
@@ -398,7 +401,7 @@ const HELP_GROUPS = [
 
 // Los temas con página propia: tema → dirección
 const PAGINAS_ABIERTAS = {
-  gastos: '/gastos/compra/', venta: '/gastos/venta/', credito: '/creditos-hipotecarios/', m2: '/precios/', evol: '/precios/evolucion/',
+  donde: '/donde-me-alcanza/', gastos: '/gastos/compra/', venta: '/gastos/venta/', credito: '/creditos-hipotecarios/', m2: '/precios/', evol: '/precios/evolucion/',
 };
 // Los que se leen en /ayuda/
 const GUIAS = {

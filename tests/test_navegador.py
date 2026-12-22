@@ -555,6 +555,28 @@ class NavegadorTest(unittest.TestCase):
         self.assertFalse(ev(pg, "caches.has('jacaranda-datos')"))
         self.assertEqual(errores, [])
 
+    def test_frases(self):
+        """La caja de buscar: una frase pasa a filtros; o un texto."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.fill("#q", "2 ambientes en Balvanera hasta 150 mil")
+        pg.wait_for_selector("#fraseUsar")
+        pedazos = pg.locator("#frase b").all_inner_texts()
+        self.assertEqual(pedazos, ["2 ambientes", "Balvanera", "hasta USD 150.000"])
+        self.assertEqual(ev(pg, "S.state.q"), "")  # no se busca como texto
+        pg.keyboard.press("Enter")
+        esperar(pg, "S.state.price.max === 150000", 5)
+        self.assertEqual(ev(pg, "S.state.rng.am"), {"min": 2, "max": 2})
+        self.assertEqual(ev(pg, "S.state.tri['b:Balvanera']"), 2)
+        self.assertTrue(ev(pg, "S.filtered.every(x => x.am === 2 && x.p <= 150000)"))
+        self.assertEqual(pg.input_value("#q"), "")
+        self.assertFalse(pg.is_visible("#frase"))
+        self.assertIn("ambientes=2-2", pg.url)
+        # una calle se busca en los avisos, como siempre
+        pg.fill("#q", "entre rios")
+        esperar(pg, "S.state.q === 'entre rios'", 5)
+        self.assertFalse(pg.is_visible("#frase"))
+        self.assertEqual(errores, [])
+
     def test_mapa(self):
         """Las capas, dibujar una zona, el satélite y el modo oscuro."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
@@ -571,6 +593,8 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#mapBase [data-base='Calles']")
         fondo = "S.mapa.map.getPaintProperty('fondo', 'background-color')"
         esperar(pg, f"{fondo} === COLORES_CALLES.oscuro.fondo && ({capa})('deptos')", 10)
+        color = "S.mapa.map.getPaintProperty('deptos', 'circle-stroke-color')"
+        self.assertEqual(ev(pg, color), "#0c110f")  # los puntos, también
         pg.click("#mapBar [data-capa=compras]")
         esperar(pg, f"!({capa})('e-compras')", 10)
         # una zona alrededor de algunos puntos: quedan solo esos
@@ -633,6 +657,17 @@ class NavegadorTest(unittest.TestCase):
         pg.goto(self.url + "precios/")
         pg.wait_for_selector("input[name=m2scope]", state="attached")
         self.assertIn("tu búsqueda", pg.inner_text("table.m2t thead"))
+        # la página de un barrio y «¿Dónde me alcanza?», con los avisos
+        pg.goto(self.url + "precios/balvanera/")
+        pg.wait_for_selector("#tuBusqueda a")
+        self.assertIn("departamento", pg.inner_text("#tuBusqueda"))
+        pg.goto(self.url + "donde-me-alcanza/?presupuesto=200000&ambientes=2&metros=20")
+        pg.locator(".alcanza-form .chip", has_text="Avisos de Jacarandá").click()
+        esperar(pg, "document.querySelector('.alcanza-res').textContent.includes('avisos')", 5)
+        pg.locator(".alcanza-tabla td a", has_text="Ver").first.click()
+        self.listo(pg)
+        self.assertEqual(ev(pg, "S.state.rng.am"), {"min": 2, "max": 2})
+        self.assertGreater(ev(pg, "S.filtered.length"), 0)
         pg.goto(self.url + "precios/evolucion/?barrio=Balvanera&serie=1u")
         pg.wait_for_selector("#evChart svg")
         self.assertIn("Balvanera", pg.inner_text(".ev-legend"))
@@ -688,6 +723,23 @@ class NavegadorTest(unittest.TestCase):
         self.assertNotIn("tu búsqueda", pg.inner_text("table.m2t thead"))
         pg.click("[data-m2sort=barrio]")
         pg.wait_for_selector("th[aria-sort] [data-m2sort=barrio]")
+        # el mapa de colores lleva a la página de cada barrio
+        self.assertEqual(pg.locator(".mb a").count(), 48)
+        pg.click("table.m2t a[href='/precios/palermo/']")
+        pg.wait_for_selector("#evChart svg")
+        self.assertIn("Palermo", pg.inner_text("h1"))
+        self.assertIn("Colegiales", pg.inner_text(".barrio table.m2t"))
+        self.assertFalse(pg.is_visible("#tuBusqueda"))
+        # ¿dónde me alcanza?: con más plata, en más barrios; el link
+        # guarda lo elegido
+        pg.goto(self.url + "donde-me-alcanza/?presupuesto=60000&ambientes=1")
+        pg.wait_for_selector(".alcanza-res")
+        self.assertEqual(pg.input_value("[name=metros]"), "28")
+        antes = pg.locator(".mb path.a-si").count()
+        pg.fill("[name=presupuesto]", "150000")
+        esperar(pg, f"document.querySelectorAll('.mb path.a-si').length > {antes}", 5)
+        self.assertIn("presupuesto=150000", pg.url)
+        self.assertEqual(pg.locator("[name=fuente]").count(), 0)  # (hay que entrar)
         # ayuda: una guía por tema, con su dirección
         pg.goto(self.url + "ayuda/#glosario")
         pg.wait_for_selector("#helpBody .gloss, #helpBody dl, #helpBody h2")

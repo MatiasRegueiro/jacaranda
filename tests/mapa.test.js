@@ -100,6 +100,16 @@ test("transporte cerca: estaciones y las líneas de colectivo de las paradas a m
   assert.match(f.transporteCerca({ ...x, tp: [] }, [], [{ nombre: "Maipú y Roca", d: 90, lo: 1, la: 2 }]).join(), /Ni subte.*Parada de colectivo <small>Maipú y Roca/s);
 });
 
+test("el rubro no se repite si ya está en el nombre", () => {
+  const { conRubro } = cargar(["conRubro", "esc", "fold"]);
+  assert.equal(conRubro("Farmacia", "Farmacity"), "Farmacia <small>Farmacity</small>");
+  assert.equal(conRubro("Farmacia", "FARMACIA Charité"), "FARMACIA Charité");
+  assert.equal(conRubro("Café", "Cafe <b>"), "Cafe &lt;b&gt;");
+  assert.equal(conRubro("Café", ""), "Café");
+  assert.equal(conRubro("Jardín", "Jardín N° 11", "(pública)"), "Jardín N° 11 <small>(pública)</small>");
+  assert.equal(conRubro("Primaria", "Escuela 3", "(pública)"), "Primaria <small>Escuela 3 (pública)</small>");
+});
+
 // ---------------------------------------------------------------------------
 // Sol y sombra
 // ---------------------------------------------------------------------------

@@ -4,6 +4,7 @@
 
 const TOUR = [
   { title: 'Bienvenida a Jacarandá', text: 'En un minuto te muestro dónde está cada cosa. Podés salir cuando quieras con “Saltar” y volver a verlo desde Ayuda (en el menú).' },
+  { sel: '.search', title: 'Escribí lo que buscás', text: 'Por ejemplo, “3 ambientes en Palermo hasta 120 mil con balcón”: se pasa solo a los filtros. También busca una palabra o una dirección en los avisos.' },
   { sel: '[data-showfilters]', title: 'Filtros', text: 'Acá elegís lo que buscás: precio, barrios, tamaño y lo que tiene que tener. Adentro, “Asistente” arma la búsqueda con unas pocas preguntas y “Mis filtros” los guarda con un nombre.' },
   { sel: '.filters-tools', title: 'Asistente y Mis filtros', text: '“Asistente” arma la búsqueda con unas pocas preguntas. “Mis filtros” guarda los filtros de ahora con un nombre (podés tener varios) para volver a ellos con un clic.' },
   { sel: '.fgroup[data-g=precio]', title: 'Precio y gastos', text: 'Hasta cuánto podés pagar, en dólares. También podés poner un tope de expensas o de precio por m².' },
@@ -16,7 +17,7 @@ const TOUR = [
   { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
   { sel: '.gutter[data-gutter=map]', alt: '.gutter[data-gutter=filters]', title: 'Paneles a tu medida', text: 'Arrastrá los bordes entre los filtros, la lista y el mapa para hacerlos más anchos o más angostos. La flecha junto a “Filtros” los oculta para ganar lugar.' },
   { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el rango de precios que busca.' },
-  { sel: '.menu-btn', title: 'Menú', text: 'Acá está todo lo demás: la ayuda, los ajustes, el estado de la búsqueda, el crédito hipotecario, los gastos de compra y de venta, y el precio del m² por barrio. También el modo oscuro.' },
+  { sel: '.menu-btn', title: 'Menú', text: 'Acá está todo lo demás: la ayuda, los ajustes, el estado de la búsqueda, en qué barrios te alcanza, el precio del m² por barrio, el crédito hipotecario y los gastos de compra y de venta. También el modo oscuro.' },
 ];
 
 const T = { i: 0, el: null, pasos: [], opened: [] };  // opened: secciones que abrió el recorrido (se vuelven a cerrar)

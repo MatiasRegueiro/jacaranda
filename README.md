@@ -49,15 +49,19 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   lista sigue donde estaba. El menú, igual en todas, lleva a cada una. Los
   links viejos o parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo
   (`docs/404.html`).
-- **Herramientas sin entrar**: el simulador de crédito
+- **La caja de buscar entiende frases** («3 ambientes en Palermo hasta 120 mil
+  con balcón») y las pasa a filtros, con reglas que corren en el navegador
+  (`docs/js/app/frases.js`). Lo que no reconoce lo busca en los avisos.
+- **Herramientas sin entrar**: en qué barrios alcanza un presupuesto
+  (`/donde-me-alcanza/`), el simulador de crédito
   (`/creditos-hipotecarios/`), los gastos de compra y de venta
   (`/gastos/compra/` y `/gastos/venta/`), el precio del m² por barrio
-  (`/precios/`) y su evolución (`/precios/evolucion/`), y las guías
-  (`/ayuda/`) se usan sin cuenta; solo piden el dólar y la UVA del día
-  (dolarapi.com y el Banco Central). Las de precios, si entraste en esa compu,
-  suman los barrios y los avisos de tu búsqueda; las demás ni siquiera cargan
-  la sesión. Quedan fuera de los buscadores
-  (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
+  (`/precios/`, con una página para cada uno, como `/precios/palermo/`), su
+  evolución (`/precios/evolucion/`) y las guías (`/ayuda/`) se usan sin cuenta;
+  solo piden el dólar y la UVA del día (dolarapi.com y el Banco Central). Las
+  de precios, si entraste en esa compu, suman los barrios y los avisos de tu
+  búsqueda; las demás ni siquiera cargan la sesión. Quedan fuera de los
+  buscadores (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
   referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
   por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
 - **El mapa** (`docs/js/mapa.js`) se dibuja con MapLibre sobre las calles y los

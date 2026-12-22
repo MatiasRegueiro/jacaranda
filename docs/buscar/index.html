@@ -29,7 +29,7 @@
 <link rel="modulepreload" href="/js/preferencias.js?v=a65c13b9ad">
 <link rel="modulepreload" href="/js/sesion.js?v=c2f35e272d">
 <link rel="modulepreload" href="/js/texto.js?v=2353b9d319">
-<link rel="stylesheet" href="/css/estilos.css?v=e19ccc81fe">
+<link rel="stylesheet" href="/css/estilos.css?v=0294e50f3a">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <script src="/js/tema.js?v=fdc57ae7fb"></script>
@@ -42,21 +42,22 @@
 <script defer src="/js/calculadoras.js?v=2393a212ef"></script>
 <script defer src="/js/credito.js?v=c17751d1ab"></script>
 <script defer src="/js/asistente.js?v=ddc9e41d2a"></script>
-<script defer src="/js/recorrido.js?v=f9e1e66993"></script>
+<script defer src="/js/recorrido.js?v=8bbb76094b"></script>
 <script defer src="/js/series.js?v=0d451e398d"></script>
-<script defer src="/js/mapa.js?v=c674d52173"></script>
+<script defer src="/js/mapa.js?v=4fb802f56c"></script>
 <script defer src="/js/app/inicio.js?v=0e403a1b87"></script>
 <script defer src="/js/app/analisis.js?v=11dd55bc91"></script>
 <script defer src="/js/app/filtros.js?v=0a0c4f5017"></script>
 <script defer src="/js/app/lista.js?v=8dda9c69fa"></script>
-<script defer src="/js/app/capas.js?v=ab3158c2ae"></script>
-<script defer src="/js/app/mapa.js?v=33e3565179"></script>
+<script defer src="/js/app/capas.js?v=4e9f5f7765"></script>
+<script defer src="/js/app/mapa.js?v=92b1dd9438"></script>
 <script defer src="/js/app/zona.js?v=d04b07f984"></script>
-<script defer src="/js/app/cerca.js?v=4e987ab347"></script>
+<script defer src="/js/app/cerca.js?v=de7fddb8b9"></script>
 <script defer src="/js/app/sombra.js?v=e0189130f2"></script>
 <script defer src="/js/app/detalle.js?v=921fddb5a0"></script>
 <script defer src="/js/app/busqueda.js?v=78523a7338"></script>
-<script defer src="/js/app/eventos.js?v=3655876fca"></script>
+<script defer src="/js/app/frases.js?v=599304a4a3"></script>
+<script defer src="/js/app/eventos.js?v=f447b16e54"></script>
 <script defer src="/js/app/ventanas.js?v=0519980b50"></script>
 <script defer src="/js/app/rutas.js?v=fa2927e08b"></script>
 <script defer src="/js/exportar.js?v=20d3dc1193"></script>
@@ -70,7 +71,8 @@
   <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><h1 class="marca">Jacarandá</h1></a>
   <div class="search">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
-    <input id="q" type="search" aria-label="Buscar" placeholder="Buscar palabra o dirección (ej: terraza, Gurruchaga 1500)" autocomplete="off">
+    <input id="q" type="search" aria-label="Buscar: una frase, una palabra o una dirección" placeholder="Ej: 3 ambientes en Palermo hasta 120 mil con balcón" autocomplete="off">
+    <div class="frase" id="frase" role="status" hidden></div>
   </div>
   <a class="status-txt" id="statusText" href="/estado/" title="Estado de la búsqueda: las últimas búsquedas y su resultado">Cargando…</a>
   <button class="hdr-btn fav-btn" id="favBtn" type="button" aria-pressed="false" title="Ver solo tus favoritos, sin filtros"><span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span></button>
@@ -92,6 +94,7 @@
       <li class="con-sesion"><button type="button" id="salirBtn">Salir</button></li>
     </ul></section>
     <section><h2>Herramientas</h2><ul>
+      <li><a href="/donde-me-alcanza/">¿Dónde me alcanza?</a></li>
       <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a></li>
       <li><a href="/gastos/compra/">Gastos de compra</a></li>
       <li><a href="/gastos/venta/">Gastos de venta</a></li>

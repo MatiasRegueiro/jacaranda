@@ -183,12 +183,14 @@ class Mapa {
     this.base('Esri');
   }
 
-  // Cambia el mapa de fondo (sin base: vuelve a armar el mismo, con los colores del modo claro u oscuro)
-  base(base = this.#base) {
+  // Cambia el mapa de fondo (sin base: vuelve a armar el mismo, con los colores del modo claro u oscuro).
+  // pinturas: { id de una capa propia: sus colores nuevos }
+  base(base = this.#base, pinturas = {}) {
     this.#base = base;
+    this.listo = new Promise(r => { this.map.once('styledata', r); });
     this.map.setStyle(estiloMapa(base), {
       transformStyle: (antes, despues) => {
-        const propias = (antes?.layers || []).filter(l => l.metadata?.propia), usa = new Set(propias.map(l => l.source));
+        const propias = (antes?.layers || []).filter(l => l.metadata?.propia).map(l => ({ ...l, paint: { ...l.paint, ...pinturas[l.id] } })), usa = new Set(propias.map(l => l.source));
         const sources = { ...despues.sources, ...Object.fromEntries(Object.entries(antes?.sources || {}).filter(([k]) => usa.has(k) && k !== 'calles')) };
         const sirve = propias.filter(l => sources[l.source]), corte = despues.layers.findIndex(l => l.type === 'symbol'), i = corte < 0 ? despues.layers.length : corte;
         const debajo = sirve.filter(l => l.metadata.debajo), encima = sirve.filter(l => !l.metadata.debajo);

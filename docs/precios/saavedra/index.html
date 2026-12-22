@@ -1,0 +1,104 @@
+<!doctype html>
+<!-- La arma npm run armar (herramientas/paginas.mjs): no la cambies acá -->
+<html lang="es-AR" data-pagina="barrio" data-barrio="Saavedra" data-sesion="opcional">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Página abierta: se usa sin entrar. Si entraste en esta compu, suma tus datos. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://api.github.com; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Precio del m² en Saavedra · Jacarandá</title>
+<meta name="description" content="Cuánto se pide por metro cuadrado en Saavedra, cómo cambió y cómo se compara con sus vecinos.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Precio del m² en Saavedra · Jacarandá">
+<meta property="og:description" content="Cuánto se pide por metro cuadrado en Saavedra, cómo cambió y cómo se compara con sus vecinos.">
+<meta property="og:image" content="https://jacaranda.dev.ar/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="/js/acceso.js?v=1c473d025a">
+<link rel="modulepreload" href="/js/cifrado.js?v=e2a5310c55">
+<link rel="modulepreload" href="/js/cuenta.js?v=0e2fc1c2b8">
+<link rel="modulepreload" href="/js/datos.js?v=abf14cc107">
+<link rel="modulepreload" href="/js/github.js?v=5f500e1201">
+<link rel="modulepreload" href="/js/preferencias.js?v=a65c13b9ad">
+<link rel="modulepreload" href="/js/sesion.js?v=c2f35e272d">
+<link rel="modulepreload" href="/js/texto.js?v=2353b9d319">
+<link rel="stylesheet" href="/css/estilos.css?v=0294e50f3a">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<script src="/js/tema.js?v=fdc57ae7fb"></script>
+<script type="module" src="/js/principal.js?v=ea942aec8b"></script>
+<script defer src="/js/comun.js?v=b1a3a82f16"></script>
+<script defer src="/js/encabezado.js?v=c49bd8254c"></script>
+<script defer src="/js/paginas.js?v=a04c63bf34"></script>
+<script defer src="/js/mapa-barrios.js?v=e28bb87b01"></script>
+<script defer src="/js/precios.js?v=6307ae2893"></script>
+<script defer src="/js/series.js?v=0d451e398d"></script>
+<script defer src="/js/evolucion.js?v=72ca624a65"></script>
+<script defer src="/js/paginas/barrio.js?v=e82ab8b1c6"></script>
+</head>
+<body class="pub">
+<a class="pub-saltar" href="#contenido">Ir al contenido</a>
+<header class="top pub-top">
+  <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
+  <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><span class="marca">Jacarandá</span></a>
+  <nav class="pub-nav" aria-label="Herramientas">
+    <a href="/donde-me-alcanza/">¿Dónde me alcanza?</a>
+    <a href="/precios/">Precio del m²</a>
+    <a href="/creditos-hipotecarios/">Crédito</a>
+    <a href="/gastos/compra/">Gastos de compra</a>
+    <a href="/gastos/venta/">Gastos de venta</a>
+    <a href="/ayuda/">Ayuda</a>
+  </nav>
+  <a class="hdr-btn fav-btn con-sesion" href="/favoritos/"><span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span></a>
+  <a class="hdr-btn hdr-buscador" href="/buscar/"><span class="con-sesion">Buscador</span><span class="sin-sesion">Entrar</span></a>
+</header>
+<nav class="menu-panel" id="menu" popover aria-label="Menú">
+  <button class="menu-cerrar" type="button" popovertarget="menu" popovertargetaction="hide">Cerrar</button>
+  <div class="menu-grupos">
+    <section><h2>Buscar</h2><ul>
+      <li class="con-sesion"><a href="/buscar/">Buscador</a></li>
+      <li class="con-sesion"><a href="/favoritos/" id="menuFavoritos">Favoritos <span class="fav-n"></span></a></li>
+      <li class="con-sesion"><a href="/estado/">Estado de la búsqueda</a></li>
+      <li class="sin-sesion"><a href="/">Entrar</a></li>
+    </ul></section>
+    <section><h2><span class="con-sesion">Tu cuenta</span><span class="con-sesion" id="menuNombre"></span><span class="sin-sesion">Apariencia</span></h2><ul>
+      <li class="con-sesion"><a href="/ajustes/">Ajustes</a></li>
+      <li><button type="button" id="temaBtn">Modo oscuro</button></li>
+      <li class="con-sesion"><button type="button" id="salirBtn">Salir</button></li>
+    </ul></section>
+    <section><h2>Herramientas</h2><ul>
+      <li><a href="/donde-me-alcanza/">¿Dónde me alcanza?</a></li>
+      <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a></li>
+      <li><a href="/gastos/compra/">Gastos de compra</a></li>
+      <li><a href="/gastos/venta/">Gastos de venta</a></li>
+      <li><a href="/precios/">Precio del m²</a></li>
+      <li><a href="/precios/evolucion/">El m² en el tiempo</a></li>
+    </ul></section>
+    <section><h2>Guías</h2><ul>
+      <li><a href="/ayuda/">Ayuda</a></li>
+      <li><a href="/ayuda/#visita">Antes de comprar</a></li>
+    </ul></section>
+    <section><h2>Sitios oficiales</h2><ul>
+      <li><a href="https://ciudad3d.buenosaires.gob.ar/" target="_blank" rel="noopener">Ciudad 3D<small>qué se puede construir en cada parcela</small></a></li>
+      <li><a href="https://www.colegioinmobiliario.org.ar/servicios/guia-de-matriculados" target="_blank" rel="noopener">Corredores matriculados<small>si la inmobiliaria está habilitada</small></a></li>
+    </ul></section>
+  </div>
+</nav>
+<main class="pub-main" id="contenido" tabindex="-1">
+  <h1>Precio del m² en Saavedra</h1>
+  <div id="herramienta" aria-live="polite"><p class="hint">Cargando…</p></div>
+  <noscript><p>Esta página necesita JavaScript.</p></noscript>
+</main>
+<footer class="pub-pie">
+  <p>Jacarandá junta los departamentos en venta de la Ciudad de Buenos Aires y la zona norte. Estas herramientas se usan sin cuenta: lo que cambiás queda solo en este navegador. Son estimaciones, no asesoramiento: confirmá los números con el banco, el escribano o la inmobiliaria.</p>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
