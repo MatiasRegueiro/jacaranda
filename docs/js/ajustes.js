@@ -183,9 +183,8 @@ function marcarSecciones() {
   marcar();
 }
 
-// Los links viejos usaban ?seccion=
 function irALaSeccion() {
-  const id = location.hash.slice(1) || new URLSearchParams(location.search).get('seccion');
+  const id = location.hash.slice(1);
   if (SECCIONES.some(([k]) => k === id)) document.getElementById(id).scrollIntoView({ block: 'start' });
 }
 

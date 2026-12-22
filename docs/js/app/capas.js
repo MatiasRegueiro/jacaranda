@@ -21,8 +21,9 @@ const poligono = (coordinates, properties) => ({ type: 'Feature', properties, ge
 const puntos = (id, source, radio, extra = {}) => ({ id, source, type: 'circle', tip: true,
   paint: { 'circle-radius': segunZoom(11, radio * 0.6, 15, radio, 18, radio * 1.7), 'circle-color': ['get', 'color'], 'circle-stroke-color': ['coalesce', ['get', 'borde'], '#fff'], 'circle-stroke-width': 1.5 }, ...extra });
 
-// Los comercios de OpenStreetMap de esos rubros: el ícono y, bien de cerca, el nombre
-const comercios = (id, rubros, desde = 14.5) => ({ id, source: 'calles', 'source-layer': 'poi', type: 'symbol', minzoom: desde, tip: true,
+// Los comercios de OpenStreetMap de esos rubros: el ícono y, bien de cerca, el nombre (con el mapa más lejos, no vienen)
+const DESDE_COMERCIOS = 14;
+const comercios = (id, rubros) => ({ id, source: 'calles', 'source-layer': 'poi', type: 'symbol', minzoom: DESDE_COMERCIOS, tip: true,
   filter: ['in', ['get', 'subclass'], ['literal', rubros]],
   layout: {
     'icon-image': ['match', ['get', 'subclass'], ...rubros.flatMap(r => [r, RUBROS[r].slice(0, 2).join('|')]), ''], 'icon-size': segunZoom(14, 0.6, 16, 0.85, 18, 1.1),
@@ -58,7 +59,7 @@ async function capaDeLimites(kind) {
   };
 }
 
-// Cada capa: qué fuentes y capas del mapa suma, y sus referencias: [dibujo, color, texto]
+// Cada capa: qué fuentes y capas del mapa suma, sus referencias ([dibujo, color, texto]) y desde qué zoom se ve, si no es siempre
 const CAPAS = {
   transporte: {
     nombre: 'Transporte', icono: 'bus',
@@ -99,13 +100,13 @@ const CAPAS = {
     leyenda: () => [['zona', '#3f9b56', 'Plazas, parques y otros espacios con pasto']],
   },
   compras: {
-    nombre: 'Compras y comida', icono: 'carrito', desde: 14.5,
+    nombre: 'Compras y comida', icono: 'carrito', desde: DESDE_COMERCIOS,
     armar: () => ({ fuentes: {}, capas: [comercios('e-compras', ['supermarket', 'greengrocer', 'butcher', 'convenience', 'bakery', 'cafe', 'ice_cream', 'restaurant', 'fast_food'])] }),
     leyenda: () => [['icono', 'supermarket', 'Supermercados, almacenes, verdulerías y carnicerías'], ['icono', 'bakery', 'Panaderías'], ['icono', 'cafe', 'Cafés y heladerías'], ['icono', 'restaurant', 'Restaurantes y comida al paso']],
   },
   salud: {
-    nombre: 'Salud', icono: 'cruz', desde: 13.5,
-    armar: () => ({ fuentes: {}, capas: [comercios('e-salud', ['pharmacy', 'clinic', 'hospital'], 13.5)] }),
+    nombre: 'Salud', icono: 'cruz', desde: DESDE_COMERCIOS,
+    armar: () => ({ fuentes: {}, capas: [comercios('e-salud', ['pharmacy', 'clinic', 'hospital'])] }),
     leyenda: () => [['icono', 'pharmacy', 'Farmacias'], ['icono', 'hospital', 'Hospitales, sanatorios y centros de salud']],
   },
   agua: {
@@ -162,19 +163,20 @@ const DIBUJO = {
 };
 
 // La barra de capas de un mapa y sus referencias. memoria: { capas: [las prendidas], ruido, limites } (se guarda en el
-// perfil); cual: las capas que ofrece.
+// perfil); cual: las capas que ofrece; aviso: dónde se dice que alguna se ve más de cerca; destino(): qué acercar.
 class Capas {
   #m;
   #puestas = new Map();  // capa → { ids, fuentes }
   #pedidas = new Map();
 
-  constructor(mapa, { barra, leyenda, memoria, cual = Object.keys(CAPAS) }) {
+  constructor(mapa, { barra, leyenda, aviso, destino, memoria, cual = Object.keys(CAPAS) }) {
     this.#m = mapa;
-    Object.assign(this, { barra, leyenda, memoria });
+    Object.assign(this, { barra, leyenda, aviso, memoria });
     barra.innerHTML = cual.map(k => `<button type="button" class="capa" data-capa="${k}" aria-pressed="false">${icono(CAPAS[k].icono)}${CAPAS[k].nombre}</button>`).join('');
     barra.onclick = e => { const b = e.target.closest('[data-capa]'); if (b) this.alternar(b.dataset.capa); };
     leyenda.onclick = e => { const b = e.target.closest('[data-variante]'); if (b) this.#variante(...b.dataset.variante.split('|')); };
-    mapa.map.on('zoomend', () => this.#leyenda());
+    aviso.onclick = e => { if (e.target.closest('button')) mapa.ir(destino(), DESDE_COMERCIOS + 1); };
+    mapa.map.on('zoomend', () => this.#avisar());
     for (const k of memoria.capas.filter(x => cual.includes(x))) this.prender(k);
   }
 
@@ -196,6 +198,7 @@ class Capas {
       this.#m.poner(fuentes, capas);
       this.#puestas.set(k, { ids: capas.map(c => c.id), fuentes: Object.keys(fuentes) });
       this.#leyenda();
+      this.#avisar();
     } catch (e) {
       if (this.#pedidas.get(k) !== pedido) return;
       this.memoria.capas = this.memoria.capas.filter(x => x !== k);
@@ -211,6 +214,7 @@ class Capas {
     this.#puestas.delete(k);
     this.#boton(k, false);
     this.#leyenda();
+    this.#avisar();
   }
 
   #boton(k, si) { $(`[data-capa="${k}"]`, this.barra)?.setAttribute('aria-pressed', si); }
@@ -225,13 +229,19 @@ class Capas {
   // Los colores cambian con el modo claro u oscuro: se vuelven a armar
   async rearmar() { for (const k of [...this.#puestas.keys()]) { this.#apagar(k); await this.prender(k); } }
 
+  // Una capa prendida que con el mapa así de lejos no se ve: se dice, con un botón para acercarlo
+  #avisar() {
+    const zoom = this.#m.map.getZoom(), lejos = [...this.#puestas.keys()].filter(k => zoom < CAPAS[k].desde).map(k => `«${CAPAS[k].nombre}»`);
+    this.aviso.hidden = !lejos.length;
+    if (lejos.length) this.aviso.innerHTML = `${lejos.join(' y ')} se ${lejos.length > 1 ? 'ven' : 've'} con el mapa más cerca. <button type="button" class="link">Acercar</button>`;
+  }
+
   async #leyenda() {
     const puestas = [...this.#puestas.keys()], turno = (this.turno = {});
     const partes = await Promise.all(puestas.map(async k => {
       const c = CAPAS[k], refs = await c.leyenda(this.#de(k));
-      const lejos = c.desde && this.#m.map.getZoom() < c.desde ? '<span class="ref-lejos">Acercá el mapa para verlos</span>' : '';
       const variantes = c.variantes ? `<span class="ref-var">${c.variantes.map(([v, t]) => `<button type="button" class="link" data-variante="${k}|${v}" aria-pressed="${v === this.#de(k)}">${t}</button>`).join('')}</span>` : '';
-      return `<div class="ref-capa"><b>${c.nombre}</b>${variantes}${lejos}${refs.map(([t, color, txt]) => `<span>${DIBUJO[t](color)}${esc(txt)}</span>`).join('')}</div>`;
+      return `<div class="ref-capa"><b>${c.nombre}</b>${variantes}${refs.map(([t, color, txt]) => `<span>${DIBUJO[t](color)}${esc(txt)}</span>`).join('')}</div>`;
     }));
     if (this.turno === turno) this.leyenda.innerHTML = partes.join('');
   }

@@ -258,7 +258,7 @@ const helpEntorno = () => `
     <h3>Compras, comida y salud</h3>
     <ul class="steps">
       <li>Supermercados, panaderías, cafés, farmacias, hospitales y demás salen de <b>OpenStreetMap</b>, un mapa que cargan voluntarios: puede faltar un comercio o figurar uno que cerró.</li>
-      <li>En el mapa aparecen al acercarlo. Por ahora sirven para mirar, no para filtrar.</li>
+      <li>Se ven con el mapa de cerca: si está lejos, aparece un aviso con el botón <b>Acercar</b>. Por ahora sirven para mirar, no para filtrar.</li>
     </ul>
 
     <h3>Sol y sombra</h3>

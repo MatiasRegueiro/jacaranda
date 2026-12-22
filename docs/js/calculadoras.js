@@ -40,7 +40,7 @@ const gastosDefaults = () => Object.assign({}, GASTOS_DEF, DIA.dolar?.venta ? { 
 function ownGastos() {
   let own;
   try { own = JSON.parse(store('gastos') || '{}') || {}; } catch (e) { own = {}; }
-  for (const k of Object.keys(own)) if (own[k] === GASTOS_DEF[k] || (k === 'dolar' && own[k] === 1570)) delete own[k];  // versiones anteriores guardaban todo
+  for (const k of Object.keys(own)) if (own[k] === GASTOS_DEF[k]) delete own[k];
   return own;
 }
 

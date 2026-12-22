@@ -718,6 +718,16 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#mapBar [data-capa=compras]")
         esperar(pg, f"({capa})('e-compras')", 10)
         self.assertEqual(pg.get_attribute("#mapBar [data-capa=compras]", "aria-pressed"), "true")
+        # de lejos no se ven: lo dice, y el botón acerca el mapa
+        # hasta un departamento de la lista
+        pg.click("#mapBar [data-capa=salud]")
+        pg.locator("#mapLejos", has_text="«Compras y comida» y «Salud» se ven").wait_for()
+        pg.click("#mapLejos button")
+        pg.wait_for_selector("#mapLejos", state="hidden")
+        self.assertGreaterEqual(ev(pg, "S.mapa.map.getZoom()"), 14)
+        a_la_vista = "x => S.mapa.map.getBounds().contains([x.lo, x.la])"
+        self.assertTrue(ev(pg, f"S.filtered.some({a_la_vista})"))
+        pg.click("#mapBar [data-capa=salud]")
         # el mouse sobre un punto: el precio, en un cartelito
         ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
         esperar(pg, "S.mapa.map.loaded()")
@@ -728,6 +738,11 @@ class NavegadorTest(unittest.TestCase):
         self.assertIn("USD", pg.inner_text(".mapa-tip"))
         # con la foto satelital y el modo oscuro, siguen las capas
         pg.click("#mapBase [data-base='Satélite']")
+        # uno solo queda marcado, y la vista sigue como estaba
+        elegido = pg.locator("#mapBase [aria-pressed=true]")
+        self.assertEqual(elegido.all_inner_texts(), ["Satélite"])
+        self.assertEqual(ev(pg, "S.state.view"), "split")
+        self.assertEqual(pg.locator("[data-view=split][aria-pressed=true]").count(), 2)
         esperar(pg, f"({capa})('foto') && ({capa})('e-compras') && ({capa})('deptos')", 10)
         ev(pg, "setTheme('dark')")
         pg.click("#mapBase [data-base='Calles']")

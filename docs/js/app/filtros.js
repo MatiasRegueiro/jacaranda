@@ -98,7 +98,7 @@ function renderPresetMenu(force = false) {
     </li>`).join('');
   menu.querySelector('.menu-pop').innerHTML = `
     ${list.length ? `<ul class="pm-list">${rows}</ul>` : '<p class="hint">Todavía no guardaste ninguno.</p>'}
-    <form class="pm-save" data-preset-form>
+    <form class="pm-save">
       <label for="presetName">${cur ? 'Guardar una copia como' : 'Guardar los filtros de ahora como'}</label>
       <div><input type="text" id="presetName" maxlength="80" value="${esc(suggestPresetName())}" autocomplete="off"><button class="primary small" type="submit" data-keep>Guardar</button></div>
     </form>

@@ -194,23 +194,13 @@ export async function cambiarContrasenia(acceso, claveDeDatos, clave, contraseni
   Object.assign(usuario, await entradaDeContrasenia(clave, claveDeDatos, contrasenia));
 }
 
-/**
- * La persona administradora. En archivos de antes de que existieran los roles,
- * es la primera (la que hizo la configuración inicial).
- */
+/** La persona administradora: la que hizo la configuración inicial. */
 export function administrador(acceso) {
-  const usuarios = usuariosDe(acceso);
-  return usuarios.find((u) => u.admin === true) ?? usuarios[0] ?? null;
+  return usuariosDe(acceso).find((u) => u.admin === true) ?? null;
 }
 
 export function esAdministrador(acceso, clave) {
   return administrador(acceso)?.clave === clave;
-}
-
-/** Deja el rol anotado en el archivo (para los archivos de antes de los roles). */
-export function fijarAdministrador(acceso) {
-  const admin = administrador(acceso);
-  if (admin && admin.admin !== true) admin.admin = true;
 }
 
 export function quitarUsuario(acceso, clave) {
@@ -275,9 +265,9 @@ function validarPerfil(perfil) {
   return perfil;
 }
 
-/** Perfil de una persona (en archivos viejos, el de su nombre). */
+/** Perfil de una persona ("" si el archivo no lo dice bien). */
 export function perfilDe(usuario) {
-  const perfil = usuario?.perfil || claveDeArchivo(usuario?.nombre);
+  const perfil = usuario?.perfil ?? "";
   return PERFIL.test(perfil) ? perfil : "";
 }
 

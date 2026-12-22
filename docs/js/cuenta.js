@@ -10,7 +10,6 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
-  fijarAdministrador,
   nombreVisible,
   perfilDe,
   quitarUsuario,
@@ -19,7 +18,7 @@ import {
   validarNombreUsuario,
   validarToken,
   validarVencimiento,
-} from "./cifrado.js?v=e2a5310c55";
+} from "./cifrado.js?v=fcf144c397";
 import { GitHub } from "./github.js?v=34ca1b917a";
 import { guardarAcceso, leerAcceso } from "./sesion.js?v=dcfe2a7485";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
@@ -200,7 +199,6 @@ export class Cuenta {
       throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
     }
     const { claveDeDatos } = await abrirAcceso(acceso, this.#sesion.clave, contrasenia);
-    fijarAdministrador(acceso);
     await cambio(acceso, claveDeDatos);
     await guardarAcceso(github, this.#sesion.repoSitio, acceso, sha, mensaje);
   }
@@ -251,7 +249,6 @@ export class Cuenta {
       { si: "Borrar", peligro: true },
     );
     if (!seguro) return "";
-    fijarAdministrador(acceso);
     quitarUsuario(acceso, clave);
     await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, `${this.#sesion.nombre} borró a ${nombre}`);
     const perfil = perfilDe(usuario);

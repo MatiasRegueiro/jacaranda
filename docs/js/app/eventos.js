@@ -10,7 +10,7 @@ const enOtraPestania = e => e.ctrlKey || e.metaKey || e.shiftKey;
 function applyView() {
   const v = S.state.view;
   $('#layout').dataset.view = v;
-  $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  for (const b of $$('.seg [data-view]')) b.setAttribute('aria-pressed', b.dataset.view === v);
   syncSort();
   $('#inBounds').checked = !!S.state.inBounds;
   marcarBase();
@@ -188,7 +188,7 @@ function wireUI() {
 
   $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
   $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; syncSort(); changed(); });
-  $$('.seg button').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
+  $$('.seg [data-view]').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
   $('#mapBase').addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) cambiarBase(b.dataset.base); });
   $('#zonaBtn').addEventListener('click', botonDeZona);
   $('#map').addEventListener('click', e => { const o = e.target.closest('.pop [data-open]'); if (o) openDetail(o.dataset.open); });

@@ -132,7 +132,7 @@ function renderWizard(keep = false) {
     ? `<p class="wiz-hello">Te hago unas preguntas para armar tu búsqueda. Podés saltear las que quieras${Object.keys(S.state.tri).length || S.state.price.max ? '; arrancan con tus filtros de ahora' : ''}.</p>` : '';
   $('#wizBody').innerHTML = `${hello}<p class="wiz-n">Paso ${WZ.i + 1} de ${WIZ_STEPS.length}</p>
     <h2 class="m-title" id="wizTitle">${esc(step.title)}</h2>${step.lead ? `<p class="m-lead">${step.lead}</p>` : ''}
-    <div class="wiz-step" data-step="${step.id}">${step.body()}</div>`;
+    <div class="wiz-step">${step.body()}</div>`;
   WZ.el.querySelectorAll('.wiz-step details > summary').forEach(s => { if (opened.includes(s.textContent)) s.parentElement.open = true; });
   const back = WZ.el.querySelector('.wiz-back'), next = WZ.el.querySelector('.wiz-next');
   back.textContent = WZ.i ? 'Atrás' : 'Salir sin cambios';

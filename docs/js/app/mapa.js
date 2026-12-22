@@ -81,7 +81,7 @@ function abrirMapa() {
       ...CAPAS_DE_PUNTOS(),
       { id: 'cerca-de-centro', source: 'cerca-de', type: 'circle', tip: true, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#b2462e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
     ]);
-    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), leyenda: $('#mapRefs'), memoria });
+    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), leyenda: $('#mapRefs'), aviso: $('#mapLejos'), destino: deptoCentral, memoria });
     S.mapa.map.on('moveend', debounce(() => { if (S.state.inBounds) refresh(); }, 250));
     updateHot();
     renderNear(!!S.state.near);
@@ -97,6 +97,13 @@ function abrirMapa() {
     S.mapa = null;
   });
   return abrirMapa.pedido;
+}
+
+// Dónde está el departamento de la lista más cercano al centro del mapa (o el centro, si no hay ninguno)
+function deptoCentral() {
+  const { lng, lat } = S.mapa.map.getCenter(), lejos = ([x]) => Math.hypot((x.lo - lng) * 0.82, x.la - lat);
+  const [x] = S.lugares.reduce((a, b) => (a && lejos(a) <= lejos(b) ? a : b), null) || [{ lo: lng, la: lat }];
+  return [x.lo, x.la];
 }
 
 // El mapa de calles o la foto satelital

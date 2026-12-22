@@ -290,22 +290,14 @@ test("los enlaces de afuera solo pueden ser web (y a los portales que se leen)",
 });
 
 // ---------------------------------------------------------------------------
-// Filtros guardados de versiones anteriores
+// Filtros guardados
 // ---------------------------------------------------------------------------
 
-test("los filtros guardados con una versión anterior se pasan a la de ahora", () => {
+test("de los filtros guardados queda solo lo que se usa", () => {
   const { normalizeState } = cargar(["defaultState", "mapaNuevo", "normalizeState"]);
-  const st = plano(normalizeState({
-    tri: { "b:Palermo": 2 },
-    hideSold: true,
-    mapLayers: { base: "Satélite", riesgo: true, boliches: true, comunas: false },
-  }));
-  assert.deepEqual(st.tri, { "b:Palermo": 2 });
-  assert.equal(st.sold, "hide"); // (era una casilla)
-  assert.equal(st.hideSold, undefined);
-  // las capas del mapa, una por una → las de la barra
-  assert.deepEqual([st.mapa.base, st.mapa.capas], ["Satélite", ["agua", "ruido"]]);
-  assert.equal(st.mapLayers, undefined);
+  const st = plano(normalizeState({ tri: { "b:Palermo": 2 }, wiz: 1, yaNoExiste: { a: 1 }, mapa: { base: "Satélite" } }));
+  assert.deepEqual([st.tri, st.wiz, "yaNoExiste" in st], [{ "b:Palermo": 2 }, 1, false]);
+  assert.deepEqual([st.mapa.base, st.mapa.capas], ["Satélite", []]);
 });
 
 test("filtros guardados rotos no rompen la página", () => {
@@ -617,8 +609,6 @@ test("los filtros van a la dirección y vuelven iguales", () => {
   assert.deepEqual(plano(vuelta.near), plano(st.near));
   assert.deepEqual(plano(vuelta.zona), plano(st.zona));
   for (const rota of ["x", "1_2*3_4", "1_2*3_4*5"]) assert.equal(f.filtrosDeParams(new URLSearchParams({ dibujo: rota })).zona, null, rota);
-  // los primeros links, con ~ y - delante
-  assert.deepEqual(plano(f.filtrosDeParams(new URLSearchParams("barrio=~Belgrano&con=-cochera")).tri), { "b:Belgrano": 1, "f:cochera": -1 });
   // sin filtros en la dirección: nada que aplicar
   assert.equal(f.filtrosDeParams(new URLSearchParams("ayuda=uso")), null);
   assert.equal(f.filtrosAParams(f.defaultState()).toString(), "");

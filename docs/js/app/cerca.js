@@ -156,6 +156,7 @@ function zonaHTML(x) {
           <a class="link" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Google Maps</a></div>
         <details class="more-b"><summary>${isPartido(x.b) ? 'Capas del mapa' : 'Capas del mapa, sol y sombra'}</summary>
           <div class="mapa-barra" id="fichaBar" role="toolbar" aria-label="Capas del mapa"></div>
+          <p class="capa-lejos" id="fichaLejos" role="status" hidden></p>
           <div class="mapa-refs" id="fichaRefs"></div>
           ${isPartido(x.b) ? '' : '<div id="sombraCaja" hidden></div>'}
         </details>
@@ -187,7 +188,7 @@ async function initDetailMap(x) {
     { id: 'depto', source: 'depto', type: 'circle', paint: { 'circle-radius': 9, 'circle-color': pal().hot, 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 } },
     { id: 'marca', source: 'marca', type: 'circle', paint: { 'circle-radius': 13, 'circle-color': 'transparent', 'circle-stroke-color': '#7656c8', 'circle-stroke-width': 4 } },
   ]);
-  S.fichaCapas = new Capas(mapa, { barra: $('#fichaBar'), leyenda: $('#fichaRefs'), memoria: S.state.mapa.ficha, cual: CAPAS_FICHA });
+  S.fichaCapas = new Capas(mapa, { barra: $('#fichaBar'), leyenda: $('#fichaRefs'), aviso: $('#fichaLejos'), destino: () => [x.lo, x.la], memoria: S.state.mapa.ficha, cual: CAPAS_FICHA });
   if (!isPartido(x.b)) iniciarSombra(x, mapa);
 }
 

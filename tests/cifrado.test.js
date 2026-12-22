@@ -8,7 +8,6 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
-  fijarAdministrador,
   crearAcceso,
   quitarUsuario,
   usuariosDe,
@@ -103,14 +102,11 @@ test("la primera persona administra; cambiar la contraseña no le quita el rol",
   await assert.rejects(cambiarContrasenia(copia, claveDeDatos, "nadie", "otra frase distinta"), /ya no está/);
 });
 
-test("archivos de antes de los roles: administra la primera persona", () => {
-  const viejo = structuredClone(acceso);
-  for (const usuario of viejo.usuarios) delete usuario.admin;
-  assert.equal(administrador(viejo).clave, "matias");
-  fijarAdministrador(viejo);
-  assert.equal(viejo.usuarios[0].admin, true);
-  assert.equal(viejo.usuarios[1].admin, undefined);
-  assert.equal(administrador({ usuarios: [] }), null);
+test("sin el rol en el archivo, no administra nadie", () => {
+  const sinRol = structuredClone(acceso);
+  for (const usuario of sinRol.usuarios) delete usuario.admin;
+  assert.equal(administrador(sinRol), null);
+  assert.ok(!esAdministrador(sinRol, "matias"));
   assert.ok(!esAdministrador(null, "matias"));
 });
 

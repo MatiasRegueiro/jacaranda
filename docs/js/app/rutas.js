@@ -189,10 +189,7 @@ function filtrosDeParams(p, base = defaultState()) {
   const tri = {};
   for (const [param, valor] of p) {
     const [dim, s] = PARAM_DIM[param] || [];
-    // (los primeros links marcaban con ~ y - delante: barrio=~Belgrano)
-    const viejo = s === 2 && /^[~-]./.test(valor);
-    const marca = viejo ? (valor[0] === '~' ? 1 : -1) : s, v = viejo ? valor.slice(1) : valor;
-    if (dim && v) tri[`${dim}:${v.slice(0, 120)}`] = marca;
+    if (dim && valor) tri[`${dim}:${valor.slice(0, 120)}`] = s;
   }
   st.tri = tri;
   st.zona = zonaDeTexto(p.get('dibujo'));

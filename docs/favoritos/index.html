@@ -21,45 +21,45 @@
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="/js/acceso.js?v=2dd4e1eaeb">
-<link rel="modulepreload" href="/js/cifrado.js?v=e2a5310c55">
-<link rel="modulepreload" href="/js/cuenta.js?v=8ba594c495">
-<link rel="modulepreload" href="/js/datos.js?v=c70d654da2">
+<link rel="modulepreload" href="/js/acceso.js?v=386c37cfa1">
+<link rel="modulepreload" href="/js/cifrado.js?v=fcf144c397">
+<link rel="modulepreload" href="/js/cuenta.js?v=391f305ada">
+<link rel="modulepreload" href="/js/datos.js?v=a06660a8d7">
 <link rel="modulepreload" href="/js/github.js?v=34ca1b917a">
 <link rel="modulepreload" href="/js/preferencias.js?v=a65c13b9ad">
 <link rel="modulepreload" href="/js/sesion.js?v=dcfe2a7485">
 <link rel="modulepreload" href="/js/texto.js?v=2353b9d319">
-<link rel="stylesheet" href="/css/estilos.css?v=1619115294">
+<link rel="stylesheet" href="/css/estilos.css?v=b61239cdd8">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <script src="/js/tema.js?v=fdc57ae7fb"></script>
-<script type="module" src="/js/principal.js?v=c9c0250739"></script>
+<script type="module" src="/js/principal.js?v=2b1a239da8"></script>
 <script defer src="/js/comun.js?v=dbc13d2157"></script>
 <script defer src="/js/encabezado.js?v=25ce44577e"></script>
 <script defer src="/js/base.js?v=5eb79799ef"></script>
 <script defer src="/js/progreso.js?v=8d9ca922e3"></script>
 <script defer src="/js/zonaprop.js?v=d953de7ba7"></script>
-<script defer src="/js/calculadoras.js?v=0f711e63c1"></script>
+<script defer src="/js/calculadoras.js?v=fc430aa3a4"></script>
 <script defer src="/js/credito.js?v=db866008ce"></script>
-<script defer src="/js/asistente.js?v=caa0ec795b"></script>
+<script defer src="/js/asistente.js?v=a20035915f"></script>
 <script defer src="/js/recorrido.js?v=3e76fcbe08"></script>
 <script defer src="/js/series.js?v=acb25b8de5"></script>
 <script defer src="/js/mapa.js?v=f59f0d3d26"></script>
-<script defer src="/js/app/inicio.js?v=130bf614bb"></script>
+<script defer src="/js/app/inicio.js?v=822abf5a20"></script>
 <script defer src="/js/app/analisis.js?v=3191fadefc"></script>
-<script defer src="/js/app/filtros.js?v=0655d53c4a"></script>
+<script defer src="/js/app/filtros.js?v=e07b948a3f"></script>
 <script defer src="/js/app/lista.js?v=87d173adb3"></script>
-<script defer src="/js/app/capas.js?v=4e9f5f7765"></script>
-<script defer src="/js/app/mapa.js?v=450796f739"></script>
+<script defer src="/js/app/capas.js?v=a215fb4148"></script>
+<script defer src="/js/app/mapa.js?v=ff43cd184b"></script>
 <script defer src="/js/app/zona.js?v=eaa6e35a2f"></script>
-<script defer src="/js/app/cerca.js?v=f7fdefcc1d"></script>
+<script defer src="/js/app/cerca.js?v=63feead1d4"></script>
 <script defer src="/js/app/sombra.js?v=e0189130f2"></script>
 <script defer src="/js/app/detalle.js?v=795572e231"></script>
 <script defer src="/js/app/busqueda.js?v=78523a7338"></script>
 <script defer src="/js/app/frases.js?v=14b6d252dd"></script>
-<script defer src="/js/app/eventos.js?v=54c3302b5c"></script>
+<script defer src="/js/app/eventos.js?v=c5fda4753d"></script>
 <script defer src="/js/app/ventanas.js?v=563a4ba0d4"></script>
-<script defer src="/js/app/rutas.js?v=aa10edb9a1"></script>
+<script defer src="/js/app/rutas.js?v=696fd13846"></script>
 <script defer src="/js/app/pestanias.js?v=c5b6e2c837"></script>
 <script defer src="/js/exportar.js?v=4fd4a19db0"></script>
 </head>
@@ -199,12 +199,13 @@
         </div>
       </div>
       <div class="mapa-barra" id="mapBar" role="toolbar" aria-label="Capas del mapa"></div>
+      <p class="capa-lejos" id="mapLejos" role="status" hidden></p>
       <div class="map-acciones">
         <button type="button" class="capa" id="zonaBtn">Dibujar una zona</button>
         <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve</label>
       </div>
     </div>
-    <details class="map-legend" id="mapLegend">
+    <details class="map-legend">
       <summary>Referencias</summary>
       <div class="ref-capa">
         <span><i class="dot d-base"></i>Departamento</span>

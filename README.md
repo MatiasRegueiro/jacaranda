@@ -110,8 +110,8 @@ apunta a `matiasregueiro.github.io` (pasos 2 y 3, por si hay que repetirlos).
    tokens** → **Generate new token**.
 2. Completá:
    - **Token name**: `Jacarandá`
-   - **Expiration**: `No expiration` (si no aparece, la fecha más lejana; ese
-     día hay que repetir este paso).
+   - **Expiration**: `90 days` (Jacarandá avisa dos semanas antes de que
+     venza; ahí hay que repetir este paso).
    - **Repository access**: **Only select repositories** → `jacaranda` y
      `jacaranda-datos`.
    - **Permissions** → **Repository permissions**:

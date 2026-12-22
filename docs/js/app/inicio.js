@@ -78,7 +78,7 @@ function defaultState() {
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
     noPrice: 'show', near: null, nearR: 800, zona: null, pubFrom: null, compare: [], v: 2,
     onlyDeal: false, hideOdd: false, sold: 'show', avoidFlood: false, maxNoise: null, noBoliche: false, maxCrime: null, cercaR: 500,
-    open: {}, presets: [], mapa: mapaNuevo(),
+    open: {}, presets: [], wiz: 0, mapa: mapaNuevo(),
   };
 }
 // Cómo se ve el mapa: calles o satélite, las capas prendidas (las del grande y las de la ficha) y cuál de cada variante
@@ -197,26 +197,18 @@ async function loadProfile(clave, nombre, ahead = null) {
 }
 
 function normalizeState(saved) {
-  const st = defaultState();
-  Object.assign(st, saved || {});
+  const base = defaultState(), st = { ...base, ...saved };
   st.price = Object.assign({ min: null, max: null }, saved?.price || {});
   st.supc = Object.assign({ min: null, max: null }, saved?.supc || {});
   st.supt = Object.assign({ min: null, max: null }, saved?.supt || {});
   st.antig = Object.assign({ min: null, max: null }, saved?.antig || {});
   st.tri = saved?.tri || {};
   st.open = saved?.open || {};
-  st.rng = Object.assign(defaultState().rng, saved?.rng || {});
+  st.rng = Object.assign(base.rng, saved?.rng || {});
   st.compare = Array.isArray(saved?.compare) ? saved.compare : [];
-  // antes era una casilla: "Ocultar los que dicen reservado o vendido"
-  if ('hideSold' in st) { if (st.hideSold) st.sold = 'hide'; delete st.hideSold; }
   if (!['show', 'hide', 'only'].includes(st.sold)) st.sold = 'show';
   st.mapa = { ...mapaNuevo(), ...st.mapa };
-  if (st.mapLayers) {  // las capas del mapa de antes, una por una
-    const viejas = st.mapLayers, prendida = { transporte: ['transporte'], escuelas: ['escuelas'], agua: ['riesgo', 'anegamiento', 'arroyos'], ruido: ['ruido_diurno', 'ruido_nocturno', 'boliches'], seguridad: ['delitos'], limites: ['barrios', 'comunas'] };
-    st.mapa.capas = Object.keys(prendida).filter(k => prendida[k].some(v => viejas[v]));
-    if (viejas.base === 'Satélite') st.mapa.base = 'Satélite';
-    delete st.mapLayers;
-  }
+  for (const k of Object.keys(st)) if (!(k in base)) delete st[k];  // (algo que ya no se usa)
   st.presets = (Array.isArray(st.presets) ? st.presets : []).filter(p => p && p.f && typeof p.name === 'string');
   return st;
 }
