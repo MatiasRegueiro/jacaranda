@@ -24,6 +24,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -370,6 +371,11 @@ class Servidor(http.server.ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), manejador)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
+    def handle_error(self, request, client_address):
+        """Si la página se fue a mitad de un pedido, no es un error."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 class Silencioso(http.server.SimpleHTTPRequestHandler):
     """Sin anotar cada pedido; si no existe, 404.html (como Pages)."""
@@ -522,6 +528,25 @@ class NavegadorTest(unittest.TestCase):
         otra.click("#formAcceso button[type=submit]")
         otra.wait_for_url("**/favoritos/")
         self.assertEqual(errores, [])
+
+    def test_persona_borrada(self):
+        """A quien borraron se le cierra la sesión y no queda nada."""
+        for ruta, llega in (("buscar/", "**/?volver=*"), ("precios/", "**/precios/")):
+            with self.subTest(ruta):
+                self.gh.acceso = self.acceso
+                pg, errores = self.abrir(viewport={"width": 1300, "height": 900})
+                self.assertTrue(ev(pg, "caches.has('jacaranda-datos')"))
+                otra = json.loads(self.acceso)
+                otra["usuarios"][0].update(nombre="Otra", clave="otra")
+                self.gh.acceso = json.dumps(otra)
+                pg.goto(self.url + ruta)
+                pg.wait_for_url(llega)
+                esperar(pg, "!localStorage.getItem('jacaranda:sesion')")
+                if ruta != "buscar/":  # (el buscador ya lleva a la portada)
+                    pg.goto(self.url)
+                pg.wait_for_selector("text=Tu usuario ya no está en Jacarandá")
+                self.assertFalse(ev(pg, "caches.has('jacaranda-datos')"))
+                self.assertEqual(errores, [])
 
     def test_compu(self):
         """La lista, el detalle, un filtro, el mapa y los ajustes."""

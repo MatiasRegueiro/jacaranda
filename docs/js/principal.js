@@ -34,7 +34,6 @@ const Jacaranda = {
 window.Jacaranda = Jacaranda;
 
 function entrar(sesion) {
-  guardarSesion(sesion).catch(() => {}); // (si no se puede guardar, se vuelve a entrar la próxima vez)
   const github = new GitHub(sesion.token);
   const datos = new Datos({ github, repoDatos: sesion.repoDatos });
   Object.assign(Jacaranda, {
@@ -133,6 +132,28 @@ async function entrarDesdeLaPortada(sesion) {
   location.assign(destino());
 }
 
+// Con la sesión guardada, la página arranca sin esperar a acceso.json. Mientras, se revisa si la persona sigue en
+// Jacarandá (a quien borraron se le cierra la sesión) y cuándo vence el token.
+async function revisarAcceso(sesion) {
+  let acceso;
+  try {
+    acceso = await leerAccesoPublicado();
+  } catch {
+    return; // sin conexión: lo avisa lo que la página no pueda leer
+  }
+  if (usuariosDe(acceso).some((u) => u.clave === sesion.clave)) {
+    const vence = typeof acceso.token_vence === "string" ? acceso.token_vence : "";
+    if (vence === sesion.tokenVence) return;
+    sesion.tokenVence = vence;
+    await guardarSesion(sesion).catch(() => {});
+    return;
+  }
+  await SCRIPTS_LISTOS; // (usa encabezado.js)
+  cerrarSesion("Tu usuario ya no está en Jacarandá.");
+  if (MODO === "pedida") aLaPortada();
+  else location.reload();
+}
+
 async function iniciar() {
   // No se deja usar dentro de otra página (así nadie la "disfraza").
   if (window.top !== window.self) {
@@ -140,41 +161,37 @@ async function iniciar() {
     else mostrarFalla("Jacarandá no se puede abrir dentro de otra página.");
     return;
   }
-  let sesion = await leerSesion();
-  if (!sesion && MODO !== "portada") {
-    if (MODO === "opcional") arrancar(null);
-    else aLaPortada();
-    return;
-  }
-  let acceso;
-  try {
-    acceso = await leerAccesoPublicado();
-  } catch (error) {
-    if (MODO === "opcional") arrancar(null);
-    else mostrarFalla(`No se pudo abrir Jacarandá: ${error.message} Probá recargar la página.`);
-    return;
-  }
-  const usuarios = usuariosDe(acceso);
-  // A quien borraron de Jacarandá se le cierra la sesión.
-  if (sesion && !usuarios.some((u) => u.clave === sesion.clave)) {
-    await SCRIPTS_LISTOS; // (usa encabezado.js)
-    cerrarSesion("Tu usuario ya no está en Jacarandá.");
-    sesion = null;
-  }
-  if (MODO !== "portada") {
-    if (sesion) entrar({ ...sesion, tokenVence: typeof acceso.token_vence === "string" ? acceso.token_vence : "" });
-    else if (MODO === "opcional") arrancar(null);
-    else aLaPortada();
-  } else if (!usuarios.length) {
-    mostrarConfiguracion(entrarDesdeLaPortada);
-  } else if (sesion && !new URLSearchParams(location.search).has("inicio")) {
+  const sesion = await leerSesion();
+  if (sesion && MODO === "portada" && !new URLSearchParams(location.search).has("inicio")) {
     location.replace(destino()); // ya entraste: directo al buscador
-  } else if (sesion) {
+    return;
+  }
+  if (sesion) {
+    revisarAcceso(sesion);
+    if (MODO !== "portada") {
+      entrar(sesion);
+      return;
+    }
     document.getElementById("portadaNombre").textContent = sesion.nombre;
     document.getElementById("puerta").hidden = false;
     document.getElementById("portadaSesion").hidden = false;
-  } else {
-    mostrarAcceso(acceso, entrarDesdeLaPortada, leerAviso());
+    return;
+  }
+  if (MODO === "opcional") {
+    arrancar(null);
+    return;
+  }
+  if (MODO === "pedida") {
+    aLaPortada();
+    return;
+  }
+  globalThis.caches?.delete("jacaranda-datos").catch(() => {}); // (sin sesión, no queda nada de lo que se bajó con ella)
+  try {
+    const acceso = await leerAccesoPublicado();
+    if (usuariosDe(acceso).length) mostrarAcceso(acceso, entrarDesdeLaPortada, leerAviso());
+    else mostrarConfiguracion(entrarDesdeLaPortada);
+  } catch (error) {
+    mostrarFalla(`No se pudo abrir Jacarandá: ${error.message} Probá recargar la página.`);
   }
 }
 
