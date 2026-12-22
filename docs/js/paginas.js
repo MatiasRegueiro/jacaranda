@@ -1,6 +1,6 @@
 'use strict';
-// Lo que comparten las páginas que se abren sin entrar. Cada una arma lo suyo con abrirPagina: las calculadoras en
-// js/paginas/, y los precios, la evolución y la ayuda en su archivo.
+// Lo que comparten las páginas que se abren sin entrar. Cada una arma lo suyo con abrirPagina: en js/paginas/ o, la
+// ayuda, en guias.js.
 
 const consulta = new URLSearchParams(location.search);
 

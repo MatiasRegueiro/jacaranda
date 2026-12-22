@@ -7,7 +7,7 @@
 // Puntos: uno por lugar. Varios departamentos en el mismo punto (un edificio con muchas unidades) van con un aro y, al
 // tocarlos, se listan todos.
 // ----------------------------------------------------------------------------
-// Rectángulo de la Ciudad, Vicente López y San Isidro: un punto afuera es un error del portal (el servidor ya los
+// Rectángulo de la Ciudad, Vicente López y San Isidro: un punto afuera es un error del portal (la búsqueda ya los
 // saca; esto es por las dudas)
 const hasSpot = x => x.la != null && x.lo != null && x.la > -34.71 && x.la < -34.43 && x.lo > -58.61 && x.lo < -58.33;
 
@@ -117,6 +117,7 @@ function restyleMap() {
   S.capas?.rearmar();
 }
 
+// Resalta la tarjeta de ese departamento en la lista; devuelve lo que va en el cartelito
 function puntoBajoElMouse(f) {
   const xs = f && S.lugares[f.properties.i], id = xs?.[0].id || null;
   if (id !== S.hoverId) {
@@ -128,17 +129,12 @@ function puntoBajoElMouse(f) {
   return xs && stackTip(xs);
 }
 
-function renderMarkers() {
-  S.mapa?.datos('deptos', rasgosDeDeptos());
-  updateHot();
-  renderContornos();
-}
-
 // Un aviso cambió de marca (favorito, visto, descartado): se vuelven a dibujar los puntos
 function redrawPoints() {
   S.mapa?.datos('deptos', rasgosDeDeptos());
   updateHot();
 }
+function renderMarkers() { redrawPoints(); renderContornos(); }
 
 // El punto resaltado en rojo: el que tiene el mouse encima (en el mapa o en la lista) o, si no, el abierto
 function updateHot() {

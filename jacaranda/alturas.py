@@ -12,7 +12,8 @@ import gzip
 import json
 import shutil
 
-from .geom import gkba_to_lnglat
+from .common import to_float
+from .geom import gkba_to_lnglat, polygons
 
 # La misma zona que las demás grillas (capas.py); cada celda, unos 2 m
 LON0, LON1, LAT0, LAT1 = -58.535, -58.330, -34.708, -34.525
@@ -49,18 +50,14 @@ def rasgos(archivo, bloque=1 << 20):
 
 def _altura(props):
     """La altura en metros enteros (1 a 255), o 0 si no la dice."""
-    try:
-        v = float(str(props.get("altura") or 0).replace(",", "."))
-    except ValueError:
-        return 0
+    v = to_float(props.get("altura")) or 0
     return min(255, max(1, round(v))) if v > 0 else 0
 
 
-def _poligonos(geom):
+def _poligonos(geometry):
     """Los polígonos de una geometría, en [longitud, latitud]."""
-    coords = geom.get("coordinates") or []
-    polys = [coords] if geom.get("type") == "Polygon" else coords
-    if geom.get("type") not in ("Polygon", "MultiPolygon") or not polys or not polys[0]:
+    polys = polygons(geometry)
+    if not polys or not polys[0]:
         return []
     if abs(polys[0][0][0][0]) < 180:
         return polys
@@ -77,7 +74,7 @@ def grilla(features, tramos):
     grid, n = bytearray(W * H), 0
     for f in features:
         alto = _altura(f.get("properties") or {})
-        polys = _poligonos(f.get("geometry") or {}) if alto else []
+        polys = _poligonos(f.get("geometry")) if alto else []
         if not polys:
             continue
         n += 1

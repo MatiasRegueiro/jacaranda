@@ -1,7 +1,7 @@
 'use strict';
 // Simulador de crédito hipotecario UVA: compara los bancos con los datos de creditos-uva.json, la UVA del día
-// (Banco Central) y el dólar (DIA, en comun.js). Usa comun.js y calcGastos de calculadoras.js; lo usan la ayuda del
-// buscador y la página /creditos-hipotecarios/.
+// (Banco Central) y el dólar (DIA, en comun.js). Usa comun.js y calcGastos de calculadoras.js; lo usan el
+// buscador (desde una ficha) y la página /creditos-hipotecarios/.
 
 const CR = { data: null, bank: '', precio: 100000, m2: null };
 const CR_DEF = { pct: 70, plazo: 20, ingreso: 0, sueldo: '', unica: true, brecha: 0, gastosCred: 1 };

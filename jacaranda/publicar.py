@@ -31,6 +31,7 @@ from .common import (
     SOURCE_LABEL,
     SOURCES,
     load_config,
+    miles,
     now_iso,
 )
 from .normalize import FEATURES, fold
@@ -230,10 +231,10 @@ def publish(out, log=print, previo=None, lista_previa=None):
     _write(out / "capas.json", capas.for_page())
     for kind in ("jacarandas", "colectivos"):
         _write(out / f"{kind}.json.gz", capas.puntos(kind), gz=True)
-    if capas._file("alturas").exists():
-        shutil.copytree(capas._file("alturas"), out / "alturas")
+    if capas.ruta("alturas").exists():
+        shutil.copytree(capas.ruta("alturas"), out / "alturas")
     for kind in (*capas.NOISE, "delitos"):
-        png = capas._file(kind + ".png")
+        png = capas.ruta(kind + ".png")
         if png.exists():
             (out / "capas").mkdir(exist_ok=True)
             shutil.copyfile(png, out / "capas" / png.name)
@@ -242,7 +243,6 @@ def publish(out, log=print, previo=None, lista_previa=None):
         if gj is not None:
             _write(out / "geo" / f"{kind}.json", gj)
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
-    n = f"{len(items):,}".replace(",", ".")
     mb = f"{size:.1f}".replace(".", ",")
-    log(f"  Publicado: {n} departamentos, {mb} MB")
+    log(f"  Publicado: {miles(len(items))} departamentos, {mb} MB")
     return out

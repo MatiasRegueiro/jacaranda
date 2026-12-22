@@ -209,7 +209,7 @@ def load():
         return {}
 
 
-def ensure(log=print, force=False):
+def ensure(log=print):
     """Baja o renueva las series oficiales; True si cambió algo.
 
     Si no hay internet o el sitio cambió, queda lo que había.
@@ -218,7 +218,7 @@ def ensure(log=print, force=False):
     series = dict(old.get("series") or {})
     age = time.time() - FILE.stat().st_mtime if FILE.exists() else None
     fresh = age is not None and age < MAX_AGE_DAYS * 86400
-    if not force and fresh and all(k in series for k in SERIES):
+    if fresh and all(k in series for k in SERIES):
         return False
     got, errors = 0, []
     for key in SERIES:

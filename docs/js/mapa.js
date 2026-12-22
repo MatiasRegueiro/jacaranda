@@ -1,6 +1,5 @@
 'use strict';
-// El mapa que comparten el buscador (el grande y el de cada ficha) y los precios por barrio: el mapa de calles, los
-// íconos y una clase con lo que todos necesitan. Las capas del entorno están en app/capas.js.
+// El mapa del buscador, el grande y el de cada ficha: las calles, los íconos y una clase con lo que los dos necesitan. Las capas del entorno están en app/capas.js.
 //
 // La librería (MapLibre, en vendor/) se baja recién cuando hace falta un mapa. Las calles, los edificios y los comercios
 // son de OpenStreetMap, en teselas vectoriales que sirve OpenFreeMap (gratis y sin clave); si no responde, las calles
@@ -153,7 +152,8 @@ class Mapa {
   #fallas = 0;
   #conTip = new Set();  // las capas con cartelito
 
-  // tocables: capas de la página que se pueden tocar: { capas: [...], alPasar(rasgo|null), alTocar(rasgo) }
+  // tocables: capas de la página que se pueden tocar: { capas: [...], alPasar(rasgo|null), alTocar(rasgo) }; lo que
+  // devuelve alPasar va en el cartelito
   // piso: el id de la capa que queda encima de todas las del entorno
   constructor(el, { centro, zoom, base = 'Calles', cooperativo = false, tocables = null, piso = '' }) {
     this.#base = base;
@@ -233,11 +233,10 @@ class Mapa {
 
   #alPasar(e) {
     const t = this.tocables, f = e && t && this.#enElPunto(e, t.capas);
-    if (t) t.alPasar(f || null);
-    const otro = e && !f ? this.#enElPunto(e, this.#conTip) : null;
+    const texto = t?.alPasar(f || null);
     this.map.getCanvas().style.cursor = f ? 'pointer' : '';
-    if (f?.properties.tip) this.tip(f.geometry.coordinates, f.properties.tip);
-    else this.tip(otro && (otro.geometry.type === 'Point' ? otro.geometry.coordinates : e.lngLat), otro && textoDelRasgo(otro));
+    const otro = f || !e ? f : this.#enElPunto(e, this.#conTip);
+    this.tip(otro && (otro.geometry.type === 'Point' ? otro.geometry.coordinates : e.lngLat), otro && (f ? texto : textoDelRasgo(otro)));
   }
 
   #alTocar(e) {

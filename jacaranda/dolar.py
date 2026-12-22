@@ -3,7 +3,7 @@
 import json
 
 from . import db as dbm
-from .common import now_iso, read_url
+from .common import miles, now_iso, read_url
 
 # dólar MEP ("bolsa"), el que se usa en las operaciones inmobiliarias
 DOLAR_URL = "https://dolarapi.com/v1/dolares/bolsa"
@@ -40,7 +40,7 @@ def save_dolar(con, new, log=print):
     dbm.meta_set(con, "dolar", new)
     con.commit()
     if round(new["venta"]) != round(old.get("venta") or 0):
-        log(f"  Dólar MEP: $ {new['venta']:,.0f}".replace(",", "."))
+        log(f"  Dólar MEP: $ {miles(new['venta'])}")
 
 
 def update_dolar(con, log=print, max_age_h=12):

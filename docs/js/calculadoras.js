@@ -1,7 +1,7 @@
 'use strict';
 // Calculadoras de gastos de compra y de venta (Ciudad o Provincia). Valores por defecto con su fuente; todos se
-// pueden cambiar y quedan guardados en este navegador. Las usan la ayuda del buscador y las páginas /gastos/compra/
-// y /gastos/venta/.
+// pueden cambiar y quedan guardados en este navegador. Las usan el buscador (desde una ficha) y las páginas
+// /gastos/compra/, /gastos/venta/ y /donde-me-alcanza/.
 
 // Cuándo se revisaron por última vez los valores de los gastos de compra y de venta
 const GASTOS_REVISADO = '2026-12-20';

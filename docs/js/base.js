@@ -5,7 +5,7 @@
 const S = {
   meta: null, items: [], byId: new Map(), marks: {}, profile: null, state: null,
   searchIds: null, filtered: [], evals: new Map(), shown: 0, selected: null,
-  map: null, points: null, hot: null, hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
+  hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
 };
 
 // Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.

@@ -202,7 +202,7 @@ function cuerpo(p) {
   if (p.pagina === "buscador") return plantilla("buscar");
   if (p.pagina === "portada") return `${plantilla("portada")}\n${PIE_PORTADA}`;
   const main = `<main class="pub-main" id="contenido" tabindex="-1">
-  <h1>${p.h1 ?? p.titulo}</h1>
+  <h1>${p.titulo}</h1>
   <div id="herramienta" aria-live="polite"><p class="hint">Cargando…</p></div>
   <noscript><p>Esta página necesita JavaScript.</p></noscript>
 </main>`;

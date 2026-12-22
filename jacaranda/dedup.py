@@ -45,6 +45,7 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 
+from .common import miles
 from .normalize import fold
 
 # -- direcciones -------------------------------------------------------
@@ -239,11 +240,6 @@ def _yes(value):
     return {True: "sí", False: "no"}.get(value, "sin datos")
 
 
-def _num(x):
-    """1234567 → "1.234.567"."""
-    return f"{x or 0:,.0f}".replace(",", ".")
-
-
 def _difference_items(a, b):
     """Los datos secundarios en que se contradicen dos avisos.
 
@@ -251,10 +247,10 @@ def _difference_items(a, b):
     cargado, así que uno solo no alcanza: calle, antigüedad, baños,
     frente/contrafrente y uno en obra con otro terminado valen 1;
     orientación (si no son vecinas, como norte y noreste) y expensas,
-    0,5. Calles distintas a más de 100 m
-    (con las dos ubicaciones exactas) suman 1 más: en una esquina, las
-    dos direcciones quedan cerca; a esa distancia suelen ser calles
-    paralelas. Expensas de más del doble, también 1.
+    0,5. Calles distintas a más de 100 m (con las dos ubicaciones
+    exactas) suman 1 más: en una esquina, las dos direcciones quedan
+    cerca; a esa distancia suelen ser calles paralelas. Expensas de más
+    del doble, también 1.
     """
     out = []
     if same_street(a.get("_ak"), b.get("_ak")) is False:
@@ -280,7 +276,7 @@ def _difference_items(a, b):
     ea, eb = a.get("expensas_ars"), b.get("expensas_ars")
     if ea and eb and not _close(ea, eb, 0.2):
         peso = 1 if max(ea, eb) > 2 * min(ea, eb) else 0.5
-        out.append(("datos", peso, f"expensas $ {_num(ea)} y $ {_num(eb)}"))
+        out.append(("datos", peso, f"expensas $ {miles(ea)} y $ {miles(eb)}"))
     return out
 
 
@@ -632,10 +628,9 @@ def cluster(records):
 
 
 def attach(extra, records, clusters):
-    """Suma avisos dados de baja con marca a su grupo.
+    """Suma a su grupo los avisos dados de baja que tienen una marca.
 
-    Suma a los grupos ya armados avisos que no se agrupan por sí solos
-    (los dados de baja que tienen una marca del usuario): cada uno va
+    No se agrupan por sí solos, así que se suman después: cada uno va
     con el departamento activo más parecido, así la marca no se pierde
     si sigue publicado en otro portal; si no se parece a ninguno, queda
     solo. Devuelve {uid: cluster_id}.
@@ -661,12 +656,12 @@ def explain(a, b):
     pa, pb = a.get("price_usd"), b.get("price_usd")
     d = dist_m(a, b)
     gap = f" ({abs(pa - pb) / max(pa, pb):.0%} de diferencia)" if pa and pb else ""
-    dist = f"{_num(d)} m" if d is not None else "sin punto"
+    dist = f"{miles(d)} m" if d is not None else "sin punto"
     if a.get("coord_aprox") or b.get("coord_aprox"):
         dist += " (alguno ubicado por la dirección)"
     diffs = ", ".join(f"{t} ({p:g})" for _, p, t in _difference_items(a, b))
     lines = [
-        f"precio: USD {_num(pa)} y USD {_num(pb)}{gap}",
+        f"precio: USD {miles(pa)} y USD {miles(pb)}{gap}",
         f"dirección: {a.get('address')!r} y {b.get('address')!r}",
         f"misma calle: {_yes(same_street(a['_ak'], b['_ak']))}",
         f"misma cuadra: {_yes(same_block(a['_ak'], b['_ak']))}",

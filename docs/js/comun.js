@@ -7,7 +7,7 @@ const SITIO = (() => {
   try { return new URL('..', document.currentScript.src).href; } catch (e) { return `${location.origin}/`; }
 })();
 // El dólar y la UVA del día: en el buscador, los de la última búsqueda; en las páginas abiertas, los que se piden al
-// abrirlas (js/paginas.js). Si no hay, las calculadoras usan sus valores de referencia.
+// abrirlas (js/dia.js). Si no hay, las calculadoras usan sus valores de referencia.
 const DIA = { dolar: null, uva: null, fuente: '' };
 
 const $ = (s, el = document) => el.querySelector(s);

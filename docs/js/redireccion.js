@@ -16,8 +16,8 @@ const DESTINOS = [
 
 // /depto/zo:123 o /ficha/zo:123 → /depto/?id=zo:123
 function destinoDe(ruta, consulta) {
-  const ficha = /^\/(depto|ficha|departamento)\/([^/]+)\/?$/i.exec(ruta);
-  if (ficha) return `/depto/?id=${encodeURIComponent(decodeURIComponent(ficha[2]))}`;
+  const ficha = /^\/(?:depto|ficha|departamento)\/([^/]+)\/?$/i.exec(ruta);
+  if (ficha) return `/depto/?id=${ficha[1]}`;
   for (const [re, a] of DESTINOS) if (re.test(ruta)) return a + consulta;
   return null;
 }

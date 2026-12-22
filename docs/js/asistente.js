@@ -1,7 +1,7 @@
-/* Jacarandá: asistente que arma la búsqueda en pasos.
-   Se abre solo la primera vez de cada perfil y después con el botón "✦ Asistente" de los filtros.
-   Cambia los filtros de verdad (la lista de atrás se actualiza y se ve cuántos quedan); "Salir sin cambios" vuelve
-   a como estaban. Usa las mismas piezas que el panel de filtros (chip, rangeRow, numInput, radios). */
+'use strict';
+// El asistente que arma la búsqueda en pasos. Se abre solo la primera vez de cada perfil y después con el botón
+// "✦ Asistente" de los filtros. Cambia los filtros de verdad (la lista de atrás se actualiza y se ve cuántos quedan);
+// "Salir sin cambios" vuelve a como estaban. Usa las mismas piezas que el panel de filtros (app/filtros.js).
 
 const WIZ_ANT = [['', 'No importa'], ['0', 'A estrenar'], ['10', 'Hasta 10 años'], ['20', 'Hasta 20 años'], ['50', 'Hasta 50 años']];
 const WIZ_POZO = 'an:En pozo o en construcción', WIZ_DUDOSO = 'an:A estrenar, pero parece pozo';
@@ -155,8 +155,7 @@ function wizCount() {
   }
 }
 
-let wizRefreshFn = null;  // se arma al usarlo: debounce() está en app/inicio.js, que carga después
-const wizRefresh = () => (wizRefreshFn ||= debounce(() => { refresh(); if (WZ.el) wizCount(); }, 150))();
+const wizRefresh = debounce(() => { refresh(); if (WZ.el) wizCount(); }, 150);
 
 function closeWizard(keep) {
   if (!WZ.el) return;

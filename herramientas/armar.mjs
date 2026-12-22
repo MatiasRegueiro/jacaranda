@@ -21,8 +21,8 @@ const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DOCS = join(RAIZ, "docs");
 const huella = (texto) => createHash("sha256").update(texto).digest("hex").slice(0, 10);
 const IMPORT = /(\bfrom\s+|\bimport\s*\(?\s*)"(\.\/[\w-]+\.js)(?:\?v=[0-9a-f]+)?"/g;
-// en el HTML: los .js y .css propios y de vendor/
-const REF = /((?:src|href)=")\/((?:js|css|vendor)\/[\w./-]+\.(?:js|css))"/g;
+// en el HTML: los .js y .css
+const REF = /((?:src|href)=")\/((?:js|css)\/[\w./-]+\.(?:js|css))"/g;
 
 function archivos(carpeta, filtro) {
   return readdirSync(carpeta, { recursive: true, withFileTypes: true })

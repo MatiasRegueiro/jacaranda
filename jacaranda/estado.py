@@ -62,9 +62,9 @@ def _copies(release):
     return sorted(assets, key=lambda a: a["created_at"], reverse=True)
 
 
-def traer(gh, log=print, force=False):
-    """Baja la última copia si no hay base (o si force)."""
-    if DB_PATH.exists() and not force:
+def traer(gh, log=print):
+    """Baja la última copia, si en esta compu no hay base."""
+    if DB_PATH.exists():
         return False
     copies = _copies(_release(gh))
     if not copies:
@@ -91,7 +91,7 @@ def guardar(gh, log=print, every_days=0):
         last = datetime.fromisoformat(copies[0]["created_at"])
         days = (datetime.now(last.tzinfo) - last).total_seconds() / 86400
         if days < every_days:
-            log(f"Copia de la base: la última es de hace {days:.1f} días, no hace falta otra.")
+            log(f"Copia de la base: hay una de hace {days:.0f} días, no hace falta otra.")
             return False
     name = f"{PREFIX}{now():%Y%m%d-%H%M}.tar.gz"
     with tempfile.TemporaryDirectory() as tmp:

@@ -20,7 +20,7 @@ export default [
   },
   {
     files: INTERFAZ,
-    languageOptions: { sourceType: "script", globals: { ...globals.browser, L: "readonly" } },
+    languageOptions: { sourceType: "script", globals: globals.browser },
     rules: {
       // Se usan entre archivos: lo que no se usa en uno puede usarse en otro.
       "no-undef": "off",
@@ -28,9 +28,13 @@ export default [
     },
   },
   {
-    // lo que corre en Chrome, en la PC de la búsqueda (lo carga jacaranda/*.py)
-    files: ["jacaranda/cuenta.js"],
+    // lo que corre en Chrome, en la PC de la búsqueda (lo cargan jacaranda/*.py)
+    files: ["jacaranda/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.browser },
+    rules: {
+      "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }],
+      "no-empty": ["error", { allowEmptyCatch: true }],
+    },
   },
   {
     files: ["tests/**/*.js", "tests/**/*.mjs", "herramientas/**/*.mjs", "eslint.config.js"],

@@ -14,7 +14,7 @@
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=e2a5310c55";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=5f500e1201";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=b7950d81bb";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -91,6 +91,7 @@ export class Datos {
   #fichas = new Map(); // grupo → { id: ficha }
   #palabras = null; // { id: palabras } para buscar
   #colectivos = null; // las paradas de colectivo, cuando se piden
+  #imagenes = new Map(); // sha → dirección (blob:) de una capa del mapa
   #perfiles = new Map(); // nombre → { clave, sha, datos }
   #pendientes = new Map(); // nombre → temporizador de guardado
   #guardando = Promise.resolve();
@@ -278,8 +279,11 @@ export class Datos {
     const archivos = await this.#publicados();
     const sha = archivos?.[`capas/${tipo}.png`];
     if (!sha) return null;
-    const bytes = await this.#gh.blob(this.#repo, sha);
-    return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    if (!this.#imagenes.has(sha)) {
+      const bytes = await this.#gh.blob(this.#repo, sha);
+      this.#imagenes.set(sha, URL.createObjectURL(new Blob([bytes], { type: "image/png" })));
+    }
+    return this.#imagenes.get(sha);
   }
 
   /** Límites de barrios, comunas o partidos (GeoJSON), o null. */

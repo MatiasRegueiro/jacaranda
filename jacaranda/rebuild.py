@@ -7,9 +7,6 @@ Solo se vuelven a normalizar los avisos que cambiaron desde la última
 vez (columna "dirty"); todo se recalcula si cambia la normalización
 (NORM_VERSION) o aparecen los límites oficiales de los barrios o de los
 partidos.
-
-Uso: python -m app.rebuild            (solo lo que cambió)
-     python -m app.rebuild --todo     (todo de nuevo)
 """
 
 import json
@@ -26,10 +23,7 @@ NORM_VERSION = 25  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
-    """Cotización del dólar MEP guardada.
-
-    Cotización (pesos por dólar MEP) guardada por la última búsqueda.
-    """
+    """Pesos por dólar MEP, según la última búsqueda."""
     d = dbm.meta_get(con, "dolar") or {}
     return d.get("venta") or DOLAR_DEFAULT
 
@@ -207,11 +201,11 @@ def locate_by_address(n, idx, cache):
 
 
 def _normalize_changed(rows, full, rate, idx, log):
-    """Normaliza lo que cambió.
+    """Normaliza lo que hace falta.
 
-    Lo que cambió, los precios en pesos (dependen del dólar) y lo que
-    nunca se normalizó. Devuelve (fichas, uids rehechos, [(uid, dirty)]
-    de los que se rehicieron por un cambio, cuántas se normalizaron).
+    Es decir, lo que cambió, los precios en pesos (dependen del dólar) y
+    lo que nunca se normalizó. Devuelve (fichas, uids rehechos,
+    [(uid, dirty)] de los que cambiaron, cuántas se normalizaron).
     """
     recs, redone, done, n_norm = [], set(), [], 0
     for r in rows:
@@ -237,15 +231,13 @@ def _normalize_changed(rows, full, rate, idx, log):
     return recs, redone, done, n_norm
 
 
-def rebuild(con, log=print, full=False):
+def rebuild(con, log=print):
     """Normaliza lo que cambió, ubica y agrupa los avisos."""
     idx = geo.Index()
     if not idx:
         log("  (sin límites oficiales de barrios: se usa el barrio que informa cada portal)")
-    full = (
-        full
-        or dbm.meta_get(con, "norm_version") != NORM_VERSION
-        or idx.signature() != dbm.meta_get(con, "geo_ok")
+    full = dbm.meta_get(con, "norm_version") != NORM_VERSION or idx.signature() != dbm.meta_get(
+        con, "geo_ok"
     )
     cache = {
         r[0]: (r[1], r[2])

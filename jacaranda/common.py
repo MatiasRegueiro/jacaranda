@@ -219,6 +219,35 @@ def load_config():
     return cfg
 
 
+MESES = (
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
+def to_float(v):
+    """Un número escrito con punto o con coma decimal, o None."""
+    try:
+        return float(str(v).replace(",", "."))
+    except (TypeError, ValueError):
+        return None
+
+
+def miles(n):
+    """1234567 → "1.234.567" (None, "0")."""
+    return f"{n or 0:,.0f}".replace(",", ".")
+
+
 # Hora de Buenos Aires (sin horario de verano desde 2009): así las
 # fechas son las mismas corra donde corra la búsqueda.
 BUENOS_AIRES = timezone(timedelta(hours=-3), "ART")

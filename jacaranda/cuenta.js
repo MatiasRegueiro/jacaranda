@@ -1,7 +1,7 @@
 /* Jacarandá: la cuenta de Zonaprop en la PC de la búsqueda (lo usa jacaranda/zonaprop.py, en Chrome).
 
    - clave(): arma el par de claves de la PC (RSA-OAEP, 2048 bits, SHA-256). La pública va a la página, que cifra
-     con ella el email y la contraseña (docs/js/datos.js, cifrarCuenta); la privada queda guardada en la PC.
+     con ella el email y la contraseña (docs/js/cifrado.js, cifrarParaLaPC); la privada queda guardada en la PC.
    - abrir(privada, cifrado): descifra lo que mandó la página. El cifrado es { v, k, iv, c } en base64: una clave
      AES-GCM al azar (k, cifrada con la clave pública) y los datos cifrados con ella (c).
    - entrar(email, contraseña): entra a la cuenta como el formulario de Zonaprop (en una página de Zonaprop).

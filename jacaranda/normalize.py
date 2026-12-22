@@ -1,9 +1,10 @@
 """Convierte los datos crudos de cada portal en una ficha unificada.
 
 Cada característica queda marcada según de dónde salió:
-  1 = el portal la informa como dato 2 = se detectó en la descripción
-  del aviso
- -1 = la descripción la niega explícitamente ("no apto crédito")
+
+- 1: el portal la informa como dato.
+- 2: se detectó en la descripción del aviso.
+- -1: la descripción la niega ("no apto crédito").
 """
 
 import html
@@ -12,14 +13,15 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from .common import MESES, miles
 from .common import now as now_local
 from .geo import COMUNA_DE
 
 # ----------------------------------------------------------------------
 # Taxonomía de características (lo que se ve como filtros en la página)
-# key, etiqueta, grupo, patrones en datos del portal, patrones en
-# descripción, negaciones en descripción Todos los patrones se aplican
-# sobre texto en minúscula y SIN acentos.
+# (clave, etiqueta, grupo, patrones en los datos del portal, patrones en
+# la descripción, negaciones en la descripción). Todos los patrones se
+# aplican sobre texto en minúsculas y sin acentos.
 # ----------------------------------------------------------------------
 FEATURES = [
     # Características de la propiedad
@@ -99,8 +101,8 @@ FEATURES = [
         [r"financiacion", r"\bfinancia\b", r"cuotas"],
         [r"sin financiacion", r"no (se )?financia"],
     ),
-    # Ambientes "balcón francés" es solo una baranda frente a una
-    # ventana: no cuenta como balcón
+    # Ambientes. (Un "balcón francés" es solo una baranda frente a una
+    # ventana: no cuenta como balcón)
     (
         "balcon",
         "Balcón",
@@ -439,10 +441,8 @@ CABAPROP_BARRIOS = {
     88: "Recoleta",
 }
 
-MESES = (
-    "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|"
-    "octubre|noviembre|diciembre"
-)
+_MES_N = {m: i for i, m in enumerate(MESES, 1)} | {"setiembre": 9}
+_MES = "|".join(_MES_N)
 
 
 # Marcas de acento (lo que queda separado después de descomponer con
@@ -463,10 +463,7 @@ _fold_short = lru_cache(maxsize=20000)(_fold)  # rótulos que se repiten mucho (
 
 
 def fold(s):
-    """Pasa a minúsculas y saca los acentos.
-
-    minúsculas y sin acentos
-    """
+    """Pasa a minúsculas y saca los acentos."""
     if not s:
         return ""
     s = str(s)
@@ -566,11 +563,7 @@ _OFFICIAL_RX = [(re.compile(rf"\b{pref}\b"), b) for pref, b in OFFICIAL_RULES]
 
 
 def official_barrio(name):
-    """Barrio oficial de la Ciudad para un nombre del portal.
-
-    Nombre que usa el portal → barrio oficial de la Ciudad (o None si
-    no se reconoce).
-    """
+    """El barrio oficial de un nombre del portal (o None)."""
     f = _place_words(name)
     if not f:
         return None
@@ -1113,32 +1106,11 @@ def detect_estado_obra(flags, estado, desc_f, title_f):
     return "Terminado"
 
 
-_MES_N = {
-    m: i
-    for i, m in enumerate(
-        [
-            "enero",
-            "febrero",
-            "marzo",
-            "abril",
-            "mayo",
-            "junio",
-            "julio",
-            "agosto",
-            "septiembre",
-            "octubre",
-            "noviembre",
-            "diciembre",
-        ],
-        1,
-    )
-}
-_MES_N["setiembre"] = 9
 _OBRA_FECHA = re.compile(
     r"\b(?:entregas?|(?:proxim[oa]s? )?a entregar(?:se)?|entregarse|posesion|se entrega"
     r"|fecha (?:estimada |prevista )?de (?:entrega|posesion)"
     r"|(?:finalizacion|inicio|terminacion) de (?:la )?obra|fin de obra)"
-    r"\b[^.\n]{0,40}?\b(?:(?P<mes>" + MESES + r")"
+    r"\b[^.\n]{0,40}?\b(?:(?P<mes>" + _MES + r")"
     r"|(?P<sem>1er|1°|primer|2do|2°|segundo) semestre"
     r"|(?P<fin>fines|fin|principios|mediados) de)?"
     r"\s*(?:de |del )?(?P<anio>20[2-4]\d)\b"
@@ -1213,11 +1185,11 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
 def detect_posesion(flags, desc_f):
     """Fecha o momento de la posesión, si lo dice."""
     for f in flags or []:
-        m = re.search(rf"({MESES})\s+(?:de\s+)?(20\d\d)", fold(f))
+        m = re.search(rf"({_MES})\s+(?:de\s+)?(20\d\d)", fold(f))
         if m:
             return f"{m.group(1).capitalize()} {m.group(2)}"
     m = re.search(
-        rf"(entrega|posesion)[^.\n]{{0,30}}?\b({MESES})?\s*(?:de\s*)?(20[2-4]\d)\b", desc_f
+        rf"(entrega|posesion)[^.\n]{{0,30}}?\b({_MES})?\s*(?:de\s*)?(20[2-4]\d)\b", desc_f
     )
     if m:
         return (f"{m.group(2).capitalize()} " if m.group(2) else "") + m.group(3)
@@ -1337,23 +1309,17 @@ def _cuotas_total(price, text, after):
     for m in found:
         n, c = int(m.group(1)), float(re.sub(r"[.,]", "", m.group(2) or m.group(3)))
         if 2 <= n <= 180 and n * c <= 12 * price and (best is None or price + n * c < best[0]):
-            best = (round(price + n * c, -2), f"{n} cuotas de USD {_miles(c)}")
+            best = (round(price + n * c, -2), f"{n} cuotas de USD {miles(c)}")
     return best
 
 
-def _miles(v):
-    """110000 → "110.000"."""
-    return f"{v:,.0f}".replace(",", ".")
-
-
 def detect_anticipo(price, text, sizes=()):
-    """Detecta si el precio publicado es solo un anticipo.
+    """Detecta si el precio publicado es solo el anticipo de un pozo.
 
-    ¿El precio publicado es solo el anticipo de un pozo? Devuelve None
-    si no, o (total, estimado): total = precio total si el aviso lo dice
-    (o el de la unidad en la lista de unidades, que se busca por su
-    superficie: sizes; o una estimación con el % de anticipo o las
-    cuotas), 0 si no se sabe.
+    Devuelve None si no, o (total, estimado): el precio total si el
+    aviso lo dice, el de la unidad en la lista de unidades (se busca por
+    su superficie: sizes), una estimación con el % de anticipo o las
+    cuotas, o 0 si no se sabe.
     """
     if not price:
         return None
@@ -1442,10 +1408,9 @@ def anticipo_plan(price, text):
 
 
 def detect_estado_venta(title_f, desc_f, reserved=False):
-    """Dice si el aviso está vendido o reservado.
+    """'Vendido' o 'Reservado', si lo dice el aviso.
 
-    'Vendido' o 'Reservado' si el aviso lo dice en el título o al
-    empezar la descripción.
+    En el título o al empezar la descripción.
     """
     # no cuentan, por ejemplo, «80 % vendido» ni «frente al Senado»
     found = [

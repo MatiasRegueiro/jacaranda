@@ -118,7 +118,7 @@ def connect():
     # el archivo -wal se achica después de cada checkpoint (si no, queda
     # del tamaño más grande que tuvo, a veces cientos de MB)
     con.execute(f"PRAGMA journal_size_limit={WAL_LIMIT}")
-    if not _schema_ok:  # una vez por proceso alcanza (el servidor abre una conexión por pedido)
+    if not _schema_ok:  # una vez por proceso alcanza
         con.executescript(SCHEMA)
         cols = {r[1] for r in con.execute("PRAGMA table_info(listings)")}
         # bases de versiones anteriores

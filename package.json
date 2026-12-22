@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "test": "node --import ./tests/ganchos.mjs --test \"tests/*.test.js\"",
-    "lint": "eslint docs/js jacaranda/cuenta.js tests herramientas eslint.config.js",
+    "lint": "eslint docs/js jacaranda tests herramientas eslint.config.js",
     "armar": "node herramientas/armar.mjs"
   },
   "devDependencies": {

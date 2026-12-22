@@ -85,10 +85,9 @@ export function json(datos) {
   return `${JSON.stringify(datos, null, 1)}\n`;
 }
 
-/** Descomprime un .gz y lo lee como JSON. */
 const descomprimir = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")));
 
-/** Un .json.gz. */
+/** Lo que dice un .json.gz. */
 export async function deGzip(bytes) {
   return JSON.parse(await descomprimir(bytes).text());
 }
@@ -260,7 +259,6 @@ export class GitHub {
     return bytes;
   }
 
-  /** Borra de esta compu los archivos publicados que ya no se usan. */
   /** Los sha de los archivos guardados en esta compu. */
   async guardados() {
     const cache = await abrirCache();
@@ -278,6 +276,7 @@ export class GitHub {
     }
   }
 
+  /** Borra de esta compu los archivos publicados que ya no se usan. */
   async limpiarCache(shasVigentes) {
     const cache = await abrirCache();
     if (!cache) return;

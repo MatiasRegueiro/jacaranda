@@ -368,7 +368,7 @@ function planilla() {
     listingUrl: (u) => (/^https:\/\//.test(u || "") ? u : "#"), totalPrice: (x) => x.p, enObra: () => false, ORIENT: { NO: "Noroeste" },
     cocheras: () => null, nearRail: () => null, station: () => null, lineName: () => "", fmtDist: (m) => `${m} m`,
     dayDb: () => null, noiseBand: () => "", hasSpot: () => false, isPartido: () => false, isFlood: () => false,
-    dmy: () => "20/12/2026",
+    dmy: () => "20/12/2026", todayISO: () => "2026-12-20",
   };
   return { xs, f: cargar(EXPORTAR, globales) };
 }

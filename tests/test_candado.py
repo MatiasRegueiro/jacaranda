@@ -49,7 +49,8 @@ class CandadoTest(unittest.TestCase):
             text=True,
             env=env,
         )
-        self.addCleanup(proc.kill)
+        for limpiar in (proc.stdout.close, proc.wait, proc.kill):  # (al revés: kill primero)
+            self.addCleanup(limpiar)
         self.assertEqual(proc.stdout.readline().strip(), "tomado")
         return proc
 

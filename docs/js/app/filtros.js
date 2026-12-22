@@ -133,7 +133,7 @@ function startRename(row) {
 // Se guarda el estado del perfil del momento (js/datos.js lo sube a GitHub unos segundos después del último cambio).
 const saveState = () => J().guardarEstado(S.profile, JSON.parse(JSON.stringify(S.state)));
 
-// La lista llega compacta (ver build_clusters en server.py): sin datos vacíos, las características por número y
+// La lista llega compacta (ver lista.py): sin datos vacíos, las características por número y
 // sin "u" ni "fs" cuando se deducen. Se completa una sola vez al cargar.
 function expandItems(items) {
   const keys = S.meta.features.map(f => f.key);
@@ -275,7 +275,7 @@ function nearHTML() {
   </div>`;
 }
 
-// Barrios principales de la búsqueda (config.json), tengan o no avisos todavía. Solo los oficiales (los de la Ciudad
+// Los barrios principales de la búsqueda, tengan o no avisos todavía. Solo los oficiales (los de la Ciudad
 // tienen comuna): "Barrio Norte" es una zona y va en "Zona según el aviso". Los partidos del Gran Buenos Aires
 // (Vicente López, San Isidro) van aparte.
 const isPartido = b => (S.meta.partidos || []).includes(b);
@@ -721,21 +721,18 @@ function refresh(keepScroll = false) {
   };
   const out = [];
   S.evals = new Map();
-  for (const x of S.items) {
-    if (S.simView) {  // los parecidos a uno (sin filtros, como los favoritos)
-      if (!S.simView.ids.has(x.id)) continue;
-      out.push(x); S.evals.set(x.id, evaluate(x, C, ctx) || { score: 0, max: 0, met: [], miss: [] });
-      continue;
-    }
-    const ev = evaluate(x, C, ctx);
-    if (S.favView) {  // solo favoritos, sin filtros: los que no cumplen los filtros igual aparecen (con por qué)
+  const poner = (x, ev) => { out.push(x); S.evals.set(x.id, ev || { score: 0, max: 0, met: [], miss: [] }); };
+  if (S.simView) {  // los parecidos a uno (sin filtros, como los favoritos)
+    for (const x of S.items) if (S.simView.ids.has(x.id)) poner(x, evaluate(x, C, ctx));
+  } else if (S.favView) {  // solo favoritos, sin filtros: los que no los cumplen igual aparecen (con por qué)
+    for (const x of S.items) {
       if (!markFor(x).fav) continue;
-      let why;
-      out.push(x); S.evals.set(x.id, ev || { ...evaluate(x, C, ctx, (why = [])), off: true, why });
-    } else if (ev) { out.push(x); S.evals.set(x.id, ev); }
-  }
-  if (S.favView) {
-    for (const x of S.goneFavs || []) if (markFor(x).fav) { out.push(x); S.evals.set(x.id, { score: 0, max: 0, met: [], miss: [] }); }
+      const ev = evaluate(x, C, ctx), why = [];
+      poner(x, ev || { ...evaluate(x, C, ctx, why), off: true, why });
+    }
+    for (const x of S.goneFavs || []) if (markFor(x).fav) poner(x);
+  } else {
+    for (const x of S.items) { const ev = evaluate(x, C, ctx); if (ev) poner(x, ev); }
   }
   if (S.simView) out.sort((a, b) => a.m2 - b.m2);
   else sortItems(out);

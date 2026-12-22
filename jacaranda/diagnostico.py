@@ -16,7 +16,7 @@ from importlib import metadata
 
 from . import db as dbm
 from . import zonaprop
-from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, load_config
+from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, load_config, miles
 from .rebuild import NORM_VERSION
 
 
@@ -32,10 +32,6 @@ def _mb(path):
         except OSError:
             pass  # (un archivo que se borró mientras se contaba)
     return total / 1e6
-
-
-def _n(x):
-    return f"{x or 0:,}".replace(",", ".")
 
 
 def _duration(started, finished):
@@ -62,7 +58,11 @@ def report(con):
     add(f"Base: {DB_PATH} ({_mb(DB_PATH):.0f} MB, WAL {_mb(wal):.0f} MB)")
     cfg = load_config()
     low, high = cfg.get("precio_min_usd"), cfg.get("precio_max_usd")
-    add(f"Rango de precios: USD {_n(low)} a {_n(high)}" if low else f"Tope: USD {_n(high)}")
+    add(
+        f"Rango de precios: USD {miles(low)} a {miles(high)}"
+        if low
+        else f"Tope: USD {miles(high)}"
+    )
 
     add("Avisos por portal (activos · de baja · sin ficha · con error de ficha):")
     for r in con.execute(
@@ -72,18 +72,21 @@ def report(con):
         "FROM listings GROUP BY source ORDER BY source"
     ):
         label = SOURCE_LABEL.get(r[0], r[0])
-        add(f"  {label}: {_n(r[1])} · {_n(r[2])} · {_n(r[3])} · {_n(r[4])}")
+        add(f"  {label}: {miles(r[1])} · {miles(r[2])} · {miles(r[3])} · {miles(r[4])}")
     units = con.execute("SELECT COUNT(*), SUM(active) FROM listings WHERE parent IS NOT NULL")
     n_units, live_units = units.fetchone()
     favs = con.execute(
         "SELECT COUNT(*) FROM listings WHERE seg=? AND active=1", (dbm.FAV_SEG,)
     ).fetchone()[0]
-    add(f"Unidades de emprendimientos: {_n(live_units)} activas de {_n(n_units)}")
+    add(f"Unidades de emprendimientos: {miles(live_units)} activas de {miles(n_units)}")
     clusters = con.execute(
         "SELECT COUNT(DISTINCT COALESCE(cluster, uid)) FROM listings WHERE active=1"
     ).fetchone()[0]
     dirty = con.execute("SELECT COUNT(*) FROM listings WHERE dirty=1").fetchone()[0]
-    add(f"Departamentos (grupos de avisos activos): {_n(clusters)} · por normalizar: {_n(dirty)}")
+    add(
+        f"Departamentos (grupos de avisos activos): {miles(clusters)} · "
+        f"por normalizar: {miles(dirty)}"
+    )
 
     norm = dbm.meta_get(con, "norm_version")
     add(
@@ -102,7 +105,7 @@ def report(con):
         except ValueError:
             stats = {}
         new = stats.get("departamentos_nuevos")
-        extra = f" · {_n(new)} nuevos" if isinstance(new, int) else ""
+        extra = f" · {miles(new)} nuevos" if isinstance(new, int) else ""
         took = (
             f"{stats['minutos']} min"
             if stats.get("minutos")
@@ -117,7 +120,7 @@ def report(con):
         "SELECT profile, SUM(fav), SUM(COALESCE(note, '') <> ''), SUM(discard) "
         "FROM marks GROUP BY profile ORDER BY profile"
     ):
-        add(f"  {r[0]}: {_n(r[1])} · {_n(r[2])} · {_n(r[3])}")
+        add(f"  {r[0]}: {miles(r[1])} · {miles(r[2])} · {miles(r[3])}")
 
     cuentas = (zonaprop.for_page(con) or {}).get("cuentas") or {}
     if not cuentas:

@@ -18,21 +18,9 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from .common import MESES
+
 RAIZ = Path(__file__).resolve().parent.parent
-MESES = [
-    "enero",
-    "febrero",
-    "marzo",
-    "abril",
-    "mayo",
-    "junio",
-    "julio",
-    "agosto",
-    "septiembre",
-    "octubre",
-    "noviembre",
-    "diciembre",
-]
 
 
 def fecha_del_dato(texto):

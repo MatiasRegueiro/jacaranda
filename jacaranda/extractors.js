@@ -208,6 +208,9 @@
     return { status: 'ok', total, items };
   };
 
+  // Los datos de la ficha vienen como código de la página de Zonaprop (avisoInfo = {...}, con variables): se evalúan en
+  // esa misma página, donde ya corrieron.
+  /* eslint-disable no-new-func */
   zp.evalObj = (html, src) => {
     const vars = {};
     const re = /\b(?:const|let|var)\s+(\w+)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|-?\d+(?:\.\d+)?|true|false|null)\s*;?/g;
@@ -215,6 +218,7 @@
     const scope = new Proxy(vars, { has: () => true, get: (t, k) => (k === Symbol.unscopables ? undefined : (k in t ? t[k] : undefined)) });
     return (new Function('scope', 'with(scope){ return (' + src + '); }'))(scope);
   };
+  /* eslint-enable no-new-func */
 
   zp.detail = async url => {
     let r;
@@ -456,7 +460,6 @@
     };
   };
 
-  // Varias páginas de listado en paralelo.
   // =====================================================================
   // MERCADOLIBRE (listados en inmuebles.mercadolibre.com.ar, fichas en departamento.mercadolibre.com.ar)
   // =====================================================================

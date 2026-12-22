@@ -1,7 +1,7 @@
 'use strict';
 
 // Dibujar una zona en el mapa, con el mouse o el dedo, como filtro: solo quedan los departamentos de adentro. Va en
-// S.state.zona ([[lng, lat], …]), así que se guarda con Mis filtros y viaja en el link (zona=…).
+// S.state.zona ([[lng, lat], …]), así que se guarda con Mis filtros y viaja en el link (dibujo=…).
 
 const ZONA_MAX = 60;  // vértices: alcanza para cualquier forma y el link no se hace eterno
 

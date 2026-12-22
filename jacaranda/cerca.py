@@ -20,6 +20,7 @@ import json
 import re
 
 from . import geo
+from .common import to_float
 from .geom import (
     Cells,
     Shape,
@@ -108,9 +109,6 @@ _CORREDOR = {
 _LINEA_TREN = {"san martin": "San Martín", "tren de la costa": "Tren de la Costa"}
 
 
-MIN_PARADAS = 1000  # con menos, el archivo vino mal
-
-
 def _corredor(calle):
     key = re.sub(r"[^a-z ]", "", geo.fold(calle)).replace(" av", "").strip()
     key = re.sub(r"\s+", " ", key)
@@ -156,6 +154,9 @@ def build_estaciones(subte, premetro, metrobus, trenes):
     return out
 
 
+MIN_PARADAS = 1000  # con menos, el archivo vino mal
+
+
 def build_colectivos(text):
     """Paradas de colectivo de la Ciudad: [[lat, lng, [líneas]], …].
 
@@ -168,7 +169,7 @@ def build_colectivos(text):
         if lng is None or not in_area(lng, lat):
             continue
         props = {k.lower(): v for k, v in (f.get("properties") or {}).items()}
-        lineas = {int(n) for i in range(1, 7) if (n := _num(props.get(f"l{i}")) or 0) > 0}
+        lineas = {int(n) for i in range(1, 7) if (n := to_float(props.get(f"l{i}")) or 0) > 0}
         if lineas:
             out.append([round(lat, 5), round(lng, 5), sorted(lineas)])
     if len(out) < MIN_PARADAS:
@@ -236,13 +237,6 @@ def _niveles(text):
     return "".join(k for k in "ips" if k in out)
 
 
-def _num(v):
-    try:
-        return float(str(v).replace(",", "."))
-    except (TypeError, ValueError):
-        return None
-
-
 def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
     """Escuelas: [{n: nombre, v: niveles, g: gestión, la, lo}].
 
@@ -274,7 +268,7 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
     for row in _rows(caba, delimiter=";"):
         if geo.fold(row.get("estado_loc_desc")) not in ("activo", ""):
             continue
-        x, y = _num(row.get("point_x")), _num(row.get("point_y"))
+        x, y = to_float(row.get("point_x")), to_float(row.get("point_y"))
         if not x or not y:
             continue
         lng, lat = gkba_to_lnglat(x, y)
@@ -293,8 +287,8 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
             row.get("establecimiento_nombre"),
             _niveles(f"{row.get('nivel')} {row.get('modalidad')}"),
             "estatal" in geo.fold(row.get("sector")),
-            _num(row.get("longitud")),
-            _num(row.get("latitud")),
+            to_float(row.get("longitud")),
+            to_float(row.get("latitud")),
         )
     return list(by_spot.values())
 
@@ -310,7 +304,7 @@ def build_jacarandas(*texts):
             name = row.get("nombre_cientifico") or row.get("nombre_cie") or ""
             if not geo.fold(name).startswith("jacaranda"):
                 continue
-            lng, lat = _num(row.get("long")), _num(row.get("lat"))
+            lng, lat = to_float(row.get("long")), to_float(row.get("lat"))
             if lng and lat and in_area(lng, lat):
                 out.append([round(lng, 5), round(lat, 5)])
     return out
@@ -403,8 +397,8 @@ class Near:
 
         tp: transporte; pv: plaza o parque; es: escuelas; ja:
         jacarandás. Las plazas y los jacarandás son datos de la Ciudad:
-        fuera de ella
-        no se buscan (no hay datos, y "no hay" sería falso).
+        fuera de ella no se buscan (no hay datos, y "no hay" sería
+        falso).
         """
         out = {}
         if tp := self.transporte(lat, lng):

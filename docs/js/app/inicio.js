@@ -232,7 +232,7 @@ function normalizeState(saved) {
         r.max = /\+|más/.test(val) ? null : (r.max == null ? n : Math.max(r.max, n));
       }
       delete st.tri[k];
-    } else if (dim === 'b' && ['Barrio Norte'].includes(val)) {
+    } else if (dim === 'b' && val === 'Barrio Norte') {
       st.tri['zo:' + val] = v;
       delete st.tri[k];
     }

@@ -35,7 +35,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from . import alturas, cerca, geo
-from .common import now, now_iso, open_url, read_json
+from .common import now, now_iso, open_url, read_json, to_float
 from .geom import (
     KX,
     KY,
@@ -43,6 +43,7 @@ from .geom import (
     gkba_to_lnglat,
     in_polys,
     meters,
+    polygons,
     rnd,
     seg_dist,
     wkt_lines,
@@ -118,7 +119,8 @@ def _dir():
     return geo.GEO_DIR
 
 
-def _file(name):
+def ruta(name):
+    """El archivo de una capa, en data/geo."""
     return _dir() / name
 
 
@@ -150,7 +152,7 @@ def _retrying(fn, *args, **kwargs):
 def _download_text(url, timeout=120, big=False):
     """Baja un texto (big: a disco primero; read_url corta en 60 MB)."""
     if big:
-        tmp = _file("_descarga.tmp")  # siempre el mismo: si se corta, la próxima vez se pisa
+        tmp = ruta("_descarga.tmp")  # siempre el mismo: si se corta, la próxima vez se pisa
         try:
             _retrying(_download_file, url, tmp, timeout=timeout)
             raw = tmp.read_bytes()
@@ -167,10 +169,7 @@ def _download_text(url, timeout=120, big=False):
 
 
 def _download_file(url, dest, timeout=300, max_bytes=600_000_000):
-    """Baja un archivo grande directo a disco.
-
-    Descarga grande directo a disco (el mapa de ruido pesa ~100 MB).
-    """
+    """Baja un archivo grande directo a disco (el de ruido, 100 MB)."""
     size = 0
     with (
         open_url(url, headers={"User-Agent": geo.UA}, timeout=timeout) as r,
@@ -191,13 +190,9 @@ def build_riesgo(text):
     gj = json.loads(text)
     out = []
     for f in gj.get("features", []):
-        g = f.get("geometry") or {}
-        polys = (
-            g["coordinates"] if g.get("type") == "MultiPolygon" else [g.get("coordinates") or []]
-        )
         conv = [
             [[list(gkba_to_lnglat(x, y)) for x, y, *_ in ring] for ring in poly]
-            for poly in polys
+            for poly in polygons(f.get("geometry"))
             if poly
         ]
         conv = [p for p in conv if p and len(p[0]) >= 3]
@@ -361,10 +356,9 @@ def fill_polys(grid, polys, val, w=W, h=H, dlon=DLON, dlat=DLAT):
 
 
 def rasterize(features_iter):
-    """Pinta los polígonos de ruido en la grilla.
+    """Pinta cada polígono de ruido con su nivel (dBA mínimo del rango).
 
-    Pinta cada polígono en la grilla con su nivel de ruido (dBA mínimo
-    del rango). Devuelve (grilla, colores).
+    Devuelve (grilla, colores).
     """
     grid = bytearray(W * H)
     colors = {}
@@ -378,13 +372,7 @@ def rasterize(features_iter):
         rgb = [int(v) for v in re.findall(r"\d+", str(props.get("color") or ""))[:3]]
         if len(rgb) == 3:
             colors[level] = rgb
-        g = f.get("geometry") or {}
-        polys = g.get("coordinates") or []
-        if g.get("type") == "Polygon":
-            polys = [polys]
-        elif g.get("type") != "MultiPolygon":
-            continue
-        fill_polys(grid, polys, level)
+        fill_polys(grid, polygons(f.get("geometry")), level)
     return grid, colors
 
 
@@ -423,7 +411,7 @@ def build_noise(kind):
     """Baja el mapa de ruido y arma la grilla y el PNG."""
     # siempre el mismo: si se corta, la próxima vez se pisa (no se
     # acumulan restos)
-    tmp = _file("_descarga.tmp")
+    tmp = ruta("_descarga.tmp")
     try:
         _retrying(_download_file, URLS[kind], tmp)
         grid, colors = rasterize(alturas.rasgos(tmp))
@@ -432,9 +420,9 @@ def build_noise(kind):
     if not any(grid[i] for i in range(0, len(grid), 997)):
         raise ValueError("el mapa de ruido quedó vacío")
     for name, blob in ((kind + ".bin", bytes(grid)), (kind + ".png", png(grid, colors))):
-        tmp = _file(name + ".tmp")
+        tmp = ruta(name + ".tmp")
         tmp.write_bytes(blob)
-        tmp.replace(_file(name))  # de una vez: la página nunca lee un archivo a medio escribir
+        tmp.replace(ruta(name))  # de una vez: la página nunca lee un archivo a medio escribir
     return {str(k): v for k, v in sorted(colors.items())}
 
 
@@ -455,19 +443,12 @@ DELITOS_CLASES = [
 
 def build_alturas():
     """Baja el tejido urbano y arma la grilla de alturas."""
-    tmp = _file("_descarga.tmp")
+    tmp = ruta("_descarga.tmp")
     try:
         _retrying(_download_file, URLS["alturas"], tmp, max_bytes=2_000_000_000)
-        return alturas.armar(tmp, _file("alturas"), tramos)
+        return alturas.armar(tmp, ruta("alturas"), tramos)
     finally:
         tmp.unlink(missing_ok=True)
-
-
-def _num(v):
-    try:
-        return float(str(v).replace(",", "."))
-    except (TypeError, ValueError):
-        return None
 
 
 def _radius_rows():
@@ -486,12 +467,12 @@ def delitos_counts(text):
     for row in csv.DictReader(io.StringIO(text)):
         if geo.fold(row.get("tipo")) not in ("robo", "hurto"):
             continue
-        lat, lng = _num(row.get("latitud")), _num(row.get("longitud"))
+        lat, lng = to_float(row.get("latitud")), to_float(row.get("longitud"))
         if not lat or not lng:
             continue
         c, r = int((lng - LON0) / DEL_DLON), int((LAT1 - lat) / DEL_DLAT)
         if 0 <= c < DEL_W and 0 <= r < DEL_H:
-            n = int(_num(row.get("cantidad")) or 1)
+            n = int(to_float(row.get("cantidad")) or 1)
             counts[r * DEL_W + c] += n
             total += n
             y = str(row.get("anio") or "")[:4]
@@ -528,11 +509,7 @@ def caba_mask():
     mask = bytearray(DEL_W * DEL_H)
     gj = json.loads(geo.path("barrios").read_text(encoding="utf-8"))
     for f in gj.get("features", []):
-        g = f.get("geometry") or {}
-        polys = g.get("coordinates") or []
-        if g.get("type") == "Polygon":
-            polys = [polys]
-        fill_polys(mask, polys, 1, DEL_W, DEL_H, DEL_DLON, DEL_DLAT)
+        fill_polys(mask, polygons(f.get("geometry")), 1, DEL_W, DEL_H, DEL_DLON, DEL_DLAT)
     return mask
 
 
@@ -560,9 +537,9 @@ def build_delitos(text, mask):
         ("delitos.bin", sums.tobytes()),
         ("delitos.png", png(grid, colors, 140, DEL_W, DEL_H)),
     ):
-        tmp = _file(name + ".tmp")
+        tmp = ruta(name + ".tmp")
         tmp.write_bytes(blob)
-        tmp.replace(_file(name))
+        tmp.replace(ruta(name))
     return {"anio": anio, "total": total, "ref": ref}
 
 
@@ -593,7 +570,7 @@ def _pba_escuelas_text():
 # Descarga y actualización
 # ----------------------------------------------------------------------
 def _load_vectors():
-    return read_json(_file(VECTOR_FILE)) or {"capas": {}, "fechas": {}}
+    return read_json(ruta(VECTOR_FILE)) or {"capas": {}, "fechas": {}}
 
 
 def ensure(con, log=print):
@@ -624,7 +601,7 @@ def ensure(con, log=print):
         if err and age(err) < RETRY_LATER.get(kind, RETRY_AFTER_HOURS) * 3600:
             return False  # falló hace poco: se reintenta más tarde
         at = fechas.get(kind)
-        if not at or any(not _file(f).exists() for f in files):
+        if not at or any(not ruta(f).exists() for f in files):
             return True
         return age(at) > MAX_AGE_DAYS[kind] * 86400
 
@@ -688,11 +665,11 @@ def ensure(con, log=print):
 
     def save():
         data["grilla"] = {"lon0": LON0, "lon1": LON1, "lat0": LAT0, "lat1": LAT1, "w": W, "h": H}
-        tmp = _file(VECTOR_FILE + ".tmp")
+        tmp = ruta(VECTOR_FILE + ".tmp")
         tmp.write_text(
             json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
         )
-        tmp.replace(_file(VECTOR_FILE))
+        tmp.replace(ruta(VECTOR_FILE))
 
     if changed:
         save()  # lo liviano queda guardado aunque después se corte la descarga del mapa de ruido
@@ -749,12 +726,12 @@ def for_page():
         "anegamiento": [{"p": x["p"], "c": x["c"]} for x in capas.get("anegamiento") or []],
         "arroyos": [x for x in capas.get("arroyos") or [] if geo.fold(x.get("t")) == "arroyo"],
         "boliches": capas.get("boliches") or [],
-        "ruido": {k: _file(k + ".png").exists() for k in NOISE},
+        "ruido": {k: ruta(k + ".png").exists() for k in NOISE},
         "ruido_colores": data.get("ruido_colores") or {},
         "delitos": {
             "anio": (data.get("delitos") or {}).get("anio"),
             "total": (data.get("delitos") or {}).get("total"),
-            "png": _file("delitos.png").exists(),
+            "png": ruta("delitos.png").exists(),
             "clases": DELITOS_CLASES,
         },
         "alturas": data.get("alturas"),
@@ -791,7 +768,7 @@ class Layers:
         self.near = cerca.Near(capas)
         self.delitos = None
         d = data.get("delitos") or {}
-        p = _file("delitos.bin")
+        p = ruta("delitos.bin")
         if d.get("ref") and p.exists() and p.stat().st_size == 2 * DEL_W * DEL_H:
             self.delitos = array("H", p.read_bytes())
             self.del_ref = d["ref"]
@@ -802,7 +779,7 @@ class Layers:
         g = data.get("grilla") or {}
         if (g.get("w"), g.get("h")) == (W, H):
             for k in NOISE:
-                p = _file(k + ".bin")
+                p = ruta(k + ".bin")
                 if p.exists() and p.stat().st_size == W * H:
                     self.noise[k] = p.read_bytes()
         # arroyos: segmentos repartidos en celdas de ~250 m para no
@@ -847,8 +824,8 @@ class Layers:
     def _noise(self, kind, lat, lng):
         """Nivel de ruido de la calle más cercana a un punto.
 
-        Nivel de la calle más cercana (el mapa oficial estima el ruido
-        sobre la calzada; adentro de las manzanas no tiene datos). Se
+        El mapa oficial estima el ruido sobre la calzada: adentro de las
+        manzanas no tiene datos. Se
         busca en anillos de ~20 m hasta ~60 m; en una esquina, el más
         alto de las dos calles.
         """

@@ -5,12 +5,12 @@
 // - "opcional" (páginas abiertas que suman tus datos): con o sin sesión, arranca.
 // Cada página espera a `Jacaranda.listo`, que da la sesión (o null).
 
-import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=1c473d025a";
+import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=e468a13c63";
 import { usuariosDe } from "./cifrado.js?v=e2a5310c55";
-import { Cuenta } from "./cuenta.js?v=0e2fc1c2b8";
-import { Datos } from "./datos.js?v=abf14cc107";
-import { ErrorDeToken, GitHub } from "./github.js?v=5f500e1201";
-import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=c2f35e272d";
+import { Cuenta } from "./cuenta.js?v=8aa869b0a0";
+import { Datos } from "./datos.js?v=b44d7884ac";
+import { ErrorDeToken, GitHub } from "./github.js?v=b7950d81bb";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=7a8ccdb327";
 
 const MODO = document.documentElement.dataset.sesion;
 const RAIZ = new URL("../", import.meta.url);

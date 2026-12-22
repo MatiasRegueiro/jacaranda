@@ -177,6 +177,15 @@ def _box(ring):
     return (min(xs), min(ys), max(xs), max(ys))
 
 
+def polygons(geometry):
+    """Los polígonos de una geometría de GeoJSON (o [])."""
+    g = geometry or {}
+    coords = g.get("coordinates") or []
+    if g.get("type") == "Polygon":
+        return [coords] if coords else []
+    return coords if g.get("type") == "MultiPolygon" else []
+
+
 def bbox(polys):
     """[lng0, lat0, lng1, lat1] de unos polígonos."""
     xs = [pt[0] for p in polys for pt in p[0]]

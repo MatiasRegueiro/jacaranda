@@ -1,12 +1,8 @@
 """La lista de departamentos que muestra la página.
 
-También guarda una copia en disco para abrir al instante.
-
 Un elemento por departamento: los avisos del mismo departamento en
-distintos portales van juntos. Armarla lleva unos segundos (lee y
-combina todas las fichas), así que se guarda en data/cache/ ya
-comprimida; al abrir el programa se usa esa copia si los datos no
-cambiaron desde que se armó.
+distintos portales van juntos, con los datos de todos combinados. La
+publica publicar.py.
 """
 
 import json
@@ -73,9 +69,7 @@ def common_prefix(strs):
 
 
 def pack_photos(photos):
-    """Compacta las direcciones de las fotos.
-
-    Manda una sola vez la parte de la dirección que comparten las fotos.
+    """Manda una sola vez el principio que comparten las fotos.
 
     Queda ["https://.../720x532/", "1.jpg", "2.jpg"]; la página lo
     reconoce porque el primero termina en "/".
@@ -89,11 +83,7 @@ def pack_photos(photos):
 
 
 def safe_url(url):
-    """Deja pasar solo direcciones web comunes.
-
-    Solo direcciones web comunes (nada de "javascript:" u otros esquemas
-    en los enlaces de la página).
-    """
+    """Deja pasar solo direcciones web (nada de "javascript:")."""
     return url if isinstance(url, str) and url.startswith(("https://", "http://")) else None
 
 
@@ -129,8 +119,7 @@ def merge_features(recs):
 def price_drop(hist):
     """Cuánto bajó el último precio en dólares.
 
-    (porcentaje, día, precio anterior) si el último precio en dólares
-    bajó; si no, None.
+    (porcentaje, día, precio anterior), o None si no bajó.
     """
     h = [(d, p) for d, p, c in hist if (c or "").upper() in ("USD", "U$S") and p and p >= 1000]
     if len(h) < 2 or h[-1][1] >= h[-2][1]:
@@ -243,7 +232,10 @@ def canonical_zones(items):
     for short, long in alias.items():
         variants[long].update(variants[short])
         where[long].update(where[short])
-    accents = lambda z: sum(1 for ch in z if ord(ch) > 127)  # noqa: E731
+
+    def accents(z):
+        return sum(1 for ch in z if ord(ch) > 127)
+
     best = {
         k: max(c, key=lambda z: (accents(z), c[z], z != z.lower(), z)) for k, c in variants.items()
     }

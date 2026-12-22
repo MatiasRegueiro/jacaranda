@@ -14,7 +14,7 @@ import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 from .common import DATA, read_url
-from .geom import in_ring
+from .geom import in_polys, polygons, rnd
 
 GEO_DIR = DATA / "geo"
 # Partidos del Gran Buenos Aires que se buscan, con su código del INDEC
@@ -32,6 +32,7 @@ UA = "BuscadorDeptos/1.0 (uso personal)"
 PRETTY = {
     "agronomia": "Agronomía",
     "constitucion": "Constitución",
+    "montserrat": "Monserrat",
     "nunez": "Núñez",
     "san cristobal": "San Cristóbal",
     "san nicolas": "San Nicolás",
@@ -117,8 +118,6 @@ def pretty_barrio(name):
     f = fold(name)
     if f in PRETTY:
         return PRETTY[f]
-    if f in {"monserrat", "montserrat"}:
-        return "Monserrat"
     words = str(name).lower().split()
     return " ".join(
         w if i and w in ("del", "de", "la") else w.capitalize() for i, w in enumerate(words)
@@ -134,37 +133,20 @@ def path(kind):
     return GEO_DIR / f"{kind}.geojson"
 
 
-def ensure(log=print, browser_fetch=None, max_age_days=180):
-    """Baja los GeoJSON oficiales si faltan.
-
-    browser_fetch(url) → texto, como plan B.
-    """
+def ensure(log=print, max_age_days=180):
+    """Baja los GeoJSON oficiales si faltan. True si están todos."""
     GEO_DIR.mkdir(parents=True, exist_ok=True)
     ok = True
     for kind, url in URLS.items():
         p = path(kind)
         if p.exists() and (time.time() - p.stat().st_mtime) < max_age_days * 86400:
             continue
-        data = None
         try:
-            data = _download(url)
-            json.loads(data)
-        except Exception as e:
-            data = None
-            if browser_fetch:
-                try:
-                    txt = browser_fetch(url)
-                    json.loads(txt)
-                    data = txt.encode("utf-8")
-                except Exception as e2:
-                    log(f"  No pude bajar los límites de {kind}: {e2}")
-            else:
-                log(f"  No pude bajar los límites de {kind}: {e}")
-        if data:
-            p.write_bytes(data)
+            save(kind, _download(url).decode("utf-8"))
             log(f"  Límites oficiales de {kind} descargados")
-        elif not p.exists():
-            ok = False
+        except Exception as e:
+            log(f"  No pude bajar los límites de {kind}: {e}")
+            ok = ok and p.exists()
     return ok
 
 
@@ -173,15 +155,6 @@ def save(kind, text):
     json.loads(text)  # valida
     GEO_DIR.mkdir(parents=True, exist_ok=True)
     path(kind).write_text(text, encoding="utf-8")
-
-
-def _rings(geom):
-    t = geom.get("type")
-    if t == "Polygon":
-        return [geom["coordinates"]]
-    if t == "MultiPolygon":
-        return geom["coordinates"]
-    return []
 
 
 class Index:
@@ -227,7 +200,7 @@ class Index:
                 comuna = int(float(str(comuna).replace("Comuna", "").strip()))
             except Exception:
                 comuna = COMUNA_DE.get(nice)
-        polys = _rings(f.get("geometry") or {})
+        polys = polygons(f.get("geometry"))
         xs = [pt[0] for poly in polys for pt in poly[0]]
         ys = [pt[1] for poly in polys for pt in poly[0]]
         if xs:
@@ -284,9 +257,8 @@ class Index:
         for name, comuna, polys, (x0, y0, x1, y1) in self.items:
             if not (x0 <= x <= x1 and y0 <= y <= y1):
                 continue
-            for poly in polys:
-                if in_ring(x, y, poly[0]) and not any(in_ring(x, y, h) for h in poly[1:]):
-                    return name, comuna
+            if in_polys(x, y, polys):
+                return name, comuna
         return None, None
 
 
@@ -299,12 +271,6 @@ def simplified(kind):
     if not p.exists():
         return None
     gj = json.loads(p.read_text(encoding="utf-8"))
-
-    def rnd(c):
-        if isinstance(c, (int, float)):
-            return round(c, 5)
-        return [rnd(x) for x in c]
-
     out = {"type": "FeatureCollection", "features": []}
     for f in gj.get("features", []):
         props = f.get("properties") or {}
@@ -319,7 +285,6 @@ def simplified(kind):
                 "properties": {
                     "nombre": pretty_barrio(name) if name else None,
                     "comuna": com,
-                    "barrios": props.get("barrios"),
                 },
                 "geometry": {
                     "type": g.get("type"),
@@ -352,9 +317,8 @@ def _usig_failed(e):
 
 
 def _usig(q, n=5):
-    """Busca una dirección en el normalizador de la Ciudad.
+    """Las direcciones de la Ciudad según su normalizador (USIG).
 
-    Direcciones de la Ciudad según el normalizador oficial (USIG):
     [(etiqueta, lat, lng)]. Lanza error si no responde.
     """
     url = "https://servicios.usig.buenosaires.gob.ar/normalizar/?" + urllib.parse.urlencode(
@@ -386,11 +350,10 @@ def _split_partido(q):
 
 
 def georef_many(qs):
-    """Ubica varias direcciones con Georef (servicio nacional).
+    """Ubica varias direcciones con Georef (datos.gob.ar).
 
-    Georef es el servicio nacional de normalización (datos.gob.ar). Las
-    de un partido ("Maipú 200, Vicente López") se buscan en ese partido
-    de la Provincia; las demás, en la Ciudad.
+    Las de un partido ("Maipú 200, Vicente López") se buscan en ese
+    partido de la Provincia; las demás, en la Ciudad.
     """
     if not qs:
         return []

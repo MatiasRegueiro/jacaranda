@@ -586,6 +586,14 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#mapBar [data-capa=compras]")
         esperar(pg, f"({capa})('e-compras')", 10)
         self.assertEqual(pg.get_attribute("#mapBar [data-capa=compras]", "aria-pressed"), "true")
+        # el mouse sobre un punto: el precio, en un cartelito
+        ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
+        esperar(pg, "S.mapa.map.loaded()")
+        caja = pg.locator("#map").bounding_box()
+        pg.mouse.move(caja["x"] + 20, caja["y"] + caja["height"] - 200)
+        pg.mouse.move(caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2, steps=3)
+        pg.wait_for_selector(".mapa-tip")
+        self.assertIn("USD", pg.inner_text(".mapa-tip"))
         # con la foto satelital y el modo oscuro, siguen las capas
         pg.click("#mapBase [data-base='Satélite']")
         esperar(pg, f"({capa})('foto') && ({capa})('e-compras') && ({capa})('deptos')", 10)
@@ -598,12 +606,10 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#mapBar [data-capa=compras]")
         esperar(pg, f"!({capa})('e-compras')", 10)
         # una zona alrededor de algunos puntos: quedan solo esos
-        ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
         pg.wait_for_timeout(600)
         antes = ev(pg, "S.filtered.length")
         pg.click("#zonaBtn")
         pg.wait_for_selector("#zonaAviso")
-        caja = pg.locator("#map").bounding_box()
         cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
         pg.mouse.move(cx - 60, cy - 60)
         pg.mouse.down()

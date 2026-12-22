@@ -1,6 +1,6 @@
 """Actualiza la base con los avisos de los portales.
 
-Recorre los listados de los portales EN PARALELO y baja las fichas
+Recorre los listados de los portales en paralelo y baja las fichas
 nuevas.
 
 Cada portal tiene su propia pestaña y su propio ritmo (pedidos por
@@ -17,12 +17,9 @@ Para ir rápido sin que los portales frenen:
   - No se baja la ficha de un aviso que ya tiene ficha en otro portal
     (es el mismo departamento).
 
-Uso (sin opciones: rápida o completa, según cuándo fue la última
-completa):
-    python -m app.scrape
-    python -m app.scrape --completa
-    python -m app.scrape --solo-listados
-    python -m app.scrape --portal zonaprop
+Se usa con python -m jacaranda buscar (sin opciones: rápida o completa,
+según cuándo fue la última completa). Para probar: --solo-listados,
+--portal zonaprop, --max-fichas 20.
 """
 
 import asyncio
@@ -32,14 +29,8 @@ import threading
 import time
 import traceback
 
-try:  # patchright: playwright con parches contra la detección de robots
-    from patchright.async_api import async_playwright
-
-    ENGINE = "patchright"
-except ImportError:  # pragma: no cover (instalaciones viejas)
-    from playwright.async_api import async_playwright
-
-    ENGINE = "playwright"
+# playwright con parches contra la detección de robots
+from patchright.async_api import async_playwright
 
 from . import db as dbm
 from . import geo
@@ -54,6 +45,7 @@ from .common import (
     Log,
     Progress,
     load_config,
+    miles,
     slugify,
 )
 from .dolar import dolar_due, fetch_dolar, save_dolar
@@ -134,11 +126,6 @@ class BrowserError(Exception):
 SKIPPED = ("emprendimiento salteado", "emprendimientos salteados")
 
 
-def num(n):
-    """'2.345': con punto de miles."""
-    return f"{n:,}".replace(",", ".")
-
-
 def dec(v):
     """'4,5': un decimal, con coma."""
     return f"{v:.1f}".replace(".", ",")
@@ -146,7 +133,7 @@ def dec(v):
 
 def plural(n, one, many):
     """'1 aviso', '2.345 avisos'."""
-    return f"{num(n)} {one if n == 1 else many}"
+    return f"{miles(n)} {one if n == 1 else many}"
 
 
 # Se pide detener cancelando la corrida en GitHub (llega como señal)
@@ -195,7 +182,6 @@ class Browser:
     async def __aenter__(self):
         """Abre el navegador."""
         self.pw = await async_playwright().start()
-        self.engine = ENGINE
         canal = (self.cfg.get("canal") or "auto").lower()
         if canal != "auto":
             channels = [None if canal == "chromium" else canal]
@@ -227,7 +213,7 @@ class Browser:
                 hidden = await self._hide_now()
                 if self.profile == BROWSER_PROFILE:
                     self.log(
-                        f"Navegador: {self.channel} ({self.engine})"
+                        f"Navegador: {self.channel}"
                         + (", con la ventana oculta" if hidden else "")
                     )
                 if hidden:
@@ -279,6 +265,13 @@ class Browser:
             self.hider.show()
         else:
             self.hider.done()
+        await self._set_state(page, state)
+
+    async def front(self, page):
+        """Pone la ventana adelante, de tamaño normal."""
+        await self._set_state(page, "normal")
+
+    async def _set_state(self, page, state):
         try:
             cdp = await self.ctx.new_cdp_session(page)
             w = await cdp.send("Browser.getWindowForTarget")
@@ -290,21 +283,7 @@ class Browser:
             if state == "normal":
                 await page.bring_to_front()
         except Exception:
-            pass  # la ventana se cerró: sigue sin mostrarla
-
-    async def front(self, page):
-        """Pone la ventana adelante, de tamaño normal."""
-        try:
-            cdp = await self.ctx.new_cdp_session(page)
-            w = await cdp.send("Browser.getWindowForTarget")
-            await cdp.send(
-                "Browser.setWindowBounds",
-                {"windowId": w["windowId"], "bounds": {"windowState": "normal"}},
-            )
-            await cdp.detach()
-            await page.bring_to_front()
-        except Exception:
-            pass  # sin CDP: queda como la abrió Chrome
+            pass  # la ventana se cerró: queda como estaba
 
     async def fetch_text(self, url):
         """Abre una página y devuelve su contenido."""
@@ -541,7 +520,7 @@ class Portal:
                 # Si se agrandó el rango de precios (tope más alto o
                 # piso más bajo), lo que entra ya estaba publicado: no
                 # es "nuevo"
-                usd = str(it.get("currency") or "").upper() in ("USD", "U$S", "US$", "U$D")
+                usd = str(it.get("currency") or "").upper() in dbm.USD
                 price = it.get("price") or 0
                 outside = usd and (
                     (self.prev_cap and price > self.prev_cap)
@@ -629,13 +608,11 @@ class Portal:
             seg = queue.pop(0)
             b = seg["barrio"]
             rng = (
-                f" (USD {seg['lo']:,} a {seg['hi']:,})"
+                f" (USD {miles(seg['lo'])} a {miles(seg['hi'])})"
                 if seg["lo"] and (seg["lo"] > pmin or seg["hi"] < pmax)
-                else (f" (hasta USD {seg['hi']:,})" if seg["hi"] < pmax else "")
+                else (f" (hasta USD {miles(seg['hi'])})" if seg["hi"] < pmax else "")
             )
-            name = (
-                b["nombre"] + (f" ({seg['zona']})" if seg["zona"] else "") + rng.replace(",", ".")
-            )
+            name = b["nombre"] + (f" ({seg['zona']})" if seg["zona"] else "") + rng
             opts = self.seg_opts(seg["code"], seg["lo"], seg["hi"])
             self.prog.portal(
                 self.src,
@@ -666,7 +643,7 @@ class Portal:
             if isinstance(res, dict) and res.get("error") == "codigo":
                 self.log(
                     f"  {self.label} no reconoce “{name}” (código {seg['code']}); lo salteo. "
-                    "Avisame para corregirlo."
+                    "Hay que corregirlo en config.json."
                 )
                 segs[seg["key"]]["failed"] = True
                 continue
@@ -1027,8 +1004,8 @@ class Portal:
             # lo que falta, en la proporción que de verdad hubo que
             # bajar hasta ahora
             eta = int((total - i) * (done / i) / speed) if speed and i else None
-            msg = f"Fichas: {i:,} de {total:,}" + (
-                f" ({gone:,} ya estaban en otro portal)" if gone else ""
+            msg = f"Fichas: {miles(i)} de {miles(total)}" + (
+                f" ({miles(gone)} ya estaban en otro portal)" if gone else ""
             )
             self.prog.portal(
                 self.src,
@@ -1037,13 +1014,13 @@ class Portal:
                 total=total,
                 eta=eta,
                 ritmo=round(speed, 1),
-                mensaje=msg.replace(",", "."),
+                mensaje=msg,
             )
             if (i // size) % 15 == 1 or i >= len(todo):
                 self.log(
-                    f"  {self.label}: fichas {num(i)} de {num(total)} · bajadas {num(done)} "
-                    f"({num(ok)} bien) · {dec(speed)} por segundo"
-                    + (f" · {num(gone)} ya estaban en otro portal" if gone else "")
+                    f"  {self.label}: fichas {miles(i)} de {miles(total)} · bajadas {miles(done)} "
+                    f"({miles(ok)} bien) · {dec(speed)} por segundo"
+                    + (f" · {miles(gone)} ya estaban en otro portal" if gone else "")
                 )
         if finished:
             no_more = plural(
@@ -1140,14 +1117,15 @@ async def rebuild_bg(log):
 def locate_missing(log, prog=None, limit=3000, budget=240):
     """Ubica por la dirección los avisos sin coordenadas.
 
-    Avisos sin coordenadas: por la dirección. Con tiempo máximo: lo que
-    falte lo sigue la página de fondo.
+    Con un tiempo máximo: lo que falte queda para la próxima búsqueda.
     """
     con = dbm.connect()
 
     def report(done, total):
-        msg = f"Ubicando en el mapa direcciones sin coordenadas: {done:,} de {total:,}"
-        prog.set(mensaje=msg.replace(",", "."))
+        prog.set(
+            mensaje="Ubicando en el mapa direcciones sin coordenadas: "
+            f"{miles(done)} de {miles(total)}"
+        )
 
     try:
         return geo.fill_geocache(
@@ -1274,8 +1252,8 @@ async def amain(args):
             quick = [p.label for p in portals if p.quick]
             if quick:
                 log(
-                    f"  Búsqueda rápida en {', '.join(quick)}: solo lo nuevo (la completa se hace "
-                    f"cada {FULL_EVERY_DAYS} días)"
+                    f"  Búsqueda rápida en {', '.join(quick)}: solo lo nuevo (la primera de cada "
+                    "día es completa)"
                 )
             geo_task = asyncio.create_task(ensure_geo(br, log))
 
@@ -1321,7 +1299,7 @@ async def amain(args):
     if empty:
         log(f"  Se bajó todo de nuevo: {plural(sumados, 'departamento', 'departamentos')}")
     else:
-        extra = f", {num(sumados)} de barrios buscados por primera vez" if sumados else ""
+        extra = f", {miles(sumados)} de barrios buscados por primera vez" if sumados else ""
         log(
             f"  Departamentos: {plural(nuevos, 'nuevo', 'nuevos')}, "
             f"{plural(bajas_p, 'bajó de precio', 'bajaron de precio')}{extra}"

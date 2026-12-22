@@ -1,11 +1,11 @@
 'use strict';
-/* Jacarandá: descargar los favoritos en Excel (.xlsx) o en PDF (para imprimir o guardar).
-
-   El Excel se arma acá mismo, sin bibliotecas: un .xlsx es un .zip con unos archivos XML. Sigue el modelo de las
-   planillas de compra: columnas agrupadas por tema (identificación, precio, ubicación, superficie,
-   características, equipamiento, mis notas), cada grupo con su color, el encabezado fijo, filtros y el enlace a cada
-   aviso. Las columnas que no tienen ningún dato no se ponen. El PDF es una vista para imprimir: una tabla para
-   comparar y una ficha por departamento, con su foto. Usa funciones de app/*.js (S, fmt, tidy, placeName…). */
+// Descargar los favoritos en Excel (.xlsx) o en PDF (para imprimir o guardar).
+//
+// El Excel se arma acá mismo, sin bibliotecas: un .xlsx es un .zip con unos archivos XML. Sigue el modelo de las
+// planillas de compra: columnas agrupadas por tema (identificación, precio, ubicación, superficie, características,
+// equipamiento, mis notas), cada grupo con su color, el encabezado fijo, filtros y el enlace a cada aviso. Las columnas
+// que no tienen ningún dato no se ponen. El PDF es una vista para imprimir: una tabla para comparar y una ficha por
+// departamento, con su foto. Usa funciones de app/*.js (S, tidy, placeName…).
 
 // ----------------------------------------------------------------------------
 // Qué va en cada columna
@@ -106,7 +106,7 @@ function exportTable(xs) {
   return groups;
 }
 
-const exportName = ext => `Favoritos de ${S.profile || 'Jacarandá'} ${new Date().toISOString().slice(0, 10)}.${ext}`.replace(/[\\/:*?"<>|]/g, '');
+const exportName = ext => `Favoritos de ${S.profile || 'Jacarandá'} ${todayISO()}.${ext}`.replace(/[\\/:*?"<>|]/g, '');
 
 function download(blob, name) {
   const a = document.createElement('a');
@@ -358,7 +358,7 @@ function referencesSheet(st, n) {
   ];
   const rows = [
     [{ v: `Favoritos de ${S.profile || ''}`.trim(), s: title }],
-    [{ v: `${plural(n, 'departamento', 'departamentos')} · descargado el ${dmy(new Date().toISOString())} de jacaranda.dev.ar`, s: sub }],
+    [{ v: `${plural(n, 'departamento', 'departamentos')} · descargado el ${dmy(todayISO())} de jacaranda.dev.ar`, s: sub }],
     [],
     [{ v: 'Columna', s: head }, { v: 'Qué dice', s: head }],
     ...ROWS.map(([k, t]) => [{ v: k, s: key }, { v: t, s: text }]),
