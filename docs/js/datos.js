@@ -14,13 +14,14 @@
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=e2a5310c55";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=b7950d81bb";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=34ca1b917a";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
 const FLUJO_ZONAPROP = "zonaprop.yml";
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
+const SIN_SUBIR = "sin-subir:"; // preferencia (por perfil): los cambios que quedaron sin subir al salir de la página
 const MARCAS = ["fav", "discard", "visited", "contacted"];
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -94,16 +95,26 @@ export class Datos {
   #imagenes = new Map(); // sha → dirección (blob:) de una capa del mapa
   #perfiles = new Map(); // nombre → { clave, sha, datos }
   #pendientes = new Map(); // nombre → temporizador de guardado
+  #sinSubir = new Set(); // nombres con cambios que todavía no llegaron a GitHub
   #guardando = Promise.resolve();
   #ultimaCorrida = null;
 
   constructor({ github, repoDatos }) {
     this.#gh = github;
     this.#repo = repoDatos;
-    // Antes de cerrar la pestaña se guarda lo pendiente.
-    addEventListener("pagehide", () => this.guardarPendientes());
+    // Al cerrar la pestaña o ir a otra página se guarda lo pendiente. Por si no llega a subirse, queda anotado en
+    // esta compu y se sube al abrir la página siguiente (cargarPerfil).
+    const alSalir = () => {
+      for (const nombre of this.#sinSubir) {
+        const perfil = this.#perfil(nombre);
+        perfil.datos.actualizado = ahoraISO();
+        guardarPreferencia(SIN_SUBIR + perfil.clave, perfil.datos);
+      }
+      this.guardarPendientes();
+    };
+    addEventListener("pagehide", alSalir);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") this.guardarPendientes();
+      if (document.visibilityState === "hidden") alSalir();
     });
   }
 
@@ -335,9 +346,26 @@ export class Datos {
       await this.crearPerfil(nombre, 99, clave);
       perfil = await this.#leerPerfil(clave);
     }
+    this.#recuperar(perfil);
     const marcas = Object.fromEntries(Object.entries(perfil.datos.marcas || {}).filter(([, m]) => !marcaVacia(m)));
     const zonaprop = perfil.datos.zonaprop && typeof perfil.datos.zonaprop === "object" ? perfil.datos.zonaprop : null;
     return { nombre: perfil.datos.nombre, estado: perfil.datos.estado || {}, marcas, zonaprop };
+  }
+
+  /** Suma lo que no llegó a subirse la última vez, si GitHub todavía no lo tiene, y lo sube. */
+  #recuperar({ clave, datos }) {
+    const queda = leerPreferencia(SIN_SUBIR + clave, null);
+    if (!queda) return;
+    const cuando = (x) => String(x?.updated || "");
+    const faltan = Object.entries(queda.marcas || {}).some(([uid, m]) => cuando(m) > cuando(datos.marcas?.[uid]));
+    const masNuevo = queda.actualizado > (datos.actualizado || ""); // (si no, se guardó después desde otro lado)
+    if (!faltan && !masNuevo) {
+      guardarPreferencia(SIN_SUBIR + clave, undefined);
+      return;
+    }
+    datos.marcas = combinarMarcas(queda.marcas, datos.marcas);
+    if (masNuevo) Object.assign(datos, { estado: queda.estado, zonaprop: queda.zonaprop });
+    this.#programarGuardado(datos.nombre);
   }
 
   /** Crea un perfil vacío (si no existe ya ese archivo). Devuelve su clave. */
@@ -393,6 +421,7 @@ export class Datos {
   }
 
   #programarGuardado(nombre) {
+    this.#sinSubir.add(nombre);
     clearTimeout(this.#pendientes.get(nombre));
     this.#pendientes.set(nombre, setTimeout(() => this.#guardar(nombre), ESPERA_GUARDADO));
   }
@@ -422,6 +451,10 @@ export class Datos {
       perfil.datos.actualizado = ahoraISO();
       try {
         perfil.sha = await this.#gh.guardar(this.#repo, ruta, perfil.datos, perfil.sha, `Cambios de ${nombre}`);
+        if (!this.#pendientes.has(nombre)) {
+          this.#sinSubir.delete(nombre);
+          guardarPreferencia(SIN_SUBIR + perfil.clave, undefined);
+        }
         return;
       } catch (error) {
         if (!(error instanceof ErrorDeConflicto)) throw error;

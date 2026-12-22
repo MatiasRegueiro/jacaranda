@@ -661,7 +661,7 @@ _ORIENT = {
 
 def norm_orientacion(v):
     """Orientación normalizada (norte, sur...)."""
-    f = fold(v).strip().replace(".", "")
+    f = re.sub(r"\b(nor|sur|sud)[ -]+(o?este)", r"\1\2", fold(v).strip().replace(".", ""))
     if not f:
         return None
     if f in _ORIENT:
@@ -1444,10 +1444,7 @@ def set_price(r, title_f, desc_f, dolar):
             r["price_usd"] = r["price"]
         elif r["price"] < PESOS_MIN:
             # dice pesos pero el número es en dólares
-            r["price_usd"], r["moneda"] = (
-                r["price"],
-                "dudosa",
-            )
+            r["price_usd"], r["moneda"] = r["price"], "dudosa"
         else:
             r["price_ars"], r["moneda"] = r["price"], "pesos"
             r["price_usd"] = round(r["price"] / (dolar or DOLAR_DEFAULT))

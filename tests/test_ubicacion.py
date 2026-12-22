@@ -8,11 +8,16 @@ Los límites son cuadrados inventados (no hace falta bajar los mapas):
 """
 
 import json
+import os
+import sqlite3
 import tempfile
+import time
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
+from jacaranda import db as dbm
 from jacaranda import geo
 from jacaranda import rebuild as rb
 
@@ -33,12 +38,14 @@ PARTIDOS = {"Vicente López": cuadrado(-58.50, -34.54, -58.46, -34.50)}
 
 def indice():
     """Un geo.Index con los límites inventados."""
-    carpeta = Path(tempfile.mkdtemp())
     barrios = [{"properties": {"nombre": k}, "geometry": g} for k, g in BARRIOS.items()]
     partidos = [{"properties": {"nam": k}, "geometry": g} for k, g in PARTIDOS.items()]
-    for kind, feats in (("barrios", barrios), ("partidos", partidos)):
-        (carpeta / f"{kind}.geojson").write_text(json.dumps({"features": feats}), encoding="utf-8")
-    with mock.patch.object(geo, "GEO_DIR", carpeta):
+    with (
+        tempfile.TemporaryDirectory() as carpeta,
+        mock.patch.object(geo, "GEO_DIR", Path(carpeta)),
+    ):
+        geo.save("barrios", json.dumps({"features": barrios}))
+        geo.save("partidos", json.dumps({"features": partidos}))
         return geo.Index()
 
 
@@ -199,6 +206,145 @@ class ComodinTest(unittest.TestCase):
         calles = ("Gorriti 4000", "Honduras 4100", "Thames 1500", "Gorriti 4010")
         recs = [aviso("Palermo", -34.58, -58.43, a, uid=f"zo:{i}") for i, a in enumerate(calles)]
         self.assertEqual(rb.drop_wildcards(recs), set())
+
+
+class LimitesTest(unittest.TestCase):
+    """Los archivos de los límites oficiales."""
+
+    def setUp(self):
+        """Una carpeta vacía."""
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        p = mock.patch.object(geo, "GEO_DIR", Path(tmp) / "geo")
+        self.enterContext(p)
+        self.logs = []
+
+    def test_se_bajan_una_vez(self):
+        """Los que faltan o son viejos; si falla, sirve el que está."""
+        with mock.patch.object(geo, "_download", return_value=b'{"features": []}') as baja:
+            self.assertTrue(geo.ensure(self.logs.append))
+            self.assertEqual(baja.call_count, len(geo.URLS))
+            self.assertTrue(geo.ensure(self.logs.append))
+            self.assertEqual(baja.call_count, len(geo.URLS))  # (ya estaban)
+        viejo = time.time() - 200 * 86400
+        os.utime(geo.path("barrios"), (viejo, viejo))
+        with mock.patch.object(geo, "_download", side_effect=OSError("sin internet")):
+            self.assertTrue(geo.ensure(self.logs.append))
+            self.assertIn("No pude bajar los límites de barrios", self.logs[-1])
+            geo.path("barrios").unlink()
+            self.assertFalse(geo.ensure(self.logs.append))
+
+    def test_para_dibujar(self):
+        """Los nombres bien escritos y las coordenadas redondeadas."""
+        self.assertIsNone(geo.simplified("barrios"))
+        rasgo = {
+            "properties": {"nombre": "VILLA DEL PARQUE", "comuna": 11},
+            "geometry": {"type": "Polygon", "coordinates": [[[-58.4812345678, -34.6], [1, 2]]]},
+        }
+        geo.save("barrios", json.dumps({"features": [rasgo]}))
+        (dibujo,) = geo.simplified("barrios")["features"]
+        self.assertEqual(dibujo["properties"], {"nombre": "Villa del Parque", "comuna": 11})
+        x = dibujo["geometry"]["coordinates"][0][0][0]
+        self.assertAlmostEqual(x, -58.48123, places=5)
+        self.assertLess(len(str(x)), 11)
+
+
+class DireccionesTest(unittest.TestCase):
+    """Ubicar por la dirección: la Ciudad (USIG) y Georef."""
+
+    def setUp(self):
+        """Tres avisos sin punto y uno que ya lo tiene."""
+        self.con = sqlite3.connect(":memory:")
+        self.addCleanup(self.con.close)
+        self.con.executescript(dbm.SCHEMA)
+        avisos = (
+            ("zo:1", {"address": "Gorriti 4000", "barrio_aviso": "Palermo"}),
+            ("zo:2", {"address": "Maipú 200", "barrio_aviso": "Vicente López"}),
+            ("zo:3", {"address": "Calle Que No Existe 100", "barrio_aviso": "Palermo"}),
+            ("zo:4", {"address": "Thames 1500", "barrio_aviso": "Palermo", "lat": -34.58}),
+            ("zo:5", {"address": "Departamento en venta"}),
+        )
+        for uid, n in avisos:
+            self.con.execute(
+                "INSERT INTO listings(uid, source, source_id, active, norm_json) "
+                "VALUES(?, 'zonaprop', ?, 1, ?)",
+                (uid, uid[3:], json.dumps(n)),
+            )
+        self.logs, self.pedidos = [], []
+        self.ciudad_anda = True
+        for p in (
+            mock.patch.object(geo, "_USIG_DOWN", [0.0]),
+            mock.patch.object(geo, "LAST_ERROR", {}),
+            mock.patch.object(geo, "_download", side_effect=self.ciudad),
+            mock.patch.object(geo, "read_url", side_effect=self.georef),
+        ):
+            self.enterContext(p)
+
+    def ciudad(self, url, timeout=0):  # noqa: ARG002
+        """El normalizador de la Ciudad."""
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["direccion"][0]
+        self.pedidos.append(q)
+        if not self.ciudad_anda:
+            raise OSError("cortó")
+        punto = {"x": "-58.43", "y": "-34.59"}
+        hay = {"cod_partido": "caba", "direccion": f"{q}, CABA", "coordenadas": punto}
+        otra = {**hay, "cod_partido": "vicente_lopez"}
+        lista = [otra, hay] if "Existe" not in q else []
+        return json.dumps({"direccionesNormalizadas": lista}).encode()
+
+    def georef(self, _url, body, *_a, **_k):
+        """El servicio nacional: de a muchas."""
+        pedido = json.loads(body)["direcciones"]
+        self.pedidos.append(pedido)
+        punto = {"ubicacion": {"lat": -34.52, "lon": -58.48}}
+        return json.dumps(
+            {"resultados": [{"direcciones": [punto] if "200" in p["direccion"] else []}
+                            for p in pedido]}
+        ).encode()  # fmt: skip
+
+    def ubicadas(self):
+        """Lo que quedó guardado."""
+        return dict(self.con.execute("SELECT q, lat FROM geocache").fetchall())
+
+    def test_cada_una_a_su_servicio(self):
+        """La Ciudad con USIG, los partidos con Georef, y no de más."""
+        avance = []
+        n = geo.fill_geocache(self.con, self.logs.append, progress=lambda *a: avance.append(a))
+        self.assertEqual(n, 2)
+        self.assertEqual(
+            self.ubicadas(),
+            {
+                "Gorriti 4000": -34.59,
+                "Maipú 200, Vicente López": -34.52,
+                "Calle Que No Existe 100": None,
+            },
+        )
+        partido = self.pedidos[-1]
+        self.assertEqual(
+            [(p["direccion"], p["provincia"], p["departamento"]) for p in partido],
+            [("Maipú 200", "06", geo.PARTIDOS["Vicente López"])],
+        )
+        self.assertEqual(avance, [(3, 3)])
+        self.assertIn("2 de 3 direcciones ubicadas", self.logs[-1])
+        # otra vez: no se pregunta de nuevo (tampoco la que no está)
+        self.pedidos.clear()
+        self.assertEqual(geo.fill_geocache(self.con, self.logs.append), 0)
+        self.assertEqual(self.pedidos, [])
+
+    def test_si_la_ciudad_no_responde(self):
+        """Va todo a Georef y por un rato no se insiste."""
+        self.ciudad_anda = False
+        self.assertEqual(geo.fill_geocache(self.con, self.logs.append), 1)
+        self.assertFalse(geo.usig_ok())
+        self.assertIn("se usó el servicio nacional Georef", self.logs[-1])
+        self.assertIn("cortó", geo.LAST_ERROR["usig"])
+
+    def test_si_no_responde_ninguno(self):
+        """No se guarda nada: se reintenta la próxima."""
+        self.ciudad_anda = False
+        with mock.patch.object(geo, "read_url", side_effect=OSError("sin internet")):
+            self.assertEqual(geo.fill_geocache(self.con, self.logs.append), 0)
+        self.assertEqual(self.ubicadas(), {})
+        self.assertIn("No respondió ningún servicio", self.logs[-1])
 
 
 if __name__ == "__main__":

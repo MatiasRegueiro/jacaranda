@@ -119,6 +119,7 @@ export class GitHub {
 
   async #respuesta(metodo, ruta, { cuerpo, encabezados = {} } = {}) {
     let respuesta;
+    const body = cuerpo === undefined ? undefined : JSON.stringify(cuerpo);
     try {
       respuesta = await this.#fetch(`${API}${ruta}`, {
         method: metodo,
@@ -129,7 +130,8 @@ export class GitHub {
           ...(cuerpo === undefined ? {} : { "Content-Type": "application/json" }),
           ...encabezados,
         },
-        body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
+        body,
+        keepalive: !!body && body.length < 60_000, // llega aunque se cierre la pestaña (el navegador admite hasta 64 KB)
         cache: "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",

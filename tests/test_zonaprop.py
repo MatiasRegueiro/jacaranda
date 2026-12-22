@@ -45,9 +45,8 @@ class Carpetas(unittest.TestCase):
 
     def setUp(self):
         """Todo en una carpeta temporal (y sin abrir Chrome)."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.tmp = Path(tmp)
         self.ajustes = {"zonaprop": {"perfil": "Matías"}}
         patches = [
             mock.patch.object(zonaprop, "ACCOUNTS", self.tmp / "zonaprop"),
@@ -57,8 +56,7 @@ class Carpetas(unittest.TestCase):
             mock.patch.object(candado, "LOCKS", self.tmp / "candados"),
         ]
         for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
+            self.enterContext(p)
 
     def chrome(self, perfil):
         """Como si la cuenta tuviera su Chrome en esta PC."""
@@ -428,20 +426,18 @@ class PublicarTest(unittest.TestCase):
 
     def setUp(self):
         """Una base cualquiera (publicar se reemplaza)."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        db = Path(tmp.name) / "buscador.db"
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        db = Path(tmp) / "buscador.db"
         db.write_bytes(b"")
         patches = [
             mock.patch.object(estado, "DB_PATH", db),
             mock.patch.object(estado, "BLOB_PAUSE", 0),
-            mock.patch.object(candado, "LOCKS", Path(tmp.name) / "candados"),
+            mock.patch.object(candado, "LOCKS", Path(tmp) / "candados"),
             mock.patch.object(estado.publicar, "publish_meta", side_effect=self.solo_meta),
             mock.patch.object(estado.publicar, "publish", side_effect=self.todo),
         ]
         for p in patches:
-            p.start()
-            self.addCleanup(p.stop)
+            self.enterContext(p)
 
     @staticmethod
     def solo_meta(out):

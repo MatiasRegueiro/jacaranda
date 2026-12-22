@@ -92,7 +92,7 @@ function abrirMapa() {
   })();
   abrirMapa.pedido.catch(e => {
     keepError(e.message, 'mapa');
-    $('#map').innerHTML = '<div class="empty mapa-sin"><h3>No se pudo mostrar el mapa</h3><p>Puede ser la conexión o que este navegador no tenga activados los gráficos (WebGL). La lista funciona igual.</p><button class="ghost" id="mapaOtraVez">Probar de nuevo</button></div>';
+    $('#map').innerHTML = '<div class="empty mapa-sin"><h2>No se pudo mostrar el mapa</h2><p>Puede ser la conexión o que este navegador no tenga activados los gráficos (WebGL). La lista funciona igual.</p><button class="ghost" id="mapaOtraVez">Probar de nuevo</button></div>';
     $('#mapaOtraVez').addEventListener('click', () => { $('#map').innerHTML = ''; abrirMapa.pedido = null; abrirMapa().catch(() => {}); });
     S.mapa = null;
   });

@@ -35,7 +35,7 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from . import alturas, cerca, geo
-from .common import now, now_iso, open_url, read_json, to_float
+from .common import now, now_iso, open_url, read_json, to_float, write_file, write_json
 from .geom import (
     KX,
     KY,
@@ -417,12 +417,10 @@ def build_noise(kind):
         grid, colors = rasterize(alturas.rasgos(tmp))
     finally:
         tmp.unlink(missing_ok=True)
-    if not any(grid[i] for i in range(0, len(grid), 997)):
+    if not any(grid):
         raise ValueError("el mapa de ruido quedó vacío")
     for name, blob in ((kind + ".bin", bytes(grid)), (kind + ".png", png(grid, colors))):
-        tmp = ruta(name + ".tmp")
-        tmp.write_bytes(blob)
-        tmp.replace(ruta(name))  # de una vez: la página nunca lee un archivo a medio escribir
+        write_file(ruta(name), blob)
     return {str(k): v for k, v in sorted(colors.items())}
 
 
@@ -537,9 +535,7 @@ def build_delitos(text, mask):
         ("delitos.bin", sums.tobytes()),
         ("delitos.png", png(grid, colors, 140, DEL_W, DEL_H)),
     ):
-        tmp = ruta(name + ".tmp")
-        tmp.write_bytes(blob)
-        tmp.replace(ruta(name))
+        write_file(ruta(name), blob)
     return {"anio": anio, "total": total, "ref": ref}
 
 
@@ -665,11 +661,7 @@ def ensure(con, log=print):
 
     def save():
         data["grilla"] = {"lon0": LON0, "lon1": LON1, "lat0": LAT0, "lat1": LAT1, "w": W, "h": H}
-        tmp = ruta(VECTOR_FILE + ".tmp")
-        tmp.write_text(
-            json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
-        )
-        tmp.replace(ruta(VECTOR_FILE))
+        write_json(ruta(VECTOR_FILE), data)
 
     if changed:
         save()  # lo liviano queda guardado aunque después se corte la descarga del mapa de ruido
@@ -754,6 +746,12 @@ def puntos(kind):
 # ----------------------------------------------------------------------
 # Consulta por punto
 # ----------------------------------------------------------------------
+def _dentro(zona, x, y):
+    """Si el punto está en la zona (primero, por el rectángulo)."""
+    x0, y0, x1, y1 = zona["b"]
+    return x0 <= x <= x1 and y0 <= y <= y1 and in_polys(x, y, zona["p"])
+
+
 class Layers:
     """Datos del entorno de un punto.
 
@@ -825,9 +823,8 @@ class Layers:
         """Nivel de ruido de la calle más cercana a un punto.
 
         El mapa oficial estima el ruido sobre la calzada: adentro de las
-        manzanas no tiene datos. Se
-        busca en anillos de ~20 m hasta ~60 m; en una esquina, el más
-        alto de las dos calles.
+        manzanas no tiene datos. Se busca en anillos de ~20 m hasta
+        ~60 m; en una esquina, el más alto de las dos calles.
         """
         grid = self.noise.get(kind)
         if not grid:
@@ -869,18 +866,10 @@ class Layers:
         if dl := self._delitos(lat, lng):
             out["dl"] = dl
         x, y = lng, lat
-        if any(
-            z["b"][0] <= x <= z["b"][2] and z["b"][1] <= y <= z["b"][3] and in_polys(x, y, z["p"])
-            for z in self.riesgo
-        ):
+        if any(_dentro(z, x, y) for z in self.riesgo):
             out["rh"] = 1
-        for z in self.aneg:
-            if (
-                z["b"][0] <= x <= z["b"][2]
-                and z["b"][1] <= y <= z["b"][3]
-                and in_polys(x, y, z["p"])
-            ):
-                out["sa"] = "c" if z["c"] == "c" or out.get("sa") == "c" else "m"
+        if sitios := {z["c"] for z in self.aneg if _dentro(z, x, y)}:
+            out["sa"] = "c" if "c" in sitios else "m"  # crítico o medio
         for kind, k in (("ruido_diurno", "rd"), ("ruido_nocturno", "rn")):
             v = self._noise(kind, lat, lng)
             if v:

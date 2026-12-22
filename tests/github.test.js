@@ -157,6 +157,60 @@ test("la corrida de Zonaprop que se muestra es la del perfil (o la de todos)", a
 });
 
 // ---------------------------------------------------------------------------
+// El perfil: lo que no llegó a subirse al salir de una página
+// ---------------------------------------------------------------------------
+test("lo que se marca justo antes de irse a otra página no se pierde", async (t) => {
+  const escuchan = {}, guardado = new Map();
+  t.mock.method(globalThis, "addEventListener", (que, f) => { escuchan[que] = f; });
+  globalThis.localStorage = {
+    getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, v), removeItem: (k) => guardado.delete(k),
+  };
+  t.after(() => { delete globalThis.localStorage; });
+  let remoto = { nombre: "Ana", estado: { sort: "price" }, marcas: { "zo:9": { fav: 1, updated: "2026-01-01T00:00:00" } }, actualizado: "2026-01-01T00:00:00" };
+  let anda = false;
+  const github = {
+    leer: async () => ({ contenido: structuredClone(remoto), sha: "a1" }),
+    guardar: async (repo, ruta, contenido) => {
+      if (!anda) throw new ErrorDeGitHub("se cerró la página");
+      remoto = structuredClone(contenido);
+      return "a2";
+    },
+  };
+  const pagina = async () => {
+    const d = new Datos({ github, repoDatos: REPO });
+    return { d, perfil: await d.cargarPerfil("ana", "Ana") };
+  };
+  // se marca un favorito y se cambia un filtro; al irse, la subida se corta
+  const una = await pagina();
+  una.d.marcar("Ana", "zo:1", { fav: 1 });
+  una.d.guardarEstado("Ana", { sort: "m2" });
+  globalThis.dispatchEvent ??= () => {};
+  escuchan.pagehide();
+  await una.d.guardarPendientes();
+  assert.equal(remoto.marcas["zo:1"], undefined);
+  // la página siguiente lo tiene igual, y lo sube
+  anda = true;
+  const otra = await pagina();
+  assert.deepEqual(Object.keys(otra.perfil.marcas).sort(), ["zo:1", "zo:9"]);
+  assert.equal(otra.perfil.estado.sort, "m2");
+  await otra.d.guardarPendientes();
+  assert.equal(remoto.marcas["zo:1"].fav, 1);
+  assert.equal(guardado.size, 0);
+  // si mientras tanto se guardó desde otra compu, sus filtros valen y las marcas se suman
+  anda = false;
+  otra.d.marcar("Ana", "zo:2", { note: "ver" });
+  escuchan.pagehide();
+  await otra.d.guardarPendientes();
+  remoto = { ...remoto, estado: { sort: "new" }, actualizado: "2099-01-01T00:00:00" };
+  anda = true;
+  const ultima = await pagina();
+  assert.equal(ultima.perfil.estado.sort, "new");
+  assert.equal(ultima.perfil.marcas["zo:2"].note, "ver");
+  await ultima.d.guardarPendientes();
+  assert.equal(guardado.size, 0);
+});
+
+// ---------------------------------------------------------------------------
 // Ajustes y búsquedas (con un GitHub de mentira que guarda los ajustes)
 // ---------------------------------------------------------------------------
 function conAjustes(ajustes = { precio_max_usd: 115000, precio_min_usd: 55000 }, { corridas = [], progreso = null } = {}) {

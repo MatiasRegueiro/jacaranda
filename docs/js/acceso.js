@@ -11,8 +11,8 @@ import {
   validarToken,
   validarVencimiento,
 } from "./cifrado.js?v=e2a5310c55";
-import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "./github.js?v=b7950d81bb";
-import { guardarAcceso } from "./sesion.js?v=7a8ccdb327";
+import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "./github.js?v=34ca1b917a";
+import { guardarAcceso } from "./sesion.js?v=dcfe2a7485";
 import { ErrorDeValidacion, claveDeArchivo, limpiar, sinTildes } from "./texto.js?v=2353b9d319";
 
 const USUARIO_GITHUB = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
@@ -202,7 +202,7 @@ async function configurar({ token, tokenVence, repoSitio, repoDatos, usuarios },
   }
 
   avisar("Preparando los perfiles…");
-  const { Datos } = await import("./datos.js?v=b44d7884ac");
+  const { Datos } = await import("./datos.js?v=c70d654da2");
   const perfiles = new Datos({ github, repoDatos });
   for (const [i, u] of usuarios.entries()) {
     try {

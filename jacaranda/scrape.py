@@ -1321,6 +1321,7 @@ async def amain(args):
         }.get(status, status),
     )
     log(f"=== Listo ({status}) en {stats['minutos']} min ===")
+    con.close()
     return status
 
 

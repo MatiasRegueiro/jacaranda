@@ -13,7 +13,6 @@ Dos fuentes:
 """
 
 import io
-import json
 import re
 import time
 import zipfile
@@ -23,7 +22,7 @@ import zipfile
 from xml.etree import ElementTree  # nosec B405
 
 from . import db as dbm
-from .common import DATA, now_iso, read_url
+from .common import DATA, now_iso, read_json, read_url, write_json
 from .geo import COMUNA_DE
 from .normalize import official_barrio
 
@@ -203,10 +202,7 @@ def _download(key):
 
 def load():
     """Las series guardadas ({} si todavía no se bajaron)."""
-    try:
-        return json.loads(FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return read_json(FILE, {})
 
 
 def ensure(log=print):
@@ -231,11 +227,7 @@ def ensure(log=print):
         log(f"  (no pude bajar el precio del m² oficial de {', '.join(errors)})")
     if not got:
         return False  # sin cambios: se reintenta en la próxima vuelta
-    data = {"fecha": now_iso(), "series": series}
-    FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(FILE)
+    write_json(FILE, {"fecha": now_iso(), "series": series})
     return series != (old.get("series") or {})
 
 

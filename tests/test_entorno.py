@@ -13,6 +13,7 @@ import io
 import itertools
 import json
 import math
+import sqlite3
 import tempfile
 import unittest
 from datetime import timedelta
@@ -21,7 +22,8 @@ from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError
 
-from jacaranda import alturas, capas, cerca, geo
+from jacaranda import alturas, capas, cerca, common, geo
+from jacaranda import db as dbm
 from jacaranda.geom import KX, KY, Cells, Shape, gkba_to_lnglat, in_polys, meters, simplify
 
 D = Path(__file__).parent / "datos" / "entorno"
@@ -274,7 +276,7 @@ class DescargaTest(unittest.TestCase):
 
     def test_archivo_grande(self):
         """Más de 60 MB (el arbolado): a disco, y no quedan restos."""
-        carpeta = Path(tempfile.mkdtemp())
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         datos = "nombre_cientifico\nJacarandá mimosifolia\n".encode("latin-1")
         with (
             mock.patch.object(geo, "GEO_DIR", carpeta),
@@ -325,7 +327,8 @@ class ActualizarTest(unittest.TestCase):
 
     def setUp(self):
         """La Ciudad (un cuadrado) y las capas viejas, al día."""
-        self.dir = Path(tempfile.mkdtemp())
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.dir = Path(tmp)
         self.pedidos, self.caidos = [], set()
         square = [
             [
@@ -440,7 +443,7 @@ class AlturasTest(unittest.TestCase):
 
     def armar(self, features):
         """Arma la grilla con esos edificios."""
-        carpeta = Path(tempfile.mkdtemp())
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         archivo = carpeta / "tejido.geojson"
         archivo.write_text(
             json.dumps({"type": "FeatureCollection", "name": "x", "features": features})
@@ -470,14 +473,14 @@ class AlturasTest(unittest.TestCase):
 
     def test_archivo_enorme(self):
         """Se lee de a pedazos, aunque corten un edificio al medio."""
-        archivo = Path(tempfile.mkdtemp()) / "x.geojson"
+        archivo = Path(self.enterContext(tempfile.TemporaryDirectory())) / "x.geojson"
         archivo.write_text(json.dumps({"type": "x", "features": EDIFICIOS}, indent=1))
         self.assertEqual(list(alturas.rasgos(archivo, bloque=64)), EDIFICIOS)
 
     def test_muy_pocos(self):
         """Un archivo casi vacío no pisa lo anterior."""
         with self.assertRaises(ValueError):
-            archivo = Path(tempfile.mkdtemp()) / "x.geojson"
+            archivo = Path(self.enterContext(tempfile.TemporaryDirectory())) / "x.geojson"
             archivo.write_text(json.dumps({"features": EDIFICIOS}))
             alturas.armar(archivo, archivo.parent / "alturas", capas.tramos)
 
@@ -509,7 +512,7 @@ class DelitosTest(unittest.TestCase):
         # muchos en Plaza Italia, algunos en Caballito, nada en el resto
         filas += ['"Robo","-34.5812","-58.4210",1,"2025"'] * 900
         filas += ['"Hurto","-34.6180","-58.4370",1,"2025"'] * 200
-        carpeta = Path(tempfile.mkdtemp())
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         mask = bytearray([1]) * (capas.DEL_W * capas.DEL_H)  # toda la grilla es "la Ciudad"
         with mock.patch.object(geo, "GEO_DIR", carpeta):
             info = capas.build_delitos("\n".join(filas), mask)
@@ -546,6 +549,144 @@ class DelitosTest(unittest.TestCase):
         """Un archivo casi vacío no pisa el mapa anterior."""
         with self.assertRaises(ValueError):
             capas.build_delitos('"tipo","latitud","longitud"\n"Robo","-34.6","-58.4"', b"")
+
+
+def cuadra(lng, lat, lado=0.002):
+    """Un cuadrado con centro en un punto (en grados)."""
+    m = lado / 2
+    return [
+        [lng - m, lat - m],
+        [lng + m, lat - m],
+        [lng + m, lat + m],
+        [lng - m, lat + m],
+        [lng - m, lat - m],
+    ]
+
+
+def wkt(ring):
+    """El mismo cuadrado, como lo escriben los CSV de la Ciudad."""
+    return "POLYGON ((" + ", ".join(f"{x} {y}" for x, y in ring) + "))"
+
+
+class PuntoTest(unittest.TestCase):
+    """Qué dice cada capa de un punto (inundación, ruido, boliches)."""
+
+    AQUI = (-34.6000, -58.4400)
+
+    def setUp(self):
+        """Arma las capas con el formato de cada archivo oficial."""
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        p = mock.patch.object(geo, "GEO_DIR", Path(tmp))
+        self.enterContext(p)
+        lat, lng = self.AQUI
+        sitios = [("Medio", lng, lat), ("Crítico", lng, lat), ("Medio", lng + 0.01, lat)]
+        anegamiento = "WKT,Clasif\n" + "".join(
+            f'"{wkt(cuadra(x, y))}",{clase}\n' for clase, x, y in sitios
+        )
+        cano = f"LINESTRING ({lng - 0.01} {lat - 0.001}, {lng + 0.01} {lat - 0.001})"
+        arroyos = f'nombre,tipo,geometry\nMaldonado,Arroyo,"{cano}"\nOtro,Canal,"{cano}"\n'
+        self.capas = {
+            "anegamiento": capas.build_anegamiento(anegamiento),
+            "arroyos": capas.build_arroyos(arroyos),
+            "boliches": [
+                {"n": "Cerca", "la": lat + 0.001, "lo": lng},
+                {"n": "Más lejos", "la": lat + 0.004, "lo": lng},
+                {"n": "Lejísimos", "la": lat + 0.05, "lo": lng},
+            ],
+        }
+
+    def guardar(self):
+        """Guarda las capas como las deja capas.ensure."""
+        common.write_json(
+            capas.ruta(capas.VECTOR_FILE),
+            {"capas": self.capas, "grilla": {"w": capas.W, "h": capas.H}},
+        )
+        return capas.Layers()
+
+    def test_inundacion_arroyo_y_boliches(self):
+        """Un punto adentro de todo, y uno lejos de todo."""
+        entorno = self.guardar()
+        self.assertTrue(entorno)
+        dice = entorno.at(*self.AQUI)
+        self.assertEqual(dice["sa"], "c")  # le gana el crítico
+        self.assertEqual(dice["ar"], ["Maldonado", 110])
+        self.assertEqual(dice["bo"], [1, 110, "Cerca"])
+        self.assertNotIn("rh", dice)
+        self.assertEqual(entorno.at(-34.60, -58.43)["sa"], "m")
+        self.assertEqual(entorno.at(-34.68, -58.50), {})
+        # fuera de la Ciudad no se dice nada de lo que es de la Ciudad
+        self.assertEqual(entorno.at(*self.AQUI, caba=False), {})
+        self.assertEqual(entorno.errors, 0)
+
+    def test_riesgo_hidrico(self):
+        """El archivo oficial viene en las coordenadas de la Ciudad."""
+        anillo = [[100000, 100000], [100500, 100000], [100500, 100500], [100000, 100500]]
+        gj = {"features": [{"geometry": {"type": "Polygon", "coordinates": [anillo]}}]}
+        self.capas["riesgo"] = capas.build_riesgo(json.dumps(gj))
+        entorno = self.guardar()
+        lng, lat = gkba_to_lnglat(100250, 100250)
+        self.assertEqual(entorno.at(lat, lng)["rh"], 1)
+        lng, lat = gkba_to_lnglat(100600, 100250)
+        self.assertNotIn("rh", entorno.at(lat, lng))
+
+    def test_ruido(self):
+        """El de la calle más cercana; adentro de la manzana no hay."""
+        lat, lng = self.AQUI
+        calle = [cuadra(lng, lat, 0.0008)]
+        rasgos = [
+            {
+                "properties": {"dba_low": "70", "color": "rgb(255, 0, 0)"},
+                "geometry": {"type": "Polygon", "coordinates": calle},
+            },
+            {"properties": {"dba_low": None}, "geometry": None},
+        ]
+        with (
+            mock.patch.object(capas, "_download_file", lambda _u, dest, **_: dest.write_text("")),
+            mock.patch.object(alturas, "rasgos", return_value=rasgos),
+        ):
+            self.assertEqual(capas.build_noise("ruido_diurno"), {"70": [255, 0, 0]})
+        self.assertTrue(capas.ruta("ruido_diurno.png").read_bytes().startswith(b"\x89PNG"))
+        self.assertEqual(list(capas.ruta(".").glob("*.tmp")), [])
+        entorno = self.guardar()
+        self.assertEqual(entorno.at(lat, lng)["rd"], 70)
+        self.assertEqual(entorno.at(lat, lng + 0.0008)["rd"], 70)  # a 40 m
+        self.assertNotIn("rd", entorno.at(lat, lng + 0.003))
+        self.assertNotIn("rn", entorno.at(lat, lng))  # (no se bajó)
+
+    def test_ruido_vacio(self):
+        """Un mapa de ruido sin nada no pisa el que hay."""
+        with (
+            mock.patch.object(capas, "_download_file", lambda _u, dest, **_: dest.write_text("")),
+            mock.patch.object(alturas, "rasgos", return_value=[]),
+            self.assertRaises(ValueError),
+        ):
+            capas.build_noise("ruido_diurno")
+        self.assertFalse(capas.ruta("ruido_diurno.bin").exists())
+
+    def test_boliches(self):
+        """Solo los que tienen la inscripción al día, ubicados."""
+        texto = (
+            "NOMBRE;DOMICILIO;Nº;CAPACIDAD;ESTADO\n"
+            "EL  UNO;AV. CORDOBA;5500;300 PERSONAS;Renovado 2026\n"
+            "DOS;NICETO VEGA;5510;;Inscripción 2025\n"
+            "VIEJO;THAMES;100;50;Renovado 2019\n"
+            "SIN ALTURA;THAMES;S/N;50;Renovado 2026\n"
+        )
+        items = capas.boliches_activos(texto, year=2026)
+        self.assertEqual(
+            [(b["n"], b["d"], b["cap"]) for b in items],
+            [("El Uno", "Cordoba 5500", 300), ("Dos", "Niceto Vega 5510", None)],
+        )
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.executescript(dbm.SCHEMA)
+        with mock.patch.object(geo, "geocode_one", side_effect=[self.AQUI, None]) as pide:
+            for _ in range(2):  # (la segunda vez no pregunta de nuevo)
+                (uno,) = capas.locate_boliches(items, con, log=lambda *_: None)
+        self.assertEqual((uno["la"], uno["lo"]), self.AQUI)
+        self.assertEqual(pide.call_count, 2)
+        with self.assertRaises(ValueError):
+            capas.boliches_activos("otra;cosa\n1;2\n")
 
 
 if __name__ == "__main__":

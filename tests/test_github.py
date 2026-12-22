@@ -171,9 +171,8 @@ class CopiasTest(unittest.TestCase):
 
     def setUp(self):
         """Una carpeta de datos con una base y la carpeta geo."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.data = Path(tmp.name) / "data"
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.data = Path(tmp) / "data"
         (self.data / "geo").mkdir(parents=True)
         (self.data / "geo" / "barrios.geojson").write_text("{}")
         self.db = self.data / "buscador.db"
@@ -184,8 +183,7 @@ class CopiasTest(unittest.TestCase):
         con.close()
         for name, value in (("DATA", self.data), ("DB_PATH", self.db)):
             p = mock.patch.object(estado, name, value)
-            p.start()
-            self.addCleanup(p.stop)
+            self.enterContext(p)
 
     def test_guarda_y_deja_las_tres_mas_nuevas(self):
         """Sube la base y geo; borra las copias viejas."""

@@ -126,7 +126,7 @@ function wireExtras() {
   $('#filters').addEventListener('click', leaveFav, true);
   $('#filters').addEventListener('input', leaveFav, true);
   const pm = $('#presetMenu');
-  pm.addEventListener('toggle', () => { if (pm.open) renderPresetMenu(true); });
+  $('summary', pm).addEventListener('click', () => { if (!pm.open) renderPresetMenu(true); });  // (al abrirlo)
   pm.addEventListener('click', async e => {
     const b = e.target.closest('[data-preset]');
     if (!b || b.disabled) return;

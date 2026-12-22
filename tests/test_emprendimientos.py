@@ -158,7 +158,9 @@ class NormalizarTest(unittest.TestCase):
         dbm.save_detail(con, DEV, {"ok": True, "kind": "DEVELOPMENT"})
         dbm.save_units(con, 2, DEV, UNIDADES, 0, 300000)
         con.execute("UPDATE listings SET norm_json='{}', cluster='x' WHERE uid=?", (DEV,))
-        with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):  # sin límites
+        with mock.patch.object(
+            geo, "GEO_DIR", Path(self.enterContext(tempfile.TemporaryDirectory()))
+        ):  # sin límites
             rebuild(con, lambda *_: None)
         self.assertIsNone(fila(con, DEV)["norm_json"])
         items, _ = lista.build(con)

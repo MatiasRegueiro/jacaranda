@@ -159,14 +159,12 @@ class OrdenarCarpetaTest(unittest.TestCase):
 
     def setUp(self):
         """Una carpeta de datos con de todo."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.data = Path(tmp.name)
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.data = Path(tmp)
         for name in ("DATA", "LOGS", "BROWSER_PROFILE"):
             sub = {"DATA": "", "LOGS": "logs", "BROWSER_PROFILE": "perfil-navegador"}[name]
             p = mock.patch.object(common, name, self.data / sub)
-            p.start()
-            self.addCleanup(p.stop)
+            self.enterContext(p)
         files = {
             "progreso.json.tmp": "a medio escribir",
             "progreso.json": "{}",
@@ -213,7 +211,7 @@ class OrdenarCarpetaTest(unittest.TestCase):
 
     def test_registros_del_runner(self):
         """Los del runner (_diag): los de más de DIAG_DAYS días."""
-        runner = Path(tempfile.mkdtemp())
+        runner = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (runner / "_work" / "_temp").mkdir(parents=True)
         (runner / "_diag" / "pages").mkdir(parents=True)
         for nombre in ("Runner_1.log", "Worker_1.log", "Worker_2.log", "pages/x.log"):

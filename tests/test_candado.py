@@ -33,12 +33,10 @@ class CandadoTest(unittest.TestCase):
 
     def setUp(self):
         """Los candados, en una carpeta temporal."""
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = Path(tmp.name)
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.dir = Path(tmp)
         p = mock.patch.object(candado, "LOCKS", self.dir / "candados")
-        p.start()
-        self.addCleanup(p.stop)
+        self.enterContext(p)
 
     def otro_proceso(self, segundos):
         """Otro proceso que toma el candado (vuelve cuando lo tiene)."""

@@ -8,7 +8,7 @@ escribe la página).
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .common import DB_PATH, now, now_iso
 
@@ -280,7 +280,8 @@ def details_plan(
     leído sus unidades, y entre las viejas antes que el resto (de ellos
     salen sus unidades, que no tienen ficha aparte).
     """
-    cutoff = f"-{int(refresh_days)} days"
+    # las bajadas antes de esta fecha ya son viejas
+    old_from = (now() - timedelta(days=refresh_days)).isoformat(timespec="seconds")
     rows = con.execute(
         """SELECT l.uid, l.url, l.detail_at, l.detail_at IS NOT NULL AS has,
                   json_extract(l.list_json, '$.kind') = 'DEVELOPMENT' AS dev,
@@ -292,18 +293,17 @@ def details_plan(
                          AND o.detail_at IS NOT NULL) AS covered,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
                          AND o.source <> l.source AND o.active = 1
-                         AND o.detail_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?))
-                    AS fresh
+                         AND o.detail_at >= ?) AS fresh
            FROM listings l
            WHERE l.source=? AND l.active=1 AND l.detail_tries < 3 AND l.parent IS NULL
              AND (l.detail_at IS NULL
-                  OR l.detail_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime', ?)
+                  OR l.detail_at < ?
                   OR (json_extract(l.list_json, '$.kind') = 'DEVELOPMENT'
                       AND json_extract(l.detail_json, '$.kind') IS NULL))
              AND (? = 0
                   OR COALESCE(CAST(json_extract(l.list_json, '$.price') AS REAL), 0) >= 1000)
            ORDER BY (l.detail_at IS NOT NULL), l.first_seen DESC""",
-        (cutoff, source, cutoff, 1 if only_with_price else 0),
+        (old_from, source, old_from, 1 if only_with_price else 0),
     ).fetchall()
 
     def unread(r):

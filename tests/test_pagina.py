@@ -72,7 +72,9 @@ class ReconstruirTest(unittest.TestCase):
         self.addCleanup(con.close)
         con.execute("UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=1")
         log = []
-        with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):  # sin límites
+        with mock.patch.object(
+            geo, "GEO_DIR", Path(self.enterContext(tempfile.TemporaryDirectory()))
+        ):  # sin límites
             res = rebuild(con, log.append)
         self.assertEqual(res, {"fichas": 4, "normalizadas": 4, "activas": 4, "unicos": 2})
         grupos = dict(con.execute("SELECT uid, cluster FROM listings"))
@@ -80,7 +82,9 @@ class ReconstruirTest(unittest.TestCase):
         self.assertEqual(dbm.meta_get(con, "norm_version"), NORM_VERSION)
         self.assertFalse(con.execute("SELECT 1 FROM listings WHERE dirty=1").fetchone())
         # otra vez: no hay nada que rehacer
-        with mock.patch.object(geo, "GEO_DIR", Path(tempfile.mkdtemp())):
+        with mock.patch.object(
+            geo, "GEO_DIR", Path(self.enterContext(tempfile.TemporaryDirectory()))
+        ):
             self.assertEqual(rebuild(con, log.append)["normalizadas"], 0)
 
 
@@ -203,7 +207,7 @@ class PublicarTest(unittest.TestCase):
 
     def test_publica_todo_y_solo_meta(self):
         """La lista, las fichas, las palabras y meta.json."""
-        carpeta = Path(tempfile.mkdtemp())
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         db = carpeta / "buscador.db"
         con = base(sqlite3.connect(db))
         zonaprop.save(
@@ -262,7 +266,7 @@ class CompararTest(unittest.TestCase):
 
     def correr(self, *avisos):
         """Corre el comando y devuelve (código, salida)."""
-        carpeta = Path(tempfile.mkdtemp())
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         base(sqlite3.connect(carpeta / "buscador.db")).close()
         out = io.StringIO()
         with mock.patch.object(dbm, "DB_PATH", carpeta / "buscador.db"), redirect_stdout(out):

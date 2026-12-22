@@ -92,13 +92,18 @@ def read_json(path, default=None):
         return default
 
 
-def write_json(path, data):
-    """Guarda un JSON de una vez (nunca queda a medio escribir)."""
+def write_file(path, data):
+    """Guarda bytes de una vez (nunca quedan a medio escribir)."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    tmp.write_bytes(data)
     tmp.replace(path)
+
+
+def write_json(path, data):
+    """Guarda un JSON de una vez."""
+    write_file(path, json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
 
 
 # Registros: se guardan los de los últimos 90 días

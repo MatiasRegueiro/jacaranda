@@ -27,6 +27,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -232,6 +233,9 @@ class GitHubFalso:
         if m and m.group(1) in self.blobs:
             return route.fulfill(status=200, body=self.blobs[m.group(1)], headers=cors)
         if path == f"/repos/{SITIO}/contents/docs/acceso.json":
+            if req.method == "PUT":
+                self.acceso = base64.b64decode(json.loads(req.post_data)["content"]).decode()
+                return js({"content": {"sha": blob_sha(self.acceso.encode())}})
             texto = base64.b64encode(self.acceso.encode()).decode()
             return js({"encoding": "base64", "content": texto, "sha": "a" * 40})
         m = re.match(rf"/repos/{REPO}/contents/(.+)$", path)
@@ -388,7 +392,7 @@ class NavegadorTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Datos, servidor y navegador."""
-        cls.tmp = Path(tempfile.mkdtemp())
+        cls.tmp = Path(cls.enterClassContext(tempfile.TemporaryDirectory()))
         pub, cls.n = publicado(cls.tmp)
         cls.acceso = acceso()
         cls.gh = GitHubFalso(pub, cls.acceso)
@@ -407,7 +411,10 @@ class NavegadorTest(unittest.TestCase):
         cls.pw.stop()
         cls.server.shutdown()
         cls.server.server_close()
-        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        """Cada prueba empieza sin nada guardado."""
+        self.gh.guardado, self.gh.pedidos, self.gh.acceso = {}, [], self.acceso
 
     def contexto(self, **opciones):
         """Un navegador nuevo, con GitHub de mentira y sin internet."""
@@ -415,8 +422,8 @@ class NavegadorTest(unittest.TestCase):
         self.addCleanup(ctx.close)
         ctx.route("https://api.github.com/**", self.gh.responder)
         ctx.route(
-            re.compile(r".*/acceso\.json(\?.*)?$"),
-            lambda r: r.fulfill(body=self.acceso, content_type="application/json"),
+            re.compile(rf"{self.url}acceso\.json(\?.*)?$"),
+            lambda r: r.fulfill(body=self.gh.acceso, content_type="application/json"),
         )
         # sin internet: ni fotos (y el mapa, de prueba)
         ctx.route(re.compile(r"https://(?!api\.github\.com).*"), lambda r: r.fulfill(status=204))
@@ -438,10 +445,9 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, f"typeof S !== 'undefined' && S.items?.length === {self.n}")
         pg.wait_for_selector(".card:not(.sk)")
         # la primera vez de cada perfil: el asistente y la recorrida
-        pg.wait_for_timeout(1000)
-        if ev(pg, "!!WZ.el"):
-            ev(pg, "closeWizard(false)")
-            pg.wait_for_timeout(900)  # al cerrar el asistente arranca la recorrida
+        esperar(pg, "!!WZ.el")
+        ev(pg, "closeWizard(false)")
+        esperar(pg, "!!T.el")
         ev(pg, "endTour()")
         return pg, errores
 
@@ -663,6 +669,203 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, f"S.filtered.length === {antes}", 5)
         self.assertEqual(errores, [])
 
+    def test_tocar_el_mapa(self):
+        """Un punto abre su cartel, y de ahí la ficha."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
+        esperar(pg, "S.mapa.map.loaded()")
+        caja = pg.locator("#map").bounding_box()
+        pg.mouse.click(caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2)
+        cartel = pg.locator(".maplibregl-popup")
+        self.assertIn("USD", cartel.inner_text())
+        cartel.locator("[data-open]").first.click()
+        esperar(pg, "$('#drawer').classList.contains('open')", 5)
+        pg.keyboard.press("Escape")
+        # cada capa del entorno se prende y se apaga (y las que todavía
+        # no se bajaron, lo dicen)
+        for capa in ev(pg, "$$('#mapBar [data-capa]').map(b => b.dataset.capa)"):
+            boton = pg.locator(f"#mapBar [data-capa={capa}]")
+            boton.click()
+            pg.wait_for_timeout(400)
+            if boton.get_attribute("aria-pressed") == "false":
+                self.assertIn("todavía no se descargó", pg.inner_text("#toast"), capa)
+                continue
+            boton.click()
+            self.assertEqual(boton.get_attribute("aria-pressed"), "false", capa)
+        self.assertEqual(errores, [])
+
+    def test_cerca_de_una_direccion(self):
+        """Lo que está a tantos metros de una dirección."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        punto = ev(pg, "({ x: S.items[0].lo, y: S.items[0].la })")
+        hay = {"cod_partido": "caba", "direccion": "THAMES 1500, CABA", "coordenadas": punto}
+        pg.route(
+            "https://servicios.usig.buenosaires.gob.ar/**",
+            lambda r: r.fulfill(
+                json={"direccionesNormalizadas": [hay]},
+                headers={"Access-Control-Allow-Origin": "*"},
+            ),
+        )
+        antes = ev(pg, "S.filtered.length")
+        ev(pg, "$('#nearQ').closest('details')?.setAttribute('open', '')")
+        pg.fill("#nearQ", "Thames 1500")
+        pg.press("#nearQ", "Enter")
+        esperar(pg, "S.state.near?.label === 'THAMES 1500'", 5)
+        ev(pg, "setNearRadius(300)")
+        quedan = ev(pg, "S.filtered.length")
+        self.assertTrue(0 < quedan < antes, quedan)
+        self.assertTrue(ev(pg, "S.filtered.every(x => x._d <= 300 || x._d == null)"))
+        self.assertIn("THAMES 1500", pg.inner_text("#activeFilters"))
+        ev(pg, "clearNear()")
+        self.assertEqual(ev(pg, "S.filtered.length"), antes)
+        self.assertEqual(errores, [])
+
+    def test_filtros_guardados(self):
+        """Guardar los filtros, volver a ellos, renombrar y borrar."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        balcon = "[data-quick=balcon]"
+        antes = ev(pg, "S.filtered.length")
+        pg.click(balcon)
+        con_balcon = ev(pg, "S.filtered.length")
+        self.assertNotEqual(con_balcon, antes)
+        pg.click("#presetMenu summary")
+        pg.fill("#presetName", "Con balcón")
+        pg.press("#presetName", "Enter")
+        esperar(pg, "S.state.presets.length === 1", 5)
+        self.assertEqual(pg.inner_text("#presetMenu summary"), "Con balcón")
+        pg.click(balcon)
+        self.assertEqual(ev(pg, "S.filtered.length"), antes)
+        pg.click("#presetMenu summary")
+        pg.click(".pm-name")
+        self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
+        pg.click("#presetMenu summary")
+        pg.click("[data-preset=rename]")
+        pg.fill(".pm-edit", "Balcones")
+        pg.press(".pm-edit", "Enter")
+        # queda guardado en el perfil: está al volver a entrar
+        for _ in range(60):
+            if any("Balcones" in t for t in self.gh.guardado.values()):
+                break
+            pg.wait_for_timeout(200)
+        pg.reload()
+        self.listo(pg)
+        self.assertEqual(pg.inner_text("#presetMenu summary"), "Balcones")
+        pg.click("#presetMenu summary")
+        pg.click("[data-preset=del]")
+        pg.click("dialog.pregunta [value=si]")
+        esperar(pg, "S.state.presets.length === 0", 5)
+        self.assertEqual(errores, [])
+
+    def test_favoritos_notas_y_comparar(self):
+        """Marcar, anotar, comparar y descargar."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860}, accept_downloads=True)
+        tarjetas = pg.locator(".card:not(.sk)")
+        for i in range(3):
+            tarjetas.nth(i).locator(".heart").click()
+            tarjetas.nth(i).get_by_role("button", name="Comparar").click()
+        self.assertEqual(ev(pg, "S.favN"), 3)
+        pg.click("#cmpOpen")
+        self.assertEqual(pg.locator(".cmp-wrap tbody tr").first.locator("td").count(), 3)
+        self.assertIn("USD por m²", pg.inner_text(".cmp-wrap"))
+        pg.keyboard.press("Escape")
+        tarjetas.nth(0).locator(".title").click()
+        # la nota queda aunque se cambie de página sin esperar
+        pg.fill("#noteBox", "Visitar el sábado")
+        ficha = pg.url
+        pg.goto(self.url + "creditos-hipotecarios/")
+        pg.goto(ficha)
+        self.listo(pg)
+        pg.wait_for_selector("#noteBox")
+        self.assertEqual(pg.input_value("#noteBox"), "Visitar el sábado")
+        # cerrar la ficha y tocar Favoritos enseguida (la dirección
+        # todavía está volviendo de la ficha): queda en Favoritos
+        ev(pg, "closeDetail(); $('#favBtn').click()")
+        pg.wait_for_timeout(500)
+        esperar(pg, "S.favView && S.filtered.length === 3", 5)
+        self.assertTrue(pg.url.endswith("/favoritos/"), pg.url)
+        pg.go_back()
+        esperar(pg, "!S.favView && location.pathname === '/buscar/'", 5)
+        pg.go_forward()
+        esperar(pg, "S.favView && S.filtered.length === 3", 5)
+        with pg.expect_download() as baja:
+            pg.click("[data-export=xlsx]")
+        self.assertRegex(baja.value.suggested_filename, r"\.xlsx$")
+        planilla = zipfile.ZipFile(baja.value.path())
+        self.assertIsNone(planilla.testzip())
+        self.assertIn("Visitar el sábado", "".join(
+            planilla.read(n).decode() for n in planilla.namelist() if n.endswith(".xml")
+        ))  # fmt: skip
+        # la hoja para imprimir (sin abrir la ventana de la impresora)
+        ev(pg, "window.print = () => { window.impreso = document.body.innerText; }")
+        pg.click("[data-export=pdf]")
+        esperar(pg, "window.impreso?.includes('Visitar el sábado')", 10)
+        self.assertEqual(errores, [])
+
+    def test_ajustes_y_cuenta(self):
+        """El rango, el horario, las personas y la contraseña."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.goto(self.url + "ajustes/")
+        pg.wait_for_selector("#capVal")
+
+        def ajustes():
+            return json.loads(self.gh.guardado["datos/ajustes.json"])
+
+        pg.fill("#capMin", "300000")
+        pg.fill("#capVal", "200000")
+        pg.click("#rango button")
+        pg.wait_for_selector("text=El mínimo tiene que ser menor que el máximo")
+        self.assertNotIn("datos/ajustes.json", self.gh.guardado)
+        pg.fill("#capMin", "50000")
+        pg.click("#rango button")
+        pg.wait_for_selector("text=desde la próxima búsqueda")
+        self.assertEqual(ajustes(), {"precio_max_usd": 200000, "precio_min_usd": 50000})
+        pg.select_option("#schTime", "07:00")
+        pg.wait_for_selector("text=/Listo: (busca sola|la búsqueda automática)/")
+        self.assertEqual(ajustes()["programa"]["hora"], "07:00")
+        self.assertEqual(ajustes()["precio_max_usd"], 200000)  # (lo demás queda)
+        # borrar todo: hay que escribirlo (y se puede cancelar)
+        ev(pg, "$('[data-borrar=todo]').closest('details')?.setAttribute('open', '')")
+        pg.click("[data-borrar=todo]")
+        self.assertTrue(pg.is_disabled("dialog.pregunta [value=si]"))
+        pg.click("dialog.pregunta [value=no]")
+        self.assertFalse(any(p.endswith("/dispatches") for p in self.gh.pedidos))
+        # una persona nueva, con su contraseña y su perfil
+        pg.wait_for_selector("#ctaPersonas b")
+        pg.click("#ctaAdmin summary:has-text('Sumar')")
+        pg.fill("#ctaPersonaNombre", "Camila")
+        pg.fill("#ctaPersonaClave", "otra clave larga")
+        pg.fill("#ctaPersonaMia", "no es esta clave")
+        pg.click("#ctaFormPersona button")
+        pg.wait_for_selector(".cuenta-msg.error")
+        self.assertEqual(self.gh.acceso, self.acceso)
+        pg.fill("#ctaPersonaMia", CLAVE)
+        pg.click("#ctaFormPersona button")
+        pg.wait_for_selector("#ctaPersonas b:has-text('Camila')")
+        self.assertNotIn("otra clave larga", self.gh.acceso)
+        pg.click("[data-cuenta=borrar-persona]")
+        pg.click("dialog.pregunta [value=si]")
+        esperar(pg, "!$('#ctaPersonas').textContent.includes('Camila')", 10)
+        # cambiar la contraseña: la vieja deja de servir
+        pg.click("[data-cuenta=clave]")
+        for campo, valor in (("Actual", CLAVE), ("Nueva", "una clave nueva"), ("Repetir", "x")):
+            pg.fill(f"#cta{campo}", valor)
+        pg.click("#ctaFormClave button")
+        pg.wait_for_selector(".cuenta-msg.error")
+        pg.fill("#ctaRepetir", "una clave nueva")
+        pg.click("#ctaFormClave button")
+        pg.wait_for_selector("text=la próxima vez entrá con la contraseña nueva")
+        pg.click("[data-cuenta=salir]")
+        pg.wait_for_selector("#accesoClave")
+        pg.fill("#accesoUsuario", "Matías")
+        pg.fill("#accesoClave", CLAVE)
+        pg.click("#formAcceso button[type=submit]")
+        pg.wait_for_selector("#formAcceso [role=alert]:not(:empty), .acceso-error:not([hidden])")
+        pg.fill("#accesoClave", "una clave nueva")
+        pg.click("#formAcceso button[type=submit]")
+        pg.wait_for_url("**/buscar/**")
+        self.assertEqual(errores, [])
+
     def test_ficha_que_hay_cerca(self):
         """La lista de lo que hay cerca, marcar un lugar y la sombra."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
@@ -793,6 +996,9 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("#evChart svg")
         self.assertIn("Palermo", pg.inner_text("h1"))
         self.assertIn("Colegiales", pg.inner_text(".barrio table.m2t"))
+        # el gráfico dice los valores al pasar (y con el teclado)
+        pg.hover("#evChart svg")
+        self.assertIn("USD", pg.inner_text("#evTip"))
         self.assertFalse(pg.is_visible("#tuBusqueda"))
         # ¿dónde me alcanza?: con más plata, en más barrios; el link
         # guarda lo elegido

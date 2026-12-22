@@ -133,7 +133,7 @@ async function boot() {
     S.meta = await J().meta();
     diaDeLaBusqueda();
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h3>No se pudieron leer los datos</h3><p>${esc(e.message)}</p></div>`;
+    $('#list').innerHTML = `<div class="empty"><h2>No se pudieron leer los datos</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
@@ -151,7 +151,7 @@ async function boot() {
   try {
     await loadData();
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h3>No se pudo cargar la lista</h3><p>Se reintenta sola en unos segundos.</p></div>`;
+    $('#list').innerHTML = `<div class="empty"><h2>No se pudo cargar la lista</h2><p>Se reintenta sola en unos segundos.</p></div>`;
   }
   updateStatus();
   pollStatus();
@@ -180,7 +180,7 @@ async function loadProfile(clave, nombre, ahead = null) {
   try {
     perfil = await (ahead || J().cargarPerfil(clave, nombre));
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h3>No se pudo leer tu perfil</h3><p>${esc(e.message)}</p></div>`;
+    $('#list').innerHTML = `<div class="empty"><h2>No se pudo leer tu perfil</h2><p>${esc(e.message)}</p></div>`;
     return false;
   }
   S.profile = perfil.nombre;

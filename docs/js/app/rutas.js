@@ -6,8 +6,9 @@
 
 const VISTAS = { buscar: 'buscar/', depto: 'depto/', favoritos: 'favoritos/' };
 const TITULOS = { buscar: () => 'Buscador', depto: ({ id }) => tidy(S.byId?.get(id)?.t || '') || 'Departamento', favoritos: () => 'Favoritos' };
-// lista: ya se aplicó la del arranque; aplicando: no cambiar la dirección; atras: se pidió Atrás y todavía no llegó
-const R = { lista: false, aplicando: false, atras: false };
+// lista: ya se aplicó la del arranque; aplicando: no cambiar la dirección; atras: se pidió Atrás y todavía no llegó;
+// luego: lo que se abrió mientras tanto (de una ficha, tocar Favoritos en el menú)
+const R = { lista: false, aplicando: false, atras: false, luego: null };
 
 function rutaDe(url = location.href) {
   const u = new URL(url), raiz = new URL(SITIO).pathname;
@@ -33,6 +34,7 @@ function titular(vista, extra = {}) {
 // Abrir algo: la dirección pasa a la suya (reemplazar: sin sumar un paso a Atrás)
 function irA(vista, extra = {}, { reemplazar = false } = {}) {
   if (!R.lista || R.aplicando) return;
+  if (R.atras) { R.luego = [vista, extra]; return; }
   const url = urlDe(vista, extra);
   if (url !== aqui()) history[reemplazar ? 'replaceState' : 'pushState']({ jac: vista }, '', url);
   titular(vista, extra);
@@ -75,7 +77,11 @@ async function aplicarRuta(ruta = rutaDe()) {
 
 // Al arrancar (después de cargar la lista): abre lo que pide la dirección y escucha Atrás/Adelante
 async function rutaInicial() {
-  addEventListener('popstate', () => { R.atras = false; aplicarRuta(); });
+  addEventListener('popstate', () => {
+    const { luego } = R;
+    Object.assign(R, { atras: false, luego: null });
+    if (luego) irA(...luego); else aplicarRuta();
+  });
   await aplicarRuta();
   R.lista = true;
   actualizarDireccion();

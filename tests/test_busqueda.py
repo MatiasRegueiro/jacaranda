@@ -10,8 +10,10 @@ de precio por barrio (con internet de mentira).
 import io
 import json
 import sqlite3
+import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 from jacaranda import db as dbm
@@ -305,6 +307,39 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(out["barrios"]["Palermo"], [3100, None, 3200])  # "///": sin dato
         self.assertIn("Villa General Mitre", out["barrios"])
         self.assertEqual(out["sin_reconocer"], ["Barrio inventado"])
+
+    def test_se_bajan_cada_tanto(self):
+        """Si falla una, queda la que había y se reintenta."""
+        serie = {"barrios": {"Ciudad": [2000]}}
+        with tempfile.TemporaryDirectory() as tmp:
+            archivo = Path(tmp) / "m2.json"
+            fallan = set()
+
+            def baja(key):
+                if key in fallan:
+                    raise OSError("sin internet")
+                return serie
+
+            logs = []
+            with (
+                mock.patch.object(historia, "FILE", archivo),
+                mock.patch.object(historia, "_download", side_effect=baja) as pide,
+            ):
+                self.assertEqual(historia.load(), {})
+                fallan.update(historia.SERIES)
+                self.assertFalse(historia.ensure(logs.append))
+                self.assertFalse(archivo.exists())
+                self.assertIn("no pude bajar el precio del m² oficial", logs[-1])
+                una = next(iter(historia.SERIES))
+                fallan.clear()
+                fallan.add(una)
+                self.assertTrue(historia.ensure(logs.append))
+                self.assertNotIn(una, historia.load()["series"])
+                fallan.clear()
+                self.assertTrue(historia.ensure(logs.append))  # la que faltaba
+                pide.reset_mock()
+                self.assertFalse(historia.ensure(logs.append))  # está todo, al día
+                pide.assert_not_called()
 
     def test_otra_planilla(self):
         """Sin años ni trimestres, no se inventa nada."""

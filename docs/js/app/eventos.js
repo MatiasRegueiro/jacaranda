@@ -291,11 +291,15 @@ function wireUI() {
         .catch(() => toast('No se pudo guardar la marca'));
     }
   });
-  $('#drawerBody').addEventListener('input', debounce(e => {
-    if (e.target.id !== 'noteBox') return;
-    const x = S.byId.get(e.target.dataset.id);
-    setMark(x, 'note', e.target.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
-  }, 900));
+  // La nota se guarda al dejar de escribir, al salir del casillero o al irse a otra página
+  const guardarNota = caja => {
+    const x = caja?.id === 'noteBox' && S.byId.get(caja.dataset.id);
+    if (!x || caja.value.trim() === (markFor(x).note || '')) return;
+    setMark(x, 'note', caja.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
+  };
+  $('#drawerBody').addEventListener('input', debounce(e => guardarNota(e.target), 900));
+  $('#drawerBody').addEventListener('change', e => guardarNota(e.target));
+  addEventListener('pagehide', () => guardarNota($('#noteBox')), { capture: true });  // (antes que datos.js, que sube los cambios)
 
   $('#updateBtn').addEventListener('click', () => {
     if (S.running) { S.runHidden = !S.runHidden; renderRun(S.progress); updateStatus(); return; }
