@@ -203,45 +203,12 @@ function normalizeState(saved) {
   st.supt = Object.assign({ min: null, max: null }, saved?.supt || {});
   st.antig = Object.assign({ min: null, max: null }, saved?.antig || {});
   st.tri = saved?.tri || {};
-  st.open = saved?.v >= 2 ? (saved.open || {}) : {};
+  st.open = saved?.open || {};
   st.rng = Object.assign(defaultState().rng, saved?.rng || {});
   st.compare = Array.isArray(saved?.compare) ? saved.compare : [];
   // antes era una casilla: "Ocultar los que dicen reservado o vendido"
   if ('hideSold' in st) { if (st.hideSold) st.sold = 'hide'; delete st.hideSold; }
   if (!['show', 'hide', 'only'].includes(st.sold)) st.sold = 'show';
-  for (const k of ['sort', 'sort2']) st[k] = SORT_ALIAS[st[k]] || st[k];
-  if (!(saved?.v >= 2)) {  // versión anterior: "sin dato" contaba como cumple (por eso aparecían falsos "A estrenar")
-    st.unknown = false;
-    st.v = 2;
-    const POZO = 'an:En pozo o en construcción';
-    for (const [k, v] of Object.entries(st.tri)) {
-      if (!k.startsWith('eo:')) continue;
-      if (k === 'eo:Terminado') { if (v === 2 && !st.tri[POZO]) st.tri[POZO] = -1; }
-      else if (v && !st.tri[POZO]) st.tri[POZO] = v;
-      delete st.tri[k];
-    }
-  }
-  // Migración desde la versión anterior: ambientes/dormitorios/baños como fichas -> rangos; barrios del portal -> zonas
-  for (const [k, v] of Object.entries(st.tri)) {
-    const [dim, val] = [k.slice(0, k.indexOf(':')), k.slice(k.indexOf(':') + 1)];
-    if (['am', 'do', 'ba', 'co'].includes(dim)) {
-      const n = parseInt(val, 10);
-      if (v === 2 && !isNaN(n)) {
-        const r = st.rng[dim];
-        r.min = r.min == null ? n : Math.min(r.min, n);
-        r.max = /\+|más/.test(val) ? null : (r.max == null ? n : Math.max(r.max, n));
-      }
-      delete st.tri[k];
-    } else if (dim === 'b' && val === 'Barrio Norte') {
-      st.tri['zo:' + val] = v;
-      delete st.tri[k];
-    }
-  }
-  if (st.marks === 'fav') st.marks = 'all';  // "Mostrar: favoritos" pasó al botón ♥ Favoritos de arriba
-  // Mis filtros: antes había uno solo (preset); ahora, varios con nombre
-  if (st.preset && !st.presets?.length) st.presets = [{ id: newPresetId(), name: 'Mis filtros', at: st.presetAt || todayISO(), f: st.preset }];
-  delete st.preset;
-  delete st.presetAt;
   st.mapa = { ...mapaNuevo(), ...st.mapa };
   if (st.mapLayers) {  // las capas del mapa de antes, una por una
     const viejas = st.mapLayers, prendida = { transporte: ['transporte'], escuelas: ['escuelas'], agua: ['riesgo', 'anegamiento', 'arroyos'], ruido: ['ruido_diurno', 'ruido_nocturno', 'boliches'], seguridad: ['delitos'], limites: ['barrios', 'comunas'] };

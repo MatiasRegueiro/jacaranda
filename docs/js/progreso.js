@@ -7,13 +7,13 @@ const FASE = {
 };
 const TERMINADA = new Set(['listo', 'error', 'detenido']);
 const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
-const horaCorta = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+const horaCorta = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const nombreDelPortal = s => S.meta?.sources?.[s] || s;
 
-// "hoy 09:12", "ayer 21:30" o la fecha
+// "hoy 09:12", "ayer 21:30" o la fecha (en la hora de acá, aunque venga en la de Greenwich, como las de GitHub)
 function whenText(iso) {
   if (!iso) return 'nunca';
-  const d = new Date(iso), days = daysSince(iso);
+  const d = new Date(iso), days = daysSince(isoDate(d));
   return `${days <= 0 ? 'hoy' : days === 1 ? 'ayer' : d.toLocaleDateString('es-AR')} ${horaCorta(d)}`;
 }
 

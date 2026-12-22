@@ -277,7 +277,8 @@ una vez por mes si hay versiones nuevas de las acciones de GitHub y de las
 herramientas de la página. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
 emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
-búsqueda sin navegador —bajas, dólar, UVA, series de precios— y seguridad) y
+búsqueda —entera, con portales de mentira, en `tests/test_corrida.py`—, cómo se
+leen los textos de los avisos, dólar, UVA, series de precios y seguridad) y
 usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/avisos.json`), un emprendimiento de Zonaprop con sus unidades
 (`tests/datos/emprendimiento.json`), filas de cada archivo del entorno

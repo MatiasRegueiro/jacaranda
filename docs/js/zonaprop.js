@@ -8,9 +8,7 @@ const ZP = { alCambiar() {}, alTerminar() {} };
 // La cuenta de Zonaprop de un perfil, como la publica la PC (meta.json, «zonaprop.cuentas»; antes había una sola,
 // con el perfil al que iban sus favoritos)
 function zpAccount(perfil = S.profile) {
-  const z = S.meta?.zonaprop;
-  if (!z) return null;
-  return z.cuentas ? z.cuentas[perfil] || null : z.perfil === perfil ? z : null;
+  return S.meta?.zonaprop?.cuentas?.[perfil] || null;
 }
 
 // Ajustes → Favoritos de Zonaprop. Cada perfil conecta su cuenta: con su email y su contraseña (van cifrados para la

@@ -32,7 +32,7 @@ function datosHTML({ fechas = {}, errores = {} }) {
 
 // Arriba: la búsqueda en curso o cómo quedó la última
 function dibujarAhora() {
-  const ultima = S.meta.last_ok, n = guardado('departamentos');
+  const ultima = S.meta.last_ok, n = JSON.parse(ultima?.stats || '{}').resumen?.unicos;
   const sola = S.sched?.supported ? (S.sched.enabled ? `Busca sola todos los días a las ${esc(S.sched.hora)}.` : 'La búsqueda automática está apagada.') : '';
   $('#estTexto').innerHTML = `${n ? `${fmt(n)} departamentos, actualizados ` : 'Actualizado '}<b>${whenText(ultima?.finished || ultima?.started)}</b>. ${sola} <a href="/ajustes/#busqueda">Cambiar</a>`;
   const caja = $('#estAhora'), p = S.progress;
@@ -58,7 +58,7 @@ async function seguir() {
     const st = await J().estado();
     S.running = st.running;
     S.progress = st.progress;
-    if (antes && !st.running) S.meta = await J().meta();
+    if (st.version !== S.version) { S.meta = await J().meta(); S.version = st.version; }  // hay datos más nuevos que los de esta compu
     dibujarAhora();
     if (antes !== st.running) dibujarCorridas();
   } catch (e) { /* GitHub no respondió: se reintenta en el próximo turno */ }

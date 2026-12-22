@@ -78,16 +78,13 @@ test("sin una lectura buena, de otro perfil o ya aplicada, no cambia nada", () =
   assert.equal(ya.guardado.length, 0);
 });
 
-test("cada perfil, con su cuenta (y la de antes, que era una sola)", () => {
+test("cada perfil, con su cuenta", () => {
   const { zpAccount } = cargar(["zpAccount"], {
     S: { profile: "Camila", meta: { zonaprop: { cuentas: { Matías: { estado: "ok" }, Camila: { estado: "sin-sesion" } } } } },
   });
   assert.equal(zpAccount().estado, "sin-sesion");
   assert.equal(zpAccount("Matías").estado, "ok");
   assert.equal(zpAccount("Ana"), null);
-  const antes = cargar(["zpAccount"], { S: { profile: "Matías", meta: { zonaprop: { estado: "ok", perfil: "Matías" } } } });
-  assert.equal(antes.zpAccount().estado, "ok");
-  assert.equal(antes.zpAccount("Camila"), null);
 });
 
 test("si la sesión venció, se avisa (a quien recibe los favoritos)", () => {
@@ -235,6 +232,17 @@ test("si falla, se marca el paso y se dice qué hacer", () => {
   assert.match(p.texto, /No se pudo entrar con ese email y esa contraseña: revisalos/);
 });
 
+test("de cuándo es una búsqueda, en la hora de acá y con 24 horas", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 22, 9, 30) });
+  const { whenText } = cargar(["whenText", "horaCorta", "daysSince", "isoDate"], { Date });
+  assert.equal(whenText("2026-12-22T09:06:00"), "hoy 09:06");
+  assert.equal(whenText("2026-12-21T19:51:07"), "ayer 19:51");
+  // GitHub la da en la hora de Greenwich: anoche a las 23:25 de acá ya era el día siguiente
+  assert.equal(whenText(new Date(2026, 11, 21, 23, 25).toISOString()), "ayer 23:25");
+  assert.equal(whenText("2026-12-20T19:05:00"), "20/12/2026 19:05");
+  assert.equal(whenText(null), "nunca");
+});
+
 test("qué se pidió, por el nombre de la corrida", () => {
   const { zpAccion } = cargar(["zpAccion"], { S: {} });
   const de = (nombre) => zpAccion({ nombre });
@@ -286,40 +294,22 @@ test("los enlaces de afuera solo pueden ser web (y a los portales que se leen)",
 // ---------------------------------------------------------------------------
 
 test("los filtros guardados con una versión anterior se pasan a la de ahora", () => {
-  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "SORT_ALIAS", "normalizeState"], {
-    newPresetId: () => "p1",
-    todayISO: () => "2026-12-20",
-  });
+  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "normalizeState"]);
   const st = plano(normalizeState({
-    v: 1,
-    tri: { "am:2": 2, "am:3 o más": 2, "eo:Terminado": 2, "b:Barrio Norte": 1, "b:Palermo": 2 },
+    tri: { "b:Palermo": 2 },
     hideSold: true,
-    sort: "sup_desc",
-    marks: "fav",
-    preset: { price: { max: 100000 } },
-    presetAt: "2026-11-01",
     mapLayers: { base: "Satélite", riesgo: true, boliches: true, comunas: false },
   }));
-  // ambientes como fichas → rango (y "3 o más" deja el máximo abierto)
-  assert.deepEqual(st.rng.am, { min: 2, max: null });
-  // "terminado" obligatorio → excluir los que están en obra
-  assert.equal(st.tri["an:En pozo o en construcción"], -1);
-  assert.equal(st.tri["zo:Barrio Norte"], 1);
-  assert.equal(st.tri["b:Palermo"], 2);
-  assert.equal(st.sold, "hide");
-  assert.equal(st.sort, "supc_desc");
-  assert.equal(st.marks, "all");
-  // un solo "Mis filtros" → la lista de filtros con nombre
-  assert.deepEqual(st.presets, [{ id: "p1", name: "Mis filtros", at: "2026-11-01", f: { price: { max: 100000 } } }]);
-  assert.equal(st.preset, undefined);
+  assert.deepEqual(st.tri, { "b:Palermo": 2 });
+  assert.equal(st.sold, "hide"); // (era una casilla)
+  assert.equal(st.hideSold, undefined);
   // las capas del mapa, una por una → las de la barra
   assert.deepEqual([st.mapa.base, st.mapa.capas], ["Satélite", ["agua", "ruido"]]);
   assert.equal(st.mapLayers, undefined);
-  assert.equal(st.v, 2);
 });
 
 test("filtros guardados rotos no rompen la página", () => {
-  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "SORT_ALIAS", "normalizeState"], { newPresetId: () => "p", todayISO: () => "" });
+  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "normalizeState"]);
   const st = plano(normalizeState({ v: 2, presets: [null, { name: 3 }, { name: "ok", f: {} }], sold: "raro", compare: "x" }));
   assert.deepEqual(st.presets.map((p) => p.name), ["ok"]);
   assert.equal(st.sold, "show");
@@ -598,7 +588,7 @@ test("los datos que se cargan a mano avisan cuando quedan viejos", () => {
 // ---------------------------------------------------------------------------
 function rutas() {
   return cargar(["filtrosAParams", "filtrosDeParams", "zonaATexto", "zonaDeTexto", "ZONA_MAX", "defaultState", "mapaNuevo", "normalizeState", "PRESET_SKIP", "DIM_PARAM", "PARAM_DIM",
-    "nombreDe", "FILTROS_URL", "leer", "poner", "numero", "SORT_ALIAS", "PARAMS_DE_FILTROS", "soloFiltros"], { URLSearchParams });
+    "nombreDe", "FILTROS_URL", "leer", "poner", "numero", "PARAMS_DE_FILTROS", "soloFiltros"], { URLSearchParams });
 }
 
 test("los filtros van a la dirección y vuelven iguales", () => {

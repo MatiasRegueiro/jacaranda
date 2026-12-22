@@ -47,11 +47,8 @@ class Carpetas(unittest.TestCase):
         """Todo en una carpeta temporal (y sin abrir Chrome)."""
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.tmp = Path(tmp)
-        self.ajustes = {"zonaprop": {"perfil": "Matías"}}
         patches = [
             mock.patch.object(zonaprop, "ACCOUNTS", self.tmp / "zonaprop"),
-            mock.patch.object(zonaprop, "OLD_ACCOUNT", self.tmp / "cuenta-zonaprop"),
-            mock.patch.object(zonaprop, "settings", side_effect=lambda: self.ajustes),
             mock.patch.object(secretos, "FILE", self.tmp / "secretos.json"),
             mock.patch.object(candado, "LOCKS", self.tmp / "candados"),
         ]
@@ -132,17 +129,6 @@ class GuardarTest(Carpetas):
             (cuentas["Camila"]["estado"], cuentas["Camila"]["favoritos"]), ("desconectada", [])
         )
         self.assertEqual(cuentas["Matías"]["estado"], "ok")
-        self.assertEqual(zonaprop.accounts(con), ["Matías"])
-
-    def test_la_cuenta_de_antes_pasa_a_su_perfil(self):
-        """Había una sola, para el perfil elegido en los ajustes."""
-        con = base(self)
-        dbm.meta_set(con, "zonaprop", {"estado": "ok", "leidos": "2026-12-19", "favoritos": []})
-        (zonaprop.OLD_ACCOUNT / "chrome").mkdir(parents=True)
-        zonaprop._migrate(con)
-        self.assertEqual(list(dbm.meta_get(con, "zonaprop")["cuentas"]), ["Matías"])
-        self.assertFalse(zonaprop.OLD_ACCOUNT.exists())
-        self.assertTrue((zonaprop.account_dir("Matías") / "chrome").is_dir())
         self.assertEqual(zonaprop.accounts(con), ["Matías"])
 
     def test_el_email_se_muestra_a_medias(self):

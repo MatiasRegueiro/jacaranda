@@ -36,10 +36,9 @@ from urllib.parse import urlsplit
 
 from . import candado, scrape, secretos
 from . import db as dbm
-from .common import DATA, PKG, Log, load_config, now, now_iso, settings, slugify
+from .common import DATA, PKG, Log, load_config, now, now_iso, slugify
 
 ACCOUNTS = DATA / "zonaprop"
-OLD_ACCOUNT = DATA / "cuenta-zonaprop"  # la de antes, cuando había una sola
 KEY_PROFILE = ACCOUNTS / "_clave"
 HOME = "https://www.zonaprop.com.ar/"
 # para leer los favoritos alcanza con estar en el sitio: una página
@@ -86,34 +85,12 @@ def mask(email):
 # ----------------------------------------------------------------------
 # Lo guardado (en la base, para la página)
 def _cuentas(con):
-    data = dbm.meta_get(con, META) or {}
-    if "cuentas" in data:
-        return data["cuentas"]
-    # antes había una sola cuenta, para el perfil elegido en los ajustes
-    perfil = (settings().get("zonaprop") or {}).get("perfil")
-    return {perfil: data} if data and isinstance(perfil, str) and perfil else {}
+    return (dbm.meta_get(con, META) or {}).get("cuentas") or {}
 
 
 def _put(con, perfil, data):
     dbm.meta_set(con, META, {"cuentas": {**_cuentas(con), perfil: data}})
     con.commit()
-
-
-def _migrate(con):
-    """Pasa la cuenta de antes (una sola) a la de su perfil."""
-    data = dbm.meta_get(con, META)
-    cuentas = _cuentas(con)
-    if data is not None and "cuentas" not in data:
-        dbm.meta_set(con, META, {"cuentas": cuentas})
-        con.commit()
-    if OLD_ACCOUNT.is_dir() and len(cuentas) == 1:
-        new = account_dir(next(iter(cuentas)))
-        if not new.exists():
-            new.parent.mkdir(parents=True, exist_ok=True)
-            try:
-                OLD_ACCOUNT.rename(new)
-            except OSError:
-                pass  # (algún archivo trabado: se reintenta la próxima vez)
 
 
 def connected(con, perfil):
@@ -451,7 +428,6 @@ def _report(log, perfil, data):
 
 async def sync(con, run_id, cfg, log, prog=None):
     """Al empezar una búsqueda: lee los favoritos de cada cuenta."""
-    _migrate(con)
     if not has_key(con):
         try:
             await make_key(con, cfg, log)
@@ -515,7 +491,6 @@ def run(accion, perfil=None, cifrado=None):
     cifrado = cifrado if cifrado is not None else os.environ.get("JACARANDA_CUENTA") or None
     con = dbm.connect()
     try:
-        _migrate(con)
         cfg = load_config()
         if accion in ("entrar", "guardar", "salir") and not perfil:
             log("Falta decir de qué perfil es la cuenta.")

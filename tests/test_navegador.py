@@ -113,7 +113,12 @@ def escribir_gz(path, data):
 def publicado(carpeta):
     """Lo que publica una búsqueda, con unos cientos de deptos."""
     db = carpeta / "buscador.db"
-    base(sqlite3.connect(db)).close()
+    con = base(sqlite3.connect(db))
+    hoy = dbm.now().isoformat(timespec="seconds")
+    resumen = json.dumps({"resumen": {"unicos": 31369}})
+    con.execute("INSERT INTO runs VALUES(1, ?, ?, 'ok', ?)", (hoy, hoy, resumen))
+    con.commit()
+    con.close()
     with (
         mock.patch.object(dbm, "DB_PATH", db),
         mock.patch.object(geo, "GEO_DIR", carpeta / "geo"),
@@ -583,7 +588,9 @@ class NavegadorTest(unittest.TestCase):
         pg.goto(f"{base}/estado/")
         pg.wait_for_selector("#estBusquedas .hint")
         self.assertIn("Todavía no hay ninguna", pg.inner_text("#estBusquedas"))
-        self.assertIn(f"{self.n} departamentos", pg.inner_text("#estTexto"))
+        self.assertRegex(
+            pg.inner_text("#estTexto"), r"^31\.369 departamentos, actualizados hoy \d\d:\d\d\. "
+        )
         # Salir borra la sesión y lo que se bajó con ella
         pg.click(".menu-btn")
         pg.click("#salirBtn")
@@ -825,6 +832,7 @@ class NavegadorTest(unittest.TestCase):
         self.assertEqual(ajustes()["programa"]["hora"], "07:00")
         self.assertEqual(ajustes()["precio_max_usd"], 200000)  # (lo demás queda)
         # borrar todo: hay que escribirlo (y se puede cancelar)
+        self.gh.pedidos.clear()
         ev(pg, "$('[data-borrar=todo]').closest('details')?.setAttribute('open', '')")
         pg.click("[data-borrar=todo]")
         self.assertTrue(pg.is_disabled("dialog.pregunta [value=si]"))

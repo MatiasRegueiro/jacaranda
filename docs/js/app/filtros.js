@@ -5,10 +5,10 @@
 // ----------------------------------------------------------------------------
 // Mis filtros: juegos de filtros guardados con nombre, para volver a ellos con un clic. Cada perfil tiene los suyos.
 // ----------------------------------------------------------------------------
-const PRESET_SKIP = ['view', 'open', 'compare', 'mapa', 'preset', 'presetAt', 'presets', 'v', 'q', 'inBounds', 'wiz'];
+const PRESET_SKIP = ['view', 'open', 'compare', 'mapa', 'presets', 'v', 'q', 'inBounds', 'wiz'];
 const PRESET_MAX = 20;
 const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k))
-  .map(([k, v]) => [k, k === 'sort' || k === 'sort2' ? SORT_ALIAS[v] || v : JSON.parse(JSON.stringify(v ?? null))]));
+  .map(([k, v]) => [k, JSON.parse(JSON.stringify(v ?? null))]));
 // Comparación que no depende del orden de las claves ni de vacíos (null, 0, false): "sin filtro" de varias formas
 const stableStr = v => (v && typeof v === 'object' ? (Array.isArray(v) ? `[${v.map(stableStr)}]`
   : `{${Object.keys(v).sort().filter(k => ![null, undefined, 0, false, ''].includes(v[k])).map(k => `${k}:${stableStr(v[k])}`)}}`) : JSON.stringify(v ?? null));
@@ -162,7 +162,6 @@ async function loadData(keepScroll = false) {
   for (const x of S.goneFavs) { x._q = []; x._sk = []; }
   S.byId = new Map(all.map(x => [x.id, x]));
   S.byUid = new Map(all.flatMap(x => x.u.map(u => [u, x])));  // aviso de un portal → departamento
-  guardar('departamentos', S.items.length);  // (para la página de Estado)
   syncZonaprop();
   S.favN = null;
   S.envData = null;  // las capas del entorno pueden haberse actualizado
@@ -771,7 +770,6 @@ const SORT_KEYS = {  // [valor, descendente]
   near: x => [[x._d ?? 1e12, false]],
 };
 // Órdenes que cambiaron de nombre: "Más grandes" era por superficie cubierta
-const SORT_ALIAS = { sup_desc: 'supc_desc' };
 const SORT_TIE = x => [[x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]];
 const sortMode = k => (k === 'near' && !S.state.near ? null : SORT_KEYS[k] ? k : null);
 function sortItems(arr) {
