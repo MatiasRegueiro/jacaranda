@@ -1592,11 +1592,17 @@ def _set_age(r, title_f, desc_f):
     )
     r["posesion"] = detect_posesion(flags, desc_f) if r["estado_obra"] != "Terminado" else None
     futura = (
-        detect_obra_desc(r.get("description"), desc_f, title_f) if antig in (None, 0) else None
+        detect_obra_desc(r.get("description"), desc_f, title_f) if antig in (None, 0, 1) else None
     )
+    # Sin decir "a estrenar" (o si el portal carga "1 año"), solo cuenta
+    # una entrega con su fecha: "Entrega: julio 2027"
+    con_fecha = bool(futura and re.search(r"\b20\d\d\b", futura))
+    if antig == 1 and not con_fecha:
+        futura = None
     # Dice "a estrenar" pero la descripción habla de pozo, preventa o
     # entrega futura: se avisa (no se cambia el dato)
-    r["obra_desc"] = futura if r["estado_obra"] == "Terminado" and antig == 0 else None
+    en_obra = r["estado_obra"] == "Terminado" and (antig == 0 or con_fecha)
+    r["obra_desc"] = futura if en_obra else None
     # Todavía no está terminado (para no juntarlo con uno que sí, en
     # duplicados): lo dice el portal o la descripción ("Entrega 2029")
     r["entrega_futura"] = r["estado_obra"] in ("En pozo", "En construcción") or bool(futura)

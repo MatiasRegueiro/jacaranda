@@ -36,7 +36,7 @@
   --soft: #eef2f0;         /* fondos suaves: etiquetas, botones al pasar */
   --ph-bg: #e6ebe8;        /* foto que todavía no cargó */
   --glass: rgba(255, 255, 255, .93);  /* controles sobre fotos y mapa */
-  --jaca-hover: #6847bd;
+  --jaca-boton: #7656c8; --jaca-hover: #6847bd;  /* botones llenos: con texto blanco (contraste 4,5:1) */
   --ladrillo-line: #e3b4a8;
   --warn-ink: #8a4b00; --warn-bg: #fff1de; --warn-line: #f0cf9f;
   --water-ink: #1d5f9e; --water-bg: #e6f0fa; --water-line: #b7d2ee;
@@ -84,7 +84,7 @@
   --soft: #25302b;
   --ph-bg: #26302b;
   --glass: rgba(27, 36, 32, .93);
-  --jaca-hover: #9d85ea;
+  --jaca-boton: #7b5dd6; --jaca-hover: #6d4fc9;
   --ladrillo-line: #6b3a2e;
   --warn-ink: #f2b766; --warn-bg: #3a2a12; --warn-line: #6b4a1c;
   --water-ink: #86bdf0; --water-bg: #142636; --water-line: #2b4d6e;
@@ -111,7 +111,7 @@ a { color: var(--jaca-ink); }
 .hint { margin: 0; font-size: 13px; color: var(--ink-3); }
 
 .primary, .ghost, .danger { border-radius: 8px; padding: 8px 14px; font-weight: 600; transition: background .15s, border-color .15s; }
-.primary { background: var(--jaca); color: #fff; }
+.primary { background: var(--jaca-boton); color: #fff; }
 .primary:hover { background: var(--jaca-hover); }
 .primary:disabled { background: var(--line-2); color: var(--ink-2); cursor: default; }
 .ghost { border: 1px solid var(--line-2); background: var(--surface); }
@@ -141,7 +141,7 @@ button.chip:hover { border-color: var(--ink-3); }
 .chip.zero { opacity: .55; }
 .chip.demo { padding: 1px 8px; font-size: 13px; }
 /* Los tres estados de cada opción */
-.chip.s2 { border-color: var(--jaca); background: var(--jaca); color: #fff; }
+.chip.s2 { border-color: var(--jaca-boton); background: var(--jaca-boton); color: #fff; }
 .chip.s2::before { content: "✓"; font-weight: 700; }
 .chip.s2 .n { color: #e3daff; }
 .chip.s1 { border-color: var(--jaca); color: var(--jaca-ink); background: var(--jaca-soft); }
@@ -180,7 +180,7 @@ button.chip:hover { border-color: var(--ink-3); }
 .top .primary.running { background: #2b3a33; border: 1px solid #5b6b63; }
 .fav-btn > span[aria-hidden] { color: #d9a8ff; }
 .fav-btn .fav-n:not(:empty) { min-width: 18px; padding: 0 5px; border-radius: 9px; background: #43534b; color: #fff; font-size: 13px; line-height: 18px; text-align: center; }
-.fav-btn.on { background: var(--jaca); color: #fff; }
+.fav-btn.on { background: var(--jaca-boton); color: #fff; }
 .fav-btn.on > span[aria-hidden] { color: #fff; }
 .fav-btn.on .fav-n { background: rgba(255, 255, 255, .25); }
 .pub-nav { display: flex; gap: 2px; min-width: 0; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
@@ -426,7 +426,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .flags { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .flag { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 5px; }
 .flag.new { background: var(--taxi); color: var(--taxi-ink); }
-.flag.drop { background: var(--tipa); color: #fff; }
+.flag.drop { background: var(--tipa); color: var(--surface); }
 .fl .conf { color: var(--warn-ink); background: var(--warn-bg); border: 1px dashed var(--warn-line); }
 .fl small { font-size: 13px; opacity: .75; margin-left: 3px; font-weight: 400; }
 .range.antig { margin-top: 6px; grid-template-columns: 1fr auto 1fr auto; }
@@ -1259,7 +1259,7 @@ body.wiz-open .modal-bg { z-index: 65; }
 
 /* En la vista de parecidos, el que se estaba mirando */
 .card.simref { box-shadow: 0 0 0 2px var(--jaca); }
-.flag.ref { background: var(--jaca); color: #fff; }
+.flag.ref { background: var(--jaca-boton); color: #fff; }
 
 /* Un dato que se carga a mano y ya tiene tiempo */
 .stale { color: var(--warn-ink); background: var(--warn-bg); padding: 0 4px; border-radius: 4px; }

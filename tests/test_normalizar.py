@@ -167,6 +167,19 @@ class TextosTest(unittest.TestCase):
             leer(description="En construcción finalizada en 2020.")["estado_obra"], "Terminado"
         )
 
+    def test_un_anio_que_no_se_entrego(self):
+        """Con «1 año» o sin dato, avisa si da una entrega futura."""
+        anio = datetime.now().year + 2
+        entrega = f"Monoambientes con balcón.\nENTREGA: JULIO {anio}\nCalidad premium"
+        for edad in ({"antiguedad_raw": "1 año"}, {}):
+            n = leer(description=entrega, **edad)
+            self.assertEqual(n["obra_desc"], f"Entrega: julio {anio}")
+            self.assertTrue(n["entrega_futura"])
+        # sin una fecha no alcanza: puede ser cómo se financia un usado
+        n = leer(description="Saldo en cuotas ajustadas por CAC", antiguedad_raw="1 año")
+        self.assertEqual((n["obra_desc"], n["entrega_futura"]), (None, False))
+        self.assertIsNone(leer(description=entrega, antiguedad_raw="10 años")["obra_desc"])
+
     def test_vendido_y_reservado(self):
         """No cuentan el Senado ni «80 % vendido»."""
         for datos, estado in (

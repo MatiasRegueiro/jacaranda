@@ -157,7 +157,7 @@ function detailHTML(x, det) {
         <div class="place">${placeHTML(x)} <span>${esc(tidy(x.a))}</span></div>
       </div>
       ${detailActions(x)}
-      ${pozoDudoso(x) ? `<div class="d-sec d-odd"><h3>¿Está terminado?</h3><p>El aviso dice “a estrenar”, pero la descripción dice: <b>«${esc(x.ob)}»</b>.
+      ${pozoDudoso(x) ? `<div class="d-sec d-odd"><h3>¿Está terminado?</h3><p>La descripción dice: <b>«${esc(x.ob)}»</b>.
         Puede estar en pozo o en construcción: confirmalo con la inmobiliaria.</p></div>` : ''}
       ${x.gn ? `<div class="d-sec d-odd"><h3>Ya no está publicado</h3><p>Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.</p></div>` : ''}
       ${x._q.length ? `<div class="d-sec d-odd"><h3>Datos para revisar</h3><ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
