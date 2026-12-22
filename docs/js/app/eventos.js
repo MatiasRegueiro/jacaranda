@@ -170,6 +170,7 @@ function wireUI() {
 
   // La caja de buscar: lo que se reconoce se ofrece como filtros (frases.js); lo demás se busca en los avisos
   $('#q').addEventListener('input', debounce(async e => {
+    if (fichaAbierta()) closeDetail();  // lo que se busca, se ve en la lista
     const texto = e.target.value.trim(), q = tambienTexto(mostrarFrase(texto), texto) ? texto : '';
     if (q === S.state.q) return;
     S.state.q = q;
@@ -252,11 +253,9 @@ function wireUI() {
     if (S.shown < S.filtered.length && window.innerHeight + window.scrollY > document.body.scrollHeight - 900) renderList(false);
   });
 
-  document.addEventListener('click', e => { if (e.target.closest('#drawerClose')) closeDetail(); });
   document.addEventListener('click', e => {  // el menú de un grupo de filtros se cierra al tocar afuera
     if (renderActive.open && !e.target.closest('.agroup')) { renderActive.open = null; renderActive(); }
   });
-  $('#drawerBg').addEventListener('click', closeDetail);
   document.addEventListener('keydown', e => {
     const lb = $('.lightbox');
     if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
@@ -271,45 +270,7 @@ function wireUI() {
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
     else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else closeDetail();
   });
-  $('#drawerBody').addEventListener('click', e => {
-    const img = e.target.closest('[data-lb]');
-    if (img) { lightbox(Number(img.dataset.lb)); return; }
-    const l = e.target.closest('[data-lugar]');
-    if (l) { marcarLugar(l); return; }
-    if (e.target.closest('[data-onmap]')) { showOnMap(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
-    if (e.target.closest('[data-sim]')) { showSimilar(S.selected); return; }
-    if (e.target.closest('[data-jaca]')) { toggleJacarandas(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
-    if (e.target.closest('[data-seentoggle]')) {
-      const x = S.byId.get(S.selected);
-      setSeen(x, !isSeen(x));
-      $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x);
-      return;
-    }
-    const cb = e.target.closest('[data-cmp]');
-    if (cb) {
-      const x = S.byId.get(cb.closest('[data-id]').dataset.id);
-      toggleCompare(x.id);
-      $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x);
-      return;
-    }
-    const mb = e.target.closest('[data-mark]');
-    if (mb) {
-      const x = S.byId.get(mb.closest('[data-id]').dataset.id);
-      const key = mb.dataset.mark;
-      const mk = markFor(x);
-      setMark(x, key, !mk[key]).then(() => { $('#drawerBody').querySelector('.d-actions').outerHTML = detailActions(x); })
-        .catch(() => toast('No se pudo guardar la marca'));
-    }
-  });
-  // La nota se guarda al dejar de escribir, al salir del casillero o al irse a otra página
-  const guardarNota = caja => {
-    const x = caja?.id === 'noteBox' && S.byId.get(caja.dataset.id);
-    if (!x || caja.value.trim() === (markFor(x).note || '')) return;
-    setMark(x, 'note', caja.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
-  };
-  $('#drawerBody').addEventListener('input', debounce(e => guardarNota(e.target), 900));
-  $('#drawerBody').addEventListener('change', e => guardarNota(e.target));
-  addEventListener('pagehide', () => guardarNota($('#noteBox')), { capture: true });  // (antes que datos.js, que sube los cambios)
+  wireFicha();
 
   $('#updateBtn').addEventListener('click', () => {
     if (S.running) { S.runHidden = !S.runHidden; renderRun(S.progress); updateStatus(); return; }
@@ -337,16 +298,32 @@ function wireUI() {
   document.addEventListener('click', e => { if (e.target.closest('#emptyStart')) startUpdate(); });
 }
 
-function detailActions(x) {
-  const mk = markFor(x);
-  const cmp = S.state.compare.includes(x.id);
-  return `<div class="d-actions" data-id="${esc(x.id)}">
-    <button class="act fav${mk.fav ? ' on' : ''}" data-mark="fav">${mk.fav ? '♥ En favoritos' : '♡ Guardar en favoritos'}</button>
-    <button class="act con${mk.contacted ? ' on' : ''}" data-mark="contacted">${mk.contacted ? '✓ Contacté' : 'Ya contacté'}</button>
-    <button class="act vis${mk.visited ? ' on' : ''}" data-mark="visited">${mk.visited ? '✓ Lo visité' : 'Ya lo visité'}</button>
-    <button class="act cmp${cmp ? ' on' : ''}" data-cmp>${cmp ? '✓ Comparando' : 'Comparar'}</button>
-    ${hasSpot(x) ? '<button class="act" data-onmap>Ver en el mapa</button>' : ''}
-    <button class="act dis${mk.discard ? ' on' : ''}" data-mark="discard">${mk.discard ? 'Descartado' : 'Descartar'}</button>
-    <button class="act" data-seentoggle title="“Ya lo viste” se marca solo al abrir un departamento">${isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'}</button>
-  </div>`;
+function wireFicha() {
+  const caja = $('#ficha');
+  caja.addEventListener('click', e => {
+    const en = sel => e.target.closest(sel), x = S.byId.get(S.selected);
+    if (en('#fichaVolver')) closeDetail();
+    else if (en('[data-ir]')) openDetail(en('[data-ir]').dataset.ir);
+    else if (en('[data-lb]')) lightbox(Number(en('[data-lb]').dataset.lb));
+    else if (en('[data-lugar]')) marcarLugar(en('[data-lugar]'));
+    else if (en('[data-onmap]')) showOnMap(x.id);
+    else if (en('[data-sim]')) showSimilar(x.id);
+    else if (en('[data-jaca]')) toggleJacarandas(x.id);
+    else if (en('[data-leer]')) { $('.d-desc.corta', caja).classList.remove('corta'); en('[data-leer]').remove(); }
+    else if (en('[data-seentoggle]')) { setSeen(x, !isSeen(x)); en('[data-seentoggle]').textContent = isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'; }
+    else if (en('[data-cmp]')) { toggleCompare(x.id); pintarAcciones(x); }
+    else if (en('[data-mark]')) {
+      const k = en('[data-mark]').dataset.mark;
+      setMark(x, k, !markFor(x)[k]).then(() => pintarAcciones(x)).catch(() => toast('No se pudo guardar la marca'));
+    }
+  });
+  caja.addEventListener('input', debounce(e => guardarNota(e.target), 900));
+  caja.addEventListener('change', e => guardarNota(e.target));
+  addEventListener('pagehide', () => guardarNota($('#noteBox')), { capture: true });  // (antes que datos.js, que sube los cambios)
+  // con las flechas, la anterior o la siguiente (si no se está escribiendo ni moviendo el mapa)
+  document.addEventListener('keydown', e => {
+    if (!fichaAbierta() || $('.lightbox') || !$('#modalBg').hidden || e.target.closest('input, textarea, select, .d-map, #menu') || e.altKey || enOtraPestania(e)) return;
+    const paso = { ArrowLeft: 'Anterior', ArrowRight: 'Siguiente' }[e.key];
+    if (paso) $(`.d-paso[aria-label="${paso}"]:not(:disabled)`, caja)?.click();
+  });
 }

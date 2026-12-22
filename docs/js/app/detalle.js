@@ -1,36 +1,42 @@
 'use strict';
 
-// El detalle de un departamento.
+// La ficha de un departamento: una página entera encima de la lista (que queda como estaba), con su dirección
+// (/depto/?id=…, ver rutas.js). En la compu, las fotos arriba y dos columnas: los datos y, fija al costado, el precio
+// con los avisos y lo que se puede hacer. En el celular, una sola columna y los botones principales abajo.
 
 // ----------------------------------------------------------------------------
-// Detalle
+// Abrir, pasar a otra y volver
 // ----------------------------------------------------------------------------
+const fichaAbierta = () => !$('#ficha').hidden;
+
 async function openDetail(id) {
-  const x = S.byId.get(id);
+  const x = S.byId.get(id), caja = $('#ficha');
   if (!x) return;
+  if (fichaAbierta()) guardarNota($('#noteBox'));
+  else openDetail.desde = id;  // la que se eligió en la lista (de ahí se puede pasar a otras)
   selectItem(id);
   markSeen(x);
-  const body = $('#drawerBody');
-  body.innerHTML = `${CLOSE_BTN}<div class="d-body"><p>Cargando…</p></div>`;
-  $('#drawer').classList.add('open');
-  $('#drawer').setAttribute('aria-hidden', 'false');
-  $('#drawerBg').hidden = false;
+  caja.innerHTML = `<div class="d-pagina">${barraHTML(id)}<p class="hint">Cargando…</p></div>`;
+  caja.hidden = false;
+  caja.scrollTop = 0;
+  taparLista(true);
+  caja.focus({ preventScroll: true });
   irA('depto', { id }, { reemplazar: rutaDe().vista === 'depto' });  // su dirección: /depto/?id=… (rutas.js)
   let det = [];
   try { det = await J().ficha(id); } catch (e) { /* se muestra lo que hay en la lista */ }
-  if (S.selected !== id) return;
-  body.innerHTML = detailHTML(x, det);
+  if (S.selected !== id || !fichaAbierta()) return;
+  caja.innerHTML = detailHTML(x, det);
+  acomodarFicha(caja);
   initDetailMap(x);
   fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
   if (hasSpot(x) && mapShown()) S.mapa.ir([x.lo, x.la]);
 }
 
-// Para Google Maps: el punto exacto o, si se ubicó por la dirección, la dirección (Google la ubica mejor)
-const gmapsQuery = x => (x.ca && x.a && /\d/.test(x.a)
-  ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`)
-  : `${Number(x.la)},${Number(x.lo)}`);
-
-const CLOSE_BTN = '<div class="drawer-top"><button class="ghost small drawer-close" id="drawerClose">Cerrar</button></div>';
+// Mientras se ve la ficha, a lo de atrás no se llega con el teclado (en el celular tapa también el encabezado)
+function taparLista(si) {
+  $('#layout').inert = si;
+  $('.top').inert = si && enCelular.matches;
+}
 
 // Deja de marcar en rojo el departamento que se estaba mirando
 function clearSelection() {
@@ -42,12 +48,263 @@ function clearSelection() {
 }
 
 function closeDetail() {
+  const id = S.selected, abierta = fichaAbierta(), conFoco = $('#ficha').contains(document.activeElement);
+  if (abierta) guardarNota($('#noteBox'));
   clearSelection();
   cerrarMapaDeFicha();
-  $('#drawer').classList.remove('open');
-  $('#drawer').setAttribute('aria-hidden', 'true');
-  $('#drawerBg').hidden = true;
+  $('#ficha').hidden = true;
+  taparLista(false);
+  if (abierta) volverALaTarjeta(id, conFoco);
   salirDe('depto');
+}
+
+// La lista sigue donde estaba; si se pasó a otra ficha, se mueve hasta su tarjeta
+function volverALaTarjeta(id, conFoco) {
+  const i = S.filtered.findIndex(x => x.id === id);
+  if (i < 0) return;
+  while (S.shown <= i) renderList(false);
+  const tarjeta = $(`.card[data-id="${CSS.escape(id)}"]`);
+  if (id !== openDetail.desde) tarjeta.scrollIntoView({ block: 'nearest' });
+  if (conFoco) $('a.title', tarjeta).focus({ preventScroll: true });
+}
+
+// La descripción larga va cortada, con un botón para leerla toda; en el celular, las fotos se deslizan y se cuentan
+function acomodarFicha(caja) {
+  const desc = $('.d-desc.corta', caja), fotos = $('.d-fotos', caja), cuenta = $('.d-cuenta', caja);
+  if (desc) {
+    if (desc.scrollHeight > desc.clientHeight + 4) $('[data-leer]', caja).hidden = false;
+    else desc.classList.remove('corta');
+  }
+  if (cuenta) fotos.addEventListener('scroll', () => { cuenta.textContent = `${Math.round(fotos.scrollLeft / fotos.clientWidth) + 1} de ${fotos.children.length}`; }, { passive: true });
+}
+
+// La nota se guarda al dejar de escribir, al salir del casillero, al cerrar la ficha o al irse a otra página
+function guardarNota(caja) {
+  const x = caja?.id === 'noteBox' && S.byId.get(caja.dataset.id);
+  if (!x || caja.value.trim() === (markFor(x).note || '')) return;
+  setMark(x, 'note', caja.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
+}
+
+// Para Google Maps: el punto exacto o, si se ubicó por la dirección, la dirección (Google la ubica mejor)
+const gmapsQuery = x => (x.ca && x.a && /\d/.test(x.a)
+  ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`)
+  : `${Number(x.la)},${Number(x.lo)}`);
+
+// ----------------------------------------------------------------------------
+// Las partes de la ficha
+// ----------------------------------------------------------------------------
+// Arriba: volver y pasar a la anterior o a la siguiente de la lista
+function barraHTML(id) {
+  const i = S.filtered.findIndex(x => x.id === id), adonde = S.favView ? 'Favoritos' : S.simView ? 'los parecidos' : 'la lista';
+  const paso = (x, texto, dibujo) => `<button type="button" class="ghost d-paso" data-ir="${esc(x?.id)}" aria-label="${texto}"${x ? '' : ' disabled'}>${dibujo === 'atras' ? icono(dibujo) : ''}<span class="solo-grande">${texto}</span>${dibujo === 'sigue' ? icono(dibujo) : ''}</button>`;
+  return `<nav class="d-barra" aria-label="Lista">
+    <button type="button" class="d-volver" id="fichaVolver">${icono('atras')}Volver a ${adonde}</button>
+    ${i < 0 ? '' : `<span class="d-pasos">${paso(S.filtered[i - 1], 'Anterior', 'atras')}${paso(S.filtered[i + 1], 'Siguiente', 'sigue')}</span>`}
+  </nav>`;
+}
+
+function fotosDe(x, det) {
+  const fotos = [], vistas = new Set();
+  for (const p of [...det.flatMap(d => d.photos || []), ...(x.ph || [])]) {
+    if (!safeImg(p) || vistas.has(photoKey(p))) continue;
+    vistas.add(photoKey(p));
+    fotos.push(p);
+  }
+  return fotos;
+}
+
+function galeriaHTML(fotos) {
+  const n = fotos.length;
+  if (!n) return '';
+  return `<div class="d-gallery n${Math.min(n, 5)}">
+    <div class="d-fotos">${fotos.map((p, i) => `<button type="button" data-lb="${i}" aria-label="Agrandar la foto ${i + 1} de ${n}"><img src="${esc(safeImg(p))}" alt=""${i ? ' loading="lazy"' : ''} referrerpolicy="no-referrer"></button>`).join('')}</div>
+    ${n > 1 ? `<span class="d-cuenta" aria-hidden="true">1 de ${n}</span><button type="button" class="ghost d-allph" data-lb="0">Ver las ${n} fotos</button>` : ''}
+  </div>`;
+}
+
+// Lo principal, de un vistazo: [el dato, qué es]
+function datosDe(x) {
+  const varios = (n, uno, mas) => `${n} ${n === 1 ? uno : mas}`, d = [];
+  if (x.am === 1) d.push(['Monoambiente', x.do > 0 ? 'dividido' : '']);
+  else if (x.am) d.push([`${x.am} ambientes`, x.do ? varios(x.do, 'dormitorio', 'dormitorios') : '']);
+  if (x.sc) d.push([`${fmt(x.sc)} m²`, 'cubiertos']);
+  if (x.st && x.st !== x.sc) d.push([`${fmt(x.st)} m²`, 'en total']);
+  if (x.ba) d.push([varios(x.ba, 'baño', 'baños'), x.to ? varios(x.to, 'toilette', 'toilettes') : '']);
+  if (enObra(x)) d.push([x.eo, x.po ? `posesión: ${x.po}` : '']);
+  else if (x.an === 0) d.push(['A estrenar', '']);
+  else d.push(x.an == null ? ['Antigüedad', 'sin dato'] : [varios(x.an, 'año', 'años'), 'de antigüedad']);
+  if (x.co) d.push([varios(x.co, 'cochera', 'cocheras'), '']);
+  if (x.di || x.or) d.push([x.di || ORIENT[x.or], x.or ? (x.di ? `orientación ${ORIENT[x.or].toLowerCase()}` : 'orientación') : 'disposición']);
+  if (x.su && !['Estándar', 'Monoambiente'].includes(x.su)) d.push([x.su, 'tipo']);
+  return d;
+}
+
+// Lo que hay que saber antes de entusiasmarse: [título, texto]
+function alertasDe(x) {
+  const a = [];
+  if (x.gn) a.push(['Ya no está publicado.', `Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.`]);
+  if (x.ev) a.push([x.ev === 'Vendido' ? 'Dice que está vendido.' : 'Dice que está reservado.', 'El aviso sigue publicado: antes de ir, preguntá si está disponible.']);
+  if (pozoDudoso(x)) a.push(['Puede no estar terminado.', `La descripción dice «${esc(x.ob)}». Confirmalo con la inmobiliaria.`]);
+  if (x._q.length) a.push(['Para revisar.', x._q.length === 1 ? esc(x._q[0]) : `<ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`]);
+  return a;
+}
+
+// Las características que dice algún aviso; cuál dice cada una (el mismo departamento puede estar en varios portales y
+// no todos cargan lo mismo) va aparte, plegado
+function tieneHTML(x, det) {
+  const con = S.meta.features.filter(f => x.f[f.key] > 0), sin = S.meta.features.filter(f => x.f[f.key] === -1);
+  if (!con.length && !sin.length) return '';
+  const portales = [...new Set(det.map(d => d.label))];
+  const quien = f => {
+    const dicen = v => [...new Set(det.filter(d => d.features?.[f.key] === v).map(d => d.label))], carga = dicen(1), menciona = dicen(2), niega = dicen(-1);
+    const callan = portales.filter(p => ![...carga, ...menciona, ...niega].includes(p));
+    return [carga.length && `lo dice ${listY(carga)}`, menciona.length && `está en la descripción de ${listY(menciona)}`, niega.length && `${listY(niega)} dice que no`,
+      callan.length && `${listY(callan)} no lo ${callan.length > 1 ? 'mencionan' : 'menciona'}`].filter(Boolean).join('; ');
+  };
+  return `${con.length ? `<div class="d-chips">${con.map(f => `<span>${esc(f.label)}${x.f[f.key] === 3 ? ' (dudoso)' : ''}</span>`).join('')}</div>` : ''}
+    ${sin.length ? `<p class="d-texto">El aviso dice que no tiene: ${esc(listY(sin.map(f => lower1(f.label))))}.</p>` : ''}
+    ${det.length ? `<details class="more-b"><summary>Qué dice cada portal</summary><ul class="d-dice">${[...con, ...sin].map(f => `<li><b>${esc(f.label)}:</b> ${esc(quien(f))}.</li>`).join('')}</ul></details>` : ''}`;
+}
+
+function descripcionHTML(det) {
+  const [primera, ...otras] = descriptions(det);
+  if (!primera) return '<p class="d-texto">El aviso no tiene descripción.</p>';
+  return `<div class="d-desc corta">${esc(primera.text)}</div>
+    <button type="button" class="link" data-leer hidden>Leer toda la descripción</button>
+    ${otras.map(d => `<details class="more-b"><summary>La descripción de ${esc(listY(d.labels))}</summary><div class="d-desc">${esc(d.text)}</div></details>`).join('')}`;
+}
+
+function precioHTML(x, det) {
+  const c = x._c, historia = historialDe(det), evol = evSegOf(x) && x.b && !isPartido(x.b);
+  if (!x.p && !historia.length) return '';
+  const comparado = !x.m2 ? '' : !c ? `<p class="d-texto">No hay con qué compararlo: ${x._q.length ? 'tiene datos para revisar' : `faltan parecidos en ${esc(x.b || 'su barrio')}`}.</p>`
+    : `<p class="d-texto">Pide ${c.d ? `<b>${Math.abs(c.d)} % ${c.d < 0 ? 'menos' : 'más'} por m²</b> que` : 'por m² lo mismo que'} el del medio entre ${fmt(c.n)} ${grupoDe(c)} de ${esc(x.b)}.</p>${priceScaleHTML(x)}`;
+  return `${comparado}<p class="d-texto" id="dTrend" hidden></p>
+    ${historia.map(h => `<div class="hist"><h4>Cambios de precio en ${esc(h.label)}</h4>${histSVG(h.h)}</div>`).join('')}
+    <div class="d-enlaces">
+      ${c ? `<button type="button" class="link" data-sim>Ver los ${fmt(c.n)} parecidos</button>` : ''}
+      ${evol ? `<a class="link" href="/precios/evolucion/?${new URLSearchParams({ barrio: x.b, serie: evSegOf(x) })}">El m² en ${esc(x.b)} con los años</a>` : ''}
+      ${totalPrice(x) ? `<button type="button" class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button>` : ''}
+    </div>`;
+}
+
+// Los precios por los que pasó en cada portal, si cambió (los que cambiaron igual, juntos)
+function historialDe(det) {
+  const por = new Map();
+  for (const d of det) {
+    if ((d.history || []).length < 2) continue;
+    const clave = JSON.stringify(d.history.map(h => [h.day, h.price])), igual = por.get(clave);
+    if (!igual) por.set(clave, { labels: [d.label], h: d.history });
+    else if (!igual.labels.includes(d.label)) igual.labels.push(d.label);
+  }
+  return [...por.values()].map(({ labels, h }) => ({ label: listY(labels), h }));
+}
+
+// Lo que casi nunca hace falta, plegado al final
+function masDatosHTML(x, det) {
+  const publicado = det.map(d => d.published_at).filter(Boolean).sort()[0], zona = x.zo && fold(x.zo) !== fold(x.b) ? x.zo : null;
+  const filas = [['Publicado', publicado && dmy(publicado)], ['Lo vimos por primera vez', dmy(x.fs)], ...(isPartido(x.b) ? [['Partido', x.b]] : [['Comuna', x.cm]]), ['Zona según el aviso', zona]];
+  const crudo = [];  // los datos sueltos de cada portal, sin repetir (avisos repetidos) ni vacíos
+  for (const d of det) {
+    const texto = (d.raw_features || []).join(' · ');
+    if (texto && !crudo.some(c => c.label === d.label && c.texto === texto)) crudo.push({ label: d.label, texto });
+  }
+  return `<details class="d-sec d-mas"><summary>Más datos del aviso</summary>
+    <dl>${filas.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${crudo.map(c => `<p class="d-texto"><b>${esc(c.label)}:</b> ${esc(c.texto)}</p>`).join('')}
+    <p class="hint">El precio por m² se compara con los avisos que juntó Jacarandá, sin los que tienen datos para revisar.</p>
+    <button type="button" class="link" data-seentoggle>${isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'}</button>
+  </details>`;
+}
+
+// Dónde está publicado: [{ url, portal, inmobiliaria, precio, activo, otros: [url] }], primero los que siguen
+function avisosDe(x, det) {
+  const plata = (n, moneda) => (n ? `${moneda === 'USD' ? 'USD' : '$'} ${fmt(n)}` : '');
+  if (!det.length) return x.s.map((s, i) => ({ url: listingUrl(s[1]), portal: srcNames(x)[i], inmobiliaria: '', precio: plata(s[2], s[3]), activo: !x.gn, otros: [] }));
+  return sourceRows(det).map(({ d, more }) => ({
+    url: listingUrl(d.url), portal: d.label, inmobiliaria: tidy(d.publisher, true), precio: plata(d.price, d.currency), activo: !!d.active, otros: more.map(m => listingUrl(m.url)),
+  })).sort((a, b) => b.activo - a.activo);
+}
+
+const irAlAviso = (a, clase = 'ghost') => `<a class="${clase} d-aviso" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icono('afuera')}<span>${a.activo ? 'Ver en' : 'Ya no está en'} ${esc(a.portal)}</span></a>`;
+
+function avisosHTML(x, avisos) {
+  const inmos = [...new Map(avisos.filter(a => a.inmobiliaria).map(a => [fold(a.inmobiliaria), a.inmobiliaria])).values()], base = priceHTML(x);
+  return `<div class="d-avisos">
+    ${avisos.map((a, i) => `${irAlAviso(a, i || !a.activo ? 'ghost' : 'primary')}
+      ${a.precio && a.precio !== base ? `<small>${esc(a.portal)} pide ${a.precio}</small>` : ''}
+      ${a.otros.length ? `<small>Está ${a.otros.length + 1} veces en ${esc(a.portal)}: ${a.otros.map((u, k) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">aviso ${k + 2}</a>`).join(', ')}</small>` : ''}`).join('')}
+    ${inmos.length ? `<small>${inmos.length > 1 ? 'Publican' : 'Publica'}: ${esc(listY(inmos))}</small>` : ''}
+  </div>`;
+}
+
+function costadoHTML(x, avisos) {
+  const c = x._c, cuanto = !c ? '' : c.d ? `${Math.abs(c.d)} % ${c.d < 0 ? 'menos' : 'más'} que parecidos` : 'Igual que los parecidos', donde = whereOf(x);
+  return `<aside class="d-lat" aria-label="Precio, avisos y seguimiento">
+    <div class="d-precio">
+      <span class="price">${priceHTML(x)}</span>
+      ${x.dr ? `<span class="d-bajo">Bajó ${String(x.dr).replace('.', ',')} %${x.pp ? ` (antes USD ${fmt(x.pp)})` : ''}</span>` : ''}
+      ${x.m2 ? `<span>USD ${fmt(x.m2)} por m²</span>` : ''}
+      <span>${x.ex ? `$ ${fmt(x.ex)} de expensas` : 'Expensas: el aviso no las dice'}</span>
+      ${priceNote(x)}
+      ${cuanto ? `<b class="d-vs${c.d < 0 ? ' menos' : c.d >= -DEAL ? ' mas' : ''}">${cuanto}</b>` : ''}
+      ${totalPrice(x) ? `<span>Con los gastos de compra: <button type="button" class="link" data-calc="${x.p}|${donde}" title="Ver el cálculo">USD ${fmt(x.p + calcGastos(x.p, gastosParams(), donde).total)}</button></span>` : ''}
+    </div>
+    <div class="d-seg">
+      ${avisosHTML(x, avisos)}
+      ${accionesHTML(x)}
+      <label class="d-nota"><span class="sr">Mi nota</span><textarea id="noteBox" data-id="${esc(x.id)}" rows="1" placeholder="Agregar una nota">${esc(markFor(x).note || '')}</textarea></label>
+    </div>
+  </aside>`;
+}
+
+const guardarHTML = mk => `<button type="button" class="d-accion fav${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}">${icono('corazon')}${mk.fav ? 'Guardado' : 'Guardar'}</button>`;
+
+function accionesHTML(x) {
+  const mk = markFor(x), cmp = S.state.compare.includes(x.id);
+  const casilla = (k, texto) => `<label><input type="checkbox" data-mark="${k}"${mk[k] ? ' checked' : ''}> ${texto}</label>`;
+  return `<div class="d-acciones">
+    <div class="d-botones">${guardarHTML(mk)}
+      <button type="button" class="d-accion${cmp ? ' on' : ''}" data-cmp aria-pressed="${cmp}">${icono('columnas')}${cmp ? 'Comparando' : 'Comparar'}</button>
+      <button type="button" class="d-accion dis${mk.discard ? ' on' : ''}" data-mark="discard" aria-pressed="${!!mk.discard}">${icono('sacar')}${mk.discard ? 'Descartado' : 'Descartar'}</button></div>
+    <div class="d-casillas">${casilla('contacted', 'Contacté')}${casilla('visited', 'Visité')}</div>
+  </div>`;
+}
+
+// En el celular, siempre a mano
+const pieHTML = (x, aviso) => `<div class="d-pie">${guardarHTML(markFor(x))}${irAlAviso(aviso, 'primary')}</div>`;
+
+// Después de marcar algo (acá o en otra pestaña): los botones como quedaron, sin perder el foco del teclado
+function pintarAcciones(x) {
+  const caja = $('#ficha'), activo = document.activeElement, clave = caja.contains(activo) && (activo.dataset.mark || ('cmp' in activo.dataset && 'cmp'));
+  if (!$('.d-acciones', caja)) return;
+  $('.d-acciones', caja).outerHTML = accionesHTML(x);
+  $('.d-pie .fav', caja).outerHTML = guardarHTML(markFor(x));
+  if (clave) $(clave === 'cmp' ? '.d-acciones [data-cmp]' : `.d-acciones [data-mark="${clave}"]`, caja).focus({ preventScroll: true });
+}
+
+function detailHTML(x, det) {
+  const fotos = fotosDe(x, det), avisos = avisosDe(x, det), lugar = isPartido(x.b) ? placeName(x) : x.b || 'Barrio sin dato';
+  const seccion = (titulo, html) => (html ? `<section class="d-sec"><h3>${titulo}</h3>${html}</section>` : '');
+  detailHTML.photos = fotos;
+  return `<article class="d-pagina">
+    ${barraHTML(x.id)}
+    ${galeriaHTML(fotos)}
+    <div class="d-cuerpo">
+      <div class="d-main">
+        <header class="d-cab"><h2>${esc([tidy(x.a), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p></header>
+        <ul class="d-datos">${datosDe(x).map(([dato, que]) => `<li><b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
+        ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
+        ${seccion('Qué tiene', tieneHTML(x, det))}
+        ${seccion('Descripción', descripcionHTML(det))}
+        ${seccion('El precio', precioHTML(x, det))}
+        ${seccion('La zona', zonaHTML(x))}
+        ${masDatosHTML(x, det)}
+      </div>
+      ${costadoHTML(x, avisos)}
+    </div>
+    ${pieHTML(x, avisos[0])}
+  </article>`;
 }
 
 function histSVG(hist) {
@@ -92,106 +349,6 @@ function sourceRows(det) {
   return [...rows.values()];
 }
 
-function detailHTML(x, det) {
-  const mk = markFor(x);
-  const photos = [], keys = new Set();
-  for (const p of [...det.flatMap(d => d.photos || []), ...(x.ph || [])]) {
-    if (!safeImg(p) || keys.has(photoKey(p))) continue;
-    keys.add(photoKey(p));
-    photos.push(p);
-  }
-  detailHTML.photos = photos;
-  const descs = descriptions(det);
-  // Cada dato de la grilla; html: true cuando el valor ya viene armado
-  const row = (k, v, html = false) => (v == null || v === '' ? '' : `<div><dt>${k}</dt><dd>${html ? v : esc(v)}</dd></div>`);
-  const antig = enObra(x) ? esc(x.eo) : x.an == null ? '<span class="dim">Sin dato</span>'
-    : x.an === 0 ? 'A estrenar' + (pozoDudoso(x) ? ' <em class="obra-q">¿en pozo?</em>' : '') : `${x.an} año${x.an === 1 ? '' : 's'}`;
-  const sameZone = !x.zo || fold(x.zo) === fold(x.b);
-  const groups = {};
-  const multi = new Set(det.map(d => d.label)).size > 1;
-  for (const f of S.meta.features) {
-    const v = x.f[f.key];
-    if (v == null) continue;
-    // Qué dice cada portal (el mismo departamento puede estar en varios y no todos cargan lo mismo)
-    const says = { 1: [], 2: [], '-1': [] };
-    const featOf = d => (d.features || {})[f.key];
-    // (sin repetir el portal: puede tener el mismo departamento en dos avisos)
-    for (const d of det) { const fv = featOf(d); if (fv != null && says[fv] && !says[fv].includes(d.label)) says[fv].push(d.label); }
-    const silent = [...new Set(det.filter(d => featOf(d) == null).map(d => d.label))].filter(l => !says[1].includes(l) && !says[2].includes(l));
-    const parts = [];
-    if (says[1].length) parts.push(`Lo dice ${listY(says[1])}`);
-    if (says[2].length) parts.push(`Lo menciona la descripción en ${listY(says[2])}`);
-    if (says['-1'].length) parts.push(`${listY(says['-1'])} dice que no`);
-    if (multi && silent.length) parts.push(`${listY(silent)} no lo ${silent.length > 1 ? 'mencionan' : 'menciona'}`);
-    const cls = v === 3 ? 'conf' : v === 1 ? 'ok' : v === 2 ? 'ok desc' : 'miss';
-    const who = multi && v !== -1 && (silent.length || says['-1'].length) ? ` <small>${esc(v === 3 ? 'dudoso' : [...says[1], ...says[2]].join(', '))}</small>` : '';
-    (groups[f.group] ||= []).push(`<span class="${cls}" title="${esc(parts.join('. ') + '.')}">${esc(f.label)}${who}</span>`);
-  }
-  const histMap = new Map();
-  for (const d of det) {
-    if ((d.history || []).length < 2) continue;
-    const key = JSON.stringify(d.history.map(h => [h.day, h.price]));
-    const same = histMap.get(key);
-    if (!same) histMap.set(key, { label: d.label, h: d.history });
-    else if (!same.label.split(', ').includes(d.label)) same.label += ', ' + d.label;
-  }
-  const hist = [...histMap.values()];
-  const pubDate = det.map(d => d.published_at).filter(Boolean).sort()[0];
-  // los datos sueltos de cada portal, sin repetir (avisos repetidos) ni vacíos
-  const raw = [];
-  for (const d of det) {
-    const text = (d.raw_features || []).join(' · ');
-    if (text && !raw.some(r => r.label === d.label && r.text === text)) raw.push({ label: d.label, text });
-  }
-  return `${CLOSE_BTN}
-    ${photos.length ? `<div class="d-gallery n${Math.min(photos.length, 3)}">${photos.slice(0, 3).map((p, i) => `<img src="${esc(safeImg(p))}" alt="Foto ${i + 1}" data-lb="${i}" referrerpolicy="no-referrer">`).join('')}
-      ${photos.length > 1 ? `<button class="d-allph" data-lb="0">Ver las ${photos.length} fotos</button>` : ''}</div>` : ''}
-    <div class="d-body">
-      <div class="d-head">
-        ${x.ev ? `<div class="d-alert${x.ev === 'Vendido' ? ' sold' : ''}"><b>${x.ev === 'Vendido' ? 'Dice que está vendido' : 'Dice que está reservado'}</b>, aunque el aviso sigue publicado. Antes de ir, preguntá si sigue disponible.</div>` : ''}
-        <div class="line1"><span class="price">${priceHTML(x)}</span>${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span class="exp">+ $ ${fmt(x.ex)} de expensas</span>` : ''}</div>
-        ${priceNote(x)}
-        ${priceScaleHTML(x)}
-        ${totalPrice(x) ? `<div class="d-total">Con los gastos de compra necesitás alrededor de <b>USD ${fmt(x.p + calcGastos(x.p, gastosParams(), whereOf(x)).total)}</b>. <button class="link" data-calc="${x.p}|${whereOf(x)}">Ver el cálculo</button> · <button class="link" data-credito="${x.p}|${x.st || x.sc || ''}|${whereOf(x)}">Simular un crédito</button></div>` : ''}
-        <h2>${esc(tidy(x.t))}</h2>
-        <div class="place">${placeHTML(x)} <span>${esc(tidy(x.a))}</span></div>
-      </div>
-      ${detailActions(x)}
-      ${pozoDudoso(x) ? `<div class="d-sec d-odd"><h3>¿Está terminado?</h3><p>La descripción dice: <b>«${esc(x.ob)}»</b>.
-        Puede estar en pozo o en construcción: confirmalo con la inmobiliaria.</p></div>` : ''}
-      ${x.gn ? `<div class="d-sec d-odd"><h3>Ya no está publicado</h3><p>Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.</p></div>` : ''}
-      ${x._q.length ? `<div class="d-sec d-odd"><h3>Datos para revisar</h3><ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
-        <p class="hint">Pueden ser errores de carga o cosas que el aviso no aclara. Confirmalos con la inmobiliaria antes de decidir.</p></div>` : ''}
-      <div class="d-sec"><h3>Mis notas</h3><textarea id="noteBox" data-id="${esc(x.id)}" placeholder="Ej: llamar a la inmobiliaria, expensas incluyen agua, visitar el sábado…">${esc(mk.note || '')}</textarea></div>
-      <dl class="d-grid">
-        ${row('Ambientes', x.am === 1 ? (x.do > 0 ? 'Monoambiente dividido' : 'Monoambiente') : x.am)}${row('Dormitorios', x.am === 1 && !x.do ? null : x.do)}
-        ${row('Baños', x.ba)}${row('Toilettes', x.to)}${row('Cocheras', x.co)}
-        ${row('Sup. cubierta', x.sc ? fmt(x.sc) + ' m²' : null)}${row('Sup. total', x.st ? fmt(x.st) + ' m²' : null)}
-        ${row('Antigüedad', antig, true)}${row('Posesión', x.po)}
-        ${row('Tipo', x.su && !['Estándar', 'Monoambiente'].includes(x.su) ? x.su : null)}${row('Disposición', x.di)}${row('Orientación', x.or ? ORIENT[x.or] : null)}
-        ${isPartido(x.b) ? row('Partido', x.b) + row('Localidad según el aviso', sameZone ? null : x.zo) : row('Barrio', x.b) + row('Comuna', x.cm) + row('Zona según el aviso', sameZone ? null : x.zo)}
-        ${row('Publicado', pubDate ? dmy(pubDate) : null)}${row('Lo vimos por primera vez', dmy(x.fs))}
-      </dl>
-      ${hasSpot(x) ? cercaHTML(x) : `<div class="d-sec"><h3>Ubicación</h3><p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p></div>`}
-      ${envSection(x)}
-      ${x._c ? `<div class="d-sec"><h3>Comparado con parecidos</h3>${isDeal(x) ? `<div class="deal">${dealLabel(x)}</div>` : ''}<p class="d-cmp">${esc(dealText(x))}</p>
-        <div class="row-btns"><button class="ghost small" data-sim>Ver los ${fmt(x._c.n)} parecidos</button></div>
-        <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (dentro del rango de precios de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
-      <div class="d-sec" id="dTrend" hidden></div>
-      <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
-        ${sourceRows(det).map(({ d, more }) => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher, true))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>
-          ${more.length ? `<div class="d-src-more">La inmobiliaria lo publicó ${more.length + 1} veces en ${esc(d.label)}: ${more.map((m, i) => `<a href="${esc(listingUrl(m.url))}" target="_blank" rel="noopener noreferrer">aviso ${i + 2}</a>`).join(' · ')}</div>` : ''}`).join('')
-          || x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer"><span>${esc(srcNames(x)[i])}</span><span class="p">${s[2] ? `${s[3] === 'USD' ? 'USD' : '$'} ${fmt(s[2])}` : ''}</span></a>`).join('')}
-      </div></div>
-      ${hist.length ? `<div class="d-sec hist"><h3>Historial de precio</h3>${hist.map(h => `<div class="lab">${esc(h.label)}</div>${histSVG(h.h)}`).join('')}</div>` : ''}
-      ${Object.keys(groups).length ? `<div class="d-sec"><h3>Características</h3>${Object.entries(groups).map(([g, l]) => `<div class="featgroup-title">${esc(g)}</div><div class="fl">${l.join('')}</div>`).join('')}
-        <p class="hint">Con borde punteado: mencionado solo en la descripción. Tachado: la descripción dice que no.${multi ? ' Si está en varios portales, al lado figura cuál lo dice (pasá el mouse para ver el detalle); “dudoso”: un portal dice que sí y otro que no.' : ''}</p></div>` : ''}
-      <div class="d-sec"><h3>Descripción</h3>${descs.length > 1 ? `<p class="hint">Según ${esc(listY(descs[0].labels))}.</p>` : ''}<div class="d-desc">${esc(descs[0]?.text) || '<span class="dim">El aviso no tiene descripción.</span>'}</div>
-        ${descs.slice(1).map(d => `<details class="d-more"><summary>Ver la descripción de ${esc(listY(d.labels))}</summary><div class="d-desc">${esc(d.text)}</div></details>`).join('')}</div>
-      ${raw.length ? `<details class="d-sec"><summary>Datos tal como los publica cada portal</summary>${raw.map(r => `<p><b>${esc(r.label)}:</b> ${esc(r.text)}</p>`).join('')}</details>` : ''}
-    </div>`;
-}
-
 function lightbox(i) {
   const photos = detailHTML.photos || [];
   if (!photos.length) return;
@@ -222,39 +379,27 @@ function evSegOf(x) {
   return `${amb}${x.an === 0 || enObra(x) ? 'e' : 'u'}`;
 }
 
+// "En Palermo, el m² de los departamentos usados de 2 ambientes subió 2 % en un año y 3 % en cinco (USD 3.118 en el…)"
 function evTrendHTML(x) {
-  const seg = evSegOf(x), ser = evSeries(seg || '');
-  if (!seg || !ser || !x.b) return '';
-  const st = evStats(ser.barrios[x.b]);
-  if (!st) return '';
-  const q = ser.trimestres[st.i];
-  const src = `<p><a href="/precios/evolucion/?${new URLSearchParams({ barrio: x.b, serie: seg })}">Ver la evolución en un gráfico</a></p>
-    <p class="hint">Fuente: Instituto de Estadística y Censos de la Ciudad (promedio de los precios publicados).</p>`;
-  // Sin datos en los últimos dos años (pocos avisos): no se compara con un promedio viejo
-  if (ser.trimestres.length - 1 - st.i >= 8) {
-    return `<h3>El m² del barrio en el tiempo</h3>
-      <p>El instituto no tiene datos recientes del m² de los departamentos ${esc(evSegName(seg))} en ${esc(x.b)}: el último es del ${qName(q)} (USD ${fmt(st.v)}) y después hubo pocos avisos para calcularlo.</p>${src}`;
-  }
+  const seg = evSegOf(x), ser = evSeries(seg || ''), st = ser && x.b ? evStats(ser.barrios[x.b]) : null;
+  // (sin datos en los últimos dos años no se compara con un promedio viejo)
+  if (!st || ser.trimestres.length - 1 - st.i >= 8) return '';
   const dir = p => (p == null ? null : Math.abs(p) < 0.5 ? 0 : Math.sign(p));  // mismo redondeo que la tabla
   const verb = p => (dir(p) ? `${p > 0 ? 'subió' : 'bajó'} ${Math.abs(Math.round(p))} %` : 'casi no cambió');
-  const changes = [];
-  if (st.y1 != null) changes.push(`${verb(st.y1)} en un año`);
+  const cambios = [];
+  if (st.y1 != null) cambios.push(`${verb(st.y1)} en un año`);
   if (st.y5 != null) {
-    const same = st.y1 != null && dir(st.y1) && dir(st.y1) === dir(st.y5);  // "subió 2 % en un año y 3 % en cinco"
-    changes.push(same ? `${Math.abs(Math.round(st.y5))} % en cinco` : `${verb(st.y5)} en cinco años`);
+    const igual = st.y1 != null && dir(st.y1) && dir(st.y1) === dir(st.y5);
+    cambios.push(igual ? `${Math.abs(Math.round(st.y5))} % en cinco` : `${verb(st.y5)} en cinco años`);
   }
-  const own = totalPrice(x) && x.sc ? totalPrice(x) / x.sc : null;
-  const diff = own ? evPct(own, st.v) : null;
-  return `<h3>El m² del barrio en el tiempo</h3>
-    <p>En ${esc(x.b)}, el m² de los departamentos ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} se publicaba a <b>USD ${fmt(st.v)}</b> en el ${qName(q)}${ser.provisorios?.includes(q) ? ' (dato provisorio)' : ''}${changes.length ? `: ${changes.join(' y ')}` : ''}.
-      ${diff != null ? `Este departamento pide USD ${fmt(own)} por m² cubierto, ${Math.abs(diff) < 3 ? 'parecido al promedio' : `un ${Math.abs(Math.round(diff))} % ${diff > 0 ? 'más' : 'menos'} que el promedio`}.` : ''}</p>
-    ${src}`;
+  if (!cambios.length) return '';
+  return `En ${esc(x.b)}, el m² de los departamentos ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} ${cambios.join(' y ')}.`;
 }
 
 async function fillTrend(x) {
   await loadEvol();
   const el = $('#dTrend');
   if (!el || S.selected !== x.id) return;
-  const html = evTrendHTML(x);
-  if (html) { el.innerHTML = html; el.hidden = false; }
+  el.innerHTML = evTrendHTML(x);
+  el.hidden = !el.innerHTML;
 }

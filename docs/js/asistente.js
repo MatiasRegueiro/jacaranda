@@ -234,7 +234,7 @@ function wireWizard(el) {
     wizRefresh();
   });
   el.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWizard(false); }  // sin cerrar también el detalle de atrás
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeWizard(false); }  // sin cerrar también la ficha de atrás
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     if (e.target.id === 'nearQ') { e.preventDefault(); searchNear(); }
     else if (e.target.id === 'nearVal') { e.preventDefault(); const r = nearRadius(); if (r) setNearRadius(r); }

@@ -118,7 +118,7 @@ function priceScaleHTML(x) {
   return `<div class="pscale ${word}" role="img" aria-label="${esc(label)}">
       <div class="ps-track"><span class="ps-mid" style="left:${pos(st.p25)};width:calc(${pos(st.p75)} - ${pos(st.p25)})"></span><span class="ps-med" style="left:${pos(st.p50)}"></span><span class="ps-dot" style="left:${pos(x.m2)}"></span></div>
       <div class="ps-ends" aria-hidden="true"><span>Más barato</span><span>Más caro</span></div>
-      <p class="ps-txt" aria-hidden="true">Este: <b>USD ${fmt(x.m2)}/m²</b>, ${vs}. La mitad de los ${fmt(x._c.n)} parecidos pide entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}.</p>
+      <p class="ps-txt" aria-hidden="true">Este pide USD ${fmt(x.m2)} por m²; la mitad de los parecidos, entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}.</p>
     </div>`;
 }
 
@@ -133,22 +133,21 @@ function similarItems(x) {
 function showSimilar(id) {
   const x = S.byId.get(id), items = x ? similarItems(x) : [];
   if (!items.length) return;
-  const c = x._c, kind = c.lvl === 2 ? 'departamentos' : c.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.am]}`;
-  S.simView = { ids: new Set(items.map(y => y.id)), of: x.id, label: `${c.lvl === 0 ? `${kind} ${ANT_TXT[c.ag]}` : kind} en ${x.b}` };
+  S.simView = { ids: new Set(items.map(y => y.id)), of: x.id, label: `${grupoDe(x._c)} en ${x.b}` };
   S.favView = false;
   closeDetail();
   refresh();
 }
 
+// "monoambientes de hasta 20 años": con qué se compara (más años o ambientes distintos, si no alcanzan)
+const grupoDe = c => (c.lvl === 2 ? 'departamentos' : `${c.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.am]}`}${c.lvl === 0 ? ` ${ANT_TXT[c.ag]}` : ''}`);
 const isDeal = x => !!(x._c && x._c.d <= DEAL);
 const dealLabel = x => `${Math.abs(x._c.d)} % más barato que parecidos`;
 function dealText(x) {
   const c = x._c;
   if (!c) return '';
-  const kind = c.lvl === 2 ? 'departamentos' : c.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.am]}`;
-  const who = c.lvl === 0 ? `${kind} ${ANT_TXT[c.ag]}` : kind;
   const vs = c.d === 0 ? 'lo mismo que la mitad' : `${Math.abs(c.d)} % ${c.d < 0 ? 'menos' : 'más'}`;
-  return `En ${x.b} hay ${fmt(c.n)} ${who}: la mitad pide menos de USD ${fmt(c.med)} por m² y la otra mitad, más. `
+  return `En ${x.b} hay ${fmt(c.n)} ${grupoDe(c)}: la mitad pide menos de USD ${fmt(c.med)} por m² y la otra mitad, más. `
     + `Este pide USD ${fmt(x.m2)} por m², ${vs}.`;
 }
 
@@ -253,19 +252,18 @@ const JACA_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" class="jaca-i">'
   + [0, 72, 144, 216, 288].map(a => `<ellipse cx="10" cy="5" rx="3" ry="4.6" transform="rotate(${a} 10 10)"/>`).join('')
   + '<circle cx="10" cy="10" r="2.2" class="c"/></svg>';
 
-function envSection(x) {
-  if (!hasSpot(x)) return '';
-  if (isPartido(x.b)) return `<div class="d-sec"><h3>Entorno</h3><p class="hint">Ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.</p></div>`;
-  const rows = [];
-  if (dayDb(x)) rows.push(['Ruido de día', `${noiseBand(dayDb(x))}: ${noiseWord(dayDb(x), NOISE_DAY)}`]);
-  else if (x.rn) rows.push(['Ruido de día', '<span class="dim">El mapa oficial de día no tiene datos completos en esta zona</span>']);
-  if (x.rn) rows.push(['Ruido de noche', `${noiseBand(x.rn)}: ${noiseWord(x.rn, NOISE_NIGHT)}`]);
-  rows.push(['Inundación', isFlood(x) ? esc(floodText(x)) : 'No está en las zonas de riesgo hídrico ni en los sitios de anegamiento que marca la Ciudad.']);
-  if (x.ar) rows.push(['Arroyo entubado', `A unos ${fmt(x.ar[1])} m del ${esc(x.ar[0])}`]);
-  rows.push(['Boliches', x.bo ? (x.bo[0] ? `${x.bo[0] === 1 ? 'Uno' : x.bo[0]} a menos de 300 m; el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m`
-    : `Ninguno a menos de 300 m (el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m)`) : 'Ninguno a menos de 500 m']);
-  if (x.dl) rows.push(['Robos y hurtos', crimeText(x)]);
-  const jaca = x.ja ? `<p class="jaca-line">${JACA_ICON} ${x.ja === 1 ? 'Hay un jacarandá' : `Hay ${x.ja} jacarandás`} en la cuadra: en noviembre se pone violeta. <button class="link" data-jaca>Ver los jacarandás en el mapa</button></p>` : '';
-  return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${jaca}
-    <p class="hint">Datos oficiales de la Ciudad. Qué miden y sus límites, en <a href="/ayuda/#entorno">Ayuda → El entorno</a>.</p></div>`;
+// Cómo es la zona, en la ficha: [qué, cómo]
+function entornoHTML(x) {
+  if (isPartido(x.b)) return `<p class="hint">Ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.</p>`;
+  const filas = [], dia = dayDb(x);
+  if (dia || x.rn) {
+    const de = [[dia, NOISE_DAY, 'De día'], [x.rn, NOISE_NIGHT, 'De noche']].filter(([v]) => v).map(([v, escala, cuando]) => ({ cuando, banda: noiseBand(v), como: noiseWord(v, escala) }));
+    filas.push(['Ruido', de.length > 1 && de[0].como === de[1].como ? `Día y noche, ${de[0].como} (${de[0].banda} y ${de[1].banda})` : de.map(r => `${r.cuando}, ${r.como} (${r.banda})`).join('. ')]);
+  }
+  filas.push(['Inundación', isFlood(x) ? esc(floodText(x)) : 'Fuera de las zonas de riesgo y de los sitios que se anegan']);
+  if (x.ar) filas.push(['Arroyo entubado', `A unos ${fmt(x.ar[1])} m del ${esc(x.ar[0])}`]);
+  if (x.dl) filas.push(['Robos y hurtos', crimeText(x)]);
+  filas.push(['Boliches', !x.bo ? 'Ninguno a menos de 500 m' : `${x.bo[0] ? (x.bo[0] === 1 ? 'Uno' : x.bo[0]) : 'Ninguno'} a menos de 300 m; el más cercano, ${esc(x.bo[2])}, a ${fmt(x.bo[1])} m`]);
+  return `<dl class="d-env">${filas.map(([que, como]) => `<div><dt>${que}</dt><dd>${como}</dd></div>`).join('')}</dl>
+    ${x.ja ? `<p class="jaca-line">${JACA_ICON} ${x.ja === 1 ? 'Hay un jacarandá' : `Hay ${x.ja} jacarandás`} en la cuadra: en noviembre se pone violeta. <button type="button" class="link" data-jaca>Ver los jacarandás en el mapa</button></p>` : ''}`;
 }

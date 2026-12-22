@@ -94,10 +94,10 @@ test("transporte cerca: estaciones y las líneas de colectivo de las paradas a m
   });
   const x = { la: -34.59, lo: -58.43, tp: [[0, 640]] };
   const lineas = [[-34.5905, -58.43, [152, 39]], [-34.5925, -58.43, [39, 60]], [-34.6, -58.43, [7]]];
-  const txt = f.transporteCerca(x, lineas, []).map((h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+  const txt = f.transporteCerca(x, lineas, []).map(f.renglon).map((h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
   assert.deepEqual(plano(txt), ["Subte D Bulnes 640 m", "Colectivos 39, 60, 152 56 m"]);
   // sin las líneas (la Provincia), la parada más cercana del mapa
-  assert.match(f.transporteCerca({ ...x, tp: [] }, [], [{ nombre: "Maipú y Roca", d: 90, lo: 1, la: 2 }]).join(), /Ni subte.*Parada de colectivo <small>Maipú y Roca/s);
+  assert.match(f.transporteCerca({ ...x, tp: [] }, [], [{ nombre: "Maipú y Roca", d: 90, lo: 1, la: 2 }]).map(f.renglon).join(), /Ni subte.*Parada de colectivo <small>Maipú y Roca/s);
 });
 
 test("el rubro no se repite si ya está en el nombre", () => {

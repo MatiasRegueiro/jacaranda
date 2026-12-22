@@ -1,6 +1,6 @@
 'use strict';
 // El precio del m² por barrio a lo largo del tiempo: las series trimestrales del IDECBA y, con la sesión, el promedio de
-// cada día de los avisos de Jacarandá. Lo usan la página /precios/evolucion/ y el detalle de un departamento.
+// cada día de los avisos de Jacarandá. Lo usan la página /precios/evolucion/ y la ficha de un departamento.
 
 // seg: qué departamentos ("2u": 2 ambientes usados; "1e": 1 ambiente a estrenar); mios: los barrios de tu búsqueda
 const EV = { data: null, seg: '2u', mios: [] };

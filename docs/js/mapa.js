@@ -113,6 +113,9 @@ const ICONOS = {
   limites: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14',
   sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
   lapiz: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3',
+  corazon: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z',
+  columnas: 'M4 5h6v14H4zM14 5h6v14h-6z', sacar: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.4 6.4l11.2 11.2',
+  atras: 'M14.5 5.5 8 12l6.5 6.5', sigue: 'M9.5 5.5 16 12l-6.5 6.5', afuera: 'M10 6H5v13h13v-5M13.5 5H19v5.5M18.6 5.4 11.5 12.5',
 };
 const icono = k => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONOS[k]}"/></svg>`;
 

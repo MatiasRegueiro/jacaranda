@@ -189,7 +189,7 @@ function stackTip(st) {
 function openPointPopup(x, stack = false) {
   if (!x || !S.mapa || !hasSpot(x)) return;
   const k = spotKey(x), st = stack ? S.lugares.find(l => spotKey(l[0]) === k) || [x] : [x];
-  S.mapa.ventana([x.lo, x.la], st.length > 1 ? stackPopupHTML(st) : popupHTML(x), () => { if (!$('#drawer').classList.contains('open')) clearSelection(); });
+  S.mapa.ventana([x.lo, x.la], st.length > 1 ? stackPopupHTML(st) : popupHTML(x), () => { if (!fichaAbierta()) clearSelection(); });
 }
 
 function stackPopupHTML(st) {
@@ -209,7 +209,7 @@ function popupHTML(x) {
     <div class="price">${priceHTML(x)}</div>
     <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
     <div class="specs">${specsHTML(x)}</div>
-    <button class="ghost small" data-open="${esc(x.id)}">Ver detalle</button></div>`;
+    <button class="ghost small" data-open="${esc(x.id)}">Ver la ficha</button></div>`;
 }
 
 function selectItem(id, fromMap) {
@@ -224,7 +224,7 @@ function selectItem(id, fromMap) {
 }
 
 // ----------------------------------------------------------------------------
-// Los jacarandás de la Ciudad (el easter egg: se prende y se apaga desde el detalle)
+// Los jacarandás de la Ciudad (el easter egg: se prende y se apaga desde la ficha)
 // ----------------------------------------------------------------------------
 async function toggleJacarandas(id) {
   const mapa = await verMapa();
@@ -248,7 +248,7 @@ async function verMapa() {
   return abrirMapa().catch(() => null);
 }
 
-// Cierra el detalle y muestra el departamento en el mapa grande
+// Cierra la ficha y muestra el departamento en el mapa grande
 async function showOnMap(id) {
   const x = S.byId.get(id);
   if (!x || !hasSpot(x)) return;

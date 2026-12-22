@@ -25,7 +25,7 @@ const helpUso = () => `
     <p><b>✦ Asistente</b> (arriba de los filtros) arma la búsqueda paso a paso, en el mismo orden que el panel: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
     <h3>Cuando un aviso no informa un dato</h3>
-    <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. En el detalle de cada departamento, lo que falta figura como “Sin dato”.</p>
+    <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. </p>
     <p><a class="ghost small" href="/buscar/?recorrido">Ver el recorrido de bienvenida</a></p>`;
 
 const helpLista = () => `
@@ -35,14 +35,14 @@ const helpLista = () => `
       <li><i class="dot d-new"></i><b>Nuevo:</b> apareció en los últimos 3 días, se publicó hace poco (cuando el portal dice la fecha) y todavía no lo abriste. Que otro portal publique un departamento que ya estaba no lo hace nuevo. El atajo “Nuevos”, arriba de la lista, muestra solo estos.</li>
       <li><i class="dot d-drop"></i><b>Bajó de precio</b> desde que Jacarandá lo vio por primera vez.</li>
       <li><i class="dot d-fav"></i><b>Favorito.</b></li>
-      <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su detalle alguna vez.</li>
+      <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su ficha alguna vez.</li>
       <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
       <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta.</li>
     </ul>
     <h3>Avisos para mirar con cuidado</h3>
     <ul class="steps">
-      <li><span class="flag odd demo">Revisar datos</span> algo del aviso no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles o un título que dice “alquiler”. Pasá el mouse por encima o abrí el detalle para ver qué es. Se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>.</li>
+      <li><span class="flag odd demo">Revisar datos</span> algo del aviso no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles o un título que dice “alquiler”. Pasá el mouse por encima o abrí la ficha para ver qué es. Se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>.</li>
       <li><b>Reservado o vendido:</b> el aviso lo dice en el título o en la descripción, pero sigue publicado. Conviene preguntar antes de ir. Se pueden ocultar (o ver solo esos) en <b>Filtros → Publicación y portales</b>.</li>
       <li><b>“Es solo el anticipo”:</b> algunos avisos (sobre todo de pozos o con financiación en cuotas) publican el anticipo como si fuera el precio (por ejemplo, “u$s 110.000 + 24 cuotas de u$s 5.400”, aunque no diga “anticipo”). Si la descripción dice el total, o el precio de esa unidad en una lista de unidades (“UF 7 - u$s 220.000 - 74 m²”), Jacarandá muestra ese; si dice el porcentaje o las cuotas, lo calcula (con “≈” adelante y la opción más barata). Abajo del precio aclara el anticipo y las cuotas. Si no dice nada, para los filtros y el orden cuenta como “precio a consultar”. Y si un pozo pide menos de la mitad por m² de lo común en su barrio, se marca como “puede ser solo el anticipo” (entre los datos para revisar).</li>
       <li><b>“¿En pozo?”:</b> el aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, una entrega o un inicio de obra futuros, o cuotas que se ajustan por el costo de la construcción (CAC). Para sacarlos, en <b>Filtros → Antigüedad</b> marcá “A estrenar, pero parece pozo” como excluida.</li>
@@ -56,7 +56,13 @@ const helpLista = () => `
       <li>Los barrios que marcás como obligatorios se ven con su contorno.</li>
     </ul>
     <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae fuera de la zona (en el río, en otra ciudad), o es un punto genérico que usa para muchos avisos, o queda lejos del barrio que dice el mismo aviso, Jacarandá lo ubica por la dirección (con el mapa oficial de la Ciudad o el servicio nacional de direcciones). Esos dicen “ubicación aproximada”; si la dirección no se encuentra, “sin ubicación en el mapa”.</p>
-    <p>En el detalle de cada departamento, <b>Qué hay cerca</b> tiene su propio mapa, con las mismas capas y una lista: tocá un renglón para marcarlo. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</p>
+    <h3>La ficha de cada departamento</h3>
+    <p>Tocá una tarjeta para abrirla. Tiene las fotos, lo principal de un vistazo, lo que conviene revisar, la descripción, cómo se compara el precio y cómo es la zona. Al costado (en el celular, debajo de los datos) quedan los links a cada portal, tus marcas y tu nota.</p>
+    <ul class="steps">
+      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas. <b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, pasan de una a otra en el orden de la lista.</li>
+      <li>Para abrirla en otra pestaña: Ctrl + clic en la tarjeta (⌘ en Mac) o el botón del medio del mouse. Lo que marcás en una pestaña se ve en las demás.</li>
+      <li><b>La zona</b> tiene su propio mapa: tocá un renglón de la lista de al lado para marcarlo. En “Capas del mapa” están las mismas que en el grande. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</li>
+    </ul>
     <h3>Paneles</h3>
     <p>Arrastrá los bordes entre los filtros, la lista y el mapa para cambiar su ancho; con doble clic sobre un borde vuelve al ancho original. La flecha junto a “Filtros” oculta ese panel: para volver a verlo, tocá “Filtros” arriba de la lista (o arriba del mapa, si estás viendo solo el mapa). En la vista de solo mapa, los botones de arriba del mapa te devuelven a la lista.</p>`;
 
@@ -70,10 +76,10 @@ function helpMarcas() {
     <p>Desde entonces, la PC lee tus favoritos cada hora, al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
     <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va. Si la sesión vence y la PC no puede volver a entrar (por ejemplo, porque cambiaste la contraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
     <h3>Notas, visitas y descartados</h3>
-    <p>En el detalle de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
+    <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>
-    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en el detalle. En ${helpLink('/ajustes/#vistos', 'Ajustes')} podés desmarcarlos todos.</p>
+    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en la ficha (en “Más datos del aviso”). En ${helpLink('/ajustes/#vistos', 'Ajustes')} podés desmarcarlos todos.</p>
     <h3>Personas</h3>
     <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
     <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink('/ajustes/#cuenta', 'Ajustes → Tu cuenta')}. Ahí también se cambia la contraseña. Para salir: el menú.</p>`;
@@ -231,7 +237,7 @@ const ENV_SOURCES = [
 
 const helpEntorno = () => `
     <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
-      Los ves en el detalle de cada aviso (<b>Qué hay cerca</b> y <b>Entorno</b>), como etiquetas en la lista, en <b>Filtros → Entorno</b> y en la barra
+      Los ves en la ficha de cada departamento (<b>La zona</b>), como etiquetas en la lista, en <b>Filtros → Entorno</b> y en la barra
       de capas del mapa. El tren, las escuelas y los comercios cubren también Vicente López y San Isidro; lo demás son mapas de la Ciudad:
       los departamentos de esos partidos no tienen esos datos y esos filtros no los sacan.</p>
     <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
@@ -242,7 +248,7 @@ const helpEntorno = () => `
       <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
       <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
-        En el detalle está la más cercana de cada línea, hasta 1 km.</li>
+        En la ficha está la más cercana de cada línea, hasta 1 km.</li>
       <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
       <li><b>Colectivos:</b> en la Ciudad, las líneas que paran a menos de 400 m. La lista oficial es de 2019: alguna parada puede haberse mudado. En la Provincia se ve la parada más cercana, sin las líneas.</li>
       <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>
@@ -257,7 +263,7 @@ const helpEntorno = () => `
 
     <h3>Sol y sombra</h3>
     <ul class="steps">
-      <li>En el detalle de los departamentos de la Ciudad, <b>Sol y sombra</b> dibuja la sombra que hacen los edificios a la hora que elijas, hoy, en invierno o en verano. Sirve para ver si uno de enfrente tapa el sol.</li>
+      <li>En la ficha de los departamentos de la Ciudad, <b>Sol y sombra</b> (en “Capas del mapa”) dibuja la sombra que hacen los edificios a la hora que elijas, hoy, en invierno o en verano. Sirve para ver si uno de enfrente tapa el sol.</li>
       <li>Es la sombra <b>en el piso</b>, no en tu ventana: en un piso alto da más sol. Las alturas son las que midió la Ciudad hasta 2021, así que los edificios más nuevos no están.</li>
     </ul>
 
@@ -273,7 +279,7 @@ const helpEntorno = () => `
     <ul class="steps">
       <li><span class="env flood demo">Zona inundable</span> el departamento cae en un <b>área de prevención de riesgo hídrico</b> del Código Urbanístico
         o en un <b>sitio pasible de anegamiento por lluvias</b> que relevó la Ciudad en 2019 (marcado como crítico o a monitorear).</li>
-      <li>Si queda a menos de 200 m de un <b>arroyo entubado</b> (Maldonado, Vega, Medrano, White…), el detalle lo dice. Estar cerca de un arroyo no significa por sí solo que se inunde.</li>
+      <li>Si queda a menos de 200 m de un <b>arroyo entubado</b> (Maldonado, Vega, Medrano, White…), la ficha lo dice. Estar cerca de un arroyo no significa por sí solo que se inunde.</li>
       <li>Las obras del Plan Hidráulico bajaron el riesgo en algunas cuencas y los mapas pueden no reflejar las más nuevas.</li>
       <li>Qué preguntar: si el edificio tuvo agua en la cochera, el sótano o la planta baja; si tiene bombas de desagote. Es más importante en planta baja, cocheras y bauleras.</li>
     </ul>

@@ -13,7 +13,7 @@ const TOUR = [
   { sel: '.fgroup[data-g=caract]', title: 'Características', text: 'Las más buscadas están a la vista; el resto, en “Más características”. Marcá como deseable lo que te gustaría tener: los que tengan más aparecen primero.' },
   { sel: '#quick', title: 'Atajos', text: 'Lo más usado, a un toque: nuevos, bajaron de precio, más baratos que parecidos, apto crédito y con balcón.' },
   { sel: '.results-tools', title: 'Orden y vista', text: 'Elegí el orden de la lista y si querés ver la lista, el mapa o los dos. El signo de pregunta explica cómo se ordena.' },
-  { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para ver todas las fotos, anotar cosas y ver el historial de precio.' },
+  { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para abrir su ficha: todas las fotos, cómo es la zona, si el precio es razonable y tus notas.' },
   { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
   { sel: '.gutter[data-gutter=map]', alt: '.gutter[data-gutter=filters]', title: 'Paneles a tu medida', text: 'Arrastrá los bordes entre los filtros, la lista y el mapa para hacerlos más anchos o más angostos. La flecha junto a “Filtros” los oculta para ganar lugar.' },
   { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el rango de precios que busca.' },
@@ -40,7 +40,7 @@ function startTour(i = 0) {
     });
     T.onKey = e => {
       if (!['Escape', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
-      e.stopPropagation();  // el Escape no cierra además el detalle o la ventana de atrás
+      e.stopPropagation();  // el Escape no cierra además la ficha o la ventana de atrás
       if (e.key === 'Escape') endTour();
       else tourGo(T.i + (e.key === 'ArrowRight' ? 1 : -1));
     };

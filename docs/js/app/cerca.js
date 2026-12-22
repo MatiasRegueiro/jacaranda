@@ -6,6 +6,7 @@
 // de las teselas del mapa (OpenStreetMap): se leen acá, sin esperar a que el mapa las dibuje.
 
 const CERCA_RADIO = 800;  // metros: unas 8 cuadras
+const CERCA_CORTA = 8;    // renglones a la vista; el resto, plegado
 // [capa, título, rubros de OpenStreetMap, cuántos se muestran]
 const CERCA_RUBROS = [
   ['compras', 'Supermercado', ['supermarket'], 2], ['compras', 'Verdulería', ['greengrocer'], 1], ['compras', 'Panadería', ['bakery'], 1],
@@ -84,10 +85,9 @@ async function poisCerca(lo, la, radio = CERCA_RADIO) {
 }
 
 // ----------------------------------------------------------------------------
-// La lista
+// La lista. Cada cosa cercana es [texto ya escapado, metros, [lo, la]]; sin lugar, es solo texto
 // ----------------------------------------------------------------------------
-// Un renglón: que se puede tocar (con lugar) o solo texto. texto, ya escapado
-const renglon = (texto, d, lugar) => {
+const renglon = ([texto, d, lugar]) => {
   const dentro = `<span>${texto}</span>${d == null ? '' : `<b>${fmtDist(d)}</b>`}`;
   return `<li>${lugar ? `<button type="button" data-lugar="${lugar[0]},${lugar[1]}">${dentro}</button>` : `<div>${dentro}</div>`}</li>`;
 };
@@ -96,62 +96,75 @@ const conRubro = (rubro, nombre, extra = '') => {
   const n = String(nombre || ''), repite = fold(n).startsWith(fold(rubro));
   return repite ? `${esc(n)}${extra && ` <small>${extra}</small>`}` : `${rubro}${n || extra ? ` <small>${[esc(n), extra].filter(Boolean).join(' ')}</small>` : ''}`;
 };
-const grupoCerca = (capa, renglones) => `<section><h4>${icono(CAPAS[capa].icono)}${CAPAS[capa].nombre}</h4><ul>${renglones.join('')}</ul></section>`;
 
 function transporteCerca(x, lineas, paradas) {
-  const out = (x.tp || []).slice(0, 4).map(([i, d]) => { const e = station(i); return e && renglon(`${lineDot(e)}${esc(lineName(e))} <small>${esc(e[2])}</small>`, d, [e[4], e[3]]); }).filter(Boolean);
-  if (S.ent?.estaciones?.length && !out.length) out.push(renglon('Ni subte, ni tren, ni Metrobús a menos de 1 km'));
+  const out = (x.tp || []).slice(0, 4).map(([i, d]) => { const e = station(i); return e && [`${lineDot(e)}${esc(lineName(e))} <small>${esc(e[2])}</small>`, d, [e[4], e[3]]]; }).filter(Boolean);
+  if (S.ent?.estaciones?.length && !out.length) out.push(['Ni subte, ni tren, ni Metrobús a menos de 1 km']);
   // las líneas que paran a menos de 400 m, con la parada más cercana (solo la Ciudad informa las líneas)
   const cerca = lineas.map(([la, lo, ls]) => ({ la, lo, ls, d: distM(x.la, x.lo, la, lo) })).filter(p => p.d <= 400).sort((a, b) => a.d - b.d);
   const todas = [...new Set(cerca.flatMap(p => p.ls))].sort((a, b) => a - b);
-  if (todas.length) out.push(renglon(`Colectivos <small>${todas.join(', ')}</small>`, cerca[0].d, [cerca[0].lo, cerca[0].la]));
-  else if (paradas[0]) out.push(renglon(`Parada de colectivo <small>${esc(paradas[0].nombre || '')}</small>`, paradas[0].d, [paradas[0].lo, paradas[0].la]));
+  if (todas.length) out.push([`Colectivos <small>${todas.join(', ')}</small>`, cerca[0].d, [cerca[0].lo, cerca[0].la]]);
+  else if (paradas[0]) out.push([`Parada de colectivo <small>${esc(paradas[0].nombre || '')}</small>`, paradas[0].d, [paradas[0].lo, paradas[0].la]]);
   return out;
 }
 
+// La más cercana de cada nivel; si es la misma, en un solo renglón ("Jardín, primaria y secundaria")
 function escuelasCerca(x) {
-  const out = Object.keys(NIVEL).filter(k => x.es?.[k]).map(k => {
-    const [i, d] = x.es[k], e = S.ent?.escuelas?.[i];
-    return e && renglon(conRubro(NIVEL[k], e[0], `(${e[2] === 'E' ? 'pública' : 'privada'})`), d, [e[4], e[3]]);
+  const niveles = new Map();
+  for (const k of Object.keys(NIVEL)) if (x.es?.[k]) niveles.set(x.es[k][0], [...(niveles.get(x.es[k][0]) || []), k]);
+  const out = [...niveles].map(([i, ks]) => {
+    const e = S.ent?.escuelas?.[i], cuales = listY(ks.map(k => NIVEL[k])).toLowerCase();
+    return e && [conRubro(cuales[0].toUpperCase() + cuales.slice(1), e[0], `(${e[2] === 'E' ? 'pública' : 'privada'})`), x.es[ks[0]][1], [e[4], e[3]]];
   }).filter(Boolean);
-  return out.length || !S.ent?.escuelas?.length ? out : [renglon('Ninguna a menos de 1 km')];
+  return out.length || !S.ent?.escuelas?.length ? out : [['Ninguna escuela a menos de 1 km']];
 }
 
 function verdeCerca(x) {
   if (isPartido(x.b) || !S.ent?.verdes?.length) return [];
   const v = x.pv && S.ent.verdes[x.pv[0]];
-  if (!v) return [renglon('Ninguna plaza a menos de 1 km')];
+  if (!v) return [['Ninguna plaza a menos de 1 km']];
   const nombre = v[0] && !v[0].toLowerCase().startsWith(v[1].toLowerCase()) ? `${v[1]} ${v[0]}` : v[0] || v[1];
-  return [renglon(esc(nombre) + (x.pv[1] ? '' : ' <small>enfrente o al lado</small>'), x.pv[1] || null)];
+  return [[esc(nombre) + (x.pv[1] ? '' : ' <small>enfrente o al lado</small>'), x.pv[1] || null]];
 }
 
+// Primero, lo más cercano de cada cosa; todo lo demás, plegado y por rubro
 async function llenarCerca(x) {
   const [pois, lineas] = await Promise.all([poisCerca(x.lo, x.la).catch(() => null), J().colectivos().catch(() => [])]);
   const caja = $('#cercaLista');
   if (!caja || S.selected !== x.id) return;
-  const de = capa => CERCA_RUBROS.filter(r => r[0] === capa).flatMap(([, titulo, subs, n]) => {
-    const hay = (pois || []).filter(p => subs.includes(p.sub));
-    return hay.slice(0, n).map(p => renglon(conRubro(titulo, p.nombre), p.d, [p.lo, p.la]));
-  });
-  const grupos = [
-    ['transporte', transporteCerca(x, lineas, (pois || []).filter(p => p.sub === 'bus_stop'))], ['escuelas', escuelasCerca(x)], ['verde', verdeCerca(x)],
-    ['compras', de('compras')], ['salud', de('salud')],
-  ];
-  caja.innerHTML = grupos.filter(([, r]) => r.length).map(g => grupoCerca(...g)).join('') + (pois ? '' : '<p class="hint">No se pudieron leer los comercios: probá más tarde.</p>');
+  const rubros = CERCA_RUBROS.map(([capa, titulo, subs, n]) => ({ capa, hay: (pois || []).filter(p => subs.includes(p.sub)).slice(0, n).map(p => [conRubro(titulo, p.nombre), p.d, [p.lo, p.la]]) }));
+  const transporte = transporteCerca(x, lineas, (pois || []).filter(p => p.sub === 'bus_stop')), escuelas = escuelasCerca(x), verde = verdeCerca(x);
+  const grupos = [['transporte', transporte], ['escuelas', escuelas], ['verde', verde], ...['compras', 'salud'].map(c => [c, rubros.filter(r => r.capa === c).flatMap(r => r.hay)])].filter(([, r]) => r.length);
+  const cortos = [...transporte.filter(r => r[1] != null).sort((a, b) => a[1] - b[1]).slice(0, 2), ...escuelas.slice(0, 1), ...verde, ...rubros.filter(r => r.hay.length).map(r => r.hay[0])]
+    .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity)).slice(0, CERCA_CORTA);
+  const hay = grupos.reduce((n, [, r]) => n + r.length, 0);
+  caja.innerHTML = `<ul>${cortos.map(renglon).join('')}</ul>
+    ${pois ? '' : '<p class="hint">No se pudieron leer los comercios: probá más tarde.</p>'}
+    ${hay > cortos.length ? `<details class="more-b"><summary>Ver todo lo que hay cerca</summary>${grupos.map(([capa, r]) => `<h4>${icono(CAPAS[capa].icono)}${CAPAS[capa].nombre}</h4><ul>${r.map(renglon).join('')}</ul>`).join('')}</details>` : ''}`;
 }
 
 // ----------------------------------------------------------------------------
-// El mapa de la ficha
+// La zona: el mapa de la ficha (con sus capas, plegadas), lo que hay cerca y cómo es
 // ----------------------------------------------------------------------------
-const cercaHTML = x => `<div class="d-sec d-cerca"><h3>Qué hay cerca</h3>
-    <div class="mapa-barra" id="fichaBar" role="toolbar" aria-label="Capas del mapa"></div>
-    <div class="d-map" id="dMap" role="region" aria-label="Mapa de la zona"></div>
-    <details class="more-b"><summary>Qué es cada color</summary><div class="mapa-refs" id="fichaRefs"></div></details>
-    ${isPartido(x.b) ? '' : '<div id="sombraCaja" hidden></div>'}
-    <div class="row-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
-      <a class="ghost small" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></div>
-    <div class="cerca-lista" id="cercaLista"><p class="hint">Buscando qué hay cerca…</p></div>
-    <p class="hint">Distancias en línea recta.${x.ca ? ' La ubicación es aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.' : ''} Los comercios y la salud son de OpenStreetMap, que cargan voluntarios: puede faltar alguno o figurar uno cerrado.</p></div>`;
+function zonaHTML(x) {
+  if (!hasSpot(x)) return `<p class="d-texto">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`;
+  return `<div class="d-zona">
+      <div>
+        <div class="d-map" id="dMap" role="region" aria-label="Mapa de la zona"></div>
+        <div class="d-enlaces"><button type="button" class="link" data-onmap>Ver en el mapa grande</button>
+          <a class="link" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Google Maps</a></div>
+        <details class="more-b"><summary>${isPartido(x.b) ? 'Capas del mapa' : 'Capas del mapa, sol y sombra'}</summary>
+          <div class="mapa-barra" id="fichaBar" role="toolbar" aria-label="Capas del mapa"></div>
+          <div class="mapa-refs" id="fichaRefs"></div>
+          ${isPartido(x.b) ? '' : '<div id="sombraCaja" hidden></div>'}
+        </details>
+      </div>
+      <div class="cerca-lista" id="cercaLista"><p class="hint">Buscando qué hay cerca…</p></div>
+    </div>
+    ${x.ca ? '<p class="d-texto">La ubicación es aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.</p>' : ''}
+    ${entornoHTML(x)}
+    <p class="hint">Distancias en línea recta. De dónde sale cada dato y qué límites tiene, en <a href="/ayuda/#entorno">Ayuda</a>.</p>`;
+}
 
 const CAPAS_FICHA = ['transporte', 'escuelas', 'verde', 'compras', 'salud', 'agua', 'ruido', 'seguridad'];
 

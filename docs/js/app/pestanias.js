@@ -41,7 +41,7 @@ function recibir({ perfil, estado, marcas, vistos, visto }) {
     ids.add(vistos[0]);
   }
   for (const id of ids) if (id) rerenderCard(id);
-  if (ids.has(S.selected) && $('#drawerBody .d-actions')) $('#drawerBody .d-actions').outerHTML = detailActions(S.byId.get(S.selected));
+  if (fichaAbierta() && ids.has(S.selected)) pintarAcciones(S.byId.get(S.selected));
   if (marcas || vistos) redrawPoints();
 }
 

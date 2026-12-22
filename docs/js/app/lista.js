@@ -255,7 +255,7 @@ function setSeen(x, on) {
   redrawPoints();
 }
 
-function markSeen(x) {  // al abrir el detalle (la tarjeta se actualiza un poco después, para no cambiarla bajo el mouse)
+function markSeen(x) {  // al abrir la ficha (la tarjeta se actualiza un poco después, para no cambiarla bajo el mouse)
   if (isSeen(x)) return;
   const todos = [...new Set([x.id, ...x.u])];
   for (const u of todos) S.seen.add(u);
@@ -335,7 +335,7 @@ function compareHTML() {
   return `<h2 class="m-title">Comparar</h2>
     <p class="m-lead">En verde, el mejor valor de cada fila.</p>
     <div class="cmp-wrap"><table class="cmp-table">
-      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver detalle</button></th>`).join('')}</tr></thead>
+      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver la ficha</button></th>`).join('')}</tr></thead>
       <tbody>
       ${rows.map(([label, val, show, low]) => {
         const b = val ? best(xs.map(val), low) : null;

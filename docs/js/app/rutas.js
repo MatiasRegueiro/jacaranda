@@ -59,11 +59,11 @@ function actualizarDireccion() {
 async function aplicarRuta(ruta = rutaDe()) {
   R.aplicando = true;
   try {
-    if (ruta.vista !== 'depto' && $('#drawer').classList.contains('open')) closeDetail();
+    if (ruta.vista !== 'depto' && fichaAbierta()) closeDetail();
     if (ruta.vista !== 'favoritos' && S.favView) setFavView(false);
     if (ruta.vista === 'depto') {
       const x = S.byId.get(ruta.id) || S.byUid?.get(ruta.id);
-      if (x) { if (S.selected !== x.id || !$('#drawer').classList.contains('open')) await openDetail(x.id); }
+      if (x) { if (S.selected !== x.id || !fichaAbierta()) await openDetail(x.id); }
       else {
         toast('Ese departamento ya no está publicado (o no entra en tu rango de precios).', 6000);
         history.replaceState(null, '', urlDe('buscar'));

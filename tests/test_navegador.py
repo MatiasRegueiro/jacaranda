@@ -473,17 +473,17 @@ class NavegadorTest(unittest.TestCase):
         # la ficha: /depto/?id=…, y Atrás vuelve a la lista
         pg.locator(".card:not(.sk) .title").first.click()
         pg.wait_for_url("**/depto/?id=*")
-        self.assertTrue(ev(pg, "$('#drawer').classList.contains('open')"))
+        self.assertTrue(ev(pg, "fichaAbierta()"))
         pg.go_back()
-        esperar(pg, "!$('#drawer').classList.contains('open')", 5)
+        esperar(pg, "!fichaAbierta()", 5)
         self.assertTrue(pg.url.startswith(base + "/buscar/"))
         # el link de una ficha abre la ficha (también si se recarga)
         cid = ev(pg, "S.items[3].id")
         pg.goto(f"{base}/depto/?id={cid}")
         self.listo(pg)
-        abierta = f"S.selected === {json.dumps(cid)} && $('#drawer').classList.contains('open')"
+        abierta = f"S.selected === {json.dumps(cid)} && fichaAbierta()"
         esperar(pg, abierta, 10)
-        pg.click("#drawerClose")
+        pg.click("#fichaVolver")
         esperar(pg, "location.pathname === '/buscar/'", 5)
         # Favoritos: con el botón y con el menú, sin volver a cargar
         ev(pg, "window.sigue = true")
@@ -553,8 +553,8 @@ class NavegadorTest(unittest.TestCase):
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         self.assertGreater(pg.locator(".card:not(.sk)").count(), 5)
         pg.locator(".card:not(.sk) .title").first.click()
-        pg.wait_for_selector(".pscale, .d-head")
-        self.assertIn("USD", pg.locator(".d-head").first.inner_text())
+        pg.wait_for_selector(".d-precio")
+        self.assertIn("USD", pg.inner_text(".d-precio"))
         pg.keyboard.press("Escape")
         antes = ev(pg, "S.filtered.length")
         pg.fill("[data-num='price.max']", "60.000")
@@ -575,15 +575,15 @@ class NavegadorTest(unittest.TestCase):
         otra.on("pageerror", lambda e: errores.append(str(e)))
         self.listo(otra)
         self.assertEqual(ev(otra, "S.selected"), cid)
-        self.assertFalse(ev(pg, "$('#drawer').classList.contains('open')"))
-        otra.wait_for_selector("#drawerBody [data-mark=fav]")
-        otra.click("#drawerBody [data-mark=fav]")
+        self.assertFalse(ev(pg, "fichaAbierta()"))
+        otra.wait_for_selector("#ficha [data-mark=fav]")
+        otra.click("#ficha [data-mark=fav]")
         esperar(pg, f"!!$('.card[data-id=\"{cid}\"] .heart.on')", 5)
         # la otra no pisa los filtros que se cambiaron después
         pg.fill("[data-num='price.max']", "90.000")
         pg.keyboard.press("Enter")
         esperar(otra, "PESTANIAS.otra?.price.max === 90000", 5)
-        otra.click("#drawerBody [data-cmp]")
+        otra.click("#ficha [data-cmp]")
         esperar(pg, f"S.state.compare.includes({json.dumps(cid)})", 5)
         self.assertTrue(pg.is_visible("#compareBar"))
         ev(otra, "Jacaranda.datos.guardarPendientes()")
@@ -774,7 +774,7 @@ class NavegadorTest(unittest.TestCase):
         cartel = pg.locator(".maplibregl-popup")
         self.assertIn("USD", cartel.inner_text())
         cartel.locator("[data-open]").first.click()
-        esperar(pg, "$('#drawer').classList.contains('open')", 5)
+        esperar(pg, "fichaAbierta()", 5)
         pg.keyboard.press("Escape")
         # cada capa del entorno se prende y se apaga (y las que todavía
         # no se bajaron, lo dicen)
@@ -961,6 +961,64 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_url("**/buscar/**")
         self.assertEqual(errores, [])
 
+    def test_ficha(self):
+        """Pasar de una a otra, leerla y volver al mismo lugar."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ids = ev(pg, "S.filtered.slice(0, 40).map(x => x.id)")
+        elegida = f".card[data-id='{ids[12]}']"
+        pg.locator(elegida).scroll_into_view_if_needed()
+        antes = ev(pg, "$('.results').scrollTop")
+        self.assertGreater(antes, 0)
+        pg.click(f"{elegida} .specs")
+        pg.wait_for_selector(".d-precio")
+        self.assertTrue(ev(pg, "$('#layout').inert && document.activeElement.id === 'ficha'"))
+        # volver deja la lista donde estaba, con el foco en la tarjeta
+        pg.click("#fichaVolver")
+        esperar(pg, "location.pathname === '/buscar/'", 5)
+        self.assertEqual(ev(pg, "$('.results').scrollTop"), antes)
+        en_foco = "document.activeElement.closest('.card')?.dataset.id"
+        self.assertEqual(ev(pg, en_foco), ids[12])
+        # la siguiente con el botón y con la flecha; Atrás vuelve igual
+        pg.keyboard.press("Enter")
+        pg.wait_for_selector(".d-precio")
+        pg.click(".d-paso[aria-label=Siguiente]")
+        esperar(pg, f"S.selected === {json.dumps(ids[13])}", 5)
+        pg.wait_for_selector(".d-precio")
+        for _ in range(7):
+            pg.keyboard.press("ArrowRight")
+        esperar(pg, f"S.selected === {json.dumps(ids[20])}", 5)
+        pg.wait_for_selector("#noteBox")
+        # la nota se guarda aunque se cierre enseguida
+        pg.fill("#noteBox", "Preguntar por las expensas")
+        pg.check("[data-mark=contacted]")
+        pg.go_back()
+        esperar(pg, "location.pathname === '/buscar/' && !fichaAbierta()", 5)
+        marcas = f"markFor(S.byId.get({json.dumps(ids[20])}))"
+        self.assertEqual(ev(pg, f"{marcas}.note"), "Preguntar por las expensas")
+        self.assertEqual(ev(pg, f"{marcas}.contacted"), 1)
+        # y la lista se movió hasta la última que se vio
+        tarjeta = pg.locator(f".card[data-id='{ids[20]}']").bounding_box()
+        self.assertTrue(60 < tarjeta["y"] < 860)
+        self.assertEqual(errores, [])
+
+    def test_ficha_en_el_celular(self):
+        """El precio primero, las fotos se deslizan y abajo el aviso."""
+        pg, errores = self.abrir(viewport={"width": 390, "height": 800}, has_touch=True)
+        x = ev(pg, "S.items.find(x => x.ph?.length > 2 && x.t).id")
+        ev(pg, f"openDetail({json.dumps(x)})")
+        pg.wait_for_selector(".d-precio")
+        de = [".d-precio", ".d-cab", ".d-datos", ".d-seg", ".d-sec", ".d-pie"]
+        alto = [pg.locator(c).first.bounding_box()["y"] for c in de[:-1]]
+        self.assertEqual(alto, sorted(alto))
+        pie = pg.locator(".d-pie").bounding_box()
+        self.assertAlmostEqual(pie["y"] + pie["height"], 800, delta=2)
+        ev(pg, "$('.d-fotos').scrollTo(390, 0)")
+        esperar(pg, "$('.d-cuenta').textContent.startsWith('2 de')", 5)
+        pg.click(".d-pie [data-mark=fav]")
+        esperar(pg, "$('.d-pie .fav').classList.contains('on')", 5)
+        self.assertTrue(ev(pg, "document.documentElement.scrollWidth <= innerWidth"))
+        self.assertEqual(errores, [])
+
     def test_ficha_que_hay_cerca(self):
         """La lista de lo que hay cerca, marcar un lugar y la sombra."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
@@ -974,6 +1032,7 @@ class NavegadorTest(unittest.TestCase):
         pg.locator("#cercaLista [data-lugar]").first.click()
         self.assertEqual(pg.locator("#cercaLista [aria-current=true]").count(), 1)
         # la sombra: a la tarde de invierno el edificio del norte tapa
+        pg.click("summary:has-text('sol y sombra')")
         pg.click("#sombraBtn")
         pg.wait_for_selector(".sombra-ctrl:not([hidden])")
         pg.locator(".sombra-ctrl .chip", has_text="Invierno").click()
@@ -983,7 +1042,7 @@ class NavegadorTest(unittest.TestCase):
         self.assertIn("13:00", pg.inner_text(".sombra-hora"))
         pg.click("#sombraBtn")
         self.assertFalse(ev(pg, "!!S.fichaMapa.map.getLayer('sombra')"))
-        pg.click("#drawerClose")
+        pg.click("#fichaVolver")
         self.assertIsNone(ev(pg, "S.fichaMapa"))
         self.assertEqual(errores, [])
 
@@ -1134,7 +1193,7 @@ class NavegadorTest(unittest.TestCase):
         # nada más ancho que la pantalla
         self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)
         pg.locator(".card:not(.sk) .title").first.click()
-        pg.wait_for_selector(".d-head")
+        pg.wait_for_selector(".d-precio")
         for ruta in (
             "ajustes/",
             "estado/",
