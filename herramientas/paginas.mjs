@@ -179,7 +179,7 @@ function encabezado(p, actual) {
   const buscador = p.pagina === "buscador";
   // en el buscador, el nombre es el título de la página; en las demás, el título es el de cada una
   const marca = buscador ? '<h1 class="marca">Jacarandá</h1>' : '<span class="marca">Jacarandá</span>';
-  return `<header class="top${buscador ? "" : " pub-top"}">
+  return `<header class="top">
   <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
   <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30">${marca}</a>
   ${buscador ? EN_EL_BUSCADOR : p.pagina === "portada" ? navVisible(actual) : EN_LAS_DEMAS(actual, p.sesion !== "pedida")}

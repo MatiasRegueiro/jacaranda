@@ -107,7 +107,7 @@ function creditoHTML() {
   const banks = [...new Map((CR.data.bancos || []).map(b => [crBankKey(b), b.banco])).entries()]
     .sort((a, b) => a[1].localeCompare(b[1], 'es'));
   const opt = (v, cur, l) => `<option value="${v}"${String(v) === String(cur) ? ' selected' : ''}>${l}</option>`;
-  return `<div class="calc cred" id="cred">
+  return `<div class="calc" id="cred">
     <p class="m-lead">Cuánto te prestaría cada banco, cuánto pagarías por mes y cuánto ahorro necesitás. Los créditos UVA se piden en pesos y se ajustan por inflación: la cuota sube todos los meses con la UVA.</p>
     <div class="calc-in">
       <label class="f">Precio del departamento (USD)${enteroHTML('data-cr="precio"', P.precio)}</label>
@@ -132,7 +132,7 @@ function creditoHTML() {
     <p><button class="link" id="crReset">Volver a los valores por defecto</button></p>
     <div id="crOut"></div>
     <h2>De dónde salen los datos</h2>
-    <ul class="steps src-list">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what).replace(/ %/g, '\u00a0%')}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
+    <ul class="steps">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what).replace(/ %/g, '\u00a0%')}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una simulación con las condiciones que publicaba cada banco en ${esc(CR.data.fecha || 'noviembre de 2026')}.${staleHTML(CR.data.fecha || 'noviembre de 2026')} No incluye los seguros de vida e incendio (suelen sumar entre 0,1 % y 0,2 % del saldo por año), el IVA ni otros cargos del costo financiero total (CFT), y la aprobación depende de cada banco. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
   </div>`;
 }

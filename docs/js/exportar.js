@@ -417,7 +417,7 @@ function printViewHTML(xs) {
     const links = x.s.map((s, k) => `<a href="${esc(listingUrl(s[1]))}">${esc(srcNames(x)[k])}</a>`).join(' · ');
     return `<article class="pv-card">
       <div class="pv-photo">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : '<span>Sin foto</span>'}<i>${i + 1}</i></div>
-      <div class="pv-body">
+      <div>
         <div class="pv-price"><b>${totalPrice(x) == null ? 'Precio a consultar' : usd(totalPrice(x))}</b>${x.m2 ? `<span>USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span>+ $ ${fmt(x.ex)} de expensas</span>` : ''}${x.gn ? '<em>Ya no está publicado</em>' : x.ev ? `<em>${esc(x.ev)}</em>` : ''}</div>
         <h3>${esc(tidy(x.a) || 'Sin dirección')} <small>${esc(placeName(x))}</small></h3>
         <p class="pv-facts">${facts.map(esc).join(' · ')}</p>

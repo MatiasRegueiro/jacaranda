@@ -413,7 +413,7 @@ const GUIAS = {
 abrirPagina(async caja => {
   const temas = HELP_GROUPS.flatMap(([, t]) => t);
   const grupos = HELP_GROUPS.map(([g, ts]) => `<div class="help-group"><span class="help-gt">${esc(g)}</span>${ts.map(([id, t]) => `<a href="${PAGINAS_ABIERTAS[id] || `#${id}`}">${esc(t)}</a>`).join('')}</div>`).join('');
-  caja.innerHTML = `<div class="help pub-help">
+  caja.innerHTML = `<div class="help">
     <nav class="help-nav" aria-label="Temas de la ayuda">${grupos}</nav>
     <article class="help-body" id="helpBody" tabindex="-1"></article>
   </div>`;

@@ -121,7 +121,7 @@ function calcHTML(price) {
     <p><button class="link" id="calcReset">Volver a los valores por defecto</button></p>
     <h2>De dónde salen los valores</h2>
     <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
-    <ul class="steps src-list">${CALC_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
+    <ul class="steps">${CALC_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación. Pedile al escribano un presupuesto cerrado antes de reservar.</p>
   </div>`;
 }
@@ -258,7 +258,7 @@ function ventaHTML(price) {
     <p><button class="link" id="ventaReset">Volver a los valores por defecto</button></p>
     <h2>De dónde salen los valores</h2>
     <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
-    <ul class="steps src-list">${VENTA_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
+    <ul class="steps">${VENTA_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación, no un consejo impositivo: si vendés como empresa o te dedicás a comprar y vender, la cuenta es otra. Pedile al escribano un presupuesto antes de firmar.</p>
   </div>`;
 }

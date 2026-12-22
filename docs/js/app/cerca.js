@@ -148,7 +148,7 @@ const cercaHTML = x => `<div class="d-sec d-cerca"><h3>Qué hay cerca</h3>
     <div class="d-map" id="dMap" role="region" aria-label="Mapa de la zona"></div>
     <details class="more-b"><summary>Qué es cada color</summary><div class="mapa-refs" id="fichaRefs"></div></details>
     ${isPartido(x.b) ? '' : '<div id="sombraCaja" hidden></div>'}
-    <div class="row-btns d-map-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
+    <div class="row-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
       <a class="ghost small" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></div>
     <div class="cerca-lista" id="cercaLista"><p class="hint">Buscando qué hay cerca…</p></div>
     <p class="hint">Distancias en línea recta.${x.ca ? ' La ubicación es aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.' : ''} Los comercios y la salud son de OpenStreetMap, que cargan voluntarios: puede faltar alguno o figurar uno cerrado.</p></div>`;
