@@ -8,9 +8,9 @@ const RESULTADO = {
 };
 const EN_CURSO = { queued: 'Esperando a la PC', waiting: 'Esperando a la PC', pending: 'Esperando a la PC', requested: 'Pedida', in_progress: 'En curso' };
 const DATOS = [
-  ['estaciones', 'Subte, tren y Metrobús'], ['escuelas', 'Escuelas'], ['verdes', 'Plazas y parques'], ['riesgo', 'Riesgo de inundación'],
+  ['estaciones', 'Subte, tren y Metrobús'], ['colectivos', 'Paradas de colectivo'], ['escuelas', 'Escuelas'], ['verdes', 'Plazas y parques'], ['riesgo', 'Riesgo de inundación'],
   ['anegamiento', 'Sitios de anegamiento'], ['arroyos', 'Arroyos entubados'], ['ruido_diurno', 'Ruido'], ['boliches', 'Boliches'],
-  ['delitos', 'Robos y hurtos'], ['jacarandas', 'Jacarandás'],
+  ['delitos', 'Robos y hurtos'], ['alturas', 'Altura de los edificios'], ['jacarandas', 'Jacarandás'],
 ];
 
 // Cada corrida con su nombre (lo pone el flujo: «Búsqueda automática», «Buscar novedades», «Zonaprop: leer…»)

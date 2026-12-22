@@ -1,37 +1,7 @@
 // Pruebas de la interfaz (los scripts comunes de docs/js/): la lógica que no depende de la pantalla.
-// Son scripts comunes (no módulos): se leen de su código solo las funciones que se prueban y se corren aparte, con lo
-// que usan (S, J, toast…) armado en cada prueba.
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import vm from "node:vm";
-import * as espree from "espree";
-
-// Los archivos de la interfaz (todos menos los módulos), ya leídos: { código, árbol }
-const JS = new URL("../docs/js/", import.meta.url);
-const ARCHIVOS = Object.fromEntries(readdirSync(JS, { recursive: true }).filter((f) => f.endsWith(".js")).flatMap((f) => {
-  const codigo = readFileSync(new URL(f, JS), "utf8");
-  if (/^\s*(import|export)\s/m.test(codigo)) return [];
-  return [[f, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }]];
-}));
-
-// Las declaraciones de nivel superior con esos nombres (de cualquiera de esos archivos), corridas en un contexto con
-// `globales`.
-function cargar(nombres, globales = {}) {
-  const partes = [];
-  for (const { codigo, arbol } of Object.values(ARCHIVOS)) {
-    for (const n of arbol.body) {
-      const nombre = n.type === "FunctionDeclaration" ? n.id.name : n.type === "VariableDeclaration" ? n.declarations[0].id.name : null;
-      if (nombres.includes(nombre)) partes.push(codigo.slice(...n.range));
-    }
-  }
-  assert.equal(partes.length, nombres.length, `no están todas en la interfaz: ${nombres}`);
-  const ctx = vm.createContext({ TextEncoder, ...globales });
-  return vm.runInContext(`${partes.join("\n")};({${nombres.join(",")}})`, ctx);
-}
-
-// (pasado a JSON: los objetos de otro contexto no se comparan bien con assert)
-const plano = (x) => JSON.parse(JSON.stringify(x));
+import { cargar, plano } from "./cargar.mjs";
 
 // ---------------------------------------------------------------------------
 // Favoritos de Zonaprop
@@ -316,7 +286,7 @@ test("los enlaces de afuera solo pueden ser web (y a los portales que se leen)",
 // ---------------------------------------------------------------------------
 
 test("los filtros guardados con una versión anterior se pasan a la de ahora", () => {
-  const { normalizeState } = cargar(["defaultState", "SORT_ALIAS", "normalizeState"], {
+  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "SORT_ALIAS", "normalizeState"], {
     newPresetId: () => "p1",
     todayISO: () => "2026-12-20",
   });
@@ -328,6 +298,7 @@ test("los filtros guardados con una versión anterior se pasan a la de ahora", (
     marks: "fav",
     preset: { price: { max: 100000 } },
     presetAt: "2026-11-01",
+    mapLayers: { base: "Satélite", riesgo: true, boliches: true, comunas: false },
   }));
   // ambientes como fichas → rango (y "3 o más" deja el máximo abierto)
   assert.deepEqual(st.rng.am, { min: 2, max: null });
@@ -341,11 +312,14 @@ test("los filtros guardados con una versión anterior se pasan a la de ahora", (
   // un solo "Mis filtros" → la lista de filtros con nombre
   assert.deepEqual(st.presets, [{ id: "p1", name: "Mis filtros", at: "2026-11-01", f: { price: { max: 100000 } } }]);
   assert.equal(st.preset, undefined);
+  // las capas del mapa, una por una → las de la barra
+  assert.deepEqual([st.mapa.base, st.mapa.capas], ["Satélite", ["agua", "ruido"]]);
+  assert.equal(st.mapLayers, undefined);
   assert.equal(st.v, 2);
 });
 
 test("filtros guardados rotos no rompen la página", () => {
-  const { normalizeState } = cargar(["defaultState", "SORT_ALIAS", "normalizeState"], { newPresetId: () => "p", todayISO: () => "" });
+  const { normalizeState } = cargar(["defaultState", "mapaNuevo", "SORT_ALIAS", "normalizeState"], { newPresetId: () => "p", todayISO: () => "" });
   const st = plano(normalizeState({ v: 2, presets: [null, { name: 3 }, { name: "ok", f: {} }], sold: "raro", compare: "x" }));
   assert.deepEqual(st.presets.map((p) => p.name), ["ok"]);
   assert.equal(st.sold, "show");
@@ -623,7 +597,7 @@ test("los datos que se cargan a mano avisan cuando quedan viejos", () => {
 // Los filtros en la dirección (rutas.js)
 // ---------------------------------------------------------------------------
 function rutas() {
-  return cargar(["filtrosAParams", "filtrosDeParams", "defaultState", "normalizeState", "PRESET_SKIP", "DIM_PARAM", "PARAM_DIM",
+  return cargar(["filtrosAParams", "filtrosDeParams", "zonaATexto", "zonaDeTexto", "ZONA_MAX", "defaultState", "mapaNuevo", "normalizeState", "PRESET_SKIP", "DIM_PARAM", "PARAM_DIM",
     "nombreDe", "FILTROS_URL", "leer", "poner", "numero", "SORT_ALIAS", "PARAMS_DE_FILTROS", "soloFiltros"], { URLSearchParams });
 }
 
@@ -636,6 +610,7 @@ test("los filtros van a la dirección y vuelven iguales", () => {
   st.useDesc = false;
   st.sort = "price";
   st.near = { lat: -34.58, lng: -58.43, label: "Plaza Serrano", q: "Plaza Serrano", r: 800 };
+  st.zona = [[-58.43, -34.58], [-58.42, -34.58], [-58.42, -34.5912]];
   st.presets = [{ id: "p1", name: "Mío", f: {} }];
   const p = f.filtrosAParams(st);
   assert.equal(p.get("precio"), "-120000");
@@ -650,6 +625,8 @@ test("los filtros van a la dirección y vuelven iguales", () => {
   for (const k of ["price", "rng", "tri", "useDesc", "sort", "presets"]) assert.deepEqual(plano(vuelta[k]), plano(st[k]), k);
   assert.equal(vuelta.view, "map");
   assert.deepEqual(plano(vuelta.near), plano(st.near));
+  assert.deepEqual(plano(vuelta.zona), plano(st.zona));
+  for (const rota of ["x", "1_2*3_4", "1_2*3_4*5"]) assert.equal(f.filtrosDeParams(new URLSearchParams({ dibujo: rota })).zona, null, rota);
   // los primeros links, con ~ y - delante
   assert.deepEqual(plano(f.filtrosDeParams(new URLSearchParams("barrio=~Belgrano&con=-cochera")).tri), { "b:Belgrano": 1, "f:cochera": -1 });
   // sin filtros en la dirección: nada que aplicar

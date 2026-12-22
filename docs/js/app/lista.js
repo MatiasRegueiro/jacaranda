@@ -145,6 +145,7 @@ function card(x) {
       <div class="foot">
         <div class="srcs">${srcs}</div>
         <div class="acts">
+          ${hasSpot(x) ? `<button class="act" data-vermapa title="Verlo en el mapa">Mapa</button>` : ''}
           <button class="act cmp${cmp ? ' on' : ''}" data-cmp aria-pressed="${cmp}" title="Agregar a la comparación (hasta 4)">${cmp ? '✓ Comparando' : 'Comparar'}</button>
           <button class="act dis${mk.discard ? ' on' : ''}" data-mark="discard" title="No me interesa: lo saca de la lista">${mk.discard ? 'Descartado' : 'Descartar'}</button>
         </div>

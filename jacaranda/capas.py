@@ -9,9 +9,10 @@ Vienen de Buenos Aires Data:
 - Mapa de ruido 2025 (día y noche; tránsito y trenes)
 - Locales bailables inscriptos en el registro de la Ciudad
 - Mapa del delito: robos y hurtos denunciados en el último año publicado
-- Lo que hay cerca (cerca.py): estaciones, plazas, escuelas y arbolado;
-  las escuelas de Vicente López y San Isidro, del catálogo de la
-  Provincia
+- Lo que hay cerca (cerca.py): estaciones, paradas de colectivo, plazas,
+  escuelas y arbolado; las escuelas de Vicente López y San Isidro, del
+  catálogo de la Provincia
+- La altura de los edificios, para la sombra (alturas.py)
 
 Se bajan una vez a data/geo (y se renuevan cada tanto), se procesan acá
 y la página las usa para marcar cada departamento y para dibujar las
@@ -33,7 +34,7 @@ from itertools import pairwise
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-from . import cerca, geo
+from . import alturas, cerca, geo
 from .common import now, now_iso, open_url, read_json
 from .geom import (
     KX,
@@ -64,6 +65,8 @@ URLS = {
     "metrobus": CDN + "transporte-y-obras-publicas/metrobus/estaciones-de-metrobus.csv",
     "trenes": CDN
     + "transporte-y-obras-publicas/estaciones-ferrocarril/estaciones_ferroviarias.csv",
+    "colectivos": CDN
+    + "transporte-y-obras-publicas/colectivos-paradas/paradas-de-colectivo.geojson",
     "verdes": CDN + "secretaria-de-desarrollo-urbano/espacios-verdes/espacio_verde_publico.csv",
     "escuelas": CDN
     + "ministerio-de-educacion/establecimientos-educativos/padron-establecimientos.csv",
@@ -73,6 +76,7 @@ URLS = {
     "delitos": CDN + "ministerio-de-justicia-y-seguridad/delitos/delitos_{anio}.csv",
     "arbolado": CDN
     + "atencion-ciudadana/arbolado-publico-lineal/arbolado-publico-lineal-2017-2018.csv",
+    "alturas": CDN + "secretaria-de-desarrollo-urbano/tejido-urbano/tejido.geojson",
     "arbolado_ev": CDN + "ministerio-de-espacio-publico-e-higiene-urbana/arbolado-espacios-verdes/"
     "arbolado-en-espacios-verdes.csv",
 }
@@ -88,11 +92,14 @@ MAX_AGE_DAYS = {
     "escuelas": 90,
     "delitos": 30,  # el año nuevo se publica a mitad de año
     "jacarandas": 365,
+    "colectivos": 365,
+    "alturas": 3650,  # datos hasta 2021: no cambia más
 }
 # Versión de cómo se arma cada capa (1 si no figura): al subirla, la
 # próxima búsqueda la rehace (aunque no esté vieja o haya fallado)
 VERSIONS = {"estaciones": 2, "verdes": 2, "escuelas": 2, "jacarandas": 2, "delitos": 2}
 RETRY_AFTER_HOURS = 3  # si una capa falla, no se reintenta antes
+RETRY_LATER = {"alturas": 24 * 7}  # las muy pesadas esperan más
 NOISE = ("ruido_diurno", "ruido_nocturno")
 VECTOR_FILE = "capas.json"
 
@@ -309,32 +316,12 @@ def locate_boliches(items, con, log=print):
 
 
 # --- mapa de ruido → grilla ------------------------------------------
-def _features(text):
-    """Recorre los features de un GeoJSON enorme.
+def tramos(polys, w, h, dlon, dlat):
+    """Qué celdas de una grilla (fila 0 = norte) cubren unos polígonos.
 
-    Los va leyendo de a uno, sin armar todo el archivo en memoria.
+    Da (fila, primera columna, última columna). Cuenta los centros de
+    las celdas (regla par-impar: los huecos quedan afuera).
     """
-    dec = json.JSONDecoder()
-    i = text.index('"features"')
-    i = text.index("[", i) + 1
-    n = len(text)
-    while i < n:
-        while i < n and text[i] in " \t\r\n,":
-            i += 1
-        if i >= n or text[i] == "]":
-            return
-        obj, i = dec.raw_decode(text, i)
-        yield obj
-
-
-def fill_polys(grid, polys, val, w=None, h=None, dlon=None, dlat=None):
-    """Pinta polígonos en una grilla (fila 0 = norte), con el valor val.
-
-    Por defecto, la grilla del mapa de ruido. Cuenta los centros de las
-    celdas (regla par-impar: los huecos quedan sin pintar).
-    """
-    w, h = w or W, h or H
-    dlon, dlat = dlon or DLON, dlat or DLAT
     rows = {}
     for poly in polys:
         for ring in poly:
@@ -354,15 +341,23 @@ def fill_polys(grid, polys, val, w=None, h=None, dlon=None, dlat=None):
                         for r in range(r0, r1 + 1):
                             rows.setdefault(r, []).append(px + (r + 0.5 - py) * k)
                 px, py = x, y
-    val = bytes([val])
     for r, xs in rows.items():
         xs.sort()
-        base = r * w
         for i in range(0, len(xs) - 1, 2):
             c0 = max(0, math.ceil(xs[i] - 0.5))
             c1 = min(w - 1, math.ceil(xs[i + 1] - 0.5) - 1)
             if c0 <= c1:
-                grid[base + c0 : base + c1 + 1] = val * (c1 - c0 + 1)
+                yield r, c0, c1
+
+
+def fill_polys(grid, polys, val, w=W, h=H, dlon=DLON, dlat=DLAT):
+    """Pinta polígonos en una grilla con el valor val.
+
+    Por defecto, la grilla del mapa de ruido.
+    """
+    val = bytes([val])
+    for r, c0, c1 in tramos(polys, w, h, dlon, dlat):
+        grid[r * w + c0 : r * w + c1 + 1] = val * (c1 - c0 + 1)
 
 
 def rasterize(features_iter):
@@ -431,11 +426,9 @@ def build_noise(kind):
     tmp = _file("_descarga.tmp")
     try:
         _retrying(_download_file, URLS[kind], tmp)
-        text = tmp.read_text(encoding="utf-8")
+        grid, colors = rasterize(alturas.rasgos(tmp))
     finally:
         tmp.unlink(missing_ok=True)
-    grid, colors = rasterize(_features(text))
-    del text
     if not any(grid[i] for i in range(0, len(grid), 997)):
         raise ValueError("el mapa de ruido quedó vacío")
     for name, blob in ((kind + ".bin", bytes(grid)), (kind + ".png", png(grid, colors))):
@@ -458,6 +451,16 @@ DELITOS_CLASES = [
     [75, [222, 45, 38]],
     [90, [165, 15, 21]],
 ]
+
+
+def build_alturas():
+    """Baja el tejido urbano y arma la grilla de alturas."""
+    tmp = _file("_descarga.tmp")
+    try:
+        _retrying(_download_file, URLS["alturas"], tmp, max_bytes=2_000_000_000)
+        return alturas.armar(tmp, _file("alturas"), tramos)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _num(v):
@@ -618,7 +621,7 @@ def ensure(con, log=print):
         if versiones.get(kind, 1) != VERSIONS.get(kind, 1):
             return True  # cambió cómo se arma: se rehace
         err = errores.get(kind)
-        if err and age(err) < RETRY_AFTER_HOURS * 3600:
+        if err and age(err) < RETRY_LATER.get(kind, RETRY_AFTER_HOURS) * 3600:
             return False  # falló hace poco: se reintenta más tarde
         at = fechas.get(kind)
         if not at or any(not _file(f).exists() for f in files):
@@ -645,6 +648,7 @@ def ensure(con, log=print):
         "estaciones": lambda: cerca.build_estaciones(
             text("subte"), text("premetro"), cerca.fix_mojibake(text("metrobus")), text("trenes")
         ),
+        "colectivos": lambda: cerca.build_colectivos(text("colectivos", 300)),
         "verdes": lambda: cerca.build_verdes(text("verdes", 300)),
         "escuelas": lambda: cerca.build_escuelas(text("escuelas", 300), _pba_escuelas_text()),
         "jacarandas": lambda: cerca.build_jacarandas(
@@ -657,12 +661,14 @@ def ensure(con, log=print):
         "arroyos": "arroyos",
         "boliches": "locales bailables",
         "estaciones": "estaciones de subte, tren y Metrobús",
+        "colectivos": "paradas de colectivo",
         "verdes": "plazas y parques",
         "escuelas": "escuelas",
         "jacarandas": "jacarandás",
         "ruido_diurno": "mapa de ruido de día",
         "ruido_nocturno": "mapa de ruido de noche",
         "delitos": "mapa del delito",
+        "alturas": "altura de los edificios",
     }
     for kind, build in builders.items():
         if not due(kind):
@@ -708,16 +714,25 @@ def ensure(con, log=print):
                 "versión anterior)"
             )
         save()
-    if due("delitos", ("delitos.bin", "delitos.png")) and geo.path("barrios").exists():
+    solas = {}  # las que se guardan en su propio archivo
+    if geo.path("barrios").exists():
+        solas["delitos"] = (
+            ("delitos.bin", "delitos.png"),
+            lambda: build_delitos(_delitos_text(), caba_mask()),
+        )
+    solas["alturas"] = (("alturas",), build_alturas)
+    for kind, (files, build) in solas.items():
+        if not due(kind, files):
+            continue
         try:
-            data["delitos"] = build_delitos(_delitos_text(), caba_mask())
-            done("delitos")
-            changed = True
-            log(f"  Capa del entorno actualizada: {names['delitos']} ({data['delitos']['anio']})")
+            t0 = time.time()
+            data[kind] = build()
+            done(kind)
+            log(f"  Capa del entorno actualizada: {names[kind]} ({time.time() - t0:.0f} s)")
         except Exception as e:
-            done("delitos", e)
-            changed = True
-            log(f"  (no pude actualizar el {names['delitos']}: {e.__class__.__name__})")
+            done(kind, e)
+            log(f"  (no pude actualizar {names[kind]}: {e.__class__.__name__}: {e})")
+        changed = True
         save()
     return changed
 
@@ -742,6 +757,7 @@ def for_page():
             "png": _file("delitos.png").exists(),
             "clases": DELITOS_CLASES,
         },
+        "alturas": data.get("alturas"),
         "grilla": data.get("grilla"),
         "fechas": data.get("fechas") or {},
         "errores": data.get("errores") or {},
@@ -753,9 +769,9 @@ def delitos_anio():
     return (_load_vectors().get("delitos") or {}).get("anio")
 
 
-def jacarandas():
-    """Los jacarandás, para el mapa: [[lng, lat], ...]."""
-    return (_load_vectors().get("capas") or {}).get("jacarandas") or []
+def puntos(kind):
+    """Una capa de puntos para el mapa: jacarandás o colectivos."""
+    return (_load_vectors().get("capas") or {}).get(kind) or []
 
 
 # ----------------------------------------------------------------------

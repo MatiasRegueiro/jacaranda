@@ -14,7 +14,7 @@
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=e2a5310c55";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, deGzip, esperar } from "./github.js?v=e4e717abc0";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=5f500e1201";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -90,6 +90,7 @@ export class Datos {
   #anotada = false; // se está usando la versión anotada en esta compu, todavía sin revisar
   #fichas = new Map(); // grupo → { id: ficha }
   #palabras = null; // { id: palabras } para buscar
+  #colectivos = null; // las paradas de colectivo, cuando se piden
   #perfiles = new Map(); // nombre → { clave, sha, datos }
   #pendientes = new Map(); // nombre → temporizador de guardado
   #guardando = Promise.resolve();
@@ -254,6 +255,22 @@ export class Datos {
   /** Los jacarandás de la Ciudad: [[lng, lat], ...]. */
   async jacarandas() {
     return (await this.#archivo("jacarandas.json.gz", { opcional: true })) || [];
+  }
+
+  /** Las paradas de colectivo de la Ciudad: [[lat, lng, [líneas]], ...]. */
+  colectivos() {
+    this.#colectivos ||= this.#archivo("colectivos.json.gz", { opcional: true }).then((d) => d || []).catch((error) => {
+      this.#colectivos = null;
+      throw error;
+    });
+    return this.#colectivos;
+  }
+
+  /** La altura de los edificios de un cuadrado de la Ciudad ("5_7"), un byte por celda (ver alturas.py). */
+  async alturas(celda) {
+    const sha = (await this.#publicados())?.[`alturas/${celda}.bin.gz`];
+    if (!sha) throw new NoEncontrado(`Faltan las alturas de ${celda}.`);
+    return bytesDeGzip(await this.#gh.blob(this.#repo, sha));
   }
 
   /** Imagen de una capa (ruido o delitos), como dirección para el mapa (blob:). */

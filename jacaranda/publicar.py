@@ -228,7 +228,10 @@ def publish(out, log=print, previo=None, lista_previa=None):
     finally:
         con.close()
     _write(out / "capas.json", capas.for_page())
-    _write(out / "jacarandas.json.gz", capas.jacarandas(), gz=True)
+    for kind in ("jacarandas", "colectivos"):
+        _write(out / f"{kind}.json.gz", capas.puntos(kind), gz=True)
+    if capas._file("alturas").exists():
+        shutil.copytree(capas._file("alturas"), out / "alturas")
     for kind in (*capas.NOISE, "delitos"):
         png = capas._file(kind + ".png")
         if png.exists():

@@ -60,6 +60,13 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
   referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
   por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
+- **El mapa** (`docs/js/mapa.js`) se dibuja con MapLibre sobre las calles y los
+  comercios de OpenStreetMap, que sirve OpenFreeMap (gratis y sin clave; si no
+  responde, se usa el de Esri). Encima van las capas oficiales que arma la
+  búsqueda (`jacaranda/capas.py`, `cerca.py` y, para la sombra,
+  `alturas.py`). Para actualizar MapLibre: `npm pack maplibre-gl`, los tres
+  archivos de `dist/` en una carpeta nueva de `docs/vendor/` y su nombre en
+  `VENDOR` (`docs/js/mapa.js`).
 - **La lista se actualiza por partes**: cada búsqueda publica también
   `lista-cambios.json.gz`, con lo que cambió en las últimas 10; la página la
   aplica sobre la que tiene guardada en vez de bajar la entera.
@@ -213,10 +220,11 @@ token. Las demás solo pueden cambiar su contraseña.
   AES-GCM, con una clave que el navegador guarda aparte y no deja exportar
   (`docs/js/sesion.js`): el token no queda a la vista en el disco. «Salir»
   borra la sesión y los datos que se habían guardado en esa compu.
-- La página no carga código de otros sitios (fuentes y Leaflet incluidos en
+- La página no carga código de otros sitios (las fuentes y MapLibre están en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
-  GitHub y con los buscadores de direcciones de la Ciudad, de la Nación y de
-  OpenStreetMap. Todo lo que viene de los portales se muestra como texto (y
+  GitHub, con los buscadores de direcciones de la Ciudad, de la Nación y de
+  OpenStreetMap, y con los mapas (OpenFreeMap y, para las fotos satelitales,
+  Esri). Todo lo que viene de los portales se muestra como texto (y
   los enlaces, solo si son http o https). No se puede abrir dentro de otra
   página.
 - La búsqueda usa versiones fijas de sus dependencias (con su hash,
@@ -271,7 +279,7 @@ usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/emprendimiento.json`), filas de cada archivo del entorno
 (`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
 inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
-interfaz y las calculadoras, el cifrado, el cliente de GitHub y los datos, la
+interfaz y las calculadoras, el mapa, el cifrado, el cliente de GitHub y los datos, la
 cuenta de Zonaprop, los scripts de cada página cargados juntos y en orden) y
 de los extractores de los portales, en `tests/*.test.js`. Para ver qué partes cubren:
 `python -m coverage run -m unittest discover -s tests && python -m coverage report`

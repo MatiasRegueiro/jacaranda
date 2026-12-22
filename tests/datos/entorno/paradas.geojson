@@ -1,0 +1,70 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "calle": "AV SANTA FE",
+    "alt_plano": 3200,
+    "L1": 39,
+    "l1_sen": "I",
+    "L2": "152",
+    "l2_sen": "V",
+    "L3": null,
+    "L4": "",
+    "L5": 0,
+    "L6": null
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.4105,
+     -34.588
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "calle": "THAMES",
+    "L1": "34",
+    "L2": "55",
+    "L3": "34"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.43,
+     -34.5895
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "calle": "SIN LINEAS"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -58.43,
+     -34.5895
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "calle": "LEJOS",
+    "L1": "1"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -57.95,
+     -34.92
+    ]
+   }
+  }
+ ]
+}

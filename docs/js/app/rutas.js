@@ -151,6 +151,7 @@ function filtrosAParams(st) {
     const i = clave.indexOf(':'), nombre = nombreDe(clave.slice(0, i), s);
     if (nombre) p.append(nombre, clave.slice(i + 1));
   }
+  if (st.zona) p.set('dibujo', zonaATexto(st.zona));
   if (st.near?.lat != null) {
     p.set('lugar', [st.near.lat, st.near.lng, st.near.r ?? ''].join(','));
     if (st.near.label) p.set('lugar-nombre', st.near.label);
@@ -161,7 +162,7 @@ function filtrosAParams(st) {
 
 // Los filtros de la dirección sobre `base` (de ella queda lo que no es filtro: vista, Mis filtros…); null si la
 // dirección no trae filtros
-const PARAMS_DE_FILTROS = new Set([...FILTROS_URL.map(f => f[0]), ...Object.keys(PARAM_DIM), 'lugar', 'lugar-nombre', 'lugar-texto']);
+const PARAMS_DE_FILTROS = new Set([...FILTROS_URL.map(f => f[0]), ...Object.keys(PARAM_DIM), 'dibujo', 'lugar', 'lugar-nombre', 'lugar-texto']);
 // Solo los filtros (sin ?ayuda ni otros), en un orden fijo: para comparar dos direcciones
 const soloFiltros = p => { const q = new URLSearchParams([...p].filter(([k]) => PARAMS_DE_FILTROS.has(k))); q.sort(); return q.toString(); };
 
@@ -188,6 +189,7 @@ function filtrosDeParams(p, base = defaultState()) {
     if (dim && v) tri[`${dim}:${v.slice(0, 120)}`] = marca;
   }
   st.tri = tri;
+  st.zona = zonaDeTexto(p.get('dibujo'));
   const [lat, lng, r] = (p.get('lugar') || '').split(',').map(numero);
   if (lat != null && lng != null) {
     const label = (p.get('lugar-nombre') || '').slice(0, 120);

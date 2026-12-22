@@ -11,7 +11,8 @@ function applyView() {
   $$('.seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   syncSort();
   $('#inBounds').checked = !!S.state.inBounds;
-  if (S.map) setTimeout(() => S.map.invalidateSize(), 50);
+  marcarBase();
+  abrirMapa().catch(() => {});  // (si con esta vista se ve el mapa)
 }
 
 // ----------------------------------------------------------------------------
@@ -28,8 +29,6 @@ function initGutters() {
     return Math.round(Math.min(Math.max(v, 280), Math.max(280, W - $('.filters').offsetWidth - 14 - 340)));
   };
   const save = () => store('anchos', JSON.stringify(Object.fromEntries(KEYS.filter(get).map(k => [k, get(k)]))));
-  let raf = 0;
-  const refit = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => S.map && S.map.invalidateSize({ pan: false })); };
   try { const saved = JSON.parse(store('anchos') || '{}'); for (const k of KEYS) if (saved[k]) setVar(k, saved[k]); } catch (e) { /* valor viejo */ }
 
   for (const g of $$('.gutter')) {
@@ -37,7 +36,6 @@ function initGutters() {
     const moveTo = x => {
       const r = layout.getBoundingClientRect();
       setVar(k, clamp(k, k === 'fw' ? x - r.left : r.right - x));
-      refit();
     };
     g.addEventListener('pointerdown', e => {
       e.preventDefault();
@@ -52,13 +50,12 @@ function initGutters() {
         g.classList.remove('dragging');
         document.body.classList.remove('resizing');
         save();
-        refit();
       };
       g.addEventListener('pointermove', move);
       g.addEventListener('pointerup', up);
       g.addEventListener('pointercancel', up);
     });
-    g.addEventListener('dblclick', () => { layout.style.removeProperty('--' + k); save(); refit(); });
+    g.addEventListener('dblclick', () => { layout.style.removeProperty('--' + k); save(); });
     g.addEventListener('keydown', e => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       e.preventDefault();
@@ -66,10 +63,9 @@ function initGutters() {
       const step = (e.key === 'ArrowRight' ? 20 : -20) * (k === 'fw' ? 1 : -1);  // el mapa crece hacia la izquierda
       setVar(k, clamp(k, cur + step));
       save();
-      refit();
     });
   }
-  window.addEventListener('resize', debounce(() => { for (const k of KEYS) if (get(k)) setVar(k, clamp(k, get(k))); refit(); }, 200));
+  window.addEventListener('resize', debounce(() => { for (const k of KEYS) if (get(k)) setVar(k, clamp(k, get(k))); abrirMapa().catch(() => {}); }, 200));
 }
 
 // ----------------------------------------------------------------------------
@@ -84,6 +80,7 @@ function wireUI() {
 
   $('#filterBody').addEventListener('click', e => {
     if (e.target.closest('#nearGo')) { searchNear(); return; }
+    if (e.target.closest('[data-zona]')) { botonDeZona(); return; }
     const nb = e.target.closest('[data-near]');
     if (nb) { applyNear(S._nearRes[+nb.dataset.near], $('#nearQ').value.trim()); return; }
     if (e.target.closest('#nearClear')) { clearNear(); return; }
@@ -130,13 +127,15 @@ function wireUI() {
   for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', () => setFiltersHidden(true));
   $$('[data-showfilters]').forEach(b => b.addEventListener('click', () => { setFiltersHidden(false); $('#filters').scrollTop = 0; }));
   $('#resetFilters').addEventListener('click', () => {
-    const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapLayers: S.state.mapLayers,
+    const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapa: S.state.mapa,
       presets: S.state.presets, wiz: S.state.wiz };  // "Limpiar todo" no borra los filtros guardados
     const pmax = S.state.price.max;
     S.state = Object.assign(defaultState(), keep);
     S.state.price.max = pmax;
     S.searchIds = null;
     $('#q').value = '';
+    dibujarZona();
+    renderNear();
     renderFilters();
     changed();
     toast(pmax ? `Filtros limpiados (se mantuvo el precio hasta USD ${fmt(pmax)})` : 'Filtros limpiados');
@@ -176,6 +175,9 @@ function wireUI() {
   $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
   $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; syncSort(); changed(); });
   $$('.seg button').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
+  $('#mapBase').addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) cambiarBase(b.dataset.base); });
+  $('#zonaBtn').addEventListener('click', botonDeZona);
+  $('#map').addEventListener('click', e => { const o = e.target.closest('.pop [data-open]'); if (o) openDetail(o.dataset.open); });
   $('#inBounds').addEventListener('change', e => { S.state.inBounds = e.target.checked; changed(); });
 
   $('#list').addEventListener('click', e => {
@@ -196,6 +198,7 @@ function wireUI() {
     }
     if (e.target.closest('[data-why]')) { toast(e.target.closest('[data-why]').title, 9000); return; }  // (en el celular no hay mouse)
     if (e.target.closest('[data-cmp]')) { toggleCompare(x.id); return; }
+    if (e.target.closest('[data-vermapa]')) { showOnMap(x.id); return; }
     if (e.target.closest('[data-unseen]')) { setSeen(x, false); toast('Marcado como no visto'); return; }
     const mb = e.target.closest('[data-mark]');
     if (mb) {
@@ -250,6 +253,8 @@ function wireUI() {
   $('#drawerBody').addEventListener('click', e => {
     const img = e.target.closest('[data-lb]');
     if (img) { lightbox(Number(img.dataset.lb)); return; }
+    const l = e.target.closest('[data-lugar]');
+    if (l) { marcarLugar(l); return; }
     if (e.target.closest('[data-onmap]')) { showOnMap(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }
     if (e.target.closest('[data-sim]')) { showSimilar(S.selected); return; }
     if (e.target.closest('[data-jaca]')) { toggleJacarandas(e.target.closest('[data-id]')?.dataset.id || S.selected); return; }

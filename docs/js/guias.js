@@ -46,9 +46,14 @@ const helpLista = () => `
       <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
     </ul>
     <h3>El mapa</h3>
-    <p>El botón <b>Capas</b> (arriba a la derecha del mapa) cambia el mapa de fondo (calles, gris o satélite) y muestra los límites de barrios, partidos y comunas, las zonas inundables, el ruido y los boliches. Si el mapa de calles de OpenStreetMap no responde, Jacarandá pasa solo al de Esri. “Solo lo que se ve en el mapa” deja en la lista únicamente lo que entra en la parte del mapa que estás mirando.</p>
+    <p>Cada punto es un departamento; de cerca, con su precio. La barra de arriba muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, seguridad y los límites de los barrios. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
+    <ul class="steps">
+      <li><b>Dibujar una zona:</b> tocá el botón y marcá el contorno con el mouse o el dedo. Quedan solo los departamentos de adentro, y se guarda con Mis filtros y en el link.</li>
+      <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
+      <li>Los barrios que marcás como obligatorios se ven con su contorno.</li>
+    </ul>
     <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae fuera de la zona (en el río, en otra ciudad), o es un punto genérico que usa para muchos avisos, o queda lejos del barrio que dice el mismo aviso, Jacarandá lo ubica por la dirección (con el mapa oficial de la Ciudad o el servicio nacional de direcciones). Esos dicen “ubicación aproximada”; si la dirección no se encuentra, “sin ubicación en el mapa”.</p>
-    <p>En el detalle de cada departamento hay un mapa chico de la zona y el botón “Ver en el mapa grande”.</p>
+    <p>En el detalle de cada departamento, <b>Qué hay cerca</b> tiene su propio mapa, con las mismas capas y una lista: tocá un renglón para marcarlo. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</p>
     <h3>Paneles</h3>
     <p>Arrastrá los bordes entre los filtros, la lista y el mapa para cambiar su ancho; con doble clic sobre un borde vuelve al ancho original. La flecha junto a “Filtros” oculta ese panel: para volver a verlo, tocá “Filtros” arriba de la lista (o arriba del mapa, si estás viendo solo el mapa). En la vista de solo mapa, los botones de arriba del mapa te devuelven a la lista.</p>`;
 
@@ -205,25 +210,27 @@ const helpComunas = () => `
     </ul>
     <p class="src">Fuente: <a href="https://buenosaires.gob.ar/gcaba_historico/gobierno/gestion-comunal/comunas" target="_blank" rel="noopener">Gobierno de la Ciudad, comunas</a>.</p>`;
 
-// Fuentes de las capas del entorno (ver capas.py)
+// Fuentes de las capas del entorno (ver capas.py): [qué, quién, dirección]
 const ENV_SOURCES = [
-  ['riesgo', 'Áreas de prevención de riesgo hídrico', 'Plano 7.2.8.3.1 del Código Urbanístico. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/riesgo-hidrico'],
-  ['anegamiento', 'Sitios pasibles de anegamiento por precipitación (2019)', 'Ministerio de Justicia y Seguridad.', 'https://data.buenosaires.gob.ar/dataset/sitios-posibles-anegamiento'],
-  ['arroyos', 'Arroyos', 'Trazado de los arroyos entubados. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/arroyos'],
-  ['ruido_diurno', 'Mapa de Ruido 2025 (día y noche)', 'Agencia de Protección Ambiental.', 'https://data.buenosaires.gob.ar/dataset/mapa-ruido'],
-  ['boliches', 'Boliches (locales bailables)', 'Registro Público de Lugares Bailables. Agencia Gubernamental de Control.', 'https://data.buenosaires.gob.ar/dataset/locales-bailables'],
-  ['estaciones', 'Estaciones de subte, premetro, Metrobús y tren', 'SBASE y Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/subte-estaciones'],
-  ['escuelas', 'Padrón de establecimientos educativos', 'Ministerio de Educación de la Ciudad (los de Vicente López y San Isidro, de Datos Abiertos de la Provincia).', 'https://data.buenosaires.gob.ar/dataset/establecimientos-educativos'],
-  ['verdes', 'Espacios verdes públicos', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/espacios-verdes'],
-  ['delitos', 'Mapa del Delito', 'Ministerio de Seguridad.', 'https://data.buenosaires.gob.ar/dataset/delitos'],
-  ['jacarandas', 'Arbolado público', 'Censo del arbolado de veredas y espacios verdes. Ministerio de Espacio Público.', 'https://data.buenosaires.gob.ar/dataset/arbolado-publico-lineal'],
+  ['Áreas de prevención de riesgo hídrico', 'Plano 7.2.8.3.1 del Código Urbanístico. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/riesgo-hidrico'],
+  ['Sitios pasibles de anegamiento por precipitación (2019)', 'Ministerio de Justicia y Seguridad.', 'https://data.buenosaires.gob.ar/dataset/sitios-posibles-anegamiento'],
+  ['Arroyos', 'Trazado de los arroyos entubados. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/arroyos'],
+  ['Mapa de Ruido 2025 (día y noche)', 'Agencia de Protección Ambiental.', 'https://data.buenosaires.gob.ar/dataset/mapa-ruido'],
+  ['Boliches (locales bailables)', 'Registro Público de Lugares Bailables. Agencia Gubernamental de Control.', 'https://data.buenosaires.gob.ar/dataset/locales-bailables'],
+  ['Estaciones de subte, premetro, Metrobús y tren', 'SBASE y Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/subte-estaciones'],
+  ['Padrón de establecimientos educativos', 'Ministerio de Educación de la Ciudad (los de Vicente López y San Isidro, de Datos Abiertos de la Provincia).', 'https://data.buenosaires.gob.ar/dataset/establecimientos-educativos'],
+  ['Espacios verdes públicos', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/espacios-verdes'],
+  ['Mapa del Delito', 'Ministerio de Seguridad.', 'https://data.buenosaires.gob.ar/dataset/delitos'],
+  ['Arbolado público', 'Censo del arbolado de veredas y espacios verdes. Ministerio de Espacio Público.', 'https://data.buenosaires.gob.ar/dataset/arbolado-publico-lineal'],
+  ['Paradas de colectivo (2019)', 'Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/colectivos-paradas'],
+  ['Tejido urbano (altura de los edificios, hasta 2021)', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/tejido-urbano'],
 ];
 
 const helpEntorno = () => `
     <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
-      Los ves en el detalle de cada aviso (sección “Entorno”), como etiquetas en la lista, en <b>Filtros → Entorno</b> y como capas del mapa
-      (botón <b>Capas</b>, arriba a la derecha del mapa). El tren y las escuelas cubren también Vicente López y San Isidro; lo demás son mapas
-      de la Ciudad: esos departamentos no tienen esos datos y esos filtros no los sacan.</p>
+      Los ves en el detalle de cada aviso (<b>Qué hay cerca</b> y <b>Entorno</b>), como etiquetas en la lista, en <b>Filtros → Entorno</b> y en la barra
+      de capas del mapa. El tren, las escuelas y los comercios cubren también Vicente López y San Isidro; lo demás son mapas de la Ciudad:
+      los departamentos de esos partidos no tienen esos datos y esos filtros no los sacan.</p>
     <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
       Confirmalo siempre en la visita.</p>
 
@@ -234,8 +241,21 @@ const helpEntorno = () => `
       <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
         En el detalle está la más cercana de cada línea, hasta 1 km.</li>
       <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
+      <li><b>Colectivos:</b> en la Ciudad, las líneas que paran a menos de 400 m. La lista oficial es de 2019: alguna parada puede haberse mudado. En la Provincia se ve la parada más cercana, sin las líneas.</li>
       <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>
       <li><b>Plaza o parque:</b> plazas, parques y plazoletas de más de 1.000 m² (sin canteros). La distancia es hasta el borde.</li>
+    </ul>
+
+    <h3>Compras, comida y salud</h3>
+    <ul class="steps">
+      <li>Supermercados, panaderías, cafés, farmacias, hospitales y demás salen de <b>OpenStreetMap</b>, un mapa que cargan voluntarios: puede faltar un comercio o figurar uno que cerró.</li>
+      <li>En el mapa aparecen al acercarlo. Por ahora sirven para mirar, no para filtrar.</li>
+    </ul>
+
+    <h3>Sol y sombra</h3>
+    <ul class="steps">
+      <li>En el detalle de los departamentos de la Ciudad, <b>Sol y sombra</b> dibuja la sombra que hacen los edificios a la hora que elijas, hoy, en invierno o en verano. Sirve para ver si uno de enfrente tapa el sol.</li>
+      <li>Es la sombra <b>en el piso</b>, no en tu ventana: en un piso alto da más sol. Las alturas son las que midió la Ciudad hasta 2021, así que los edificios más nuevos no están.</li>
     </ul>
 
     <h3>Robos y hurtos</h3>
@@ -243,7 +263,7 @@ const helpEntorno = () => `
       <li>Salen del <b>Mapa del Delito</b> de la Ciudad: los robos (con violencia) y los hurtos (sin violencia) denunciados en el último año publicado, con el lugar donde pasaron.
         Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
       <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
-      <li>En el mapa, la capa <b>Robos y hurtos</b> pinta la Ciudad de claro (menos) a oscuro (más).</li>
+      <li>En el mapa, la capa <b>Seguridad</b> pinta la Ciudad de claro (menos) a oscuro (más).</li>
     </ul>
 
     <h3>Inundación</h3>
@@ -281,11 +301,12 @@ const helpEntorno = () => `
 
     <h3>Fuentes</h3>
     <ul class="sources">
-      ${ENV_SOURCES.map(([, t, who, url]) => `<li><a href="${url}" target="_blank" rel="noopener">${t}</a>. ${who} Buenos Aires Data, licencia CC-BY 2.5 AR.</li>`).join('')}
+      ${ENV_SOURCES.map(([t, who, url]) => `<li><a href="${url}" target="_blank" rel="noopener">${t}</a>. ${who} Buenos Aires Data, licencia CC-BY 2.5 AR.</li>`).join('')}
       <li><a href="https://buenosaires.gob.ar/impacto-acustico/mapa-de-ruido" target="_blank" rel="noopener">Mapa de Ruido de la Ciudad: cómo se hizo</a>. Agencia de Protección Ambiental.</li>
       <li><a href="https://www.isglobal.org/en/-/isglobal-colabora-en-la-elaboracion-de-la-nuevas-guias-europeas-sobre-ruido-ambiental-de-la-oms" target="_blank" rel="noopener">Guías de ruido ambiental de la OMS (2018)</a>. ISGlobal.</li>
+      <li>El mapa, los comercios y la salud: © colaboradores de <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, servido por <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>. Las fotos satelitales son de Esri.</li>
     </ul>
-    <p class="hint">De cuándo es cada mapa se ve en el Estado de la búsqueda (después de entrar).</p>`;
+    <p class="hint">De cuándo es cada mapa se ve en ${helpLink('/estado/', 'Estado de la búsqueda')} (después de entrar).</p>`;
 
 // Se muestran en orden alfabético (ver helpGlosario)
 

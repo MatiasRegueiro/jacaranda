@@ -86,9 +86,16 @@ export function json(datos) {
 }
 
 /** Descomprime un .gz y lo lee como JSON. */
+const descomprimir = (bytes) => new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")));
+
+/** Un .json.gz. */
 export async function deGzip(bytes) {
-  const flujo = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return JSON.parse(await new Response(flujo).text());
+  return JSON.parse(await descomprimir(bytes).text());
+}
+
+/** Los bytes de un .gz que no es JSON. */
+export async function bytesDeGzip(bytes) {
+  return new Uint8Array(await descomprimir(bytes).arrayBuffer());
 }
 
 export async function aGzip(texto) {

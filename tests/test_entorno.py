@@ -3,22 +3,26 @@
 tests/datos/entorno tiene unas filas reales de cada archivo, con el
 mismo formato que bajan capas.py y cerca.py: estaciones de subte,
 premetro, Metrobús y tren, espacios verdes, los padrones de escuelas
-de la Ciudad y de la Provincia, el mapa del delito y el arbolado.
+de la Ciudad y de la Provincia, el mapa del delito y el arbolado (las
+paradas de colectivo y las alturas, inventadas con el formato que
+informa el catálogo).
 """
 
+import gzip
 import io
 import itertools
 import json
 import math
 import tempfile
 import unittest
+from datetime import timedelta
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError
 
-from jacaranda import capas, cerca, geo
-from jacaranda.geom import KX, KY, Cells, Shape, in_polys, meters, simplify
+from jacaranda import alturas, capas, cerca, geo
+from jacaranda.geom import KX, KY, Cells, Shape, gkba_to_lnglat, in_polys, meters, simplify
 
 D = Path(__file__).parent / "datos" / "entorno"
 
@@ -114,6 +118,14 @@ class ArchivosTest(unittest.TestCase):
     def test_jacarandas(self):
         """Los jacarandás de las veredas y de las plazas."""
         self.assertEqual(len(self.t["jacarandas"]), 4)
+
+    def test_colectivos(self):
+        """Las líneas de cada parada, sin repetir ni las de afuera."""
+        with mock.patch.object(cerca, "MIN_PARADAS", 2):
+            paradas = cerca.build_colectivos(leer("paradas.geojson"))
+        self.assertEqual(paradas, [[-34.588, -58.4105, [39, 152]], [-34.5895, -58.43, [34, 55]]])
+        with self.assertRaises(ValueError):
+            cerca.build_colectivos(leer("paradas.geojson"))  # muy pocas
 
     def test_nombres(self):
         """Los nombres en mayúsculas quedan bien escritos."""
@@ -281,6 +293,7 @@ class ActualizarTest(unittest.TestCase):
         "premetro": "premetro.geojson",
         "metrobus": "metrobus.csv",
         "ferroviarias": "trenes.csv",
+        "paradas-de-colectivo": "paradas.geojson",
         "espacio_verde": "verdes.csv",
         "padron-establecimientos": "padron.csv",
         "pba.csv": "escuelas_pba.csv",
@@ -302,6 +315,13 @@ class ActualizarTest(unittest.TestCase):
                 '"tipo","latitud","longitud","anio"\n' + '"Robo","-34.58","-58.42","2025"\n' * 1200
             )
         return leer(next(f for k, f in self.ARCHIVOS.items() if k in url))
+
+    def bajar_archivo(self, url, dest, **_):
+        """El tejido urbano: dos edificios (uno, en metros)."""
+        self.pedidos.append(url)
+        if url in self.caidos:
+            raise ValueError("cortado")
+        dest.write_text(json.dumps({"type": "FeatureCollection", "features": EDIFICIOS}))
 
     def setUp(self):
         """La Ciudad (un cuadrado) y las capas viejas, al día."""
@@ -336,6 +356,9 @@ class ActualizarTest(unittest.TestCase):
             mock.patch.object(geo, "GEO_DIR", self.dir),
             mock.patch.object(capas, "NOISE", ()),
             mock.patch.object(capas, "_download_text", self.bajar),
+            mock.patch.object(capas, "_download_file", self.bajar_archivo),
+            mock.patch.object(cerca, "MIN_PARADAS", 2),
+            mock.patch.object(alturas, "MIN_EDIFICIOS", 2),
         ):
             return capas.ensure(None, log=lambda *_: None), json.loads(
                 (self.dir / capas.VECTOR_FILE).read_text()
@@ -350,6 +373,9 @@ class ActualizarTest(unittest.TestCase):
             self.assertTrue(data["capas"][kind], kind)
         self.assertEqual(data["delitos"]["total"], 1200)
         self.assertEqual(data["versiones"]["delitos"], capas.VERSIONS["delitos"])
+        self.assertEqual(len(data["capas"]["colectivos"]), 2)
+        for celda in data["alturas"]["celdas"]:
+            self.assertTrue((self.dir / "alturas" / f"{celda}.bin.gz").exists())
         self.pedidos.clear()
         self.assertEqual(self.actualizar()[0], False)
         self.assertEqual(self.pedidos, [])
@@ -364,6 +390,96 @@ class ActualizarTest(unittest.TestCase):
         self.pedidos.clear()
         self.actualizar()
         self.assertNotIn(capas.URLS["verdes"], self.pedidos)
+
+    def test_lo_pesado_espera_una_semana(self):
+        """Si falla el tejido urbano, no se vuelve a bajar cada día."""
+        self.caidos = {capas.URLS["alturas"]}
+        _, data = self.actualizar()
+        self.assertIn("cortado", data["errores"]["alturas"])
+        for dias, pide in ((2, False), (8, True)):
+            self.pedidos.clear()
+            hace = (capas.now() - timedelta(days=dias)).isoformat(timespec="seconds")
+            data["errores"]["alturas"] = f"{hace} ValueError: cortado"
+            (self.dir / capas.VECTOR_FILE).write_text(json.dumps(data))
+            self.actualizar()
+            self.assertEqual(capas.URLS["alturas"] in self.pedidos, pide, dias)
+
+
+def edificio(lng, lat, metros, altura):
+    """Un edificio cuadrado de tantos metros de lado."""
+    x, y = metros / 91600, metros / 111320
+    ring = [[lng, lat], [lng + x, lat], [lng + x, lat + y], [lng, lat + y], [lng, lat]]
+    return {
+        "type": "Feature",
+        "properties": {"altura": altura},
+        "geometry": {"type": "MultiPolygon", "coordinates": [[ring]]},
+    }
+
+
+# Uno de 30 m de alto, otro bajo que se encima, y dos sin altura
+EDIFICIOS = [
+    edificio(-58.4300, -34.5900, 20, "30.4"),
+    edificio(-58.4300, -34.5900, 40, "3,2"),
+    edificio(-58.5000, -34.6500, 20, None),
+    edificio(-58.5000, -34.6500, 20, "-2"),
+]
+
+
+class AlturasTest(unittest.TestCase):
+    """La grilla con la altura de los edificios (para la sombra)."""
+
+    def leer_punto(self, info, carpeta, lng, lat):
+        """La altura publicada en un punto."""
+        c = int((lng - info["lon0"]) / info["dlon"])
+        f = int((info["lat1"] - lat) / info["dlat"])
+        lado = info["lado"]
+        celda = carpeta / f"{c // lado}_{f // lado}.bin.gz"
+        if not celda.exists():
+            return None
+        return gzip.decompress(celda.read_bytes())[f % lado * lado + c % lado]
+
+    def armar(self, features):
+        """Arma la grilla con esos edificios."""
+        carpeta = Path(tempfile.mkdtemp())
+        archivo = carpeta / "tejido.geojson"
+        archivo.write_text(
+            json.dumps({"type": "FeatureCollection", "name": "x", "features": features})
+        )
+        with mock.patch.object(alturas, "MIN_EDIFICIOS", 1):
+            return alturas.armar(archivo, carpeta / "alturas", capas.tramos), carpeta / "alturas"
+
+    def test_grilla(self):
+        """La altura redondeada; encimados, gana el más alto."""
+        info, carpeta = self.armar(EDIFICIOS)
+        self.assertEqual(len(info["celdas"]), 1)  # solo el cuadrado con algo
+        self.assertEqual(self.leer_punto(info, carpeta, -58.4299, -34.5899), 30)
+        self.assertEqual(self.leer_punto(info, carpeta, -58.42965, -34.5897), 3)
+        self.assertEqual(self.leer_punto(info, carpeta, -58.4305, -34.5899), 0)
+        self.assertIsNone(self.leer_punto(info, carpeta, -58.5, -34.65))
+
+    def test_en_metros(self):
+        """Si vienen en Gauss-Krüger (metros), se pasan a grados."""
+        ring = [[102000, 104000], [102040, 104000], [102040, 104040], [102000, 104040]]
+        f = {
+            "properties": {"altura": 12},
+            "geometry": {"type": "Polygon", "coordinates": [[*ring, ring[0]]]},
+        }
+        info, carpeta = self.armar([f])
+        lng, lat = gkba_to_lnglat(102020, 104020)
+        self.assertEqual(self.leer_punto(info, carpeta, lng, lat), 12)
+
+    def test_archivo_enorme(self):
+        """Se lee de a pedazos, aunque corten un edificio al medio."""
+        archivo = Path(tempfile.mkdtemp()) / "x.geojson"
+        archivo.write_text(json.dumps({"type": "x", "features": EDIFICIOS}, indent=1))
+        self.assertEqual(list(alturas.rasgos(archivo, bloque=64)), EDIFICIOS)
+
+    def test_muy_pocos(self):
+        """Un archivo casi vacío no pisa lo anterior."""
+        with self.assertRaises(ValueError):
+            archivo = Path(tempfile.mkdtemp()) / "x.geojson"
+            archivo.write_text(json.dumps({"features": EDIFICIOS}))
+            alturas.armar(archivo, archivo.parent / "alturas", capas.tramos)
 
 
 class DelitosTest(unittest.TestCase):

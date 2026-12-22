@@ -74,24 +74,37 @@
 
   <section class="mapwrap" aria-label="Mapa">
     <div id="map"></div>
-    <div class="map-tools" aria-label="Vista">
-      <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
-      <span class="map-count" id="mapCount"></span>
-      <div class="seg" role="group" aria-label="Vista">
-        <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
-        <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
-        <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+    <div class="map-top">
+      <div class="map-tools" aria-label="Vista">
+        <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+        <span class="map-count" id="mapCount"></span>
+        <div class="seg" role="group" aria-label="Vista">
+          <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
+          <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
+          <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+        </div>
+      </div>
+      <div class="mapa-barra" id="mapBar" role="toolbar" aria-label="Capas del mapa"></div>
+      <div class="map-acciones">
+        <button type="button" class="capa" id="zonaBtn">Dibujar una zona</button>
+        <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve</label>
       </div>
     </div>
-    <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve en el mapa</label>
-    <div class="map-legend">
-      <span><i class="dot d-base"></i>Departamento</span>
-      <span><i class="dot d-new"></i>Nuevo</span>
-      <span><i class="dot d-drop"></i>Bajó de precio</span>
-      <span><i class="dot d-fav"></i>Favorito</span>
-      <span><i class="dot d-seen"></i>Ya lo viste</span>
-      <span><i class="dot d-hot"></i>El que estás mirando</span>
-      <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
+    <details class="map-legend" id="mapLegend">
+      <summary>Referencias</summary>
+      <div class="ref-capa">
+        <span><i class="dot d-base"></i>Departamento</span>
+        <span><i class="dot d-new"></i>Nuevo</span>
+        <span><i class="dot d-drop"></i>Bajó de precio</span>
+        <span><i class="dot d-fav"></i>Favorito</span>
+        <span><i class="dot d-seen"></i>Ya lo viste</span>
+        <span><i class="dot d-hot"></i>El que estás mirando</span>
+        <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
+      </div>
+      <div class="mapa-refs" id="mapRefs"></div>
+    </details>
+    <div class="map-base seg" id="mapBase" role="group" aria-label="Mapa de fondo">
+      <button type="button" data-base="Calles">Mapa</button><button type="button" data-base="Satélite">Satélite</button>
     </div>
   </section>
 </main>

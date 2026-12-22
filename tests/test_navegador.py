@@ -32,8 +32,8 @@ from unittest import mock
 
 from test_pagina import base
 
+from jacaranda import alturas, capas, geo, publicar
 from jacaranda import db as dbm
-from jacaranda import geo, publicar
 
 # el de la búsqueda (patchright) o, con JACARANDA_NAVEGADOR=playwright,
 # el común
@@ -113,6 +113,29 @@ def publicado(carpeta):
         grupos.setdefault(publicar.ficha_bucket(cid), {})[cid] = f
     for g, data in grupos.items():
         escribir_gz(out / "fichas" / f"{g}.json.gz", data)
+    # un edificio de 60 m al norte del primero, para la sombra, y una
+    # parada de colectivo a la vuelta
+    x = next(i for i in items if i.get("la"))
+    lo, la = x["lo"] - 0.0002, x["la"] + 0.0003
+    ring = [[lo, la], [lo + 0.0004, la], [lo + 0.0004, la + 0.0003], [lo, la + 0.0003], [lo, la]]
+    tejido = carpeta / "tejido.geojson"
+    tejido.write_text(
+        json.dumps(
+            {
+                "features": [
+                    {
+                        "properties": {"altura": "60"},
+                        "geometry": {"type": "Polygon", "coordinates": [ring]},
+                    }
+                ]
+            }
+        )
+    )
+    entorno = json.loads((out / "capas.json").read_text())
+    with mock.patch.object(alturas, "MIN_EDIFICIOS", 1):
+        entorno["alturas"] = alturas.armar(tejido, out / "alturas", capas.tramos)
+    (out / "capas.json").write_text(json.dumps(entorno))
+    escribir_gz(out / "colectivos.json.gz", [[x["la"] + 0.001, x["lo"], [60, 152]]])
     return out, len(items)
 
 
@@ -202,6 +225,85 @@ class GitHubFalso:
         return js({"message": f"sin respuesta de prueba para {path}"}, 404)
 
 
+def _varint(n):
+    """Un entero, como lo escribe Protocol Buffers."""
+    out = bytearray()
+    while n > 127:
+        out.append(n & 127 | 128)
+        n >>= 7
+    return bytes([*out, n])
+
+
+def _campo(n, datos):
+    return _varint(n << 3 | 2) + _varint(len(datos)) + datos
+
+
+def tesela():
+    """Una tesela del mapa: una calle, una plaza y comercios.
+
+    Es la misma en todos lados: alcanza para ver que el mapa dibuja y
+    que la lista de lo que hay cerca la lee.
+    """
+
+    def capa(nombre, rasgos):
+        claves, valores, cuerpo = [], [], _campo(1, nombre.encode())
+        for tipo, puntos, etiquetas in rasgos:
+            pares = b""
+            for k, v in etiquetas.items():
+                claves += [k] * (k not in claves)
+                valores += [v] * (v not in valores)
+                pares += _varint(claves.index(k)) + _varint(valores.index(v))
+            # mover al primero, línea a los demás (y cerrar, si es zona)
+            geo, x0, y0 = [9], 0, 0
+            for i, (x, y) in enumerate(puntos):
+                geo += [(len(puntos) - 1) << 3 | 2] * (i == 1)
+                geo += [(d << 1) ^ (d >> 31) for d in (x - x0, y - y0)]
+                x0, y0 = x, y
+            geo += [15] * (tipo == 3)
+            cuerpo += _campo(
+                2,
+                _campo(2, pares)
+                + _varint(24)
+                + _varint(tipo)
+                + _campo(4, b"".join(map(_varint, geo))),
+            )
+        for k in claves:
+            cuerpo += _campo(3, k.encode())
+        for v in valores:
+            cuerpo += _campo(4, _campo(1, v.encode()))
+        return _campo(3, cuerpo + _varint(40) + _varint(4096) + _varint(120) + _varint(2))
+
+    comercios = [
+        (
+            1,
+            [(400 * (i % 10) + 200, 400 * (i // 10) + 200)],
+            {"subclass": sub, "name": f"{sub} {i}"},
+        )
+        for i in range(100)
+        for sub in [("supermarket", "cafe", "pharmacy", "hospital", "bus_stop")[i % 5]]
+    ]
+    return (
+        capa("transportation", [(2, [(0, 2048), (4096, 2048)], {"class": "primary"})])
+        + capa("landcover", [(3, [(0, 0), (900, 0), (900, 900), (0, 900)], {"class": "grass"})])
+        + capa("poi", comercios)
+    )
+
+
+TESELA = tesela()
+
+
+def mapa_de_prueba(route):
+    """Lo que contesta el servidor de mapas."""
+    url = route.request.url
+    cors = {"Access-Control-Allow-Origin": "*"}
+    if url.endswith("/planet"):
+        tiles = ["https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf"]
+        return route.fulfill(
+            json={"tilejson": "3.0.0", "tiles": tiles, "maxzoom": 14}, headers=cors
+        )
+    return route.fulfill(status=200, body=TESELA if "/t/" in url else b"", headers=cors)
+
+
 def esperar(pg, expresion, segundos=30):
     """Espera a que la expresión dé verdadero en la página.
 
@@ -284,8 +386,9 @@ class NavegadorTest(unittest.TestCase):
             re.compile(r".*/acceso\.json(\?.*)?$"),
             lambda r: r.fulfill(body=self.acceso, content_type="application/json"),
         )
-        # sin internet: ni mapas ni fotos
+        # sin internet: ni fotos (y el mapa, de prueba)
         ctx.route(re.compile(r"https://(?!api\.github\.com).*"), lambda r: r.fulfill(status=204))
+        ctx.route("https://tiles.openfreemap.org/**", mapa_de_prueba)
         return ctx
 
     def abrir(self, **opciones):
@@ -450,6 +553,78 @@ class NavegadorTest(unittest.TestCase):
         guardado = "Object.keys(localStorage).filter(k => k.startsWith('jacaranda:'))"
         self.assertEqual(ev(pg, guardado), [])
         self.assertFalse(ev(pg, "caches.has('jacaranda-datos')"))
+        self.assertEqual(errores, [])
+
+    def test_mapa(self):
+        """Las capas, dibujar una zona, el satélite y el modo oscuro."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        capa = "id => !!S.mapa.map.getLayer(id)"
+        self.assertTrue(ev(pg, f"({capa})('deptos')"))
+        pg.click("#mapBar [data-capa=compras]")
+        esperar(pg, f"({capa})('e-compras')", 10)
+        self.assertEqual(pg.get_attribute("#mapBar [data-capa=compras]", "aria-pressed"), "true")
+        # con la foto satelital y el modo oscuro, siguen las capas
+        pg.click("#mapBase [data-base='Satélite']")
+        esperar(pg, f"({capa})('foto') && ({capa})('e-compras') && ({capa})('deptos')", 10)
+        ev(pg, "setTheme('dark')")
+        pg.click("#mapBase [data-base='Calles']")
+        fondo = "S.mapa.map.getPaintProperty('fondo', 'background-color')"
+        esperar(pg, f"{fondo} === COLORES_CALLES.oscuro.fondo && ({capa})('deptos')", 10)
+        pg.click("#mapBar [data-capa=compras]")
+        esperar(pg, f"!({capa})('e-compras')", 10)
+        # una zona alrededor de algunos puntos: quedan solo esos
+        ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
+        pg.wait_for_timeout(600)
+        antes = ev(pg, "S.filtered.length")
+        pg.click("#zonaBtn")
+        pg.wait_for_selector("#zonaAviso")
+        caja = pg.locator("#map").bounding_box()
+        cx, cy = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pg.mouse.move(cx - 60, cy - 60)
+        pg.mouse.down()
+        for x, y in ((60, -60), (60, 60), (-60, 60), (-60, -50)):
+            pg.mouse.move(cx + x, cy + y, steps=6)
+        pg.mouse.up()
+        esperar(pg, "S.state.zona?.length >= 4", 5)
+        quedan = ev(pg, "S.filtered.length")
+        self.assertTrue(0 < quedan < antes, quedan)
+        self.assertTrue(ev(pg, "S.filtered.every(x => enPoligono(x.lo, x.la, S.state.zona))"))
+        self.assertIn("dibujo=", pg.url)
+        self.assertIn("En la zona que dibujaste", pg.inner_text("#activeFilters"))
+        # el link abre la misma zona; borrarla, todo como antes
+        link = pg.url
+        pg.goto(link)
+        self.listo(pg)
+        self.assertEqual(ev(pg, "S.filtered.length"), quedan)
+        pg.click("#zonaBtn")
+        esperar(pg, f"S.filtered.length === {antes}", 5)
+        self.assertEqual(errores, [])
+
+    def test_ficha_que_hay_cerca(self):
+        """La lista de lo que hay cerca, marcar un lugar y la sombra."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        x = ev(pg, "S.items.find(x => x.la).id")
+        ev(pg, f"openDetail({json.dumps(x)})")
+        pg.wait_for_selector("#cercaLista [data-lugar]")
+        lista = pg.inner_text("#cercaLista")
+        for t in ("Supermercado", "Farmacia", "Colectivos 60, 152"):
+            self.assertIn(t, re.sub(r"\s+", " ", lista))
+        esperar(pg, "S.fichaCapas && S.fichaMapa.map.loaded()")
+        pg.locator("#cercaLista [data-lugar]").first.click()
+        self.assertEqual(pg.locator("#cercaLista [aria-current=true]").count(), 1)
+        # la sombra: a la tarde de invierno el edificio del norte tapa
+        pg.click("#sombraBtn")
+        pg.wait_for_selector(".sombra-ctrl:not([hidden])")
+        pg.locator(".sombra-ctrl .chip", has_text="Invierno").click()
+        esperar(pg, "!!S.fichaMapa.map.getLayer('sombra')", 5)
+        mover = "r.value = 13; r.dispatchEvent(new Event('input', { bubbles: true }))"
+        ev(pg, f"(r => {{ {mover} }})($('.sombra-hora input'))")
+        self.assertIn("13:00", pg.inner_text(".sombra-hora"))
+        pg.click("#sombraBtn")
+        self.assertFalse(ev(pg, "!!S.fichaMapa.map.getLayer('sombra')"))
+        pg.click("#drawerClose")
+        self.assertIsNone(ev(pg, "S.fichaMapa"))
         self.assertEqual(errores, [])
 
     def test_paginas_con_sesion(self):

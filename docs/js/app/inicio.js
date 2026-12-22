@@ -6,8 +6,6 @@
 // ----------------------------------------------------------------------------
 // Utilidades
 // ----------------------------------------------------------------------------
-const mapVisible = () => { const el = S.map?.getContainer(); return !!el && el.offsetWidth > 0 && el.offsetHeight > 0; };
-const mapShown = () => !!S.map && S.state.view !== 'list' && mapVisible();
 // Enlace a un aviso: además, solo a los portales que se leen
 const PORTALES = /^https:\/\/([a-z0-9-]+\.)*(zonaprop\.com\.ar|argenprop\.com|mercadolibre\.com\.ar|cabaprop\.com\.ar)\//i;
 const listingUrl = u => (PORTALES.test(u || '') ? u : '#');
@@ -68,17 +66,6 @@ async function checkCode() {
   document.body.appendChild(bar);
 }
 
-// En modo oscuro el mapa de calles se oscurece con un filtro (la foto satelital no)
-const updateMapDim = () => $('#map').classList.toggle('map-dim', (S.state?.mapLayers?.base || 'Calles') !== 'Satélite');
-// Cambió el modo claro/oscuro: los puntos y los límites toman los colores nuevos
-function restyleMap() {
-  S.pal = null;
-  updateMapDim();
-  S.points?.restyle();
-  updateHot();
-  S.geoLayers?.comunas.eachLayer(l => l.setStyle?.({ color: pal().base }));
-}
-
 // ----------------------------------------------------------------------------
 // Estado
 // ----------------------------------------------------------------------------
@@ -89,11 +76,13 @@ function defaultState() {
     tri: {}, pub: 0, onlyNew: false, onlyDrop: false, marks: 'all', hideDiscarded: true,
     unknown: false, useDesc: true, sort: 'score', sort2: '', view: 'split', q: '', inBounds: false,
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
-    noPrice: 'show', near: null, nearR: 800, pubFrom: null, compare: [], v: 2,
+    noPrice: 'show', near: null, nearR: 800, zona: null, pubFrom: null, compare: [], v: 2,
     onlyDeal: false, hideOdd: false, sold: 'show', avoidFlood: false, maxNoise: null, noBoliche: false, maxCrime: null, cercaR: 500,
-    open: {}, presets: [],
+    open: {}, presets: [], mapa: mapaNuevo(),
   };
 }
+// Cómo se ve el mapa: calles o satélite, las capas prendidas (las del grande y las de la ficha) y cuál de cada variante
+const mapaNuevo = () => ({ base: 'Calles', capas: [], ruido: 'ruido_diurno', limites: 'barrios', ficha: { capas: ['transporte', 'compras'], ruido: 'ruido_diurno' } });
 
 const ORIENT = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sudeste', S: 'Sur', SO: 'Sudoeste', O: 'Oeste', NO: 'Noroeste' };
 const ANT = ['En pozo o en construcción', 'A estrenar, pero parece pozo', 'A estrenar', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 a 50 años', 'Más de 50 años'];
@@ -151,11 +140,10 @@ async function boot() {
   if (!(await loadProfile(yo.perfil, yo.nombre, profileAhead))) return;
   initFiltersPanel();
   enCelular.addEventListener('change', initFiltersPanel);
-  initMap();
   initGutters();
   wireUI();
   wireExtras();
-  addEventListener('jacaranda:tema', () => { if (S.map) restyleMap(); });
+  addEventListener('jacaranda:tema', restyleMap);
   // Al volver a la pestaña se fija si hay novedades (y si hay una versión nueva de la página)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); } });
   setTimeout(checkCode, 5000);
@@ -254,6 +242,13 @@ function normalizeState(saved) {
   if (st.preset && !st.presets?.length) st.presets = [{ id: newPresetId(), name: 'Mis filtros', at: st.presetAt || todayISO(), f: st.preset }];
   delete st.preset;
   delete st.presetAt;
+  st.mapa = { ...mapaNuevo(), ...st.mapa };
+  if (st.mapLayers) {  // las capas del mapa de antes, una por una
+    const viejas = st.mapLayers, prendida = { transporte: ['transporte'], escuelas: ['escuelas'], agua: ['riesgo', 'anegamiento', 'arroyos'], ruido: ['ruido_diurno', 'ruido_nocturno', 'boliches'], seguridad: ['delitos'], limites: ['barrios', 'comunas'] };
+    st.mapa.capas = Object.keys(prendida).filter(k => prendida[k].some(v => viejas[v]));
+    if (viejas.base === 'Satélite') st.mapa.base = 'Satélite';
+    delete st.mapLayers;
+  }
   st.presets = (Array.isArray(st.presets) ? st.presets : []).filter(p => p && p.f && typeof p.name === 'string');
   return st;
 }

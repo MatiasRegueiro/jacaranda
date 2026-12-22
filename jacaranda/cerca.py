@@ -4,6 +4,7 @@ Con datos abiertos de la Ciudad (Buenos Aires Data) y de la Provincia:
 
 - Estaciones de subte, premetro y Metrobús (Ciudad) y de tren (todo el
   Gran Buenos Aires, así que también Vicente López y San Isidro).
+- Paradas de colectivo, con sus líneas (Ciudad, 2019).
 - Espacios verdes públicos: plazas, parques y plazoletas (Ciudad).
 - Escuelas: el padrón de la Ciudad y el de la Provincia (Vicente López
   y San Isidro), con su nivel y si son públicas o privadas.
@@ -107,6 +108,9 @@ _CORREDOR = {
 _LINEA_TREN = {"san martin": "San Martín", "tren de la costa": "Tren de la Costa"}
 
 
+MIN_PARADAS = 1000  # con menos, el archivo vino mal
+
+
 def _corredor(calle):
     key = re.sub(r"[^a-z ]", "", geo.fold(calle)).replace(" av", "").strip()
     key = re.sub(r"\s+", " ", key)
@@ -149,6 +153,26 @@ def build_estaciones(subte, premetro, metrobus, trenes):
         linea = geo.fold((row.get("linea") or "").split(",")[0])
         if p and linea:
             add("t", _LINEA_TREN.get(linea) or nice(linea), nice(row.get("nombre")), *p)
+    return out
+
+
+def build_colectivos(text):
+    """Paradas de colectivo de la Ciudad: [[lat, lng, [líneas]], …].
+
+    El archivo es de agosto de 2019: las líneas cambian poco, pero
+    alguna parada puede haberse mudado.
+    """
+    out = []
+    for f in json.loads(text).get("features", []):
+        lng, lat = ((f.get("geometry") or {}).get("coordinates") or [None, None])[:2]
+        if lng is None or not in_area(lng, lat):
+            continue
+        props = {k.lower(): v for k, v in (f.get("properties") or {}).items()}
+        lineas = {int(n) for i in range(1, 7) if (n := _num(props.get(f"l{i}")) or 0) > 0}
+        if lineas:
+            out.append([round(lat, 5), round(lng, 5), sorted(lineas)])
+    if len(out) < MIN_PARADAS:
+        raise ValueError(f"paradas de colectivo: solo {len(out)}")
     return out
 
 

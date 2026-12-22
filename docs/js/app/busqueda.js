@@ -37,7 +37,6 @@ function renderRun(p) {
     box.innerHTML = html;
   }
   document.documentElement.style.setProperty('--run-h', box.hidden ? '0px' : `${box.offsetHeight}px`);
-  if (S.map) setTimeout(() => S.map.invalidateSize(), 50);
 }
 
 async function pollStatus() {

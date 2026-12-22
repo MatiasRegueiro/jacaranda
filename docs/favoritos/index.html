@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Se usa después de entrar: solo corre el código de este sitio y solo se conecta con los que dice abajo. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org https://tiles.openfreemap.org https://server.arcgisonline.com blob:; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
@@ -21,21 +21,19 @@
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="/js/acceso.js?v=b26d225fb8">
+<link rel="modulepreload" href="/js/acceso.js?v=1c473d025a">
 <link rel="modulepreload" href="/js/cifrado.js?v=e2a5310c55">
-<link rel="modulepreload" href="/js/cuenta.js?v=8c8675e150">
-<link rel="modulepreload" href="/js/datos.js?v=1e0aa851d6">
-<link rel="modulepreload" href="/js/github.js?v=e4e717abc0">
+<link rel="modulepreload" href="/js/cuenta.js?v=0e2fc1c2b8">
+<link rel="modulepreload" href="/js/datos.js?v=abf14cc107">
+<link rel="modulepreload" href="/js/github.js?v=5f500e1201">
 <link rel="modulepreload" href="/js/preferencias.js?v=a65c13b9ad">
-<link rel="modulepreload" href="/js/sesion.js?v=2b45a107ab">
+<link rel="modulepreload" href="/js/sesion.js?v=c2f35e272d">
 <link rel="modulepreload" href="/js/texto.js?v=2353b9d319">
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=a783710282">
-<link rel="stylesheet" href="/css/estilos.css?v=cbf94c0d9d">
+<link rel="stylesheet" href="/css/estilos.css?v=e19ccc81fe">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <script src="/js/tema.js?v=fdc57ae7fb"></script>
-<script type="module" src="/js/principal.js?v=382c0c2389"></script>
-<script defer src="/vendor/leaflet/leaflet.js?v=db49d009c8"></script>
+<script type="module" src="/js/principal.js?v=ea942aec8b"></script>
 <script defer src="/js/comun.js?v=b1a3a82f16"></script>
 <script defer src="/js/encabezado.js?v=c49bd8254c"></script>
 <script defer src="/js/base.js?v=9ddaf24464"></script>
@@ -46,16 +44,21 @@
 <script defer src="/js/asistente.js?v=ddc9e41d2a"></script>
 <script defer src="/js/recorrido.js?v=f9e1e66993"></script>
 <script defer src="/js/series.js?v=0d451e398d"></script>
-<script defer src="/js/app/inicio.js?v=b2d70f804f"></script>
-<script defer src="/js/app/analisis.js?v=3467036206"></script>
-<script defer src="/js/app/filtros.js?v=2569d793c2"></script>
-<script defer src="/js/app/lista.js?v=ff51c50c79"></script>
-<script defer src="/js/app/mapa.js?v=62f7fd8e70"></script>
-<script defer src="/js/app/detalle.js?v=3616ac7b94"></script>
-<script defer src="/js/app/busqueda.js?v=566910fb5f"></script>
-<script defer src="/js/app/eventos.js?v=9edc7eaa54"></script>
+<script defer src="/js/mapa.js?v=c674d52173"></script>
+<script defer src="/js/app/inicio.js?v=0e403a1b87"></script>
+<script defer src="/js/app/analisis.js?v=11dd55bc91"></script>
+<script defer src="/js/app/filtros.js?v=0a0c4f5017"></script>
+<script defer src="/js/app/lista.js?v=8dda9c69fa"></script>
+<script defer src="/js/app/capas.js?v=ab3158c2ae"></script>
+<script defer src="/js/app/mapa.js?v=33e3565179"></script>
+<script defer src="/js/app/zona.js?v=d04b07f984"></script>
+<script defer src="/js/app/cerca.js?v=4e987ab347"></script>
+<script defer src="/js/app/sombra.js?v=e0189130f2"></script>
+<script defer src="/js/app/detalle.js?v=921fddb5a0"></script>
+<script defer src="/js/app/busqueda.js?v=78523a7338"></script>
+<script defer src="/js/app/eventos.js?v=3655876fca"></script>
 <script defer src="/js/app/ventanas.js?v=0519980b50"></script>
-<script defer src="/js/app/rutas.js?v=49cab51fbc"></script>
+<script defer src="/js/app/rutas.js?v=fa2927e08b"></script>
 <script defer src="/js/exportar.js?v=20d3dc1193"></script>
 </head>
 <body>
@@ -181,24 +184,37 @@
 
   <section class="mapwrap" aria-label="Mapa">
     <div id="map"></div>
-    <div class="map-tools" aria-label="Vista">
-      <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
-      <span class="map-count" id="mapCount"></span>
-      <div class="seg" role="group" aria-label="Vista">
-        <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
-        <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
-        <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+    <div class="map-top">
+      <div class="map-tools" aria-label="Vista">
+        <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+        <span class="map-count" id="mapCount"></span>
+        <div class="seg" role="group" aria-label="Vista">
+          <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
+          <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
+          <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
+        </div>
+      </div>
+      <div class="mapa-barra" id="mapBar" role="toolbar" aria-label="Capas del mapa"></div>
+      <div class="map-acciones">
+        <button type="button" class="capa" id="zonaBtn">Dibujar una zona</button>
+        <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve</label>
       </div>
     </div>
-    <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve en el mapa</label>
-    <div class="map-legend">
-      <span><i class="dot d-base"></i>Departamento</span>
-      <span><i class="dot d-new"></i>Nuevo</span>
-      <span><i class="dot d-drop"></i>Bajó de precio</span>
-      <span><i class="dot d-fav"></i>Favorito</span>
-      <span><i class="dot d-seen"></i>Ya lo viste</span>
-      <span><i class="dot d-hot"></i>El que estás mirando</span>
-      <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
+    <details class="map-legend" id="mapLegend">
+      <summary>Referencias</summary>
+      <div class="ref-capa">
+        <span><i class="dot d-base"></i>Departamento</span>
+        <span><i class="dot d-new"></i>Nuevo</span>
+        <span><i class="dot d-drop"></i>Bajó de precio</span>
+        <span><i class="dot d-fav"></i>Favorito</span>
+        <span><i class="dot d-seen"></i>Ya lo viste</span>
+        <span><i class="dot d-hot"></i>El que estás mirando</span>
+        <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
+      </div>
+      <div class="mapa-refs" id="mapRefs"></div>
+    </details>
+    <div class="map-base seg" id="mapBase" role="group" aria-label="Mapa de fondo">
+      <button type="button" data-base="Calles">Mapa</button><button type="button" data-base="Satélite">Satélite</button>
     </div>
   </section>
 </main>

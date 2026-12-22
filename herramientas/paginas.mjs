@@ -9,6 +9,8 @@ const LEMA = "Departamentos en venta en la Ciudad de Buenos Aires y la zona nort
 const GITHUB = "https://api.github.com";
 const DOLAR = "https://dolarapi.com";
 const UVA = ["https://api.bcra.gob.ar", "https://api.argentinadatos.com"];
+// El mapa: las calles (OpenFreeMap), la foto satelital (Esri) y las imágenes de ruido y delitos (blob:)
+const MAPA = ["https://tiles.openfreemap.org", "https://server.arcgisonline.com", "blob:"];
 const DIRECCIONES = ["https://servicios.usig.buenosaires.gob.ar", "https://apis.datos.gob.ar", "https://nominatim.openstreetmap.org"];
 
 // Los módulos de la sesión: principal.js los importa; se piden todos juntos desde el principio (si no, cada archivo
@@ -21,12 +23,11 @@ const BUSCADOR = {
   pagina: "buscador",
   descripcion: LEMA,
   sesion: "pedida",
-  conectar: [GITHUB, ...DIRECCIONES],
+  conectar: [GITHUB, ...DIRECCIONES, ...MAPA],
+  mapa: true,
   fotos: true,
-  estilos: ["vendor/leaflet/leaflet.css"],
-  antes: ["vendor/leaflet/leaflet.js"],
-  scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "app/inicio", "app/analisis",
-    "app/filtros", "app/lista", "app/mapa", "app/detalle", "app/busqueda", "app/eventos", "app/ventanas", "app/rutas", "exportar"],
+  scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/inicio", "app/analisis",
+    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/eventos", "app/ventanas", "app/rutas", "exportar"],
 };
 
 const PRIVADA = { sesion: "pedida", conectar: [GITHUB] };
@@ -194,7 +195,7 @@ function cuerpo(p) {
 function politica(p) {
   const conectar = ["'self'", ...(p.conectar ?? [])].join(" ");
   const fotos = p.fotos ? "'self' https: data: blob:" : "'self' data:";
-  return `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src ${fotos}; connect-src ${conectar}; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests`;
+  return `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src ${fotos}; connect-src ${conectar};${p.mapa ? " worker-src 'self';" : ""} manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests`;
 }
 
 // Qué toca cada página, para quien lea el código
@@ -232,11 +233,11 @@ export function html(p) {
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 ${["instrument-sans-400", "instrument-sans-600", "young-serif-400"].map((f) => `<link rel="preload" href="/fuentes/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n")}
-${conSesion ? `${MODULOS.map((m) => `<link rel="modulepreload" href="/js/${m}.js">`).join("\n")}\n` : ""}${[...(p.estilos ?? []), "css/estilos.css"].map((e) => `<link rel="stylesheet" href="/${e}">`).join("\n")}
+${conSesion ? `${MODULOS.map((m) => `<link rel="modulepreload" href="/js/${m}.js">`).join("\n")}\n` : ""}<link rel="stylesheet" href="/css/estilos.css">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <script src="/js/tema.js"></script>
-${conSesion ? '<script type="module" src="/js/principal.js"></script>\n' : ""}${[...(p.antes ?? []), ...scripts.map((s) => `js/${s}.js`)].map((s) => `<script defer src="/${s}"></script>`).join("\n")}
+${conSesion ? '<script type="module" src="/js/principal.js"></script>\n' : ""}${scripts.map((s) => `<script defer src="/js/${s}.js"></script>`).join("\n")}
 </head>
 <body${p.pagina === "buscador" ? "" : ` class="pub${p.pagina === "portada" ? " portada" : ""}"`}>
 ${p.sesion === "pedida" ? '<!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->\n<div class="puerta" id="puerta" role="alert" hidden></div>\n<div id="app" hidden>\n' : '<a class="pub-saltar" href="#contenido">Ir al contenido</a>\n'}${encabezado(p, actual)}

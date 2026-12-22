@@ -5,7 +5,7 @@
 // ----------------------------------------------------------------------------
 // Mis filtros: juegos de filtros guardados con nombre, para volver a ellos con un clic. Cada perfil tiene los suyos.
 // ----------------------------------------------------------------------------
-const PRESET_SKIP = ['view', 'open', 'compare', 'mapLayers', 'preset', 'presetAt', 'presets', 'v', 'q', 'inBounds', 'wiz'];
+const PRESET_SKIP = ['view', 'open', 'compare', 'mapa', 'preset', 'presetAt', 'presets', 'v', 'q', 'inBounds', 'wiz'];
 const PRESET_MAX = 20;
 const presetOf = st => Object.fromEntries(Object.entries(st).filter(([k]) => !PRESET_SKIP.includes(k))
   .map(([k, v]) => [k, k === 'sort' || k === 'sort2' ? SORT_ALIAS[v] || v : JSON.parse(JSON.stringify(v ?? null))]));
@@ -55,6 +55,7 @@ function loadPreset(id) {
   syncSort();
   renderFilters();
   renderNear();
+  dibujarZona();
   saveState();
   refresh();
   renderPresetMenu(true);
@@ -166,7 +167,6 @@ async function loadData(keepScroll = false) {
   S.favN = null;
   S.envData = null;  // las capas del entorno pueden haberse actualizado
   analyze();
-  resetMarkers();
   computeCounts();
   renderFilters();
   applyView();
@@ -338,7 +338,8 @@ const GROUP_BODY = {
     ${gba.length ? sub('Gran Buenos Aires', chipRow(gba.map(barrioChip))) : ''}
     ${moreBox(`Comunas (${comunas.length})`, triOn('cm'), chipRow(comunas.map(v => chip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))}
     ${zonas.length ? moreBox(`Zona según el aviso (${zonas.length})`, zonas.some(z => st.tri['zo:' + z]), chipRow(zonas.map(z => chip('zo:' + z, z, S.counts.zo[z]))), zonesHint()) : ''}
-    ${sub('Cerca de una dirección o lugar', nearHTML())}`;
+    ${sub('Cerca de una dirección o lugar', nearHTML())}
+    ${sub('Una zona del mapa', `<button class="ghost small" data-zona>${icono('lapiz')}${S.state.zona ? 'Borrar la zona que dibujaste' : 'Dibujar una zona'}</button>`)}`;
   },
 
   tamano: () => `
@@ -468,6 +469,7 @@ function groupSummary(id) {
   } else if (id === 'barrios') {
     out.push(...triTxt(['b', 'zo', 'cm']));
     if (st.near) out.push(`a menos de ${fmtDist(st.near.r)} de ${st.near.label}`);
+    if (st.zona) out.push('en la zona dibujada');
   } else if (id === 'tamano') {
     const a = rangeTxt(r('am').min, r('am').max, ' amb.'), d = rangeTxt(r('do').min, r('do').max, ' dorm.'), b = rangeTxt(r('ba').min, r('ba').max, ' baños');
     const c = rangeTxt(st.supc.min, st.supc.max, ' m² cub.'), t = rangeTxt(st.supt.min, st.supt.max, ' m² tot.');
@@ -514,7 +516,7 @@ function updateBadges() {
   const set = v => v != null && v !== '';
   const rngN = k => (st.rng[k].min != null ? 1 : 0) + (st.rng[k].max != null ? 1 : 0);
   add('precio', [st.price.min, st.price.max, st.m2max, st.expmax].filter(set).length + (st.noPrice !== 'show' ? 1 : 0));
-  add('barrios', st.near ? 1 : 0);
+  add('barrios', (st.near ? 1 : 0) + (st.zona ? 1 : 0));
   add('tamano', rngN('am') + rngN('do') + rngN('ba') + rngN('co') + [st.supc.min, st.supc.max, st.supt.min, st.supt.max].filter(set).length);
   add('antig', [st.antig.min, st.antig.max].filter(set).length);
   add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0) + (st.maxCrime ? 1 : 0));
@@ -543,7 +545,6 @@ function setFiltersHidden(hidden) {
   $$('[data-showfilters]').forEach(b => { b.hidden = !hidden; });
   if (enCelular.matches) filtrosEncima(!hidden);
   else store('filtrosOcultos', hidden ? '1' : '');
-  if (S.map) setTimeout(() => S.map.invalidateSize({ pan: false }), 60);
 }
 
 // En el celular, el gesto de volver cierra los filtros (donde el navegador lo permite), como a cualquier ventana
@@ -638,6 +639,7 @@ function evaluate(x, C, ctx, why) {
     if (v == null) { if (!st.unknown) { if (!why) return null; why.push(unkWhy(`los ${lower1(d.label)}`)); } continue; }
     if ((r.min != null && v < r.min) || (r.max != null && v > r.max)) { if (!why) return null; why.push(`${d.label}: ${v} (filtro: ${rangeTxt(r.min, r.max)})`); }
   }
+  if (st.zona && (!hasSpot(x) || !enPoligono(x.lo, x.la, st.zona))) { if (!why) return null; why.push('Queda afuera de la zona que dibujaste'); }
   if (st.near) {
     if (!hasSpot(x)) { if (!why) return null; why.push('No tiene la ubicación en el mapa'); } else {
       x._d = distM(st.near.lat, st.near.lng, x.la, x.lo);
@@ -659,7 +661,7 @@ function evaluate(x, C, ctx, why) {
     why.push(`Robos y hurtos (filtro: ${lower1(CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1] || 'menos')})`);
   }
   if (S.searchIds && !S.searchIds.has(x.id)) { if (!why) return null; why.push(`No dice “${st.q}”`); }
-  if (ctx.bounds && (!hasSpot(x) || !ctx.bounds.contains([x.la, x.lo]))) { if (!why) return null; why.push('No se ve en el mapa'); }
+  if (ctx.bounds && (!hasSpot(x) || !enCaja(x.lo, x.la, ctx.bounds))) { if (!why) return null; why.push('No se ve en el mapa'); }
   const mk = markFor(x);
   if (st.hideDiscarded && mk.discard && st.marks !== 'discard') { if (!why) return null; why.push('Lo descartaste'); }
   if (st.marks === 'visited' && !mk.visited) { if (!why) return null; why.push('No lo visitaste'); }
@@ -715,7 +717,7 @@ function refresh(keepScroll = false) {
   const ctx = {
     pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
     // "Solo lo que se ve en el mapa" solo filtra si el mapa se ve (en pantallas angostas puede estar oculto)
-    bounds: S.state.inBounds && mapShown() ? S.map.getBounds() : null,
+    bounds: S.state.inBounds && mapShown() ? S.mapa.map.getBounds().toArray().flat() : null,  // [oeste, sur, este, norte]
   };
   const out = [];
   S.evals = new Map();
@@ -807,6 +809,7 @@ function renderActive() {
   if (st.expmax) add('precio', `Expensas hasta $ ${fmt(st.expmax)}`, () => { st.expmax = null; });
   if (st.noPrice === 'hide') add('precio', 'Sin los que no dicen el precio', () => { st.noPrice = 'show'; });
   if (st.noPrice === 'only') add('precio', 'Solo los que no dicen el precio', () => { st.noPrice = 'show'; });
+  if (st.zona) add('barrios', 'En la zona que dibujaste', () => { st.zona = null; dibujarZona(); });
   if (st.near) add('barrios', `A menos de ${fmtDist(st.near.r)} de ${st.near.label}`, () => { st.near = null; renderNear(); });
   for (const [k, d] of Object.entries(RANGES)) {
     const r = st.rng[k];

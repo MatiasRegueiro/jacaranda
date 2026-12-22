@@ -22,71 +22,13 @@ async function openDetail(id) {
   body.innerHTML = detailHTML(x, det);
   initDetailMap(x);
   fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
-  if (S.map && hasSpot(x) && S.state.view !== 'list') S.map.panTo([x.la, x.lo]);
+  if (hasSpot(x) && mapShown()) S.mapa.ir([x.lo, x.la]);
 }
 
 // Para Google Maps: el punto exacto o, si se ubicó por la dirección, la dirección (Google la ubica mejor)
 const gmapsQuery = x => (x.ca && x.a && /\d/.test(x.a)
   ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`)
   : `${Number(x.la)},${Number(x.lo)}`);
-
-// Mapa chico de la zona dentro del detalle
-function initDetailMap(x) {
-  if (S.dmap) { S.dmap.remove(); S.dmap = null; }
-  const el = $('#dMap');
-  if (!el || !window.L) return;
-  S.dmap = L.map(el, { scrollWheelZoom: false }).setView([x.la, x.lo], 16);
-  const base = streetLayer().addTo(S.dmap);
-  // si OpenStreetMap no responde (y el mapa grande todavía no se dio cuenta), el de Esri
-  let ok = 0, bad = 0;
-  base.on('tileload', () => { ok++; });
-  base.on('tileerror', () => {
-    if (++bad !== 3 || ok || !S.dmap) return;
-    S.dmap.removeLayer(base);
-    esriLayer('World_Street_Map').addTo(S.dmap);
-  });
-  // ubicado por la dirección: suele quedar a menos de 200 m del lugar real
-  if (x.ca) L.circle([x.la, x.lo], { radius: 200, color: pal().hot, weight: 1.5, fillOpacity: 0.08, interactive: false }).addTo(S.dmap);
-  L.circleMarker([x.la, x.lo], { radius: 8, color: pal().ring, weight: 2.5, fillColor: pal().hot, fillOpacity: 1 }).addTo(S.dmap);
-  setTimeout(() => S.dmap && S.dmap.invalidateSize(), 260);  // el panel termina de abrirse
-}
-
-// El easter egg: los jacarandás de la Ciudad en el mapa (se prende y se apaga desde el detalle)
-async function toggleJacarandas(id) {
-  S.jacaLayer ||= L.layerGroup();
-  if (S.map.hasLayer(S.jacaLayer)) { S.map.removeLayer(S.jacaLayer); toast('Listo, sin jacarandás.'); return; }
-  if (!S.jacaLayer.getLayers().length) {
-    try {
-      const pts = await J().jacarandas();
-      pts.forEach(([lo, la]) => L.circleMarker([la, lo], { pane: 'env', radius: 3, stroke: false, fillColor: '#8e5bd6', fillOpacity: 0.8, interactive: false }).addTo(S.jacaLayer));
-    } catch (e) {
-      toast(`No se pudieron cargar los jacarandás: ${e.message}`, 5000);
-      return;
-    }
-  }
-  S.jacaLayer.addTo(S.map);
-  toast(`${fmt(S.jacaLayer.getLayers().length)} jacarandás en las veredas y plazas de la Ciudad (censo de arbolado 2017-2018). Para sacarlos, tocá de nuevo “Ver los jacarandás”.`, 7000);
-  showOnMap(id);
-}
-
-// Cierra el detalle y muestra el departamento en el mapa grande
-function showOnMap(id) {
-  const x = S.byId.get(id);
-  if (!x || !hasSpot(x) || !S.map) return;
-  closeDetail();
-  if (S.state.view === 'list') {
-    S.state.view = innerWidth > 1200 ? 'split' : 'map';
-    applyView();
-    saveState();
-  }
-  setTimeout(() => {
-    S.map.invalidateSize();
-    S.map.setView([x.la, x.lo], 17);
-    selectItem(id, true);
-    openPointPopup(x);
-  }, 120);
-}
-window.openDetail = openDetail;
 
 const CLOSE_BTN = '<div class="drawer-top"><button class="ghost small drawer-close" id="drawerClose">Cerrar</button></div>';
 
@@ -101,7 +43,7 @@ function clearSelection() {
 
 function closeDetail() {
   clearSelection();
-  if (S.dmap) { S.dmap.remove(); S.dmap = null; }
+  cerrarMapaDeFicha();
   $('#drawer').classList.remove('open');
   $('#drawer').setAttribute('aria-hidden', 'true');
   $('#drawerBg').hidden = true;
@@ -230,18 +172,12 @@ function detailHTML(x, det) {
         ${isPartido(x.b) ? row('Partido', x.b) + row('Localidad según el aviso', sameZone ? null : x.zo) : row('Barrio', x.b) + row('Comuna', x.cm) + row('Zona según el aviso', sameZone ? null : x.zo)}
         ${row('Publicado', pubDate ? dmy(pubDate) : null)}${row('Lo vimos por primera vez', dmy(x.fs))}
       </dl>
+      ${hasSpot(x) ? cercaHTML(x) : `<div class="d-sec"><h3>Ubicación</h3><p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p></div>`}
       ${envSection(x)}
       ${x._c ? `<div class="d-sec"><h3>Comparado con parecidos</h3>${isDeal(x) ? `<div class="deal">${dealLabel(x)}</div>` : ''}<p class="d-cmp">${esc(dealText(x))}</p>
         <div class="row-btns"><button class="ghost small" data-sim>Ver los ${fmt(x._c.n)} parecidos</button></div>
         <p class="hint">Se compara el precio por m² con los avisos que bajó Jacarandá (dentro del rango de precios de la búsqueda), sin contar los que tienen datos para revisar.</p></div>` : ''}
       <div class="d-sec" id="dTrend" hidden></div>
-      <div class="d-sec"><h3>Ubicación</h3>
-        ${hasSpot(x) ? `<div class="d-map" id="dMap" aria-label="Mapa de la zona"></div>
-          <div class="row-btns d-map-btns"><button class="ghost small" data-onmap>Ver en el mapa grande</button>
-          <a class="ghost small" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a></div>
-          ${x.ca ? '<p class="hint">Ubicación aproximada: el aviso no trae el punto exacto y se ubicó por la dirección.</p>' : ''}`
-        : `<p class="hint">Sin ubicación en el mapa: el aviso no la trae (o la que trae está mal)${x.a ? ' y todavía no se pudo ubicar por la dirección. Se reintenta solo' : ''}.</p>`}
-      </div>
       <div class="d-sec"><h3>Dónde está publicado</h3><div class="d-src">
         ${sourceRows(det).map(({ d, more }) => `<a href="${esc(listingUrl(d.url))}" target="_blank" rel="noopener noreferrer"${d.active ? '' : ' class="gone" title="Este aviso ya no está publicado"'}><span>${esc(d.label)}${d.publisher ? ` · ${esc(tidy(d.publisher, true))}` : ''}${d.active ? '' : ' · ya no está'}</span><span class="p">${d.price ? `${d.currency === 'USD' ? 'USD' : '$'} ${fmt(d.price)}` : ''}</span></a>
           ${more.length ? `<div class="d-src-more">La inmobiliaria lo publicó ${more.length + 1} veces en ${esc(d.label)}: ${more.map((m, i) => `<a href="${esc(listingUrl(m.url))}" target="_blank" rel="noopener noreferrer">aviso ${i + 2}</a>`).join(' · ')}</div>` : ''}`).join('')

@@ -222,27 +222,6 @@ const nearLevels = x => {
 const nearRail = x => (x.tp || []).find(([i]) => 'stp'.includes(station(i)?.[0]));
 const crimeWord = p => (p >= 50 ? `más que en el ${p} %` : `menos que en el ${100 - p} %`);
 
-function transitList(x, max = 4) {
-  return (x.tp || []).slice(0, max).map(([i, d]) => {
-    const e = station(i);
-    return e ? `${esc(lineName(e))} <span class="dim">(${esc(e[2])})</span>, ${fmtDist(d)}` : '';
-  }).filter(Boolean);
-}
-
-function schoolList(x) {
-  return Object.keys(NIVEL).filter(k => x.es?.[k]).map(k => {
-    const [i, d] = x.es[k], e = S.ent?.escuelas?.[i];
-    return e ? `${NIVEL[k]}: ${esc(e[0])} <span class="dim">(${e[2] === 'E' ? 'pública' : 'privada'})</span>, ${fmtDist(d)}` : '';
-  }).filter(Boolean);
-}
-
-function greenText(x) {
-  const v = x.pv && S.ent?.verdes?.[x.pv[0]];
-  if (!v) return 'Ninguna a menos de 1 km';
-  const name = v[0] && !v[0].toLowerCase().startsWith(v[1].toLowerCase()) ? `${v[1]} ${v[0]}` : v[0] || v[1];
-  return x.pv[1] ? `${esc(name)}, a ${fmtDist(x.pv[1])}` : `Enfrente o al lado: ${esc(name)}`;
-}
-
 const crimeText = x => `${fmt(x.dl[0])} denunciados en ${S.meta.delitos_anio || 'el último año'} a menos de 300 m: ${crimeWord(x.dl[1])} de la Ciudad`;
 
 function floodText(x) {
@@ -276,15 +255,8 @@ const JACA_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" class="jaca-i">'
 
 function envSection(x) {
   if (!hasSpot(x)) return '';
+  if (isPartido(x.b)) return `<div class="d-sec"><h3>Entorno</h3><p class="hint">Ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.</p></div>`;
   const rows = [];
-  const tr = transitList(x), sc = schoolList(x), has = k => !!S.ent?.[k]?.length;  // sin datos todavía, ni se dice
-  if (has('estaciones')) rows.push(['Transporte', tr.length ? tr.join('<br>') : 'Ni subte, ni tren, ni Metrobús a menos de 1 km']);
-  if (has('verdes') && !isPartido(x.b)) rows.push(['Plaza o parque', greenText(x)]);
-  if (has('escuelas')) rows.push(['Escuelas', sc.length ? sc.join('<br>') : 'Ninguna a menos de 1 km']);
-  if (isPartido(x.b)) {
-    return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-      <p class="hint">Plazas, ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
-  }
   if (dayDb(x)) rows.push(['Ruido de día', `${noiseBand(dayDb(x))}: ${noiseWord(dayDb(x), NOISE_DAY)}`]);
   else if (x.rn) rows.push(['Ruido de día', '<span class="dim">El mapa oficial de día no tiene datos completos en esta zona</span>']);
   if (x.rn) rows.push(['Ruido de noche', `${noiseBand(x.rn)}: ${noiseWord(x.rn, NOISE_NIGHT)}`]);
@@ -295,5 +267,5 @@ function envSection(x) {
   if (x.dl) rows.push(['Robos y hurtos', crimeText(x)]);
   const jaca = x.ja ? `<p class="jaca-line">${JACA_ICON} ${x.ja === 1 ? 'Hay un jacarandá' : `Hay ${x.ja} jacarandás`} en la cuadra: en noviembre se pone violeta. <button class="link" data-jaca>Ver los jacarandás en el mapa</button></p>` : '';
   return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${jaca}
-    <p class="hint">Datos oficiales de la Ciudad y de la Provincia. Qué miden y sus límites, en <a href="/ayuda/#entorno">Ayuda → El entorno</a>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
+    <p class="hint">Datos oficiales de la Ciudad. Qué miden y sus límites, en <a href="/ayuda/#entorno">Ayuda → El entorno</a>.</p></div>`;
 }
