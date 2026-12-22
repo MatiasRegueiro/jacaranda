@@ -230,9 +230,10 @@ function avisosDe(x, det) {
 const irAlAviso = (a, clase = 'ghost') => `<a class="${clase} d-aviso" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icono('afuera')}<span>${a.activo ? 'Ver en' : 'Ya no está en'} ${esc(a.portal)}</span></a>`;
 
 function avisosHTML(x, avisos) {
-  // (sin la matrícula: "RedSuma CUCICBA N° 7615" es la misma que "Red Suma")
+  // cada inmobiliaria, una vez: sin la matrícula ni la marca, "C21 Gisi LM SA CUCICBA 9906" es la misma que "C21GISILM"
   const sinMatricula = t => t.replace(/[\s,|(–-]*\b(cucicba|cmcp\w*|cpi|matr[ií]cula|mat\.?)\b.*$/i, '') || t, base = priceHTML(x);
-  const inmos = [...new Map(avisos.filter(a => a.inmobiliaria).map(a => sinMatricula(a.inmobiliaria)).map(t => [fold(t).replace(/[^a-z0-9]/g, ''), t])).values()];
+  const clave = t => { const k = fold(t).replace(/[^a-z0-9]/g, ''); return k.replace(/^(c21|century21|remax)|(sa|srl|sas|propiedades|inmobiliaria)$/g, '') || k; };
+  const inmos = avisos.filter(a => a.inmobiliaria).map(a => sinMatricula(a.inmobiliaria)).filter((t, i, todas) => todas.findIndex(o => clave(o) === clave(t)) === i);
   return `<div class="d-avisos">
     ${avisos.map((a, i) => `${irAlAviso(a, i || !a.activo ? 'ghost' : 'primary')}
       ${a.precio && a.precio !== base ? `<small>${esc(a.portal)} pide ${a.precio}</small>` : ''}
