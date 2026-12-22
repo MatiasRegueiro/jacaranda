@@ -244,8 +244,11 @@ FEATURES = [
         [
             r"piscina",
             (
-                r"pileta(?! (de |para )?(lavar|la cocina|cocina|lavadero|acero|bano|colgar)|s? "
-                r"(doble|simple|colgante))"
+                r"pileta(?!s? ((de|en|para|con|son|seran?|es) )?(de |en |la |una |1 )?(sola )?"
+                r"(lava|cocina|acero|bano|bacha|colga|apoyar|doble|simple|marca|johnson))"
+                r"(?!s?,? ([yeo] )?(similar|grifer|johnson))"
+                r"(?!s? [ye] (espacio|esp\.?|lugar|conexion|instalacion) ?((de|para) )?"
+                r"((el|la|un) )?(lava|tender))"
             ),
         ],
         [],

@@ -105,6 +105,23 @@ class TextosTest(unittest.TestCase):
             self.assertNotIn(k, n["features"], k)
         self.assertEqual(n["features"]["quincho"], 2)
 
+    def test_pileta(self):
+        """La de la cocina y la de lavar no son la del edificio."""
+        for texto in (
+            "Las piletas serán de acero inoxidable, con grifería monocomando.",
+            "Pileta en acero inoxidable marca Mi Pileta o similar.",
+            "Lavadero con pileta y conexión para lavarropas.",
+            "Patio con piletas de lavado y espacio para tender.",
+            "Anafe, pileta Johnson y horno.",
+        ):
+            self.assertNotIn("pileta", leer(description=texto)["features"], texto)
+        for texto in (
+            "Amenities: pileta, lavadero y solárium.",
+            "Terraza con pileta y espacio para asado.",
+            "Pileta de 25 metros. Las piletas de la cocina son de acero inoxidable.",
+        ):
+            self.assertEqual(leer(description=texto)["features"].get("pileta"), 2, texto)
+
     def test_cochera(self):
         """La incluida cuenta; la que se vende aparte, no."""
         con = leer(description="2 ambientes con cochera fija en el edificio.")
