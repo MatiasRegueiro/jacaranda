@@ -156,11 +156,31 @@ function wireAjustes(caja) {
     if (e.target.id === 'schOn' || e.target.id === 'schTime') guardarHorario();
     else if (e.target.name === 'tema') setTheme(e.target.value);
   });
-  // la sección que se está leyendo, marcada en el índice
-  const vista = new IntersectionObserver(es => {
-    for (const x of es) if (x.isIntersecting) $$('.aj-nav a').forEach(a => a.setAttribute('aria-current', a.hash === `#${x.target.id}`));
-  }, { rootMargin: '-15% 0px -75% 0px' });
-  $$('.settings > section', caja).forEach(s => vista.observe(s));
+  marcarSecciones();
+}
+
+// En el índice, la sección que se está leyendo. La línea de lectura baja con la página: arriba de todo es el borde de
+// arriba y al final, el de abajo; así también les toca a las últimas, que son cortas y nunca llegan arriba. La que se
+// elige en el índice queda marcada hasta que se vuelve a mover la página.
+function marcarSecciones() {
+  const nav = $('.aj-nav'), secciones = $$('.settings > section');
+  let elegida = '', salto = 0;  // la que se tocó y cuándo (la página salta hasta ella: ese movimiento no cuenta)
+  const marcar = () => {
+    if (performance.now() - salto > 500) elegida = '';
+    const alto = document.documentElement.scrollHeight - innerHeight;
+    const linea = innerHeight * (alto > 0 ? Math.min(1, scrollY / alto) : 0);
+    const id = elegida || (secciones.findLast(s => s.getBoundingClientRect().top <= linea) || secciones[0]).id;
+    for (const a of $$('a', nav)) a.setAttribute('aria-current', String(a.hash === `#${id}`));
+  };
+  addEventListener('scroll', marcar, { passive: true });
+  nav.addEventListener('click', e => {
+    const a = e.target.closest('a');
+    if (!a) return;
+    elegida = a.hash.slice(1);
+    salto = performance.now();
+    marcar();
+  });
+  marcar();
 }
 
 // Los links viejos usaban ?seccion=

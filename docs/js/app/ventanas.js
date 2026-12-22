@@ -101,7 +101,6 @@ function setFavView(on) {
   S.simView = null;
   if (on) irA('favoritos'); else salirDe('favoritos');
   refresh();
-  if (on && !S.favN) toast('Todavía no tenés favoritos: tocá el ♡ de un departamento para guardarlo');
 }
 
 function wireExtras() {
@@ -110,7 +109,7 @@ function wireExtras() {
   // en el menú, Favoritos y Buscador no hace falta que vuelvan a cargar la página
   $('#menu').addEventListener('click', e => {
     const a = e.target.closest('a[href="/favoritos/"], a[href="/buscar/"]');
-    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (!a || enOtraPestania(e)) return;
     e.preventDefault();
     closeDetail();
     setFavView(a.pathname === '/favoritos/');
@@ -121,10 +120,6 @@ function wireExtras() {
     if (e.target.closest('[data-favexit]')) setFavView(false);
     else if (e.target.closest('[data-zpread]')) zpAction('leer', e.target.closest('[data-zpread]'));
   });
-  // Tocar un filtro mientras se ven los favoritos vuelve a la búsqueda (si no, el cambio no se vería)
-  const leaveFav = e => { if ((S.favView || S.simView) && e.target.closest('button, input, select, label')) { S.favView = false; S.simView = null; } };
-  $('#filters').addEventListener('click', leaveFav, true);
-  $('#filters').addEventListener('input', leaveFav, true);
   const pm = $('#presetMenu');
   $('summary', pm).addEventListener('click', () => { if (!pm.open) renderPresetMenu(true); });  // (al abrirlo)
   pm.addEventListener('click', async e => {

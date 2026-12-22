@@ -5,6 +5,8 @@
 // ----------------------------------------------------------------------------
 // Vista
 // ----------------------------------------------------------------------------
+const enOtraPestania = e => e.ctrlKey || e.metaKey || e.shiftKey;
+
 function applyView() {
   const v = S.state.view;
   $('#layout').dataset.view = v;
@@ -220,8 +222,16 @@ function wireUI() {
       }).catch(() => toast('No se pudo guardar la marca'));
       return;
     }
+    // con Ctrl (o ⌘), en otra pestaña, como cualquier link; en el título ya lo hace el navegador
+    if (enOtraPestania(e)) { if (!e.target.closest('a.title')) window.open(urlDe('depto', { id: x.id }), '_blank', 'noopener'); return; }
+    e.preventDefault();
     openDetail(x.id);
   });
+  $('#list').addEventListener('auxclick', e => {  // lo mismo con el botón del medio
+    const c = e.button === 1 && !e.target.closest('a') && e.target.closest('.card');
+    if (c) window.open(urlDe('depto', { id: c.dataset.id }), '_blank', 'noopener');
+  });
+  $('#list').addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('.card')) e.preventDefault(); });  // (sin el desplazamiento automático)
   $('#list').addEventListener('mouseover', e => {
     const c = e.target.closest('.card');
     if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;

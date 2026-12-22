@@ -565,6 +565,68 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
         self.assertEqual(errores, [])
 
+    def test_dos_pestanias(self):
+        """Una ficha en otra pestaña: los cambios se ven en las dos."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        cid = ev(pg, "S.filtered[0].id")
+        with pg.context.expect_page() as nueva:
+            pg.locator(".card:not(.sk) .specs").first.click(modifiers=["Control"])
+        otra = nueva.value
+        otra.on("pageerror", lambda e: errores.append(str(e)))
+        self.listo(otra)
+        self.assertEqual(ev(otra, "S.selected"), cid)
+        self.assertFalse(ev(pg, "$('#drawer').classList.contains('open')"))
+        otra.wait_for_selector("#drawerBody [data-mark=fav]")
+        otra.click("#drawerBody [data-mark=fav]")
+        esperar(pg, f"!!$('.card[data-id=\"{cid}\"] .heart.on')", 5)
+        # la otra no pisa los filtros que se cambiaron después
+        pg.fill("[data-num='price.max']", "90.000")
+        pg.keyboard.press("Enter")
+        esperar(otra, "PESTANIAS.otra?.price.max === 90000", 5)
+        otra.click("#drawerBody [data-cmp]")
+        esperar(pg, f"S.state.compare.includes({json.dumps(cid)})", 5)
+        self.assertTrue(pg.is_visible("#compareBar"))
+        ev(otra, "Jacaranda.datos.guardarPendientes()")
+        guardado = json.loads(self.gh.guardado["datos/perfiles/matias.json"])
+        self.assertEqual(guardado["estado"]["price"]["max"], 90000)
+        self.assertEqual(guardado["estado"]["compare"], [cid])
+        # al salir en una, sale la otra
+        pg.click(".menu-btn")
+        pg.click("#salirBtn")
+        otra.wait_for_url("**/?volver=*")
+        self.assertEqual(errores, [])
+
+    def test_favoritos_vacio(self):
+        """Sin favoritos dice cómo guardar uno, y sin los filtros."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.click("#favBtn")
+        pg.wait_for_selector(".empty h2:has-text('no tenés favoritos')")
+        self.assertFalse(pg.is_visible("#filters"))
+        self.assertFalse(pg.is_visible("[data-export]"))
+        pg.click("[data-favexit]")
+        pg.wait_for_selector("#filters", state="visible")
+        self.assertEqual(errores, [])
+
+    def test_indice_de_ajustes(self):
+        """El índice marca la sección que se lee, hasta la última."""
+        pg, errores = self.abrir(viewport={"width": 1300, "height": 800})
+        pg.goto(self.url + "ajustes/")
+        pg.wait_for_selector("#ctaPersonas b")
+        marcada = "$('.aj-nav [aria-current=true]').textContent"
+        self.assertEqual(ev(pg, marcada), "Búsqueda")
+        pg.mouse.move(700, 500)
+        vistas = ["Búsqueda"]
+        for _ in range(60):
+            pg.mouse.wheel(0, 40)
+            pg.wait_for_timeout(20)
+            if (t := ev(pg, marcada)) != vistas[-1]:
+                vistas.append(t)
+        self.assertEqual(vistas, ev(pg, "$$('.aj-nav a').map(a => a.textContent)"))
+        # la que se elige queda marcada, aunque no llegue arriba
+        pg.click(".aj-nav a:has-text('Apariencia')")
+        self.assertEqual(ev(pg, marcada), "Apariencia")
+        self.assertEqual(errores, [])
+
     def test_menu_y_paginas(self):
         """El menú, Ajustes, Estado y volver al mismo lugar."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})

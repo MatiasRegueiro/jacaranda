@@ -394,7 +394,7 @@ const helpGlosario = () => {
 const HELP_GROUPS = [
   ['Usar Jacarandá', [['uso', 'Los filtros'], ['orden', 'El orden de la lista'], ['lista', 'La lista y el mapa'], ['marcas', 'Favoritos y perfiles'], ['novedades', 'Buscar novedades']]],
   ['Precios', [['donde', '¿Dónde me alcanza?'], ['m2', 'Precio del m²'], ['evol', 'El m² en el tiempo']]],
-  ['Comprar y vender', [['gastos', 'Gastos de compra'], ['venta', 'Gastos de venta'], ['credito', 'Crédito hipotecario'], ['visita', 'Antes de comprar']]],
+  ['Comprar y vender', [['credito', 'Crédito hipotecario'], ['gastos', 'Gastos de compra'], ['venta', 'Gastos de venta'], ['visita', 'Antes de comprar']]],
   ['La zona', [['comunas', 'Barrios y comunas'], ['luz', 'Luz, orientación y ruido'], ['entorno', 'El entorno']]],
   ['Referencia', [['glosario', 'Palabras de los avisos']]],
 ];

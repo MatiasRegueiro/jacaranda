@@ -71,6 +71,11 @@ function initEncabezado() {
   const menu = $('#menu');
   // al elegir un link se cierra (si no, seguiría abierto al volver con Atrás)
   menu.addEventListener('click', e => { if (e.target.closest('a')) menu.hidePopover(); });
+  // Si en otra pestaña se cambia el modo o se cierra la sesión, acá también
+  addEventListener('storage', e => {
+    if (e.key === 'tema') applyTheme();
+    else if (e.key === 'jacaranda:sesion' && !e.newValue) location.reload();
+  });
   // Con Atrás el navegador puede mostrar la página como había quedado: si mientras tanto se cerró la sesión, no
   addEventListener('pageshow', e => {
     if (!e.persisted) return;

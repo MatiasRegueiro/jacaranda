@@ -143,6 +143,7 @@ async function boot() {
   initGutters();
   wireUI();
   wireExtras();
+  initPestanias();
   addEventListener('jacaranda:tema', restyleMap);
   // Al volver a la pestaña se fija si hay novedades (y si hay una versión nueva de la página)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); } });
@@ -186,7 +187,7 @@ async function loadProfile(clave, nombre, ahead = null) {
   S.profile = perfil.nombre;
   const st = filtrosDeLaDireccion(normalizeState(perfil.estado));  // un link con filtros manda (rutas.js)
   S.state = st;
-  if (S.filtrosDelLink) saveState();
+  if (S.filtrosDelLink) saveState(); else recordarEstado();
   try { S.seen = new Set(JSON.parse(store('vistos:' + S.profile) || '[]')); } catch (e) { S.seen = new Set(); }
   S.marks = perfil.marcas;
   S.zp = perfil.zonaprop;  // qué favoritos de Zonaprop ya se pasaron a este perfil

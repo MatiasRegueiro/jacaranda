@@ -130,9 +130,6 @@ function startRename(row) {
   inp.select();
 }
 
-// Se guarda el estado del perfil del momento (js/datos.js lo sube a GitHub unos segundos después del último cambio).
-const saveState = () => J().guardarEstado(S.profile, JSON.parse(JSON.stringify(S.state)));
-
 // La lista llega compacta (ver lista.py): sin datos vacíos, las características por número y
 // sin "u" ni "fs" cuando se deducen. Se completa una sola vez al cargar.
 function expandItems(items) {
@@ -535,10 +532,17 @@ function updateBadges() {
 // pantalla que se abre encima de la lista.
 const enCelular = matchMedia('(max-width: 820px)');
 function setFiltersHidden(hidden) {
-  $('#layout').dataset.filters = hidden ? 'off' : 'on';
-  $$('[data-showfilters]').forEach(b => { b.hidden = !hidden; });
+  S.filtrosOcultos = hidden;
+  panelDeFiltros();
   if (enCelular.matches) filtrosEncima(!hidden);
   else store('filtrosOcultos', hidden ? '1' : '');
+}
+
+// En Favoritos y en los parecidos a uno, los filtros no se aplican: no se muestran
+function panelDeFiltros() {
+  const aparte = !!(S.favView || S.simView), oculto = aparte || S.filtrosOcultos;
+  $('#layout').dataset.filters = oculto ? 'off' : 'on';
+  $$('[data-showfilters]').forEach(b => { b.hidden = aparte || !oculto; });
 }
 
 // En el celular, el gesto de volver cierra los filtros (donde el navegador lo permite), como a cualquier ventana
@@ -735,7 +739,7 @@ function refresh(keepScroll = false) {
   $('#verLista').textContent = out.length === 1 ? 'Ver 1 departamento' : `Ver ${fmt(out.length)} departamentos`;
   $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
   $('#quick').hidden = !!(S.favView || S.simView);
-  document.body.classList.toggle('fav-view', !!S.favView);
+  panelDeFiltros();
   const onMap = out.reduce((n, x) => n + (hasSpot(x) ? 1 : 0), 0), off = out.length - onMap;
   $('#mapCount').textContent = `${fmt(onMap)} en el mapa${off ? ` · ${fmt(off)} sin ubicar` : ''}`;
   $('#mapCount').title = off ? `${fmt(off)} no traen ubicación o la que traen está mal (cae en el río o en otra ciudad); se ubican por la dirección cuando se puede` : '';
@@ -769,7 +773,6 @@ const SORT_KEYS = {  // [valor, descendente]
   deal: x => [[x._c?.d ?? 1e6, false]],
   near: x => [[x._d ?? 1e12, false]],
 };
-// Órdenes que cambiaron de nombre: "Más grandes" era por superficie cubierta
 const SORT_TIE = x => [[x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]];
 const sortMode = k => (k === 'near' && !S.state.near ? null : SORT_KEYS[k] ? k : null);
 function sortItems(arr) {
@@ -841,7 +844,7 @@ function renderActive() {
     $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo los ${fmt(n)} parecidos a ${esc(tidy(ref?.a || ref?.t || 'este departamento'))} (${esc(S.simView.label)}) y a ese, marcado: de más barato a más caro por m², sin tus filtros. <button class="link" data-simexit>Volver a la búsqueda</button></span></div>`;
   } else if (S.favView) {
     $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
-      <span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span></div>`;
+      ${S.filtered.length ? '<span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span>' : ''}</div>`;
   } else {
     const one = (p, i, text = p.label) => `<span class="chip${p.s ? ` s${p.s}` : ''}">${esc(text)}<button data-clear="${i}" aria-label="Quitar ${esc(p.label)}">×</button></span>`;
     let html;

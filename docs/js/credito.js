@@ -189,7 +189,7 @@ function crOutHTML() {
       <div><b>${pesos(sel.ingresoNec)}</b><span>de ingreso neto ${sel.ingresoNec > sel.ingresoCuota + 1 ? 'como mínimo, que es lo que pide el banco' : `para que la cuota no pase el ${sel.b.ratio} %`}${P.ingreso ? `; a vos la cuota te representa el ${fmt(ratio0)} %` : ''}</span></div>
       <div><b>USD ${fmt(ahorro)}</b><span>de ahorro que necesitás</span></div>
     </div>
-    <table class="ref narrow calc-t">
+    <table class="ref calc-t">
       <tbody>
         <tr><th>Lo que no financia el banco</th><td class="num">USD ${fmt(anticipo)}</td></tr>
         <tr><th>Gastos de compra<small>Escribano, sellos, certificados${gastosParams().inmo ? ' y comisión' : ''} (como en la calculadora de gastos).${P.where === 'pba' ? '' : ' La hipoteca de vivienda única no paga sellos.'}</small></th><td class="num">USD ${fmt(g.total)}</td></tr>

@@ -62,7 +62,7 @@ export class Cuenta {
         <button class="primary small" type="submit">Cambiar la contraseña</button>
       </form>
       <div id="ctaAdmin" hidden>
-        <h2>Personas</h2>
+        <h3>Personas</h3>
         <ul class="personas" id="ctaPersonas"><li class="hint">Cargando…</li></ul>
         <details class="more-b">
           <summary>Sumar a una persona</summary>
@@ -74,7 +74,7 @@ export class Cuenta {
             <button class="primary small" type="submit">Sumar</button>
           </form>
         </details>
-        <h2>Token de GitHub</h2>
+        <h3>Token de GitHub</h3>
         <p class="hint" id="ctaVence"></p>
         <p class="hint">Para cambiarlo, creá uno nuevo (paso 1 de la guía del repositorio jacaranda), con vencimiento de 90 días, y pegalo acá con la fecha en que vence. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
@@ -173,7 +173,7 @@ export class Cuenta {
           ? ""
           : `<button class="link danger-link" data-cuenta="borrar-persona" data-clave="${esc(u.clave)}">Borrar</button>`;
       return `<li><b>${esc(nombreVisible(u))}</b>${notas.length ? ` <span class="dim">(${notas.join(", ")})</span>` : ""}
-        <span class="dim">· perfil ${esc(nombreDePerfil.get(perfil) || "sin crear")}</span>${borrar}</li>`;
+        <span class="dim">perfil ${esc(nombreDePerfil.get(perfil) || "sin crear")}</span>${borrar}</li>`;
     });
     const sueltos = perfiles.filter((p) => !usados.has(p.clave));
     for (const p of sueltos) {

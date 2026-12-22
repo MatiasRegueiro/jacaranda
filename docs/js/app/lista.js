@@ -24,7 +24,8 @@ function renderList(reset) {
     return;
   }
   if (!S.filtered.length) {
-    list.innerHTML = `<div class="empty"><h2>Ningún departamento cumple todos los filtros</h2>
+    list.innerHTML = S.favView ? `<div class="empty"><h2>Todavía no tenés favoritos</h2>
+      <p>Tocá el ♡ de un departamento y lo encontrás acá.${zpAccount() ? '' : ' Si guardás favoritos en Zonaprop, conectá tu cuenta en <a href="/ajustes/#zonaprop">Ajustes</a> y aparecen solos.'}</p></div>` : `<div class="empty"><h2>Ningún departamento cumple todos los filtros</h2>
       <p>Probá pasar alguna opción de obligatoria a deseable, o quitá algún filtro de arriba con la ×.</p>
       ${S.state.unknown ? '' : '<p class="hint">Los avisos que no informan un dato que marcaste como obligatorio no se muestran. Podés incluirlos en <b>Mis marcas y otras opciones</b>.</p>'}</div>`;
     $('#more').textContent = '';
@@ -138,7 +139,7 @@ function card(x) {
       <div class="place">${placeHTML(x)}${x.a ? ` <span>${esc(tidy(x.a))}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
       <div class="specs">${specsHTML(x)}</div>
       ${envChips(x)}
-      <div class="title">${esc(tidy(x.t))}</div>
+      <a class="title" href="${esc(urlDe('depto', { id: x.id }))}">${esc(tidy(x.t) || 'Ver el departamento')}</a>
       ${meter}
       ${feats ? `<div class="fl">${feats}</div>` : ''}
       ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
@@ -167,6 +168,7 @@ async function setMark(x, key, value) {
   for (const uid of targets) {
     S.marks[uid] = J().marcar(S.profile, uid, { [key]: value });
   }
+  avisar({ marcas: Object.fromEntries(targets.map(uid => [uid, S.marks[uid]])) });
   rerenderCard(x.id);
   redrawPoints();
   S.favN = null;
@@ -245,16 +247,20 @@ function saveSeen() { store('vistos:' + S.profile, JSON.stringify([...S.seen].sl
 
 function setSeen(x, on) {
   if (on === isSeen(x)) return;
-  for (const u of new Set([x.id, ...x.u])) { if (on) S.seen.add(u); else S.seen.delete(u); }
+  const todos = [...new Set([x.id, ...x.u])];
+  for (const u of todos) { if (on) S.seen.add(u); else S.seen.delete(u); }
   saveSeen();
+  avisar({ vistos: todos, visto: on });
   rerenderCard(x.id);
   redrawPoints();
 }
 
 function markSeen(x) {  // al abrir el detalle (la tarjeta se actualiza un poco después, para no cambiarla bajo el mouse)
   if (isSeen(x)) return;
-  for (const u of new Set([x.id, ...x.u])) S.seen.add(u);
+  const todos = [...new Set([x.id, ...x.u])];
+  for (const u of todos) S.seen.add(u);
   saveSeen();
+  avisar({ vistos: todos, visto: true });
   setTimeout(() => { rerenderCard(x.id); redrawPoints(); }, 400);
 }
 

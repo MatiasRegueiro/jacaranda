@@ -20,14 +20,14 @@ function corridasHTML(lista) {
     const [txt, cls] = c.estado === 'completed' ? (RESULTADO[c.resultado] || [c.resultado || 'Terminó', 'gris']) : [EN_CURSO[c.estado] || c.estado, 'curso'];
     const min = c.fin && c.inicio ? (new Date(c.fin) - new Date(c.inicio)) / 60000 : null;
     return `<tr><td>${esc(whenText(c.inicio))}</td><td>${esc(c.nombre.replace(/^Zonaprop:\s*/, '') || 'Búsqueda')}</td>
-      <td class="num">${min == null ? '—' : min < 1 ? 'menos de 1 min' : `${Math.round(min)} min`}</td>
+      <td>${min == null ? '—' : min < 1 ? 'menos de 1 min' : `${Math.round(min)} min`}</td>
       <td><span class="corrida ${cls}">${esc(txt)}</span></td><td><a href="${esc(safeUrl(c.url))}" target="_blank" rel="noopener">Ver en GitHub</a></td></tr>`;
   }).join('');
-  return `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>Qué</th><th class="num">Tardó</th><th>Resultado</th><th><span class="sr">Detalle</span></th></tr></thead><tbody>${filas}</tbody></table>`;
+  return `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>Qué</th><th>Tardó</th><th>Resultado</th><th><span class="sr">Detalle</span></th></tr></thead><tbody>${filas}</tbody></table>`;
 }
 
 function datosHTML({ fechas = {}, errores = {} }) {
-  return `<table class="ref narrow"><tbody>${DATOS.map(([k, t]) => `<tr><th>${t}</th><td>${fechas[k] ? dmy(fechas[k]) : 'todavía no se bajó'}${errores[k] ? ' <span class="stale">La última vez no se pudo actualizar: se reintenta solo.</span>' : ''}</td></tr>`).join('')}</tbody></table>`;
+  return `<dl class="est-datos">${DATOS.map(([k, t]) => `<div><dt>${t}</dt><dd>${fechas[k] ? dmy(fechas[k]) : 'todavía no se bajó'}${errores[k] ? ' <span class="stale">La última vez no se pudo actualizar: se reintenta solo.</span>' : ''}</dd></div>`).join('')}</dl>`;
 }
 
 // Arriba: la búsqueda en curso o cómo quedó la última

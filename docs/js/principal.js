@@ -7,7 +7,7 @@
 
 import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=2dd4e1eaeb";
 import { usuariosDe } from "./cifrado.js?v=e2a5310c55";
-import { Cuenta } from "./cuenta.js?v=ddff20cc4f";
+import { Cuenta } from "./cuenta.js?v=8ba594c495";
 import { Datos } from "./datos.js?v=c70d654da2";
 import { ErrorDeToken, GitHub } from "./github.js?v=34ca1b917a";
 import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=dcfe2a7485";

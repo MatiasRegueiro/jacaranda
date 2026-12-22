@@ -32,7 +32,7 @@ const BUSCADOR = {
   mapa: true,
   fotos: true,
   scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/inicio", "app/analisis",
-    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "exportar"],
+    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "app/pestanias", "exportar"],
 };
 
 const PRIVADA = { sesion: "pedida", conectar: [GITHUB] };
@@ -93,6 +93,16 @@ export const PAGINAS = [
 // ----------------------------------------------------------------------------
 // El menú: [grupo, [[dirección, texto, opciones]]]
 // ----------------------------------------------------------------------------
+// Las herramientas, en el orden del menú y de la barra de arriba (barra: el nombre corto; sin él, va solo en el menú)
+const HERRAMIENTAS = [
+  ["/donde-me-alcanza/", "¿Dónde me alcanza?", { barra: "¿Dónde me alcanza?" }],
+  ["/precios/", "Precio del m²", { barra: "Precio del m²" }],
+  ["/precios/evolucion/", "El m² en el tiempo"],
+  ["/creditos-hipotecarios/", "Crédito hipotecario", { barra: "Crédito" }],
+  ["/gastos/compra/", "Gastos de compra", { barra: "Gastos de compra" }],
+  ["/gastos/venta/", "Gastos de venta", { barra: "Gastos de venta" }],
+];
+
 const MENU = [
   ["Buscar", [
     ["/buscar/", "Buscador", { sesion: true }],
@@ -100,14 +110,7 @@ const MENU = [
     ["/estado/", "Estado de la búsqueda", { sesion: true }],
     ["/", "Entrar", { sinSesion: true }],
   ]],
-  ["Herramientas", [
-    ["/donde-me-alcanza/", "¿Dónde me alcanza?"],
-    ["/creditos-hipotecarios/", "Crédito hipotecario"],
-    ["/gastos/compra/", "Gastos de compra"],
-    ["/gastos/venta/", "Gastos de venta"],
-    ["/precios/", "Precio del m²"],
-    ["/precios/evolucion/", "El m² en el tiempo"],
-  ]],
+  ["Herramientas", HERRAMIENTAS],
   ["Guías", [
     ["/ayuda/", "Ayuda"],
     ["/ayuda/#visita", "Antes de comprar"],
@@ -153,11 +156,10 @@ ${[buscar, cuenta, ...resto].join("\n")}
 // ----------------------------------------------------------------------------
 // El encabezado
 // ----------------------------------------------------------------------------
-const HERRAMIENTAS = [["/donde-me-alcanza/", "¿Dónde me alcanza?"], ["/precios/", "Precio del m²"], ["/creditos-hipotecarios/", "Crédito"],
-  ["/gastos/compra/", "Gastos de compra"], ["/gastos/venta/", "Gastos de venta"], ["/ayuda/", "Ayuda"]];
+const BARRA = [...HERRAMIENTAS.filter(([, , o]) => o?.barra).map(([url, , o]) => [url, o.barra]), ["/ayuda/", "Ayuda"]];
 
 const navVisible = (actual) => `<nav class="pub-nav" aria-label="Herramientas">
-    ${HERRAMIENTAS.map(([url, t]) => `<a href="${url}"${url === actual ? ' aria-current="page"' : ""}>${t}</a>`).join("\n    ")}
+    ${BARRA.map(([url, t]) => `<a href="${url}"${url === actual ? ' aria-current="page"' : ""}>${t}</a>`).join("\n    ")}
   </nav>`;
 
 const CORAZON = '<span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span>';
