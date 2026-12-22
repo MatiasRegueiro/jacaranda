@@ -21,8 +21,8 @@ function busquedaHTML() {
   const ultima = S.meta.completa?.ultima;
   return `<h2>Búsqueda</h2>
     <form class="cap-range" id="rango" novalidate>
-      <label>Precio desde (USD)<input type="text" inputmode="numeric" id="capMin" value="${S.meta.precio_min ? fmt(S.meta.precio_min) : ''}" placeholder="Sin mínimo" autocomplete="off"></label>
-      <label>Hasta (USD)<input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 115000)}" autocomplete="off"></label>
+      <label>Precio desde (USD)${enteroHTML('id="capMin"', S.meta.precio_min || null, 'Sin mínimo')}</label>
+      <label>Hasta (USD)${enteroHTML('id="capVal"', S.meta.precio_max || 115000)}</label>
       <button class="primary" type="submit">Guardar</button>
     </form>
     <p class="hint">Es lo que busca en los portales, para todos los perfiles: los 48 barrios de la Ciudad${S.meta.partidos?.length ? `, ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista, usá el filtro de precio del buscador.</p>
@@ -92,8 +92,7 @@ async function copiarDiagnostico(btn) {
 
 // El rango de precios de la búsqueda (el mínimo es opcional)
 async function guardarRango() {
-  const num = id => Number($(id).value.replace(/\D/g, '')) || 0;
-  const max = num('#capVal'), min = num('#capMin');
+  const max = enteroDe($('#capVal')), min = enteroDe($('#capMin'));
   if (!(max >= 20000 && max <= 5000000)) { toast('El máximo tiene que estar entre USD 20.000 y USD 5.000.000.', 5000); $('#capVal').focus(); return; }
   if (min >= max) { toast('El mínimo tiene que ser menor que el máximo.', 5000); $('#capMin').focus(); return; }
   const r = await attempt(() => J().guardarRango(min || null, max));
@@ -156,7 +155,6 @@ function wireAjustes(caja) {
   caja.addEventListener('change', e => {
     if (e.target.id === 'schOn' || e.target.id === 'schTime') guardarHorario();
     else if (e.target.name === 'tema') setTheme(e.target.value);
-    else if (e.target.id === 'capVal' || e.target.id === 'capMin') { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; }
   });
   // la sección que se está leyendo, marcada en el índice
   const vista = new IntersectionObserver(es => {
@@ -188,7 +186,7 @@ async function boot() {
     const [meta, perfil, programa] = await Promise.all([J().meta(), J().cargarPerfil(yo.perfil, yo.nombre), J().programa().catch(() => ({ supported: false }))]);
     Object.assign(S, { meta, profile: perfil.nombre, marks: perfil.marcas, zp: perfil.zonaprop, sched: programa });
   } catch (e) {
-    caja.innerHTML = `<div class="empty"><h3>No se pudieron leer los ajustes</h3><p>${esc(e.message)}</p></div>`;
+    caja.innerHTML = `<div class="empty"><h2>No se pudieron leer los ajustes</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
   try { S.seen = new Set(JSON.parse(store(`vistos:${S.profile}`) || '[]')); } catch (e) { S.seen = new Set(); }

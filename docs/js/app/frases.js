@@ -132,7 +132,7 @@ function mostrarFrase(texto) {
   mostrarFrase.leida = f;
   caja.hidden = !f.partes.length;
   if (!f.partes.length) return f;
-  caja.innerHTML = `<button type="button" id="fraseUsar"><span>Filtrar por</span> ${f.partes.map(p => `<b>${esc(p.txt)}</b>`).join(' ')}</button>
+  caja.innerHTML = `<button type="button" id="fraseUsar"><span>Filtrar por</span> ${f.partes.map(p => `<b>${esc(p.txt)}</b>`).join(' ')}<i class="primary small">Aplicar</i></button>
     ${f.resto.length ? `<p class="hint">y buscar «${esc(f.resto.join(' '))}» en el texto de los avisos</p>` : ''}`;
   return f;
 }

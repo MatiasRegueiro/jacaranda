@@ -3,7 +3,7 @@
 // página de cada uno y «¿Dónde me alcanza?». Cada barrio lleva a su página; los mismos valores están siempre en una
 // tabla, que es la que leen los lectores de pantalla.
 
-const BARRIOS = { ancho: 1, alto: 1, lista: [] };  // lista: [{ nombre, comuna, d, x, y, r, vecinos }] (datos/barrios.json)
+const BARRIOS = { ancho: 1, alto: 1, lista: [] };  // lista: [{ nombre, comuna, d, vecinos, rotulo }] (datos/barrios.json)
 
 async function cargarBarrios() {
   const { ancho, alto, barrios } = await (await fetch(`${SITIO}datos/barrios.json`)).json();
@@ -20,12 +20,10 @@ function mapaBarriosHTML(de, { titulo, elegido = '' }) {
     const { clase, tip } = de(b.nombre);
     return `<a href="${direccionDe(b.nombre)}" tabindex="-1"><path class="${clase}${b.nombre === elegido ? ' elegido' : ''}" d="${b.d}" data-tip="${esc(`<b>${esc(b.nombre)}</b>${tip ? `<br>${tip}` : ''}`)}"/></a>`;
   });
-  // el nombre, en los que entra (en uno o dos renglones)
-  const nombres = BARRIOS.lista.map(b => {
-    const palabras = b.nombre.split(' '), corte = palabras.length > 2 ? palabras.length - 1 : 1;
-    const lineas = b.nombre.length > 9 && palabras.length > 1 ? [palabras.slice(0, corte).join(' '), palabras.slice(corte).join(' ')] : [b.nombre];
-    if (Math.max(...lineas.map(l => l.length)) * 11 > b.r * 2.9 || lineas.length * 12 > b.r) return '';
-    return `<text class="${b.nombre === elegido ? 'q4' : de(b.nombre).clase}">${lineas.map((l, i) => `<tspan x="${b.x}" y="${b.y + 7 + (i - (lineas.length - 1) / 2) * 23}">${esc(l)}</tspan>`).join('')}</text>`;
+  // el nombre, donde entra más grande (rotulo.t: el tamaño): en los más chicos no va, y en el celular solo en los grandes
+  const nombres = BARRIOS.lista.filter(b => b.rotulo.t >= 18).map(({ nombre, rotulo: { x, y, t, l } }) => {
+    const lineas = l.map((s, i) => `<tspan x="${x}" dy="${i ? 1.1 : l.length > 1 ? -0.2 : 0.35}em">${esc(s)}</tspan>`);
+    return `<text class="${nombre === elegido ? 'q4' : de(nombre).clase}${t >= 27 ? ' grande' : ''}" y="${y}" font-size="${Math.min(t, 22)}">${lineas.join('')}</text>`;
   });
   const uno = BARRIOS.lista.find(b => b.nombre === elegido);
   return `<div class="mb"><svg viewBox="-6 -6 ${BARRIOS.ancho + 12} ${BARRIOS.alto + 12}" role="img" aria-label="${esc(titulo)}. Los valores están en la tabla.">

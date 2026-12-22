@@ -46,8 +46,12 @@ function m2Rows(busqueda) {
 function mapaM2HTML() {
   const de = new Map(M2.ref.barrios.map(r => [r.barrio, r])), quintos = enQuintos(M2.ref.barrios.map(r => r.m2 ?? null));
   const texto = r => (r?.m2 ? `USD ${fmt(r.m2)} por m²${r.precio ? `<br>Precio típico: USD ${fmt(r.precio)}` : ''}` : 'Sin dato');
+  const ambientes = (M2.ref.por_ambientes || []).map(a => `<tr><th>${a.amb === 1 ? '1 (monoambiente)' : a.amb}</th><td class="num">${usd(a.precio)}</td><td class="num">${usd(a.m2)}</td></tr>`);
   return `<div class="mb-caja">${mapaBarriosHTML(n => ({ clase: quintos.clase(de.get(n)?.m2 ?? null), tip: texto(de.get(n)) }), { titulo: 'Precio del m² en cada barrio de la Ciudad' })}
-      <div><p class="mb-t">USD por m²</p>${refsBarrios(quintos.refs(fmt))}<p class="hint">Cada color tiene la misma cantidad de barrios. Tocá uno para ver su página: cómo cambió, según el tamaño y el precio de sus vecinos.</p></div></div>`;
+      <div><p class="mb-t">USD por m²</p>${refsBarrios(quintos.refs(fmt))}<p class="hint">Cada color tiene la misma cantidad de barrios. Tocá uno para ver su página: cómo cambió, según el tamaño y el precio de sus vecinos.</p>
+        <h2>Toda la Ciudad, según los ambientes</h2>
+        <table class="ref"><thead><tr><th>Ambientes</th><th class="num">Precio típico</th><th class="num">m²</th></tr></thead><tbody>${ambientes.join('')}</tbody></table></div></div>
+    <h2>Barrio por barrio</h2>`;
 }
 
 function helpM2(busqueda = null) {
@@ -82,10 +86,7 @@ function helpM2(busqueda = null) {
       <thead><tr>${cols.map(th).join('')}</tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    <h3>Toda la Ciudad, según los ambientes</h3>
-    <table class="ref narrow"><thead><tr><th>Ambientes</th><th class="num">Precio típico</th><th class="num">m²</th></tr></thead>
-      <tbody>${(R.por_ambientes || []).map(a => `<tr><th>${a.amb === 1 ? '1 (monoambiente)' : a.amb}</th><td class="num">${usd(a.precio)}</td><td class="num">${usd(a.m2)}</td></tr>`).join('')}</tbody></table>
-    <h3>Cómo leer la tabla</h3>
+    <h2>Cómo leer la tabla</h2>
     <ul class="steps">
       <li><b>Mediana:</b> el valor del medio. La mitad de los avisos está por encima y la mitad por debajo; no se distorsiona con avisos muy caros o muy baratos.</li>
       <li><b>La mitad entre:</b> la mitad de los departamentos del barrio se publica entre esos dos precios (en dólares).</li>

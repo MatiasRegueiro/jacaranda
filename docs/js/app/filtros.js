@@ -219,10 +219,9 @@ function group(id, title, body) {
 
 const sub = (title, body, hint) => `<div><div class="sub">${esc(title)}</div>${hint ? `<p class="hint">${hint}</p>` : ''}${body}</div>`;
 
-// Números con separador de miles (110.000): se escriben libres y se acomodan al salir del casillero
 function numInput(path, ph) {
   const v = path.split('.').reduce((o, k) => (o ? o[k] : null), S.state);
-  return `<input type="text" inputmode="numeric" autocomplete="off" data-num="${path}" placeholder="${esc(ph)}" value="${v == null ? '' : fmt(v)}">`;
+  return enteroHTML(`data-num="${path}"`, v, ph);
 }
 // Si el mínimo quedó más grande que el máximo, se dan vuelta (devuelve true si cambió algo)
 function fixRange(r) {
@@ -233,9 +232,7 @@ function fixRange(r) {
 const rangeOf = path => { const [a, b] = path.split('.'); return b && (a === 'rng' ? null : S.state[a]); };
 
 function readNum(el) {
-  const d = el.value.replace(/\D/g, '');
-  const v = d === '' ? null : Number(d);
-  const path = el.dataset.num.split('.');
+  const v = enteroDe(el), path = el.dataset.num.split('.');
   if (path.length === 1) S.state[path[0]] = v; else S.state[path[0]][path[1]] = v;
 }
 
@@ -404,10 +401,8 @@ function renderFilters() {
 const FLIPPED = 'El mínimo era más grande que el máximo: los di vuelta';
 function readFilterInput(el, root) {
   const st = S.state;
-  if (el.dataset.num) {  // mientras se escribe ya se aplicó: acá solo se acomoda
+  if (el.dataset.num) {  // (mientras se escribe ya se aplicó)
     readNum(el);
-    const d = el.value.replace(/\D/g, '');
-    el.value = d ? fmt(Number(d)) : '';
     if (!fixRange(rangeOf(el.dataset.num))) return '';
     toast(FLIPPED);
     return 'redraw';

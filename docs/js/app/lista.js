@@ -16,15 +16,15 @@ function renderList(reset) {
     list.parentElement.scrollTop = 0;
   }
   if (!S.items.length) {
-    list.innerHTML = S.running ? `<div class="empty"><h3>Buscando departamentos…</h3><p>En unos minutos empiezan a aparecer acá.</p></div>`
-      : `<div class="empty"><h3>Todavía no hay avisos</h3>
+    list.innerHTML = S.running ? `<div class="empty"><h2>Buscando departamentos…</h2><p>En unos minutos empiezan a aparecer acá.</p></div>`
+      : `<div class="empty"><h2>Todavía no hay avisos</h2>
       <p>La primera búsqueda tarda un rato porque revisa todos los portales. Los avisos van apareciendo a medida que avanza.</p>
       <button class="primary" id="emptyStart">Buscar departamentos</button></div>`;
     $('#more').textContent = '';
     return;
   }
   if (!S.filtered.length) {
-    list.innerHTML = `<div class="empty"><h3>Ningún departamento cumple todos los filtros</h3>
+    list.innerHTML = `<div class="empty"><h2>Ningún departamento cumple todos los filtros</h2>
       <p>Probá pasar alguna opción de obligatoria a deseable, o quitá algún filtro de arriba con la ×.</p>
       ${S.state.unknown ? '' : '<p class="hint">Los avisos que no informan un dato que marcaste como obligatorio no se muestran. Podés incluirlos en <b>Mis marcas y otras opciones</b>.</p>'}</div>`;
     $('#more').textContent = '';

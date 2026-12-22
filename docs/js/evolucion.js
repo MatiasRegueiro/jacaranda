@@ -113,7 +113,7 @@ function evInner() {
     ${ser || ownAny ? `${legend}
     <div class="ev-chart" id="evChart" tabindex="0" role="img" aria-label="Gráfico del precio del m² de departamentos ${esc(evSegName(EV.seg))} por trimestre. Los valores están en la tabla de abajo."></div>` : ''}
     ${evTable()}
-    <h3>Cómo leer el gráfico</h3>
+    <h2>Cómo leer el gráfico</h2>
     <ul class="steps">${EV_NOTES.map(n => `<li>${n}</li>`).join('')}</ul>
     ${ser ? `<p class="src">Fuente: Instituto de Estadística y Censos de la Ciudad de Buenos Aires, <a href="${esc(safeUrl(ser.pagina))}" target="_blank" rel="noopener">precio promedio de publicación del m² de departamentos ${esc(evSegName(EV.seg))} en venta, por barrio</a>${EV.data.oficial.fecha ? ` (consultado el ${dmy(EV.data.oficial.fecha)})` : ''}.</p>` : ''}`;
 }

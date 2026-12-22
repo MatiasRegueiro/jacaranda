@@ -75,13 +75,13 @@ const GP_LABEL = { escribano: 'Honorarios del escribano (%)', ivaEsc: 'IVA sobre
   parte: 'Parte del impuesto de sellos que pagás (%)', comision: 'Comisión inmobiliaria (%)', ivaCom: 'IVA sobre la comisión (%)',
   dolar: 'Dólar (pesos por USD)', tope: 'Tope de la exención ($)', reducida: 'Alícuota hasta el tope (%)', general: 'Alícuota general (%)',
   pbaGeneral: 'Alícuota (%)', pbaTope: 'Tope de la valuación fiscal ($)' };
-const num = (id, v, step = 'any') => `<input type="number" min="0" step="${step}" data-gp="${id}" value="${v}"${GP_LABEL[id] ? ` aria-label="${GP_LABEL[id]}"` : ''}>`;
+const num = (id, v) => `<input type="number" min="0" step="any" data-gp="${id}" value="${v}" aria-label="${GP_LABEL[id]}">`;
 function calcHTML(price) {
   const P = gastosParams(), pba = LUGAR.where === 'pba';
   return `<div class="calc" id="calc">
     <p class="m-lead">Cuánta plata hace falta además del precio al comprar un departamento. Los porcentajes son los habituales: cambialos si el escribano o la inmobiliaria te pasan otros. Quedan guardados.</p>
     <div class="calc-in">
-      <label class="f">Precio del departamento (USD)<input type="number" min="0" step="1000" id="calcPrice" value="${Math.round(price || 100000)}"></label>
+      <label class="f">Precio del departamento (USD)${enteroHTML('id="calcPrice"', price || 100000)}</label>
       ${whereSelect()}
       <div class="calc-opts">
         <label class="toggle"><input type="checkbox" data-gp="unica"${P.unica ? ' checked' : ''}> Va a ser mi única vivienda y voy a vivir ahí</label>
@@ -106,10 +106,10 @@ function calcHTML(price) {
     </table>
     <details class="calc-sellos"><summary>Ajustar el impuesto de sellos y el dólar</summary>
       <div class="row-fields">
-        <label>${GP_LABEL.dolar}${num('dolar', P.dolar, 1)}</label>
+        <label>${GP_LABEL.dolar}${enteroHTML('data-gp="dolar"', P.dolar)}</label>
         ${pba ? `<label>${GP_LABEL.pbaGeneral}${num('pbaGeneral', P.pbaGeneral)}</label>
-        <label>${GP_LABEL.pbaTope}${num('pbaTope', P.pbaTope, 1000)}</label>`
-    : `<label>${GP_LABEL.tope}${num('tope', P.tope, 100000)}</label>
+        <label>${GP_LABEL.pbaTope}${enteroHTML('data-gp="pbaTope"', P.pbaTope)}</label>`
+    : `<label>${GP_LABEL.tope}${enteroHTML('data-gp="tope"', P.tope)}</label>
         <label>${GP_LABEL.reducida}${num('reducida', P.reducida)}</label>
         <label>${GP_LABEL.general}${num('general', P.general)}</label>`}
       </div>
@@ -119,7 +119,7 @@ function calcHTML(price) {
     </details>
     <p class="hint">Si sacás un crédito hipotecario: ${pba ? 'preguntale al escribano si la hipoteca paga sellos y sumá' : 'la hipoteca para vivienda única no paga sellos, pero hay que sumar'} los honorarios del escribano por la hipoteca, la tasación y los seguros del banco. <button class="link" data-credito="${Math.round(price || 100000)}||${LUGAR.where}">Simular un crédito</button></p>
     <p><button class="link" id="calcReset">Volver a los valores por defecto</button></p>
-    <h3>De dónde salen los valores</h3>
+    <h2>De dónde salen los valores</h2>
     <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
     <ul class="steps src-list">${CALC_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación. Pedile al escribano un presupuesto cerrado antes de reservar.</p>
@@ -129,7 +129,7 @@ function calcHTML(price) {
 function updateCalc() {
   const box = $('#calc');
   if (!box) return;
-  const price = Number($('#calcPrice').value) || 0;
+  const price = enteroDe($('#calcPrice')) || 0;
   const P = gastosParams();
   const r = calcGastos(price, P);
   const out = { ...r, pct: `${dec(r.pct.toFixed(1))} %`, grand: price + r.total };
@@ -145,7 +145,7 @@ function wireCalc() {
     if (!e.target.closest('#calc')) return;
     if (e.target.matches('[data-where]')) {  // cambian las filas del impuesto: se vuelve a armar
       LUGAR.where = e.target.value;
-      const price = Number($('#calcPrice').value) || 0;
+      const price = enteroDe($('#calcPrice')) || 0;
       $('#calc').outerHTML = calcHTML(price);
       updateCalc();
       $('#calc [data-where]')?.focus();
@@ -154,7 +154,7 @@ function wireCalc() {
     const k = e.target.dataset.gp;
     if (k) {
       const own = ownGastos();
-      const v = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+      const v = valorDe(e.target);
       if (v === gastosDefaults()[k]) delete own[k]; else own[k] = v;
       store('gastos', JSON.stringify(own));
     }
@@ -163,7 +163,7 @@ function wireCalc() {
   document.addEventListener('click', e => {
     if (e.target.closest('#calcReset')) {
       store('gastos', '{}');
-      const price = Number($('#calcPrice').value) || 0;
+      const price = enteroDe($('#calcPrice')) || 0;
       const box = $('#calc');
       box.outerHTML = calcHTML(price);
       updateCalc();
@@ -229,7 +229,7 @@ function ventaHTML(price) {
   return `<div class="calc" id="venta">
     <p class="m-lead">Cuánto te queda al vender un departamento, después de los gastos. Los porcentajes son los habituales: cambialos si la inmobiliaria o el escribano te pasan otros. Quedan guardados.</p>
     <div class="calc-in">
-      <label class="f">Precio de venta (USD)<input type="number" min="0" step="1000" id="ventaPrice" value="${Math.round(price || 100000)}"></label>
+      <label class="f">Precio de venta (USD)${enteroHTML('id="ventaPrice"', price || 100000)}</label>
       ${whereSelect()}
       <div class="calc-opts">
         <label class="toggle"><input type="checkbox" data-vp="inmo"${V.inmo ? ' checked' : ''}> Lo vendo a través de una inmobiliaria</label>
@@ -256,7 +256,7 @@ function ventaHTML(price) {
     </table>
     <p class="hint">Antes de escriturar, las expensas, el ABL, la AySA y los demás servicios tienen que estar al día: el escribano pide los certificados de libre deuda. Si comprás otra vivienda con lo que cobrás, mirá también los <a href="/gastos/compra/">gastos de compra</a>.</p>
     <p><button class="link" id="ventaReset">Volver a los valores por defecto</button></p>
-    <h3>De dónde salen los valores</h3>
+    <h2>De dónde salen los valores</h2>
     <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>
     <ul class="steps src-list">${VENTA_SOURCES.map(([what, who, url]) => `<li>${what}: <a href="${url}" target="_blank" rel="noopener">${who}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una estimación, no un consejo impositivo: si vendés como empresa o te dedicás a comprar y vender, la cuenta es otra. Pedile al escribano un presupuesto antes de firmar.</p>
@@ -266,7 +266,7 @@ function ventaHTML(price) {
 function updateVenta() {
   const box = $('#venta');
   if (!box) return;
-  const price = Number($('#ventaPrice').value) || 0;
+  const price = enteroDe($('#ventaPrice')) || 0;
   const V = ventaParams(), r = calcVenta(price, V);
   const out = { ...r, pct: `${dec(r.pct.toFixed(1))} %` };
   for (const el of $$('[data-vout]', box)) {
@@ -279,7 +279,7 @@ function updateVenta() {
 
 function wireVenta() {
   const redraw = () => {
-    const price = Number($('#ventaPrice').value) || 0;
+    const price = enteroDe($('#ventaPrice')) || 0;
     $('#venta').outerHTML = ventaHTML(price);
     updateVenta();
   };
@@ -294,7 +294,7 @@ function wireVenta() {
     const k = e.target.dataset.vp, g = e.target.dataset.gp;
     if (k) {
       const own = ownVenta();
-      const v = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+      const v = valorDe(e.target);
       if (v === VENTA_DEF[k]) delete own[k]; else own[k] = v;
       store('gastosVenta', JSON.stringify(own));
     } else if (g) {  // (lo de la Provincia es del departamento: lo comparte con la de compra)

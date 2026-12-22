@@ -11,6 +11,6 @@ async function abrirPagina(armar) {
     await armar(caja);
   } catch (e) {
     keepError(e.message, 'abrirPagina');
-    caja.innerHTML = `<div class="empty"><h3>No se pudo armar la página</h3><p>${esc(e.message)}. Probá recargarla.</p></div>`;
+    caja.innerHTML = `<div class="empty"><h2>No se pudo armar la página</h2><p>${esc(e.message)}. Probá recargarla.</p></div>`;
   }
 }

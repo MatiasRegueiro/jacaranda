@@ -13,7 +13,7 @@ async function loadCreditos() {
   return CR.data;
 }
 
-const pesos = v => `$ ${fmt(v)}`;
+const pesos = v => `$\u00a0${fmt(v)}`;  // (con un espacio que no se corta)
 const dec2 = v => Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Lo que la persona cambió (el precio y la superficie vienen de cada aviso y no se guardan)
@@ -71,7 +71,6 @@ function crBank(b, P) {
   if (req.caba && P.where === 'pba') blocks.push('Solo para departamentos en la Ciudad');
   if (req.max_m2 && P.m2 && P.m2 > req.max_m2) blocks.push(`Hasta ${req.max_m2} m² (este tiene ${fmt(P.m2)})`);
   if (req.max_usd_m2 && P.m2 && P.precio / P.m2 > req.max_usd_m2) blocks.push(`Hasta USD ${fmt(req.max_usd_m2)} por m² (este pide ${fmt(P.precio / P.m2)})`);
-  if (req.max_m2 && !P.m2) notes.push(`Pide que tenga hasta ${req.max_m2} m² y cueste hasta USD ${fmt(req.max_usd_m2)} por m²: poné la superficie para saber si entra.`);
   const plazo = Math.min(P.plazo, b.plazo), n = plazo * 12;
   if (P.plazo > b.plazo) notes.push(`Plazo máximo: ${b.plazo} años.`);
   const pct = Math.min(P.pct, b.financia);
@@ -89,6 +88,7 @@ function crBank(b, P) {
     }
   }
   if (b.nota) notes.push(b.nota);
+  if (req.max_m2 && !P.m2) notes.push('Poné la superficie para saber si entra.');
   const status = blocks.length ? 'no' : !P.ingreso ? 'falta' : conds.length ? 'cond' : 'ok';
   return { b, mine, tna, plazo, n, pct: ars / P.dolar / P.precio * 100, ars, usd: ars / P.dolar, monto, cuota, cuotaArs, ingresoCuota, ingresoNec, blocks, conds, notes, status };
 }
@@ -110,18 +110,18 @@ function creditoHTML() {
   return `<div class="calc cred" id="cred">
     <p class="m-lead">Cuánto te prestaría cada banco, cuánto pagarías por mes y cuánto ahorro necesitás. Los créditos UVA se piden en pesos y se ajustan por inflación: la cuota sube todos los meses con la UVA.</p>
     <div class="calc-in">
-      <label class="f">Precio del departamento (USD)<input type="number" min="0" step="1000" data-cr="precio" value="${Math.round(P.precio)}"></label>
-      <label class="f">Superficie (m²)<input type="number" min="0" step="1" data-cr="m2" value="${P.m2 || ''}" placeholder="opcional"></label>
+      <label class="f">Precio del departamento (USD)${enteroHTML('data-cr="precio"', P.precio)}</label>
+      <label class="f">Superficie (m²)${enteroHTML('data-cr="m2"', P.m2 || null, 'opcional')}</label>
       ${whereSelect()}
       <label class="f">Cuánto pedís (% del precio)<input type="number" min="5" max="100" step="5" data-cr="pct" value="${P.pct}"></label>
       <label class="f">Plazo<select data-cr="plazo">${[5, 10, 15, 20, 25, 30].map(y => opt(y, P.plazo, `${y} años`)).join('')}</select></label>
-      <label class="f">Ingreso neto del hogar ($ por mes)<input type="number" min="0" step="10000" data-cr="ingreso" value="${P.ingreso || ''}" placeholder="opcional"></label>
+      <label class="f">Ingreso neto del hogar ($ por mes)${enteroHTML('data-cr="ingreso"', P.ingreso || null, 'opcional')}</label>
       <label class="f">Cobrás el sueldo en<select data-cr="sueldo">${opt('', P.sueldo, 'Ninguno de estos bancos')}${banks.map(([id, n]) => opt(id, P.sueldo, n)).join('')}</select></label>
       <div class="calc-opts"><label class="toggle"><input type="checkbox" data-cr="unica"${P.unica ? ' checked' : ''}> Va a ser mi única vivienda y voy a vivir ahí</label></div>
     </div>
     <details class="calc-sellos"><summary>Dólar, UVA y supuestos</summary>
       <div class="row-fields">
-        <label>Dólar (pesos por USD)<input type="number" min="1" step="1" data-cr="dolar" value="${P.dolar}"></label>
+        <label>Dólar (pesos por USD)${enteroHTML('data-cr="dolar"', P.dolar)}</label>
         <label>UVA hoy ($)<input type="number" min="1" step="0.01" data-cr="uva" value="${P.uva}"></label>
         <label>Inflación por año que suponés (%)<input type="number" min="0" step="1" data-cr="inflacion" value="${P.inflacion}"></label>
         <label>Tus ingresos<select data-cr="brecha">${CR_BRECHA.map(([v, l]) => opt(v, P.brecha, l)).join('')}</select></label>
@@ -131,8 +131,8 @@ function creditoHTML() {
     </details>
     <p><button class="link" id="crReset">Volver a los valores por defecto</button></p>
     <div id="crOut"></div>
-    <h3>De dónde salen los datos</h3>
-    <ul class="steps src-list">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what)}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
+    <h2>De dónde salen los datos</h2>
+    <ul class="steps src-list">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what).replace(/ %/g, '\u00a0%')}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
     <p class="hint">Es una simulación con las condiciones que publicaba cada banco en ${esc(CR.data.fecha || 'noviembre de 2026')}.${staleHTML(CR.data.fecha || 'noviembre de 2026')} No incluye los seguros de vida e incendio (suelen sumar entre 0,1 % y 0,2 % del saldo por año), el IVA ni otros cargos del costo financiero total (CFT), y la aprobación depende de cada banco. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
   </div>`;
 }
@@ -149,19 +149,19 @@ function crOutHTML() {
   const status = r => ({
     ok: '<span class="cr-ok">✓ Entrás</span>',
     cond: `<span class="cr-cond">⚠︎ ${esc(r.conds[0])}</span>`,
-    falta: '<span class="cr-falta">Poné tus ingresos para saberlo</span>',
+    falta: r.conds.length ? `<span class="cr-cond">⚠︎ ${esc(r.conds[0])}</span>` : '',
     no: `<span class="cr-no">✗ ${esc(r.blocks[0])}</span>`,
   })[r.status];
-  const more = r => [...(r.status === 'no' ? r.blocks.slice(1) : []), ...(r.status === 'no' || r.status === 'falta' ? r.conds : r.conds.slice(1))];
+  const more = r => [...(r.status === 'no' ? r.blocks.slice(1) : []), ...(r.status === 'no' ? r.conds : r.conds.slice(1))];
   const table = `<div class="cmp-wrap"><table class="ref cr-t">
-      <thead><tr><th>Banco <small>(abre su página)</small></th><th class="num">Tasa<br><small>TNA + UVA</small></th><th class="num">Plazo</th><th class="num">Te presta</th><th class="num">Primera cuota</th><th class="num">Ingreso necesario</th><th>¿Entrás?</th><th><span class="sr">Ver el detalle</span></th></tr></thead>
+      <thead><tr><th>Banco <small>(abre su página)</small></th><th class="num">Tasa<br><small>TNA + UVA</small></th><th class="num">Plazo</th><th class="num">Te presta</th><th class="num">Primera cuota</th><th class="num">Ingreso necesario</th><th>${P.ingreso ? '¿Entrás?' : 'Condiciones'}</th><th><span class="sr">Ver el detalle</span></th></tr></thead>
       <tbody>${rows.map(r => `<tr class="${r === sel ? 'on' : ''} st-${r.status}" data-crrow="${esc(r.b.id)}">
         <th><a href="${esc(safeUrl(r.b.url || ''))}" target="_blank" rel="noopener" title="Abrir la página del crédito del ${esc(r.b.banco)}">${esc(r.b.banco)}</a>${r.b.linea ? `<small>${esc(r.b.linea)}</small>` : ''}${r.mine ? '<small class="cr-mine">Cobrás el sueldo acá</small>' : ''}</th>
-        <td class="num">${dec(r.tna)} %</td><td class="num">${r.plazo} años</td>
-        <td class="num">USD ${fmt(r.usd)}<small>${fmt(r.pct)} %</small></td>
-        <td class="num">${pesos(r.cuotaArs)}</td><td class="num">${pesos(r.ingresoNec)}<small>${r.ingresoNec > r.ingresoCuota + 1 ? 'mínimo del banco' : `cuota ≤ ${r.b.ratio} %`}</small></td>
-        <td>${status(r)}${more(r).length ? `<small>${more(r).map(esc).join('. ')}.</small>` : ''}</td>
-        <td><button class="cr-pick" data-crbank="${esc(r.b.id)}" aria-pressed="${r === sel}">${r === sel ? 'En el detalle' : 'Ver detalle'}</button></td></tr>`).join('')}</tbody></table></div>
+        <td class="num" data-t="Tasa">${dec(r.tna)} %</td><td class="num" data-t="Plazo">${r.plazo} años</td>
+        <td class="num" data-t="Te presta">USD ${fmt(r.usd)}<small>${fmt(r.pct)} % del precio</small></td>
+        <td class="num" data-t="Primera cuota">${pesos(r.cuotaArs)}</td><td class="num" data-t="Ingreso necesario">${pesos(r.ingresoNec)}<small>${r.ingresoNec > r.ingresoCuota + 1 ? 'mínimo del banco' : `cuota ≤ ${r.b.ratio} %`}</small></td>
+        <td class="cr-entra">${status(r)}${more(r).length ? `<small>${more(r).map(esc).join('. ')}.</small>` : ''}</td>
+        <td class="cr-ver"><button class="cr-pick" data-crbank="${esc(r.b.id)}" aria-pressed="${r === sel}">${r === sel ? 'En el detalle' : 'Ver detalle'}</button></td></tr>`).join('')}</tbody></table></div>
     <p class="hint">Primero los que te darían el crédito y, entre ellos, la tasa más baja. El nombre del banco abre su página; “Ver detalle” muestra el cálculo abajo.${P.ingreso ? '' : ' <b>Poné tus ingresos</b> para saber en cuáles entrás.'}</p>`;
   // detalle del banco elegido
   const ratio0 = sel.cuotaArs / (P.ingreso || sel.ingresoCuota) * 100;
@@ -178,7 +178,7 @@ function crOutHTML() {
   })();
   const total = sel.cuota * sel.n;
   return `${table}
-    <h3 id="crDetail">Detalle: ${esc(sel.b.banco)}${sel.b.linea ? `, ${esc(sel.b.linea.toLowerCase())}` : ''}</h3>
+    <h2 id="crDetail">Detalle: ${esc(sel.b.banco)}${sel.b.linea ? `, ${esc(sel.b.linea.toLowerCase())}` : ''}</h2>
     ${sel.blocks.length ? `<p class="cr-warn">✗ ${sel.blocks.map(esc).join('. ')}.</p>` : ''}
     ${sel.conds.length ? `<p class="cr-condp">⚠︎ ${sel.conds.map(esc).join('. ')}.</p>` : ''}
     ${sel.notes.length ? `<p class="hint">${sel.notes.map(esc).join(' ')}</p>` : ''}
@@ -198,7 +198,7 @@ function crOutHTML() {
       <tfoot><tr class="grand"><th>Ahorro necesario</th><td class="num">USD ${fmt(ahorro)}</td></tr></tfoot>
     </table>
     <p>En total vas a pagar ${fmt(total)} UVA: <b>${dec((total / sel.monto).toFixed(2))} veces</b> lo que te prestan, más la inflación del período.</p>
-    <h3>Cómo cambia la cuota con los años</h3>
+    <h2>Cómo cambia la cuota con los años</h2>
     <p>La cuota está fija en UVA y la UVA sigue a la inflación: en pesos sube todos los meses, pero mide siempre lo mismo en poder de compra. Lo que importa es si tus ingresos acompañan.
       Suponiendo una inflación del ${dec(P.inflacion)} % por año y que tus ingresos ${CR_BRECHA.find(b => b[0] === Number(P.brecha))?.[1] || 'suben igual que la inflación'}:</p>
     <div class="cmp-wrap"><table class="ref cr-p">
@@ -216,7 +216,6 @@ function updateCredito() {
 }
 
 function wireCredito() {
-  const read = el => (el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' && el.dataset.cr === 'sueldo' ? el.value : Number(el.value) || 0);
   const onInput = e => {
     if (e.target.matches?.('[data-where]') && e.target.closest('#cred')) {  // la línea de la Ciudad entra o no
       LUGAR.where = e.target.value;
@@ -225,7 +224,7 @@ function wireCredito() {
     }
     const el = e.target.closest?.('[data-cr]');
     if (!el || !el.closest('#cred')) return;
-    const k = el.dataset.cr, v = read(el);
+    const k = el.dataset.cr, v = k === 'sueldo' ? el.value : valorDe(el);
     if (k === 'precio') CR.precio = v;
     else if (k === 'm2') CR.m2 = v || null;
     else {
@@ -263,7 +262,7 @@ function wireCredito() {
     const [ps, ms, where] = c.dataset.credito.split('|');
     let p = Number(ps);
     const m = Number(ms) || null;
-    if (c.closest('#calc')) p = Number($('#calcPrice')?.value) || p;  // el precio que quedó en la calculadora
+    if (c.closest('#calc')) p = enteroDe($('#calcPrice')) || p;  // el precio que quedó en la calculadora
     // en el buscador se abre en una ventana; en las páginas abiertas, la página del crédito
     irACredito(Math.round(p || CR.precio), m, where);
   });

@@ -70,7 +70,7 @@ async function boot() {
   try {
     [S.meta, S.sched] = await Promise.all([J().meta(), J().programa().catch(() => null)]);
   } catch (e) {
-    caja.innerHTML = `<div class="empty"><h3>No se pudo leer el estado</h3><p>${esc(e.message)}</p></div>`;
+    caja.innerHTML = `<div class="empty"><h2>No se pudo leer el estado</h2><p>${esc(e.message)}</p></div>`;
     return;
   }
   caja.removeAttribute('aria-live');

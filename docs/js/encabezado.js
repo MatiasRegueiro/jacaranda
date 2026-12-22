@@ -25,9 +25,12 @@ function setTheme(pref) { store('tema', pref); applyTheme(pref); }
 // Marca en el menú la página abierta (el buscador, además, al pasar a Favoritos)
 function marcarMenu(ruta = location.pathname) {
   for (const a of $$('#menu a, .pub-nav a')) {
-    if (a.pathname === ruta && a.origin === location.origin && !a.hash) a.setAttribute('aria-current', 'page');
+    const aca = a.origin === location.origin && !a.hash;
+    if (aca && a.pathname === ruta) a.setAttribute('aria-current', 'page');
+    else if (aca && a.closest('.pub-nav') && ruta.startsWith(a.pathname)) a.setAttribute('aria-current', 'true');  // un barrio, en «Precio del m²»
     else a.removeAttribute('aria-current');
   }
+  $('.pub-nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });  // (en el celular, la barra se desliza)
 }
 
 // La cantidad de favoritos: la cuenta y la guarda el buscador; las demás páginas muestran esa

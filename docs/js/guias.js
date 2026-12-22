@@ -8,7 +8,7 @@ const checklist = items => `<ul class="check">${items.map(t => `<li><label><inpu
 
 const helpUso = () => `
     <h3>Buscar con una frase</h3>
-    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió: tocalo, o apretá Enter, y queda puesto en los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (con, sin, “si se puede”) y lo que querés tener cerca.</p>
+    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió: con “Aplicar” (o Enter) queda puesto en los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (con, sin, “si se puede”) y lo que querés tener cerca.</p>
     <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”.</p>
     <h3>Marcar lo que buscás</h3>
     <p>Cada opción de los filtros se toca varias veces y va cambiando:</p>

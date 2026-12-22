@@ -70,14 +70,14 @@ function salidaHTML() {
   const tip = r => (avisos ? (r.n ? `${fmt(r.n)} ${r.n === 1 ? 'aviso' : 'avisos'}` : 'Ningún aviso') : r.m2 ? `Te alcanza para ${fmt(r.metros)} m²<br>USD ${fmt(r.m2)} por m²` : 'Sin dato');
   const de = new Map(rs.map(r => [r.nombre, r])), conSesion = !!AVISOS;
   const filas = rs.filter(r => !avisos || r.n).map(r => `<tr><th>${linkBarrio(r.nombre)}${r.viene === 'informe' ? ' <small class="dim">*</small>' : ''}</th>
-      ${avisos ? `<td class="num">${fmt(r.n)}</td>` : `<td class="num"><span class="alcanza ${r.clase}">${r.metros == null ? 'sin dato' : `${fmt(r.metros)} m²`}</span></td><td class="num">${r.m2 ? fmt(r.m2) : '—'}</td><td class="num">${r.m2 ? fmt(r.m2 * D.metros) : '—'}</td>`}
+      ${avisos ? `<td class="num">${fmt(r.n)}</td>` : `<td class="num"><span class="alcanza ${r.clase}">${r.metros == null ? 'sin dato' : `${fmt(r.metros)} m²`}</span></td><td class="num">${r.m2 ? fmt(r.m2) : '—'}</td><td class="num cuestan">${r.m2 ? fmt(r.m2 * D.metros) : '—'}</td>`}
       ${conSesion ? `<td class="num"><a href="${linkAlBuscador(r.nombre, neto)}">Ver</a></td>` : ''}</tr>`).join('');
   const refs = avisos ? [['si', '10 avisos o más'], ['justo', 'De 1 a 9'], ['no', 'Ninguno']] : [['si', 'Te alcanza'], ['justo', `Cerca: hasta un 10 % menos de metros`], ['no', 'No alcanza'], ...(rs.some(r => r.clase === 'sin') ? [['sin', 'Sin dato']] : [])];
   return `<p class="alcanza-res">${resumen}</p>
     ${D.gastos ? `<p class="hint">De los USD ${fmt(D.presupuesto)}, unos USD ${fmt(D.presupuesto - neto)} se van en <a href="/gastos/compra/?precio=${neto}">gastos de compra</a>: quedan USD ${fmt(neto)} para el departamento.</p>` : ''}
     <div class="mb-caja">${mapaBarriosHTML(n => ({ clase: `a-${de.get(n).clase}`, tip: tip(de.get(n)) }), { titulo: 'En qué barrios te alcanza' })}
       <div>${refsBarrios(refs.map(([c, t]) => [`a-${c}`, t]))}
-        <div class="alcanza-tabla"><table class="ref m2t"><thead><tr><th>Barrio</th>${avisos ? '<th class="num">Avisos</th>' : `<th class="num">Te alcanza para</th><th class="num">USD/m²</th><th class="num">${fmt(D.metros)} m² cuestan</th>`}${conSesion ? '<th class="num">Buscador</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div></div></div>
+        <div class="alcanza-tabla"><table class="ref m2t"><thead><tr><th>Barrio</th>${avisos ? '<th class="num">Avisos</th>' : `<th class="num">Te alcanza para</th><th class="num">USD/m²</th><th class="num cuestan">${fmt(D.metros)} m² cuestan</th>`}${conSesion ? '<th class="num">Buscador</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div></div></div>
     <h2>De dónde salen los precios</h2>
     ${avisos ? `<p>De los avisos que juntó Jacarandá, con el precio, los ambientes y los metros que dice cada uno. Solo entran los del <a href="/ajustes/#busqueda">rango de precios</a> que se busca.</p>`
     : `<p>Del promedio publicado para ${D.ambientes === 1 ? 'los monoambientes' : `los de ${D.ambientes} ambientes`} ${D.estado === 'e' ? 'a estrenar' : 'usados'} de cada barrio, del Instituto de Estadística y Censos de la Ciudad (${qName(evSeries(`${D.ambientes}${D.estado}`).trimestres.at(-1))}). Los que tienen * no llegan a tener un promedio: ahí va la mediana de todos los departamentos del barrio, de ${esc(M2.ref.fuente)} (${esc(M2.ref.fecha)}).</p>
@@ -85,18 +85,18 @@ function salidaHTML() {
     ${conSesion ? '' : '<p class="hint">Si tenés cuenta, <a href="/">entrá</a> para calcularlo también con los avisos que junta Jacarandá.</p>'}`;
 }
 
-const opciones = (name, lista) => `<div class="radios" role="radiogroup">${lista.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${String(D[name]) === String(v) ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>`;
+const opciones = (titulo, name, lista) => `<div class="f"><span>${titulo}</span><div class="radios" role="radiogroup" aria-label="${titulo}">${lista.map(([v, l]) => `<label><input type="radio" name="${name}" value="${v}"${String(D[name]) === String(v) ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div></div>`;
 const formHTML = () => `<form class="alcanza-form" id="alcanza">
-    <label class="f">Tu presupuesto (USD)<input type="text" inputmode="numeric" name="presupuesto" value="${fmt(D.presupuesto)}" autocomplete="off"></label>
-    <div class="f"><span>Ambientes</span>${opciones('ambientes', [[1, '1'], [2, '2'], [3, '3']])}</div>
-    <label class="f">Metros cubiertos, desde<input type="text" inputmode="numeric" name="metros" value="${D.metros}" autocomplete="off"></label>
-    <div class="f"><span>Estado</span>${opciones('estado', [['u', 'Usado'], ['e', 'A estrenar']])}</div>
-    ${AVISOS ? `<div class="f"><span>Con los precios de</span>${opciones('fuente', [['referencia', 'Referencia'], ['avisos', 'Avisos de Jacarandá']])}</div>` : ''}
+    <label class="f">Tu presupuesto (USD)${enteroHTML('name="presupuesto"', D.presupuesto)}</label>
+    ${opciones('Ambientes', 'ambientes', [[1, '1'], [2, '2'], [3, '3']])}
+    <label class="f">Metros cubiertos, desde${enteroHTML('name="metros"', D.metros)}</label>
+    ${opciones('Estado', 'estado', [['u', 'Usado'], ['e', 'A estrenar']])}
+    ${AVISOS ? opciones('Con los precios de', 'fuente', [['referencia', 'Referencia'], ['avisos', 'Avisos de Jacarandá']]) : ''}
     <label class="toggle"><input type="checkbox" name="gastos"${D.gastos ? ' checked' : ''}> El presupuesto incluye los gastos de compra</label>
   </form>`;
 
 function cambio(e) {
-  const { name, value, checked } = e.target, n = Number(value.replace(/\D/g, ''));
+  const { name, value, checked } = e.target, n = enteroDe(e.target);
   if (name === 'presupuesto') { if (!(n >= 10000)) return; D.presupuesto = Math.min(n, 5e6); }
   else if (name === 'metros') { if (!(n >= 15)) return; D.metros = Math.min(n, 300); }
   else if (name === 'ambientes') { D.ambientes = n; D.metros = METROS[n]; $('[name=metros]').value = METROS[n]; }
@@ -116,7 +116,6 @@ abrirPagina(async caja => {
   const dibujar = () => { caja.innerHTML = `<div class="help-body wide">${formHTML()}<div id="alcanzaRes" aria-live="polite">${salidaHTML()}</div></div>`; };
   dibujar();
   caja.addEventListener('input', debounce(e => cambio(e), 250));
-  caja.addEventListener('change', e => { if (e.target.name === 'presupuesto') e.target.value = fmt(D.presupuesto); });
   caja.addEventListener('submit', e => e.preventDefault());
   if (!(await window.Jacaranda.listo)) return;
   AVISOS = (await window.Jacaranda.datos.lista()).items;

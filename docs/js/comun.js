@@ -17,6 +17,22 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '#');
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });  // uno solo: crearlo en cada número es lento
 const fmt = n => (n == null || isNaN(n) ? '' : NUM.format(Math.round(n)));
+
+// Los casilleros de números enteros (plata, metros) llevan puntos de miles, que se acomodan mientras se escribe
+const enteroHTML = (atributos, v, ph = '') => `<input type="text" inputmode="numeric" autocomplete="off" ${atributos} value="${fmt(v)}"${ph ? ` placeholder="${esc(ph)}"` : ''}>`;
+const enteroDe = el => { const d = el.value.replace(/\D/g, '').slice(0, 12); return d === '' ? null : Number(d); };
+// Lo que dice un campo de una calculadora: una casilla, un entero con puntos o un número con decimales
+const valorDe = el => (el.type === 'checkbox' ? el.checked : (el.inputMode === 'numeric' ? enteroDe(el) : Number(el.value)) || 0);
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.inputMode !== 'numeric' || !el.setSelectionRange) return;
+  let faltan = el.value.slice(el.selectionEnd).replace(/\D/g, '').length;  // los números que quedan a la derecha del cursor
+  el.value = fmt(enteroDe(el));
+  let i = el.value.length;
+  while (i && (faltan || el.value[i - 1] === '.')) if (/\d/.test(el.value[--i])) faltan--;
+  el.setSelectionRange(i, i);
+}, true);
+
 const dmy = iso => iso.slice(0, 10).split('-').reverse().join('/');
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 // Fechas de los datos que se cargan a mano: "noviembre de 2026", "1 de noviembre de 2026" o "2026-12-20"

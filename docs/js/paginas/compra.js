@@ -12,6 +12,6 @@ abrirPagina(async caja => {
     const c = e.target.closest('[data-credito]');
     if (!c) return;
     const [precio, m2, where] = c.dataset.credito.split('|');
-    irACredito(Number($('#calcPrice')?.value) || Number(precio), Number(m2) || null, where);
+    irACredito(($('#calcPrice') && enteroDe($('#calcPrice'))) || Number(precio), Number(m2) || null, where);
   });
 });

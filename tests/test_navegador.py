@@ -62,6 +62,38 @@ CLAVE = "una frase de prueba"
 COPIAS = 80  # cada uno de los departamentos de prueba, repetido
 
 
+# Lo que está mal en una página: más ancha que la pantalla, botones y
+# campos sin nombre (para los lectores de pantalla), imágenes sin alt,
+# id repetidos, y títulos que saltean un nivel
+REVISAR_PAGINA = """(() => {
+  const mal = [], ancho = document.documentElement;
+  if (ancho.scrollWidth > ancho.clientWidth) mal.push(`mide ${ancho.scrollWidth} de ancho`);
+  const seVe = e => e.checkVisibility({ visibilityProperty: true });
+  const que = e => e.outerHTML.slice(0, 120);
+  const nombre = e => [
+    e.ariaLabel, e.title, e.textContent, e.placeholder, e.querySelector?.('img')?.alt,
+    ...[...(e.labels ?? [])].map(l => l.textContent),
+    ...(e.getAttribute('aria-labelledby') ?? '').split(' ')
+      .map(id => id && document.getElementById(id)?.textContent),
+  ].some(t => t?.trim());
+  for (const e of document.querySelectorAll('button, a[href], input, select, textarea, summary'))
+    if (e.type !== 'hidden' && !e.closest('[role=img]') && seVe(e) && !nombre(e))
+      mal.push('sin nombre: ' + que(e));
+  for (const e of document.querySelectorAll('img:not([alt])')) mal.push('sin alt: ' + que(e));
+  const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
+  const repetidos = new Set(ids.filter((v, i) => ids.indexOf(v) !== i));
+  mal.push(...[...repetidos].map(id => 'id repetido: ' + id));
+  let antes = 0;
+  for (const h of document.querySelectorAll('h1, h2, h3, h4, h5')) {
+    if (!seVe(h)) continue;
+    const n = +h.tagName[1];
+    if (n > antes + 1) mal.push(`de h${antes} a: ` + que(h));
+    antes = n;
+  }
+  return mal;
+})()"""
+
+
 def blob_sha(data):
     """El sha de git de un archivo."""
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
@@ -680,6 +712,23 @@ class NavegadorTest(unittest.TestCase):
         self.assertTrue(pg.is_checked("input[name=evamb][value='1']"))
         self.assertEqual(errores, [])
 
+    def test_celular_y_accesible(self):
+        """Todas las páginas en un celular chico, sin nada que falle."""
+        pg, errores = self.abrir(viewport={"width": 360, "height": 740}, is_mobile=True)
+        base = self.url.rstrip("/")
+        rutas = ["/?inicio", "/buscar/", "/favoritos/", f"/depto/?id={ev(pg, 'S.items[3].id')}"]
+        rutas += ["/estado/", "/ajustes/", "/ayuda/", "/precios/", "/precios/palermo/"]
+        rutas += ["/precios/evolucion/", "/donde-me-alcanza/", "/creditos-hipotecarios/"]
+        rutas += ["/gastos/compra/", "/gastos/venta/", "/no-existe"]
+        for ruta in rutas:
+            with self.subTest(ruta):
+                pg.goto(base + ruta)
+                if ruta.startswith(("/buscar", "/favoritos", "/depto")):
+                    self.listo(pg)
+                pg.wait_for_timeout(700)
+                self.assertEqual(ev(pg, REVISAR_PAGINA), [])
+        self.assertEqual(errores, [])
+
     def test_paginas_abiertas(self):
         """Crédito, gastos, precios y ayuda: sin entrar y sin GitHub."""
         ctx = self.browser.new_context(viewport={"width": 1300, "height": 900})
@@ -707,9 +756,18 @@ class NavegadorTest(unittest.TestCase):
         # crédito: con el precio del link, el dólar y la UVA de hoy
         pg.goto(self.url + "creditos-hipotecarios/?precio=150000&donde=caba")
         pg.wait_for_selector("#crOut table")
-        self.assertEqual(pg.input_value("[data-cr=precio]"), "150000")
-        self.assertEqual(pg.input_value("[data-cr=dolar]"), "1500")
+        self.assertEqual(pg.input_value("[data-cr=precio]"), "150.000")
+        self.assertEqual(pg.input_value("[data-cr=dolar]"), "1.500")
         self.assertEqual(pg.input_value("[data-cr=uva]"), "2245.5")
+        # la plata se escribe con puntos, sin que se corra el cursor
+        pg.fill("[data-cr=ingreso]", "")
+        pg.type("[data-cr=ingreso]", "4500000")
+        self.assertEqual(pg.input_value("[data-cr=ingreso]"), "4.500.000")
+        self.assertIn("¿Entrás?", pg.inner_text(".cr-t thead"))
+        for tecla in ("Home", "ArrowRight"):
+            pg.press("[data-cr=ingreso]", tecla)
+        pg.keyboard.type("12")
+        self.assertEqual(pg.input_value("[data-cr=ingreso]"), "412.500.000")
         # gastos de compra: el total cambia con el precio; «Simular un
         # crédito» lleva al crédito con ese precio
         pg.goto(self.url + "gastos/compra/")

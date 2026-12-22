@@ -46,7 +46,7 @@ test("el dibujo: cada barrio lleva a su página y el elegido se marca", () => {
   assert.match(svg, /<a href="\/precios\/palermo\/" tabindex="-1"><path class="gris elegido"/);
   assert.match(svg, /data-tip="<b>Núñez<\/b><br>USD de Núñez"/);
   assert.match(svg, /role="img" aria-label="Dónde queda Palermo\. Los valores están en la tabla\."/);
-  assert.match(svg, /<text class="q4"><tspan[^>]+>Palermo<\/tspan>/);
+  assert.match(svg, /<text class="q4 grande"[^>]*><tspan[^>]+>Palermo<\/tspan>/);
   assert.match(svg, />Villa<\/tspan><tspan[^>]+>Crespo</);  // en dos renglones
 });
 
