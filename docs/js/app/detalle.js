@@ -276,3 +276,49 @@ function lightbox(i) {
   });
   document.body.appendChild(el);
 }
+
+// ----------------------------------------------------------------------------
+// Cómo viene el m² de su barrio (series.js)
+// ----------------------------------------------------------------------------
+function evSegOf(x) {
+  if (!x.am) return null;
+  const amb = Math.min(3, x.am);
+  return `${amb}${x.an === 0 || enObra(x) ? 'e' : 'u'}`;
+}
+
+function evTrendHTML(x) {
+  const seg = evSegOf(x), ser = evSeries(seg || '');
+  if (!seg || !ser || !x.b) return '';
+  const st = evStats(ser.barrios[x.b]);
+  if (!st) return '';
+  const q = ser.trimestres[st.i];
+  const src = `<p><a href="/precios/evolucion/?${new URLSearchParams({ barrio: x.b, serie: seg })}">Ver la evolución en un gráfico</a></p>
+    <p class="hint">Fuente: Instituto de Estadística y Censos de la Ciudad (promedio de los precios publicados).</p>`;
+  // Sin datos en los últimos dos años (pocos avisos): no se compara con un promedio viejo
+  if (ser.trimestres.length - 1 - st.i >= 8) {
+    return `<h3>El m² del barrio en el tiempo</h3>
+      <p>El instituto no tiene datos recientes del m² de los departamentos ${esc(evSegName(seg))} en ${esc(x.b)}: el último es del ${qName(q)} (USD ${fmt(st.v)}) y después hubo pocos avisos para calcularlo.</p>${src}`;
+  }
+  const dir = p => (p == null ? null : Math.abs(p) < 0.5 ? 0 : Math.sign(p));  // mismo redondeo que la tabla
+  const verb = p => (dir(p) ? `${p > 0 ? 'subió' : 'bajó'} ${Math.abs(Math.round(p))} %` : 'casi no cambió');
+  const changes = [];
+  if (st.y1 != null) changes.push(`${verb(st.y1)} en un año`);
+  if (st.y5 != null) {
+    const same = st.y1 != null && dir(st.y1) && dir(st.y1) === dir(st.y5);  // "subió 2 % en un año y 3 % en cinco"
+    changes.push(same ? `${Math.abs(Math.round(st.y5))} % en cinco` : `${verb(st.y5)} en cinco años`);
+  }
+  const own = totalPrice(x) && x.sc ? totalPrice(x) / x.sc : null;
+  const diff = own ? evPct(own, st.v) : null;
+  return `<h3>El m² del barrio en el tiempo</h3>
+    <p>En ${esc(x.b)}, el m² de los departamentos ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} se publicaba a <b>USD ${fmt(st.v)}</b> en el ${qName(q)}${ser.provisorios?.includes(q) ? ' (dato provisorio)' : ''}${changes.length ? `: ${changes.join(' y ')}` : ''}.
+      ${diff != null ? `Este departamento pide USD ${fmt(own)} por m² cubierto, ${Math.abs(diff) < 3 ? 'parecido al promedio' : `un ${Math.abs(Math.round(diff))} % ${diff > 0 ? 'más' : 'menos'} que el promedio`}.` : ''}</p>
+    ${src}`;
+}
+
+async function fillTrend(x) {
+  await loadEvol();
+  const el = $('#dTrend');
+  if (!el || S.selected !== x.id) return;
+  const html = evTrendHTML(x);
+  if (html) { el.innerHTML = html; el.hidden = false; }
+}

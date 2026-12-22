@@ -1,9 +1,9 @@
 'use strict';
-// Precio del m² en el tiempo: series trimestrales del Instituto de Estadística y Censos de la Ciudad
-// (IDECBA) y una foto diaria de los avisos que junta Jacarandá.
-// Usa las utilidades y el estado de app/*.js ($, esc, fmt, api, store, S…), que se cargan después pero antes de usarse.
+// La página /precios/evolucion/: el gráfico y la tabla del m² por barrio y trimestre (Instituto de Estadística y Censos
+// de la Ciudad, IDECBA) y, si entraste, el promedio de cada día de los avisos que junta Jacarandá. Los datos y las
+// cuentas están en series.js.
 
-const EV = { data: null, loading: null, seg: '2u', years: 10, sel: null, all: false, cand: [], at: -1 };
+Object.assign(EV, { years: 10, sel: null, all: false, cand: [], at: -1 });
 const EV_MAX = 4;  // barrios a la vez, además de toda la Ciudad (cada uno conserva su color)
 const EV_AMB = [['1', '1 ambiente'], ['2', '2 ambientes'], ['3', '3 ambientes']];
 const EV_EST = [['u', 'Usados'], ['e', 'A estrenar']];
@@ -17,31 +17,14 @@ const EV_NOTES = [
   'Los puntos huecos son el promedio de los avisos que juntó Jacarandá ese día, con la misma medida (precio dividido por la superficie cubierta), sin el 10 % más caro ni el 10 % más barato. Como tu búsqueda tiene un rango de precios, puede dar distinto que el del instituto (con un máximo, suele dar más bajo). Se guarda uno por cada día en que se buscan novedades, así que con el tiempo muestra hacia dónde va el precio entre un informe y el siguiente.',
 ];
 
-// "usados de 1 ambiente", "a estrenar de 2 ambientes": siempre después de "departamentos"
-const evSegName = seg => `${seg[1] === 'e' ? 'a estrenar' : 'usados'} de ${seg[0]} ${seg[0] === '1' ? 'ambiente' : 'ambientes'}`;
 const qX = q => { const [y, n] = q.split('-').map(Number); return y + (n - 1) / 4 + 0.125; };  // mitad del trimestre
-const qName = q => { const [y, n] = q.split('-'); return `${n}º trimestre de ${y}`; };
 const qShort = q => { const [y, n] = q.split('-'); return `${n}º trim. ${y}`; };
 function dayX(d) {
   const [y, m, dd] = d.split('-').map(Number);
   const t = Date.UTC(y, m - 1, dd), a = Date.UTC(y, 0, 1), b = Date.UTC(y + 1, 0, 1);
   return y + (t - a) / (b - a);
 }
-const evPct = (v, w) => (v == null || !w ? null : (v / w - 1) * 100);
 const evPctTxt = p => (p == null ? '<span class="dim">—</span>' : `${p >= 0.5 ? '+' : p <= -0.5 ? '−' : ''}${Math.abs(Math.round(p))} %`);
-
-async function loadEvol() {
-  if (EV.data) return EV.data;
-  EV.loading ||= window.Jacaranda.datos.evolucion().catch(() => ({ oficial: {}, propio: {} })).then(d => {
-    EV.data = d;
-    EV.loading = null;
-    return d;
-  });
-  return EV.loading;
-}
-
-const evSeries = (seg = EV.seg) => EV.data?.oficial?.series?.[seg] || null;
-const evOwn = (seg = EV.seg) => EV.data?.propio?.[seg] || {};
 
 function evBarrios(seg = EV.seg) {
   const names = new Set([...Object.keys(evSeries(seg)?.barrios || {}), ...Object.keys(evOwn(seg))]);
@@ -60,7 +43,7 @@ function evSel() {
     if ([0, 5, 10].includes(saved.years)) EV.years = saved.years;
   } else {
     const have = new Set(evBarrios('2u'));
-    const mine = (S.meta.barrios || []).filter(b => have.has(b)).slice(0, 3);
+    const mine = EV.mios.filter(b => have.has(b)).slice(0, 3);
     EV.sel = (mine.length ? mine : ['Palermo', 'Caballito']).map((b, i) => [b, i]);
   }
   return EV.sel;
@@ -85,23 +68,18 @@ function evDel(name) {
   evSave();
 }
 
-// Último valor de una serie y los cambios a 1, 5 y 10 años (sobre el mismo trimestre).
-function evStats(vals) {
-  if (!vals) return null;
-  let i = vals.length - 1;
-  while (i >= 0 && vals[i] == null) i--;
-  if (i < 0) return null;
-  const back = k => evPct(vals[i], vals[i - k]);
-  return { i, v: vals[i], y1: back(4), y5: back(20), y10: back(40) };
-}
-
 function evOwnLast(name, seg = EV.seg) {
   const pts = evOwn(seg)[name];
   return pts && pts.length ? pts[pts.length - 1] : null;  // [día, promedio, avisos]
 }
 
-function helpEvol() {
-  return `<div id="evWrap">${evInner()}</div>`;
+// Un link puede pedir un barrio y un tipo de departamento (desde la ficha de un aviso)
+function evElegir(barrio, seg) {
+  evSel();
+  if (/^[123][ue]$/.test(seg || '')) EV.seg = seg;
+  if (!barrio || !evBarrios().includes(barrio) || EV.sel.some(s => s[0] === barrio)) return;
+  if (EV.sel.length >= EV_MAX) EV.sel.shift();  // lleno: deja lugar sacando el que se agregó primero
+  evAdd(barrio);
 }
 
 function evInner() {
@@ -122,7 +100,7 @@ function evInner() {
       <div><b>${evPctTxt(city.y5)}</b><span>en cinco años</span></div>
       <div><b>${evPctTxt(city.y10)}</b><span>en diez años</span></div>
     </div>` : '';
-  const empty = !ser ? `<div class="ev-empty"><p><b>Todavía no se bajaron las series del Instituto de Estadística.</b> Se bajan solas cuando Jacarandá tiene internet (son unos segundos); volvé a abrir esta pestaña en un rato.</p></div>` : '';
+  const empty = !ser ? `<div class="ev-empty"><p><b>Todavía no se bajaron las series del Instituto de Estadística.</b></p></div>` : '';
   return `
     <p>Cómo cambió el precio publicado del m² de los departamentos en venta, barrio por barrio, desde 2006. Los datos son del Instituto de Estadística y Censos de la Ciudad y se actualizan solos cuando sale un informe nuevo.</p>
     <div class="ev-tools">
@@ -300,19 +278,6 @@ function evRefresh() {
   evDraw();
 }
 
-// Abre el gráfico con un barrio y un tipo de departamento (desde el detalle de un aviso)
-async function openEvol(barrio, seg) {
-  await loadEvol();
-  evSel();
-  if (/^[123][ue]$/.test(seg)) EV.seg = seg;
-  if (barrio && !EV.sel.some(s => s[0] === barrio)) {
-    if (EV.sel.length >= EV_MAX) EV.sel.shift();  // lleno: deja lugar sacando el que se agregó primero
-    evAdd(barrio);
-  }
-  evSave();
-  openHelp('evol');
-}
-
 function wireEvol() {
   document.addEventListener('change', e => {
     const t = e.target;
@@ -328,9 +293,7 @@ function wireEvol() {
     if (del) { evDel(del.dataset.evdel); evRefresh(); return; }
     const add = e.target.closest('[data-evadd]');
     if (add) { if (evAdd(add.dataset.evadd)) evRefresh(); return; }
-    if (e.target.closest('[data-evall]')) { EV.all = !EV.all; evRefresh(); return; }
-    const open = e.target.closest('[data-evopen]');
-    if (open) { const [b, seg] = open.dataset.evopen.split('|'); openEvol(b, seg); }
+    if (e.target.closest('[data-evall]')) { EV.all = !EV.all; evRefresh(); }
   });
   document.addEventListener('pointermove', e => {
     const hit = e.target.closest?.('.ev-hit');
@@ -342,7 +305,6 @@ function wireEvol() {
   document.addEventListener('pointerout', e => {
     if (e.target.closest?.('.ev-hit') && !e.relatedTarget?.closest?.('.ev-hover')) evShow(-1);
   });
-  // en la fase de captura: Escape primero esconde el recuadro y recién la segunda vez cierra la ayuda
   addEventListener('keydown', e => {
     if (e.target.id !== 'evChart' || !EV.cand.length) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -356,48 +318,12 @@ function wireEvol() {
   addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if ($('#evChart')) evDraw(); }, 150); });
 }
 
-// ---------------------------------------------------------------------------
-// En el detalle de un aviso: cómo viene el m² de su barrio
-// ---------------------------------------------------------------------------
-function evSegOf(x) {
-  if (!x.am) return null;
-  const amb = Math.min(3, x.am);
-  return `${amb}${x.an === 0 || enObra(x) ? 'e' : 'u'}`;
-}
-
-function evTrendHTML(x) {
-  const seg = evSegOf(x), ser = evSeries(seg || '');
-  if (!seg || !ser || !x.b) return '';
-  const st = evStats(ser.barrios[x.b]);
-  if (!st) return '';
-  const q = ser.trimestres[st.i];
-  const src = `<p><button class="link" data-evopen="${esc(x.b)}|${seg}">Ver la evolución en un gráfico</button></p>
-    <p class="hint">Fuente: Instituto de Estadística y Censos de la Ciudad (promedio de los precios publicados).</p>`;
-  // Sin datos en los últimos dos años (pocos avisos): no se compara con un promedio viejo
-  if (ser.trimestres.length - 1 - st.i >= 8) {
-    return `<h3>El m² del barrio en el tiempo</h3>
-      <p>El instituto no tiene datos recientes del m² de los departamentos ${esc(evSegName(seg))} en ${esc(x.b)}: el último es del ${qName(q)} (USD ${fmt(st.v)}) y después hubo pocos avisos para calcularlo.</p>${src}`;
-  }
-  const dir = p => (p == null ? null : Math.abs(p) < 0.5 ? 0 : Math.sign(p));  // mismo redondeo que la tabla
-  const verb = p => (dir(p) ? `${p > 0 ? 'subió' : 'bajó'} ${Math.abs(Math.round(p))} %` : 'casi no cambió');
-  const changes = [];
-  if (st.y1 != null) changes.push(`${verb(st.y1)} en un año`);
-  if (st.y5 != null) {
-    const same = st.y1 != null && dir(st.y1) && dir(st.y1) === dir(st.y5);  // "subió 2 % en un año y 3 % en cinco"
-    changes.push(same ? `${Math.abs(Math.round(st.y5))} % en cinco` : `${verb(st.y5)} en cinco años`);
-  }
-  const own = totalPrice(x) && x.sc ? totalPrice(x) / x.sc : null;
-  const diff = own ? evPct(own, st.v) : null;
-  return `<h3>El m² del barrio en el tiempo</h3>
-    <p>En ${esc(x.b)}, el m² de los departamentos ${esc(evSegName(seg))}${x.am > 3 ? ' (la serie más parecida)' : ''} se publicaba a <b>USD ${fmt(st.v)}</b> en el ${qName(q)}${ser.provisorios?.includes(q) ? ' (dato provisorio)' : ''}${changes.length ? `: ${changes.join(' y ')}` : ''}.
-      ${diff != null ? `Este departamento pide USD ${fmt(own)} por m² cubierto, ${Math.abs(diff) < 3 ? 'parecido al promedio' : `un ${Math.abs(Math.round(diff))} % ${diff > 0 ? 'más' : 'menos'} que el promedio`}.` : ''}</p>
-    ${src}`;
-}
-
-async function fillTrend(x) {
+abrirPagina(async caja => {
+  // con la sesión, además, los avisos que junta Jacarandá y los barrios de tu búsqueda
+  if (await window.Jacaranda.listo) EV.mios = (await window.Jacaranda.datos.meta().catch(() => ({}))).barrios || [];
   await loadEvol();
-  const el = $('#dTrend');
-  if (!el || S.selected !== x.id) return;
-  const html = evTrendHTML(x);
-  if (html) { el.innerHTML = html; el.hidden = false; }
-}
+  evElegir(consulta.get('barrio'), consulta.get('serie'));
+  caja.innerHTML = `<div class="help-body wide" id="evWrap">${evInner()}</div>`;
+  evDraw();
+  wireEvol();
+});

@@ -1,0 +1,74 @@
+'use strict';
+// Cómo va una búsqueda (y cómo salió): lo muestran el buscador, arriba de la lista, y la página de Estado.
+
+const FASE = {
+  esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Pide verificación',
+  listo: 'Listo', error: 'No se pudo', detenido: 'Detenido',
+};
+const TERMINADA = new Set(['listo', 'error', 'detenido']);
+const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
+const horaCorta = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+const nombreDelPortal = s => S.meta?.sources?.[s] || s;
+
+// "hoy 09:12", "ayer 21:30" o la fecha
+function whenText(iso) {
+  if (!iso) return 'nunca';
+  const d = new Date(iso), days = daysSince(iso);
+  return `${days <= 0 ? 'hoy' : days === 1 ? 'ayer' : d.toLocaleDateString('es-AR')} ${horaCorta(d)}`;
+}
+
+// Todos los portales terminaron: queda ordenar los avisos y ubicarlos en el mapa
+function cerrando(p) {
+  const portales = Object.values(p?.portals || {});
+  return portales.length > 0 && portales.every(x => TERMINADA.has(x.fase));
+}
+
+// La búsqueda en curso: { clase, html }. acciones: los botones de la derecha.
+function avanceHTML(p, acciones = '') {
+  const portales = Object.entries(p.portals || {});
+  const etas = portales.map(([, x]) => x.eta).filter(e => e != null);
+  const listando = portales.some(([, x]) => x.fase === 'listados' || x.fase === 'esperando');
+  const falta = etas.length && !listando ? Math.max(...etas) : null;
+  const ayuda = portales.find(([, x]) => x.fase === 'verificacion');
+  const titulo = cerrando(p) ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
+    : `Buscando novedades <span class="run-eta">${falta != null ? `termina aprox. a las ${horaCorta(new Date(Date.now() + falta * 1000))}` : 'calculando cuánto falta…'}</span>`;
+  const filas = portales.map(([s, x]) => {
+    const pct = x.fase === 'listo' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
+    const resto = x.fase === 'fichas' && x.eta != null && x.hechas < x.total ? ` · faltan ${minsTxt(x.eta)}` : '';
+    return `<div class="run-row f-${esc(x.fase)}">
+        <span class="run-name">${esc(nombreDelPortal(s))}</span>
+        <span class="run-fase">${esc(FASE[x.fase] || x.fase)}</span>
+        <div class="run-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+        <span class="run-msg">${esc(x.mensaje || '')}${resto}</span>
+      </div>`;
+  }).join('') || `<div class="run-row solo"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`;
+  return {
+    clase: ayuda ? 'help' : '',
+    html: `<div class="run-head"><div class="run-title">${titulo}</div><div class="run-actions">${acciones}</div></div>
+    ${ayuda ? `<div class="run-help"><b>${esc(nombreDelPortal(ayuda[0]))} pide una verificación anti-robots.</b> Si alguien está en la PC de casa, puede tildar la casilla en la ventana de Chrome que apareció; si no, ese portal queda para la próxima búsqueda.</div>` : ''}
+    <div class="run-rows">${filas}</div>
+    <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza cuando termina.</p>`,
+  };
+}
+
+// La búsqueda que terminó: { clase, html }
+function resumenHTML(p, acciones = '') {
+  const plural = (n, uno, varios) => `<b>${fmt(n)}</b> ${n === 1 ? uno : varios}`;
+  const partes = [p.nuevos && plural(p.nuevos, 'departamento nuevo', 'departamentos nuevos'), p.bajas_precio && `${plural(p.bajas_precio, 'bajó', 'bajaron')} de precio`].filter(Boolean);
+  // Después de "Borrar todo" (o la primera vez) no hay con qué comparar: se bajó todo y nada es nuevo
+  let texto = p.desde_cero
+    ? `Se bajaron todos los avisos${p.sumados ? `: <b>${fmt(p.sumados)}</b> departamentos` : ''}. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.`
+    : partes.length ? `${partes.join(' y ')}.` : 'No hay departamentos nuevos desde la búsqueda anterior.';
+  if (!p.desde_cero && p.sumados) texto += ` Además se sumaron <b>${fmt(p.sumados)}</b> de barrios que se buscaron por primera vez (no se marcan como nuevos).`;
+  const fallas = Object.entries(p.portals || {}).filter(([, x]) => x.fase === 'error').map(([s, x]) => `<b>${esc(nombreDelPortal(s))}:</b> ${esc(x.mensaje)}`);
+  if (p.error) fallas.push(esc(p.error));
+  const ok = p.status === 'ok';
+  return {
+    clase: ok ? 'done' : 'done warn',
+    html: `<div class="run-head">
+        <div class="run-title">${ok ? 'Listo' : esc(p.mensaje || 'Terminó')}${p.minutos ? ` <span class="run-eta">en ${dec(p.minutos)} min</span>` : ''}</div>
+        <div class="run-actions">${acciones}</div>
+      </div>
+      <p class="run-sum">${[texto, ...fallas].join('<br>')}</p>`,
+  };
+}

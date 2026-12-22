@@ -110,10 +110,12 @@ export async function leerSesion() {
 export async function guardarSesion(sesion) {
   const clave = await claveLocal(true);
   guardarPreferencia("sesion", clave ? await cifrarSesion(clave, sesion) : sesion);
+  guardarPreferencia("nombre", sesion.nombre); // para el menú (encabezado.js)
 }
 
+/** Cierra la sesión y borra de esta compu lo que se bajó con ella (encabezado.js: olvidar). */
 export function cerrarSesion(aviso = "") {
-  guardarPreferencia("sesion", undefined);
+  globalThis.olvidar();
   guardarPreferencia("aviso", aviso || undefined);
 }
 

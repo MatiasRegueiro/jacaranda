@@ -21,8 +21,11 @@ import {
   validarVencimiento,
 } from "./cifrado.js?v=e2a5310c55";
 import { GitHub } from "./github.js?v=e4e717abc0";
-import { cerrarSesion, guardarAcceso, leerAcceso } from "./sesion.js?v=97cc1dcaf7";
+import { guardarAcceso, leerAcceso } from "./sesion.js?v=2b45a107ab";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
+
+// Los avisos y las preguntas de la página (comun.js)
+const preguntar = (...a) => globalThis.preguntar(...a);
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -48,7 +51,7 @@ export class Cuenta {
     this.#caja = caja;
     const s = this.#sesion;
     caja.innerHTML = `
-      <h3>Tu cuenta</h3>
+      <h2>Tu cuenta</h2>
       <p class="hint">Entraste como <b>${esc(s.nombre)}</b>${s.admin ? " y administrás Jacarandá" : ""}.</p>
       <p class="cuenta-msg" role="status" hidden></p>
       <div class="row-btns"><button class="ghost small" data-cuenta="clave">Cambiar mi contraseña</button><button class="ghost small" data-cuenta="salir">Salir</button></div>
@@ -59,7 +62,7 @@ export class Cuenta {
         <button class="primary small" type="submit">Cambiar la contraseña</button>
       </form>
       <div id="ctaAdmin" hidden>
-        <h3>Personas</h3>
+        <h2>Personas</h2>
         <ul class="personas" id="ctaPersonas"><li class="hint">Cargando…</li></ul>
         <details class="more-b">
           <summary>Sumar a una persona</summary>
@@ -71,7 +74,7 @@ export class Cuenta {
             <button class="primary small" type="submit">Sumar</button>
           </form>
         </details>
-        <h3>Token de GitHub</h3>
+        <h2>Token de GitHub</h2>
         <p class="hint" id="ctaVence"></p>
         <p class="hint">Para cambiarlo, creá uno nuevo (paso 1 de la guía del repositorio jacaranda), con vencimiento de 90 días, y pegalo acá con la fecha en que vence. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
@@ -103,10 +106,7 @@ export class Cuenta {
     if (!boton) return;
     const accion = boton.dataset.cuenta;
     if (accion === "salir") {
-      this.#datos.guardarPendientes().finally(() => {
-        cerrarSesion();
-        location.assign(new URL("../", import.meta.url)); // a la portada
-      });
+      globalThis.salir(); // (encabezado.js: guarda lo pendiente, borra la sesión y vuelve a la portada)
     } else if (accion === "clave") {
       const form = this.#caja.querySelector("#ctaFormClave");
       form.hidden = !form.hidden;
@@ -245,9 +245,10 @@ export class Cuenta {
     const usuario = usuariosDe(acceso).find((u) => u.clave === clave);
     if (!usuario) return "";
     const nombre = nombreVisible(usuario);
-    const seguro = confirm(
+    const seguro = await preguntar(
       `¿Borrar a ${nombre}? No va a poder volver a entrar (si tiene Jacarandá abierto, se le cierra la próxima vez que lo abra). ` +
         "También se borra su perfil, con sus filtros, favoritos y notas.",
+      { si: "Borrar", peligro: true },
     );
     if (!seguro) return "";
     fijarAdministrador(acceso);
@@ -260,7 +261,7 @@ export class Cuenta {
   }
 
   async #borrarPerfilSuelto(perfil, nombre) {
-    if (!confirm(`¿Borrar el perfil «${nombre}», con sus filtros, favoritos y notas?`)) return "";
+    if (!(await preguntar(`¿Borrar el perfil «${nombre}», con sus filtros, favoritos y notas?`, { si: "Borrar", peligro: true }))) return "";
     await this.#datos.borrarPerfil(perfil);
     await this.#cargarPersonas();
     return `Listo: se borró el perfil «${nombre}».`;

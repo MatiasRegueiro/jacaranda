@@ -1,13 +1,8 @@
 'use strict';
+// Las guías de /ayuda/: cómo se usa Jacarandá, antes de comprar, los barrios, el entorno, luz y ruido, y las palabras de
+// los avisos. Los temas con cuentas (crédito, gastos, precios) tienen su página.
 
-// Las guías de la ayuda que no dependen de tus datos: cómo se usa Jacarandá, antes de comprar, luz y ruido, y las
-
-// palabras de los avisos. Las usan la ayuda del buscador y la página /ayuda/.
-
-// Los partidos del Gran Buenos Aires de la búsqueda (en el buscador, los de la última; en /ayuda/, los de siempre)
-const PARTIDOS = ['Vicente López', 'San Isidro'];
-
-const helpLink = (id, text) => `<button class="link" data-help="${id}">${text}</button>`;
+const helpLink = (url, text) => `<a href="${url}">${text}</a>`;
 
 const checklist = items => `<ul class="check">${items.map(t => `<li><label><input type="checkbox"><span>${t}</span></label></li>`).join('')}</ul>`;
 
@@ -28,7 +23,7 @@ const helpUso = () => `
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
     <h3>Cuando un aviso no informa un dato</h3>
     <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. En el detalle de cada departamento, lo que falta figura como “Sin dato”.</p>
-    <p><button class="ghost small" data-tour>Ver el recorrido de bienvenida</button></p>`;
+    <p><a class="ghost small" href="/buscar/?recorrido">Ver el recorrido de bienvenida</a></p>`;
 
 const helpLista = () => `
     <h3>Colores de la lista y el mapa</h3>
@@ -63,22 +58,22 @@ function helpMarcas() {
     <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
     <p>Desde ahí se pueden <b>descargar para comparar</b>: <b>Excel</b> arma una planilla con todos los datos de cada uno (precio, expensas, superficie, características, equipamiento, entorno, tus notas y el enlace al aviso), con las columnas agrupadas por tema y filtros para ordenar; <b>PDF</b> arma una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF (en la ventana de impresión, “Guardar como PDF”).</p>
     <h3>Favoritos de Zonaprop</h3>
-    <p>Los departamentos que guardás en tu cuenta de Zonaprop pueden pasar solos a tus favoritos de Jacarandá. Cada perfil conecta su propia cuenta, una vez, en <b>Ajustes → Favoritos de Zonaprop</b>: escribís tu email y tu contraseña de Zonaprop y tocás <b>Conectar</b>. Se cifran en tu navegador con una clave que solo tiene la PC de casa, y la PC los guarda en el Administrador de credenciales de Windows (ni GitHub ni Jacarandá pueden leerlos); así, cuando la sesión de Zonaprop vence, la PC vuelve a entrar sola. Si entrás a Zonaprop con Google o Facebook, tocá <b>Conectá desde la PC de casa</b>: se abre Chrome en esa PC y entrás ahí (de esa forma, cuando la sesión vence hay que volver a entrar).</p>
+    <p>Los departamentos que guardás en tu cuenta de Zonaprop pueden pasar solos a tus favoritos de Jacarandá. Cada perfil conecta su propia cuenta, una vez, en ${helpLink('/ajustes/#zonaprop', 'Ajustes → Favoritos de Zonaprop')}: escribís tu email y tu contraseña de Zonaprop y tocás <b>Conectar</b>. Se cifran en tu navegador con una clave que solo tiene la PC de casa, y la PC los guarda en el Administrador de credenciales de Windows (ni GitHub ni Jacarandá pueden leerlos); así, cuando la sesión de Zonaprop vence, la PC vuelve a entrar sola. Si entrás a Zonaprop con Google o Facebook, tocá <b>Conectá desde la PC de casa</b>: se abre Chrome en esa PC y entrás ahí (de esa forma, cuando la sesión vence hay que volver a entrar).</p>
     <p>Desde entonces, la PC lee tus favoritos cada hora, al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
     <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va. Si la sesión vence y la PC no puede volver a entrar (por ejemplo, porque cambiaste la contraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
     <h3>Notas, visitas y descartados</h3>
     <p>En el detalle de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>
-    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en el detalle. En <b>Ajustes</b> podés desmarcarlos todos.</p>
+    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en el detalle. En ${helpLink('/ajustes/#vistos', 'Ajustes')} podés desmarcarlos todos.</p>
     <h3>Personas</h3>
     <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
-    <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en <b>Ajustes → Personas</b>. Para cambiar tu contraseña o salir: <b>Ajustes → Tu cuenta</b>.</p>`;
+    <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink('/ajustes/#cuenta', 'Ajustes → Tu cuenta')}. Ahí también se cambia la contraseña. Para salir: el menú.</p>`;
 }
 
 const helpNovedades = () => `
     <h3>Cómo busca</h3>
-    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad${PARTIDOS.length ? ` y en ${esc(listY(PARTIDOS))} (Cabaprop es solo de la Ciudad)` : ''}, en el rango de precios que elegiste en <b>Ajustes</b> (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
+    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop es solo de la Ciudad), en el rango de precios que elegiste en ${helpLink('/ajustes/#busqueda', 'Ajustes')} (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
     <p>Si un portal pide confirmar que no sos un robot, en la PC de casa aparece la ventana de Chrome para tildar la casilla; si nadie la tilda, ese portal queda para la próxima búsqueda.</p>
     <p>Para ir rápido y que los portales no frenen las consultas, en Zonaprop y Argenprop lee cada listado solo hasta donde empiezan los avisos que ya conoce. Primero baja las fichas de los avisos nuevos; las de los departamentos que ya tienen ficha en otro portal las completa de a poco, en cada búsqueda.</p>
     <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o se haya publicado varias veces en el mismo (abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”).</p>
@@ -116,7 +111,7 @@ const helpOrden = () => `
     <ul class="steps">
       <li><b>Más nuevos:</b> los publicados más recientemente.</li>
       <li><b>Menor precio</b> y <b>Mayor precio.</b></li>
-      <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink('m2', 'Precio del m²')}.</li>
+      <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink('/precios/', 'Precio del m²')}.</li>
       <li><b>Más grandes (superficie total)</b> o <b>(superficie cubierta)</b>: la total suma balcones, patios y terrazas; la cubierta, solo lo techado. Si un aviso no dice una, se usa la otra.</li>
       <li><b>Mayor baja de precio:</b> los que más bajaron desde que Jacarandá los vio por primera vez.</li>
       <li><b>Más baratos que parecidos:</b> compara el precio por m² de cada departamento con el de otros parecidos: mismo barrio, misma cantidad de ambientes y antigüedad parecida (si no hay al menos 8 así, compara solo por barrio y ambientes, y si tampoco, con todo el barrio). Se usa el valor del medio: la mitad pide menos y la mitad, más. La tarjeta dice “15 % más barato que parecidos” cuando pide al menos un 15 % menos. No cuenta los avisos con datos para revisar ni los anticipos de pozos. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
@@ -151,7 +146,7 @@ const helpLuz = () => `
       <li><b>Vecinos ruidosos:</b> bares, boliches y restaurantes (Palermo Soho y Hollywood, por ejemplo), colegios, hospitales con sirenas, vías del tren o salidas de subte.</li>
       <li><b>Lotes vacíos o casas bajas al lado:</b> pueden convertirse en un edificio y tapar la vista o la luz.</li>
       <li>Para confirmarlo, visitá el departamento a distintas horas: de mañana (luz) y un día de semana a la hora pico o un viernes a la noche (ruido).</li>
-      <li>El ruido estimado de cada cuadra, las zonas inundables, los boliches y lo que hay cerca están en ${helpLink('entorno', 'El entorno')}.</li>
+      <li>El ruido estimado de cada cuadra, las zonas inundables, los boliches y lo que hay cerca están en ${helpLink('#entorno', 'El entorno')}.</li>
     </ul>`;
 
 const helpVisita = () => `
@@ -178,6 +173,119 @@ const helpVisita = () => `
       'Si lo vas a comprar con crédito: que sea “apto crédito” (planos y escritura en regla). El banco lo tasa y lo confirma.',
       'El escribano revisa títulos, inhibiciones y embargos. Conviene elegirlo antes de firmar la reserva.'])}
     <p class="hint">Esta lista es orientativa. Para la compra, consultá con un escribano o un profesional de confianza.</p>`;
+
+// Las 15 comunas y sus barrios (los mismos que geo.COMUNA_DE; los compara tests/test_pagina.py)
+const COMUNAS = [
+  'Constitución, Monserrat, Puerto Madero, Retiro, San Nicolás, San Telmo',
+  'Recoleta',
+  'Balvanera, San Cristóbal',
+  'Barracas, La Boca, Nueva Pompeya, Parque Patricios',
+  'Almagro, Boedo',
+  'Caballito',
+  'Flores, Parque Chacabuco',
+  'Villa Lugano, Villa Riachuelo, Villa Soldati',
+  'Liniers, Mataderos, Parque Avellaneda',
+  'Floresta, Monte Castro, Vélez Sársfield, Versalles, Villa Luro, Villa Real',
+  'Villa del Parque, Villa Devoto, Villa General Mitre, Villa Santa Rita',
+  'Coghlan, Saavedra, Villa Pueyrredón, Villa Urquiza',
+  'Belgrano, Colegiales, Núñez',
+  'Palermo',
+  'Agronomía, Chacarita, La Paternal, Parque Chas, Villa Crespo, Villa Ortúzar',
+];
+
+const helpComunas = () => `
+    <p>La Ciudad se divide en 15 comunas, y cada una agrupa varios barrios oficiales. Jacarandá busca en todos.</p>
+    <table class="ref comunas"><tbody>${COMUNAS.map((barrios, i) => `<tr><th>Comuna ${i + 1}</th><td>${barrios}</td></tr>`).join('')}</tbody></table>
+    <ul class="steps">
+      <li><b>Barrio Norte</b> no es un barrio oficial: es una zona conocida, casi toda dentro de Recoleta. Lo mismo pasa con Palermo Soho, Palermo Hollywood, Las Cañitas o Almagro Norte, que figuran en “Zona según el aviso”.</li>
+      <li>Jacarandá ubica cada departamento en su barrio oficial según el punto del mapa, aunque el aviso diga otra cosa. Por eso un aviso que dice “Palermo” puede figurar en Colegiales o Villa Crespo.</li>
+      <li>Si el aviso escribe el barrio de otra forma (“Boca”, “Pompeya”, “San Cristobal” sin tilde), cuenta como el barrio oficial. Una misma zona escrita de varias formas (con o sin tilde, “Palermo Las Cañitas” o “Las Cañitas”) aparece una sola vez.</li>
+      <li>Cada comuna tiene su sede comunal, donde se hacen trámites del barrio.</li>
+      <li>Jacarandá también busca en Vicente López y San Isidro, partidos de la Provincia de Buenos Aires (en Filtros, “Gran Buenos Aires”). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura al lado del partido y, en Filtros, en “Zona según el aviso”.</li>
+    </ul>
+    <p class="src">Fuente: <a href="https://buenosaires.gob.ar/gcaba_historico/gobierno/gestion-comunal/comunas" target="_blank" rel="noopener">Gobierno de la Ciudad, comunas</a>.</p>`;
+
+// Fuentes de las capas del entorno (ver capas.py)
+const ENV_SOURCES = [
+  ['riesgo', 'Áreas de prevención de riesgo hídrico', 'Plano 7.2.8.3.1 del Código Urbanístico. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/riesgo-hidrico'],
+  ['anegamiento', 'Sitios pasibles de anegamiento por precipitación (2019)', 'Ministerio de Justicia y Seguridad.', 'https://data.buenosaires.gob.ar/dataset/sitios-posibles-anegamiento'],
+  ['arroyos', 'Arroyos', 'Trazado de los arroyos entubados. Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/arroyos'],
+  ['ruido_diurno', 'Mapa de Ruido 2025 (día y noche)', 'Agencia de Protección Ambiental.', 'https://data.buenosaires.gob.ar/dataset/mapa-ruido'],
+  ['boliches', 'Boliches (locales bailables)', 'Registro Público de Lugares Bailables. Agencia Gubernamental de Control.', 'https://data.buenosaires.gob.ar/dataset/locales-bailables'],
+  ['estaciones', 'Estaciones de subte, premetro, Metrobús y tren', 'SBASE y Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/subte-estaciones'],
+  ['escuelas', 'Padrón de establecimientos educativos', 'Ministerio de Educación de la Ciudad (los de Vicente López y San Isidro, de Datos Abiertos de la Provincia).', 'https://data.buenosaires.gob.ar/dataset/establecimientos-educativos'],
+  ['verdes', 'Espacios verdes públicos', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/espacios-verdes'],
+  ['delitos', 'Mapa del Delito', 'Ministerio de Seguridad.', 'https://data.buenosaires.gob.ar/dataset/delitos'],
+  ['jacarandas', 'Arbolado público', 'Censo del arbolado de veredas y espacios verdes. Ministerio de Espacio Público.', 'https://data.buenosaires.gob.ar/dataset/arbolado-publico-lineal'],
+];
+
+const helpEntorno = () => `
+    <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
+      Los ves en el detalle de cada aviso (sección “Entorno”), como etiquetas en la lista, en <b>Filtros → Entorno</b> y como capas del mapa
+      (botón <b>Capas</b>, arriba a la derecha del mapa). El tren y las escuelas cubren también Vicente López y San Isidro; lo demás son mapas
+      de la Ciudad: esos departamentos no tienen esos datos y esos filtros no los sacan.</p>
+    <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
+      Confirmalo siempre en la visita.</p>
+
+    <h3>Cerca: transporte, escuelas y plazas</h3>
+    <ul class="steps">
+      <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
+        Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
+      <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
+        En el detalle está la más cercana de cada línea, hasta 1 km.</li>
+      <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
+      <li><b>Escuelas:</b> jardín, primaria y secundaria comunes (sin las de adultos ni las especiales), públicas y privadas. Que haya una cerca no asegura vacante.</li>
+      <li><b>Plaza o parque:</b> plazas, parques y plazoletas de más de 1.000 m² (sin canteros). La distancia es hasta el borde.</li>
+    </ul>
+
+    <h3>Robos y hurtos</h3>
+    <ul class="steps">
+      <li>Salen del <b>Mapa del Delito</b> de la Ciudad: los robos (con violencia) y los hurtos (sin violencia) denunciados en el último año publicado, con el lugar donde pasaron.
+        Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
+      <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
+      <li>En el mapa, la capa <b>Robos y hurtos</b> pinta la Ciudad de claro (menos) a oscuro (más).</li>
+    </ul>
+
+    <h3>Inundación</h3>
+    <ul class="steps">
+      <li><span class="env flood demo">Zona inundable</span> el departamento cae en un <b>área de prevención de riesgo hídrico</b> del Código Urbanístico
+        o en un <b>sitio pasible de anegamiento por lluvias</b> que relevó la Ciudad en 2019 (marcado como crítico o a monitorear).</li>
+      <li>Si queda a menos de 200 m de un <b>arroyo entubado</b> (Maldonado, Vega, Medrano, White…), el detalle lo dice. Estar cerca de un arroyo no significa por sí solo que se inunde.</li>
+      <li>Las obras del Plan Hidráulico bajaron el riesgo en algunas cuencas y los mapas pueden no reflejar las más nuevas.</li>
+      <li>Qué preguntar: si el edificio tuvo agua en la cochera, el sótano o la planta baja; si tiene bombas de desagote. Es más importante en planta baja, cocheras y bauleras.</li>
+    </ul>
+
+    <h3>Ruido</h3>
+    <ul class="steps">
+      <li>Sale del <b>Mapa de Ruido 2025</b>: una estimación del ruido del <b>tránsito y los trenes</b>, de día (7 a 22 h) y de noche (22 a 7 h), en rangos de 5 decibeles (dBA).</li>
+      <li>El mapa calcula el ruido <b>sobre la calle</b>, así que en Buenos Aires casi todo da alto: una calle con tránsito tiene 70 a 75 dBA de día y una avenida, 75 a 80.
+        Adentro del departamento se escucha bastante menos, sobre todo en un contrafrente, un interno o un piso alto.</li>
+      <li>Jacarandá toma la calle más cercana al punto del aviso; en una esquina, la más ruidosa de las dos. Sirve para comparar una cuadra con otra.</li>
+      <li>No incluye bares, boliches, obras ni vecinos.</li>
+      <li>El mapa de día que publicó la Ciudad está incompleto en la Comuna 1 (San Nicolás, Monserrat, Retiro, San Telmo…). Ahí Jacarandá usa el de noche más 5 dBA, que es la diferencia habitual entre los dos.</li>
+      <li>Como referencia, la Organización Mundial de la Salud recomienda que el ruido del tránsito promedie menos de 53 dB, y menos de 45 dB de noche.
+        Se miden distinto (promedios de todo el día, frente a la ventana), así que sirven solo para orientarse.</li>
+    </ul>
+    <table class="ref"><thead><tr><th>De día</th><th>De noche</th><th></th></tr></thead><tbody>
+      <tr><td>menos de 70 dBA</td><td>menos de 65 dBA</td><td><span class="env quiet demo">Calle tranquila</span> para lo que es la Ciudad</td></tr>
+      <tr><td>70 a 75 dBA</td><td>65 a 70 dBA</td><td>lo común en una calle con tránsito</td></tr>
+      <tr><td>75 dBA o más</td><td>70 dBA o más</td><td><span class="env loud demo">Calle muy ruidosa</span> nivel de avenida</td></tr>
+    </tbody></table>
+
+    <h3>Boliches</h3>
+    <ul class="steps">
+      <li><span class="env bol demo">Boliche a 120 m</span> hay un local bailable a menos de 300 m. Se cuentan los que tienen la inscripción renovada este año o el anterior en el registro de la Ciudad.</li>
+      <li>El registro solo tiene locales bailables: no incluye bares con música, peñas ni clubes. Además, una auditoría advirtió que el padrón no está del todo depurado.</li>
+      <li>Los locales se ubican por su dirección, así que la distancia es aproximada. Lo mejor es pasar un viernes o sábado a la noche.</li>
+    </ul>
+
+    <h3>Fuentes</h3>
+    <ul class="sources">
+      ${ENV_SOURCES.map(([, t, who, url]) => `<li><a href="${url}" target="_blank" rel="noopener">${t}</a>. ${who} Buenos Aires Data, licencia CC-BY 2.5 AR.</li>`).join('')}
+      <li><a href="https://buenosaires.gob.ar/impacto-acustico/mapa-de-ruido" target="_blank" rel="noopener">Mapa de Ruido de la Ciudad: cómo se hizo</a>. Agencia de Protección Ambiental.</li>
+      <li><a href="https://www.isglobal.org/en/-/isglobal-colabora-en-la-elaboracion-de-la-nuevas-guias-europeas-sobre-ruido-ambiental-de-la-oms" target="_blank" rel="noopener">Guías de ruido ambiental de la OMS (2018)</a>. ISGlobal.</li>
+    </ul>
+    <p class="hint">De cuándo es cada mapa se ve en el Estado de la búsqueda (después de entrar).</p>`;
 
 // Se muestran en orden alfabético (ver helpGlosario)
 
@@ -257,6 +365,7 @@ const helpGlosario = () => {
       return `<div${first ? ` id="gl-${l}"` : ''}><dt>${t}</dt><dd>${d}</dd></div>`;
     }).join('')}</dl>`;
 };
+
 // Los temas de la ayuda, agrupados: [título del grupo, [[id, título], …]]
 const HELP_GROUPS = [
   ['Usar Jacarandá', [['uso', 'Los filtros'], ['orden', 'El orden de la lista'], ['lista', 'La lista y el mapa'], ['marcas', 'Favoritos y perfiles'], ['novedades', 'Buscar novedades']]],
@@ -266,10 +375,37 @@ const HELP_GROUPS = [
   ['Referencia', [['glosario', 'Palabras de los avisos']]],
 ];
 
-// Los temas con página propia, que se abre sin entrar: tema → dirección (desde la raíz del sitio)
-const PAGINAS_ABIERTAS = { gastos: 'gastos/compra/', venta: 'gastos/venta/', credito: 'creditos-hipotecarios/', m2: 'precios/' };
-// Las guías que se leen en /ayuda/ (las demás necesitan tus datos y están solo en el buscador)
+// Los temas con página propia: tema → dirección
+const PAGINAS_ABIERTAS = {
+  gastos: '/gastos/compra/', venta: '/gastos/venta/', credito: '/creditos-hipotecarios/', m2: '/precios/', evol: '/precios/evolucion/',
+};
+// Los que se leen en /ayuda/
 const GUIAS = {
   uso: helpUso, orden: helpOrden, lista: helpLista, marcas: helpMarcas, novedades: helpNovedades,
-  visita: helpVisita, luz: helpLuz, glosario: helpGlosario,
+  visita: helpVisita, comunas: helpComunas, luz: helpLuz, entorno: helpEntorno, glosario: helpGlosario,
 };
+
+// La página: el índice a un lado y el tema de la dirección (/ayuda/#visita)
+abrirPagina(async caja => {
+  const temas = HELP_GROUPS.flatMap(([, t]) => t);
+  const grupos = HELP_GROUPS.map(([g, ts]) => `<div class="help-group"><span class="help-gt">${esc(g)}</span>${ts.map(([id, t]) => `<a href="${PAGINAS_ABIERTAS[id] || `#${id}`}">${esc(t)}</a>`).join('')}</div>`).join('');
+  caja.innerHTML = `<div class="help pub-help">
+    <nav class="help-nav" aria-label="Temas de la ayuda">${grupos}</nav>
+    <article class="help-body" id="helpBody" tabindex="-1"></article>
+  </div>`;
+  const mostrar = () => {
+    const pedido = location.hash.slice(1), id = GUIAS[pedido] ? pedido : 'uso';
+    for (const a of $$('.help-nav a')) { if (a.hash === `#${id}`) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+    const titulo = temas.find(([k]) => k === id)[1];
+    document.title = `${titulo} · Ayuda · Jacarandá`;
+    $('#helpBody').innerHTML = `<h2 class="pub-tema">${esc(titulo)}</h2>${GUIAS[id]()}`;
+    $('.help-nav [aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
+  // las letras del glosario
+  caja.addEventListener('click', e => {
+    const gl = e.target.closest('[data-gl]');
+    if (gl) $(`#gl-${gl.dataset.gl}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  addEventListener('hashchange', () => { mostrar(); scrollTo(0, 0); $('#helpBody').focus({ preventScroll: true }); });
+  mostrar();
+});

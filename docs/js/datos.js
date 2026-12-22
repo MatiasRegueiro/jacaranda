@@ -494,7 +494,6 @@ export class Datos {
     return { running, progress, run, version };
   }
 
-
   /**
    * Si la búsqueda de todos los días no se hizo, la pide y devuelve true. La pide la PC (programa.yml), pero
    * GitHub lanza las tareas programadas cuando puede: a veces con horas de atraso o nunca.
@@ -539,15 +538,15 @@ export class Datos {
     return this.#gh.lanzar(this.#repo, { accion: "guardar", perfil, cuenta }, FLUJO_ZONAPROP);
   }
 
-  /**
-   * La última corrida de Zonaprop lanzada desde la página para ese perfil (o sin perfil), o null; con sus pasos si se
-   * piden.
-   */
   /** Las últimas corridas de un flujo (buscar.yml o zonaprop.yml), para la página de estado. */
   historial(flujo, cantidad = 10) {
     return this.#gh.corridas(this.#repo, cantidad, flujo);
   }
 
+  /**
+   * La última corrida de Zonaprop lanzada desde la página para ese perfil (o sin perfil), o null; con sus pasos si se
+   * piden.
+   */
   async corridaZonaprop({ pasos = false, perfil = "" } = {}) {
     const deEse = (x) => !perfil || x.nombre.endsWith(`(${perfil})`) || !x.nombre.endsWith(")");
     const run = (await this.#gh.corridas(this.#repo, 6, FLUJO_ZONAPROP)).find((x) => x.evento === "workflow_dispatch" && deEse(x));
@@ -567,7 +566,6 @@ export class Datos {
   }
 }
 
-/** Aviso para una búsqueda que terminó sin publicar su resumen. */
 /** Direcciones enteras: "3/resto" es prefijos[3] + "resto" (ver cambios.py). Cambia los renglones. */
 export function expandirDirecciones(items, prefijos) {
   if (!prefijos?.length) return items;
@@ -602,6 +600,7 @@ export function aplicarCambios(base, verBase, cambios) {
   return { version: cambios.version, items: [...porId.values()], entorno: verEntorno > verBase ? entorno : (base?.entorno ?? {}) };
 }
 
+/** Aviso para una búsqueda que terminó sin publicar su resumen. */
 function resumenDeFalla(resultado) {
   const detenida = resultado === "cancelled";
   return {

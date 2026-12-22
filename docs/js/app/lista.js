@@ -172,14 +172,6 @@ async function setMark(x, key, value) {
   renderQuick();
 }
 
-// La cuenta de Zonaprop de un perfil, como la publica la PC (meta.json, «zonaprop.cuentas»; antes había una sola,
-// con el perfil al que iban sus favoritos)
-function zpAccount(perfil = S.profile) {
-  const z = S.meta?.zonaprop;
-  if (!z) return null;
-  return z.cuentas ? z.cuentas[perfil] || null : z.perfil === perfil ? z : null;
-}
-
 // Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda, cada hora y al abrir; ver
 // jacaranda/zonaprop.py): se marcan los que guardaste allá desde la última lectura y se desmarcan los que sacaste.
 // Solo con una lectura completa (si la sesión venció o falló, no se toca nada). Lo que hagas en Jacarandá no cambia
@@ -213,11 +205,9 @@ function syncZonaprop() {
 
 // Si la sesión de Zonaprop venció (y la PC no pudo volver a entrar), se avisa una vez por día
 function zpExpired(z) {
-  const today = new Date().toISOString().slice(0, 10), k = `zpVencida:${S.profile}`;
-  try {
-    if (localStorage.getItem(k) === today) return;
-    localStorage.setItem(k, today);
-  } catch (e) { /* sin almacenamiento: se avisa igual */ }
+  const k = `zpVencida:${S.profile}`;
+  if (store(k) === todayISO()) return;
+  store(k, todayISO());
   const why = z.auto?.resultado === 'rechazada' ? 'Zonaprop no aceptó tu contraseña guardada (¿la cambiaste?)' : 'La sesión de Zonaprop venció';
   setTimeout(() => toast(`${why}: tus favoritos de allá no se están pasando. Para volver a conectar: Ajustes → Favoritos de Zonaprop.`, 9000), 2500);
 }
@@ -235,9 +225,9 @@ const QUICK = [
 
 function renderQuick() {
   if (S.favN == null) S.favN = [...S.items, ...(S.goneFavs || [])].reduce((n, x) => n + (markFor(x).fav ? 1 : 0), 0);  // se recalcula al cambiar las marcas
-  const favs = S.favN;
+  guardar('favoritos', S.favN);
+  mostrarFavoritos();
   const fb = $('#favBtn');
-  fb.querySelector('.n').textContent = favs ? fmt(favs) : '';
   fb.classList.toggle('on', !!S.favView);
   fb.setAttribute('aria-pressed', String(!!S.favView));
   fb.title = S.favView ? 'Volver a la búsqueda con tus filtros' : 'Ver solo tus favoritos, sin filtros';
@@ -250,10 +240,6 @@ function renderQuick() {
 // ----------------------------------------------------------------------------
 // Vistos (abiertos alguna vez en Jacarandá)
 // ----------------------------------------------------------------------------
-// Se guardan todos los avisos del departamento, no solo el identificador del grupo: ese cambia cuando el mismo
-// departamento aparece en otro portal, y la marca se perdía.
-const isSeen = x => S.seen.has(x.id) || x.u.some(u => S.seen.has(u));
-const seenCount = () => S.items.reduce((n, x) => n + (isSeen(x) ? 1 : 0), 0);
 function saveSeen() { store('vistos:' + S.profile, JSON.stringify([...S.seen].slice(-20000))); }
 
 function setSeen(x, on) {

@@ -254,7 +254,7 @@ function ventaHTML(price) {
         <tr class="grand"><th>Te queda</th><td></td><td class="num" data-vout="neto"></td></tr>
       </tfoot>
     </table>
-    <p class="hint">Antes de escriturar, las expensas, el ABL, la AySA y los demás servicios tienen que estar al día: el escribano pide los certificados de libre deuda. Si comprás otra vivienda con lo que cobrás, mirá también los <button class="link" data-help="gastos">gastos de compra</button>.</p>
+    <p class="hint">Antes de escriturar, las expensas, el ABL, la AySA y los demás servicios tienen que estar al día: el escribano pide los certificados de libre deuda. Si comprás otra vivienda con lo que cobrás, mirá también los <a href="/gastos/compra/">gastos de compra</a>.</p>
     <p><button class="link" id="ventaReset">Volver a los valores por defecto</button></p>
     <h3>De dónde salen los valores</h3>
     <p class="hint">Revisados el ${dmy(GASTOS_REVISADO)}.${staleHTML(GASTOS_REVISADO, 120)}</p>

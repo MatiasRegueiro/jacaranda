@@ -1,13 +1,7 @@
 'use strict';
 
-// Utilidades, versión nueva de la página, modo claro/oscuro, estado y carga de los datos.
-// (La interfaz son varios scripts comunes que comparten funciones y variables: index.html los carga en orden.)
-
-// Los últimos errores de la página, para el diagnóstico de Ajustes ("Si algo no anda")
-const ERRS = [];
-const keepError = (msg, where = '') => { ERRS.push({ at: new Date().toISOString().slice(0, 19), msg: String(msg).slice(0, 300), where }); ERRS.splice(0, ERRS.length - 10); };
-addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop()}:${e.lineno || ''}`); });
-addEventListener('unhandledrejection', e => keepError(e.reason?.message || e.reason || 'promesa rechazada'));
+// Utilidades del buscador, aviso de versión nueva, los filtros como vienen y la carga de los datos.
+// (La interfaz son varios scripts comunes que comparten funciones y variables: la página los carga en orden.)
 
 // ----------------------------------------------------------------------------
 // Utilidades
@@ -35,48 +29,9 @@ const tidy = (s, nombre = false) => {
     return w[0].toUpperCase() + w.slice(1);
   });
 };
-const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
-// Fechas "AAAA-MM-DD" en la hora de acá (toISOString da la de Greenwich: después de las 21 h ya era mañana)
-const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const todayISO = () => isoDate(new Date());
-const daysAgoISO = n => { const d = new Date(); d.setDate(d.getDate() - n); return isoDate(d); };
-// Días de calendario entre una fecha "AAAA-MM-DD" y hoy (ayer = 1, aunque hayan pasado menos de 24 horas).
-const daysSince = iso => {
-  if (!iso) return 9999;
-  const [y, m, d] = iso.slice(0, 10).split('-').map(Number), t = new Date();
-  return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 86400000);
-};
-
-// El dólar y la UVA que usan las calculadoras: los que trajo la última búsqueda (y sus partidos, para la ayuda)
+// El dólar y la UVA que usan las calculadoras: los que trajo la última búsqueda
 function diaDeLaBusqueda() {
   Object.assign(DIA, { dolar: S.meta?.dolar || null, uva: S.meta?.uva || null, fuente: 'el de la última búsqueda' });
-  if (S.meta?.partidos) PARTIDOS.splice(0, PARTIDOS.length, ...S.meta.partidos);
-}
-
-// Lo que guardaban versiones anteriores de la página en este navegador y ya no se usa
-try {
-  localStorage.removeItem('perfil');  // el perfil elegido, de antes de entrar con usuario y contraseña
-  sessionStorage.removeItem('jacaranda-recarga');  // de js/app.js, que avisaba a las páginas viejas (ya no está)
-} catch (e) { /* sin almacenamiento: nada que borrar */ }
-
-// Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.
-const J = () => window.Jacaranda.datos;
-
-// Hace algo que puede fallar sin tirar error: devuelve { ok, error } (y lo que devuelva la tarea)
-async function attempt(task) {
-  try {
-    return { ...(await task()), ok: true };
-  } catch (e) {
-    return { ok: false, error: e?.message || 'No hay conexión con GitHub' };
-  }
-}
-
-function toast(msg, ms = 3200) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // ----------------------------------------------------------------------------
@@ -113,34 +68,11 @@ async function checkCode() {
   document.body.appendChild(bar);
 }
 
-// ----------------------------------------------------------------------------
-// Modo claro / oscuro: "auto" sigue a la compu. Se guarda en este navegador (index.html lo aplica antes de pintar).
-// ----------------------------------------------------------------------------
-const THEMES = [['auto', 'Automático (como la compu)'], ['light', 'Claro'], ['dark', 'Oscuro']];
-const darkMQ = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-const themePref = () => store('tema') || 'auto';
-const isDark = () => document.documentElement.dataset.theme === 'dark';
-const ICON_MOON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.3A7 7 0 0 1 7.7 3.5a7 7 0 1 0 8.8 8.8z"/></svg>';
-const ICON_SUN = '<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6"/><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/></svg>';
-function applyTheme(pref = themePref()) {
-  const dark = pref === 'dark' || (pref === 'auto' && !!darkMQ?.matches);
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const b = document.getElementById('themeBtn');
-  if (b) {
-    b.innerHTML = dark ? ICON_SUN : ICON_MOON;
-    b.title = dark ? 'Pasar a modo claro' : 'Pasar a modo oscuro';
-    b.setAttribute('aria-label', b.title);
-  }
-  S.pal = null;
-  if (S.map) restyleMap();
-}
-function setTheme(pref) { store('tema', pref); applyTheme(pref); }
-darkMQ?.addEventListener?.('change', () => { if (themePref() === 'auto') applyTheme(); });
-
 // En modo oscuro el mapa de calles se oscurece con un filtro (la foto satelital no)
 const updateMapDim = () => $('#map').classList.toggle('map-dim', (S.state?.mapLayers?.base || 'Calles') !== 'Satélite');
 // Cambió el modo claro/oscuro: los puntos y los límites toman los colores nuevos
 function restyleMap() {
+  S.pal = null;
   updateMapDim();
   S.points?.restyle();
   updateHot();
@@ -150,12 +82,6 @@ function restyleMap() {
 // ----------------------------------------------------------------------------
 // Estado
 // ----------------------------------------------------------------------------
-const S = {
-  meta: null, items: [], byId: new Map(), marks: {}, profile: null, state: null,
-  searchIds: null, filtered: [], evals: new Map(), shown: 0, selected: null,
-  map: null, points: null, hot: null, hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
-};
-
 function defaultState() {
   return {
     price: { min: null, max: null }, m2max: null, expmax: null,
@@ -221,17 +147,15 @@ async function boot() {
     $('#list').innerHTML = `<div class="empty"><h3>No se pudieron leer los datos</h3><p>${esc(e.message)}</p></div>`;
     return;
   }
-  document.title = S.meta.nombre;
-  $('#appName').textContent = S.meta.nombre;
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
-  $('#whoBtn').textContent = yo.nombre;
   if (!(await loadProfile(yo.perfil, yo.nombre, profileAhead))) return;
-  setFiltersHidden(!!store('filtrosOcultos'));
+  initFiltersPanel();
+  enCelular.addEventListener('change', initFiltersPanel);
   initMap();
   initGutters();
   wireUI();
   wireExtras();
-  wireHelp();
+  addEventListener('jacaranda:tema', () => { if (S.map) restyleMap(); });
   // Al volver a la pestaña se fija si hay novedades (y si hay una versión nueva de la página)
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); } });
   setTimeout(checkCode, 5000);
@@ -250,16 +174,14 @@ async function boot() {
     toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
     pollStatus();
   }).catch(() => {});
-  // Lo que pide la dirección: una ficha, Favoritos, Ajustes, Estado o los filtros de un link (rutas.js). ?ayuda=tema
-  // (desde las páginas abiertas) abre la ayuda en ese tema. Si no, la primera vez, el asistente o el recorrido.
-  const tema = new URLSearchParams(location.search).get('ayuda');
-  if (tema) history.replaceState(null, '', location.pathname);
+  // Lo que pide la dirección: una ficha, Favoritos o los filtros de un link (rutas.js). ?recorrido (desde Ayuda) lo
+  // muestra; si no, la primera vez, el asistente o el recorrido.
+  const recorrido = new URLSearchParams(location.search).has('recorrido');
   await rutaInicial();
   if (S.avisoLink) toast(S.avisoLink, 7000);
   avisoDelToken();
-  if (tema) openHelp(tema);
+  if (recorrido) startTour();
   else if (rutaDe().vista === 'buscar' && !S.filtrosDelLink && !maybeStartWizard()) maybeStartTour();
-  setTimeout(loadSched, 4000);  // para que Ajustes ya lo tenga al abrirse
   setTimeout(zpOnOpen, 5000);
 }
 

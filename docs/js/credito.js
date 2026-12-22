@@ -264,7 +264,7 @@ function wireCredito() {
     let p = Number(ps);
     const m = Number(ms) || null;
     if (c.closest('#calc')) p = Number($('#calcPrice')?.value) || p;  // el precio que quedó en la calculadora
-    // en el buscador se abre en una ventana o en la ayuda; en las páginas abiertas, la página del crédito
-    irACredito(Math.round(p || CR.precio), m, where, c);
+    // en el buscador se abre en una ventana; en las páginas abiertas, la página del crédito
+    irACredito(Math.round(p || CR.precio), m, where);
   });
 }

@@ -70,9 +70,9 @@ function renamePreset(id, name) {
   saveState();
 }
 
-function deletePreset(id) {
+async function deletePreset(id) {
   const p = S.state.presets.find(x => x.id === id);
-  if (!p || !confirm(`¿Borrar “${p.name}”? Los filtros de ahora no cambian.`)) return;
+  if (!p || !(await preguntar(`¿Borrar “${p.name}”? Los filtros de ahora no cambian.`, { si: 'Borrarlo', peligro: true }))) return;
   S.state.presets = S.state.presets.filter(x => x !== p);
   saveState();
   renderPresetMenu(true);
@@ -161,10 +161,10 @@ async function loadData(keepScroll = false) {
   for (const x of S.goneFavs) { x._q = []; x._sk = []; }
   S.byId = new Map(all.map(x => [x.id, x]));
   S.byUid = new Map(all.flatMap(x => x.u.map(u => [u, x])));  // aviso de un portal → departamento
+  guardar('departamentos', S.items.length);  // (para la página de Estado)
   syncZonaprop();
-  renderZp();
   S.favN = null;
-  S.envData = S.envInfo = null;  // las capas del entorno pueden haberse actualizado
+  S.envData = null;  // las capas del entorno pueden haberse actualizado
   analyze();
   resetMarkers();
   computeCounts();
@@ -281,7 +281,6 @@ function nearHTML() {
 const isPartido = b => (S.meta.partidos || []).includes(b);
 const isOfficial = b => !!S.meta.comunas?.[b] || isPartido(b);
 const myBarrios = () => (S.meta.barrios || []).filter(isOfficial);
-const partidosLabel = () => listY(S.meta.partidos || []);
 // Dónde está un aviso, para los gastos y el crédito: en la Ciudad o en la Provincia
 const whereOf = x => (isPartido(x.b) ? 'pba' : 'caba');
 const barrioKey = b => (isOfficial(b) ? 'b:' : 'zo:') + b;
@@ -372,7 +371,7 @@ const GROUP_BODY = {
     ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
     ${S.meta.delitos_anio ? sub(`Robos y hurtos denunciados (${S.meta.delitos_anio})`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
       'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.') : ''}
-    <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <button class="link" data-helpopen="entorno">Qué miden</button>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`;
+    <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <a href="/ayuda/#entorno">Qué miden</a>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`;
   },
 
   pub: () => {
@@ -504,7 +503,6 @@ function groupSummary(id) {
   return txt ? txt[0].toUpperCase() + txt.slice(1) : '';
 }
 
-
 function updateBadges() {
   const st = S.state, per = {};
   const add = (g, n = 1) => { per[g] = (per[g] || 0) + n; };
@@ -537,13 +535,32 @@ function updateBadges() {
   $$('.filters-badge').forEach(b => { b.hidden = !total; b.textContent = total; });
 }
 
-// Mostrar u ocultar el panel de filtros (se recuerda en este navegador)
+// Mostrar u ocultar los filtros. En la compu son un panel al costado (se recuerda si está oculto); en el celular, una
+// pantalla que se abre encima de la lista.
+const enCelular = matchMedia('(max-width: 820px)');
 function setFiltersHidden(hidden) {
   $('#layout').dataset.filters = hidden ? 'off' : 'on';
   $$('[data-showfilters]').forEach(b => { b.hidden = !hidden; });
-  store('filtrosOcultos', hidden ? '1' : '');
+  if (enCelular.matches) filtrosEncima(!hidden);
+  else store('filtrosOcultos', hidden ? '1' : '');
   if (S.map) setTimeout(() => S.map.invalidateSize({ pan: false }), 60);
 }
+
+// En el celular, el gesto de volver cierra los filtros (donde el navegador lo permite), como a cualquier ventana
+function filtrosEncima(abiertos) {
+  const estaban = !!filtrosEncima.abiertos;
+  filtrosEncima.abiertos = abiertos;
+  filtrosEncima.volver?.destroy();
+  filtrosEncima.volver = null;
+  if (!abiertos) { if (estaban) $('.results [data-showfilters]').focus(); return; }
+  $('#filters').scrollTop = 0;
+  $('#hideFilters').focus();
+  if (!('CloseWatcher' in window)) return;
+  filtrosEncima.volver = new CloseWatcher();
+  filtrosEncima.volver.onclose = () => setFiltersHidden(true);
+}
+
+const initFiltersPanel = () => setFiltersHidden(enCelular.matches || !!store('filtrosOcultos'));
 
 // ----------------------------------------------------------------------------
 // Filtrado y puntaje
@@ -559,17 +576,6 @@ function compile() {
     (s === 2 ? d.req : s === -1 ? d.exc : d.des).add(val);
   }
   return { dims, feats };
-}
-
-function markFor(x) {
-  const out = { fav: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: x.u[0] };
-  for (const u of x.u) {
-    const m = S.marks[u];
-    if (!m) continue;
-    for (const k of ['fav', 'discard', 'visited', 'contacted']) if (m[k]) out[k] = 1;
-    if (m.note) { out.note = m.note; out.uid = u; }
-  }
-  return out;
 }
 
 // Precio para filtrar y ordenar: el de un pozo que publica solo el anticipo (sin decir el total) no cuenta,
@@ -733,6 +739,7 @@ function refresh(keepScroll = false) {
   else sortItems(out);
   S.filtered = out;
   $('#count').textContent = fmt(out.length);
+  $('#verLista').textContent = out.length === 1 ? 'Ver 1 departamento' : `Ver ${fmt(out.length)} departamentos`;
   $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
   $('#quick').hidden = !!(S.favView || S.simView);
   document.body.classList.toggle('fav-view', !!S.favView);

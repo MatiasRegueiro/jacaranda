@@ -1,6 +1,6 @@
 'use strict';
-// Utilidades que comparten el buscador (index.html) y las páginas que se abren sin entrar (créditos, gastos,
-// precios y ayuda). Es un script común: lo que declara lo usan los demás.
+// Utilidades que comparten todas las páginas: el buscador, Ajustes, Estado y las que se abren sin entrar. Es un script
+// común (no un módulo): lo que declara lo usan los demás.
 
 // La raíz del sitio (js/ está en la raíz): para pedir datos/… y enlazar las páginas desde cualquier carpeta
 const SITIO = (() => {
@@ -44,3 +44,64 @@ const median = arr => {
 };
 const dec = v => String(v).replace('.', ',');
 const listY = (a, y = 'y') => (a.length > 1 ? `${a.slice(0, -1).join(', ')} ${y} ${a[a.length - 1]}` : a[0] || '');
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+// Fechas "AAAA-MM-DD" en la hora de acá (toISOString da la de Greenwich: después de las 21 h ya era mañana)
+const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayISO = () => isoDate(new Date());
+const daysAgoISO = n => { const d = new Date(); d.setDate(d.getDate() - n); return isoDate(d); };
+// Días de calendario entre una fecha "AAAA-MM-DD" y hoy (ayer = 1, aunque hayan pasado menos de 24 horas)
+const daysSince = iso => {
+  if (!iso) return 9999;
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number), t = new Date();
+  return Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()) - new Date(y, m - 1, d)) / 86400000);
+};
+// "hoy", "ayer", "hace 3 días"
+const daysText = iso => { const d = daysSince(iso); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
+
+// Un aviso corto, abajo
+function toast(msg, ms = 3200) {
+  let t = $('#toast');
+  if (!t) {
+    t = Object.assign(document.createElement('div'), { id: 'toast', className: 'toast' });
+    t.setAttribute('role', 'status');
+    document.body.append(t);
+  }
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
+}
+
+// Una pregunta antes de algo que no se puede deshacer: devuelve true si se acepta. escribir: la palabra que hay que
+// escribir para confirmar (para lo que borra todo).
+function preguntar(texto, { si = 'Aceptar', peligro = false, escribir = '' } = {}) {
+  const d = document.createElement('dialog');
+  d.className = 'pregunta';
+  d.innerHTML = `<form method="dialog">
+      <p></p>
+      ${escribir ? `<label>Para confirmar, escribí ${escribir}<input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>` : ''}
+      <div class="row-btns"><button class="ghost" value="no" formnovalidate>Cancelar</button><button class="${peligro ? 'danger lleno' : 'primary'}" value="si"${escribir ? ' disabled' : ''}></button></div>
+    </form>`;
+  $('p', d).textContent = texto;
+  const ok = $('[value=si]', d), campo = $('input', d);
+  ok.textContent = si;
+  campo?.addEventListener('input', () => { ok.disabled = campo.value.trim().toUpperCase() !== escribir; });
+  // (Enter en el campo elige el primer botón: sin la palabra bien escrita, no hace nada)
+  campo?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!ok.disabled) d.close('si'); } });
+  d.addEventListener('click', e => { if (e.target === d) d.close('no'); });
+  document.body.append(d);
+  d.showModal();
+  (campo || (peligro ? $('[value=no]', d) : ok)).focus();
+  return new Promise(resolver => d.addEventListener('close', () => { d.remove(); resolver(d.returnValue === 'si'); }, { once: true }));
+}
+
+// Los últimos errores de cualquier página, para el diagnóstico de Ajustes ("Si algo no anda")
+const ERRORES = 'jacaranda:errores';
+const leerErrores = () => { try { return JSON.parse(store(ERRORES) || '[]'); } catch (e) { return []; } };
+function keepError(msg, where = '') {
+  const e = { at: new Date().toISOString().slice(0, 19), en: location.pathname, msg: String(msg).slice(0, 300), where };
+  store(ERRORES, JSON.stringify([...leerErrores(), e].slice(-10)));
+}
+addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno || ''}`); });
+addEventListener('unhandledrejection', e => keepError(e.reason?.message || e.reason || 'promesa rechazada'));

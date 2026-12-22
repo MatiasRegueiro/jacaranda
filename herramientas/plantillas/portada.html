@@ -1,0 +1,82 @@
+<main class="portada-main" id="contenido" tabindex="-1">
+  <section class="portada-hero">
+    <div class="portada-texto">
+      <h1>Los departamentos en venta de la Ciudad, Vicente López y San Isidro, juntos.</h1>
+      <p class="portada-lema">Jacarandá lee Zonaprop, Argenprop, Cabaprop y Mercado Libre todos los días, une los avisos repetidos y te muestra primero los que se parecen a lo que buscás.</p>
+      <dl class="portada-que">
+        <div><dt>Filtrás por lo que te importa</dt><dd>Cada opción puede ser obligatoria, deseable o excluida: balcón sí, contrafrente no, cochera si se puede.</dd></div>
+        <div><dt>Sabés si el precio es razonable</dt><dd>Cada departamento se compara con los parecidos de su barrio, con el precio del m² y lo que hay cerca.</dd></div>
+        <div><dt>Llevás la cuenta</dt><dd>Favoritos, notas, visitas y descartados, en cualquier compu o celular; los favoritos de Zonaprop pasan solos.</dd></div>
+      </dl>
+    </div>
+    <div class="puerta" id="puerta" hidden>
+  <form class="puerta-panel" id="formAcceso" hidden novalidate>
+    <h1 class="puerta-marca"><img src="/icon.svg" alt="" width="34" height="34"> Jacarandá</h1>
+    <p class="puerta-error" role="alert" hidden></p>
+    <label for="accesoUsuario">Nombre</label>
+    <input id="accesoUsuario" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="30" required>
+    <label for="accesoClave">Contraseña</label>
+    <input id="accesoClave" type="password" autocomplete="current-password" maxlength="200" required>
+    <button class="primary" type="submit">Entrar</button>
+  </form>
+
+  <form class="puerta-panel ancho" id="formConfigurar" hidden novalidate>
+    <h1 class="puerta-marca"><img src="/icon.svg" alt="" width="34" height="34"> Configurar Jacarandá</h1>
+    <p>Esto se hace una sola vez. Antes, seguí los pasos de la guía (README) para crear los repositorios y el token de GitHub.</p>
+    <p class="puerta-error" role="alert" hidden></p>
+    <fieldset>
+      <legend>GitHub</legend>
+      <label for="confGithub">Tu usuario de GitHub</label>
+      <input id="confGithub" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="39" required>
+      <label for="confToken">Token</label>
+      <input id="confToken" type="password" autocomplete="off" spellcheck="false" maxlength="255" required aria-describedby="confTokenAyuda">
+      <p class="hint" id="confTokenAyuda">Empieza con github_pat_. Se guarda cifrado: solo se abre con las contraseñas de abajo.</p>
+      <label for="confTokenVence">Vence el <span class="dim">(opcional)</span></label>
+      <input id="confTokenVence" type="date" aria-describedby="confVenceAyuda">
+      <p class="hint" id="confVenceAyuda">La fecha que muestra GitHub al crearlo. Conviene uno que venza a los 90 días: Jacarandá avisa dos semanas antes.</p>
+      <details class="more-b">
+        <summary>Nombres de los repositorios</summary>
+        <label for="confRepoSitio">Página (público)</label>
+        <input id="confRepoSitio" value="jacaranda" autocomplete="off" spellcheck="false" maxlength="100">
+        <label for="confRepoDatos">Datos (privado)</label>
+        <input id="confRepoDatos" value="jacaranda-datos" autocomplete="off" spellcheck="false" maxlength="100">
+      </details>
+    </fieldset>
+    <fieldset>
+      <legend>Quiénes usan Jacarandá</legend>
+      <p class="hint">Cada persona entra con su nombre y su contraseña (mínimo 10 caracteres: lo más fácil es una frase de tres o cuatro palabras). La primera administra: es la única que puede sumar o borrar personas y cambiar el token.</p>
+      <div class="puerta-persona" data-n="1">
+        <label for="confNombre1">Tu nombre</label><input id="confNombre1" autocomplete="off" maxlength="30" required>
+        <label for="confClave1">Contraseña</label><input id="confClave1" type="password" autocomplete="new-password" maxlength="200" required>
+        <label for="confRepetir1">Repetila</label><input id="confRepetir1" type="password" autocomplete="new-password" maxlength="200" required>
+        <label for="confPerfil1">Perfil</label><select id="confPerfil1"><option value="">Uno nuevo, con su nombre</option></select>
+      </div>
+      <div class="puerta-persona" data-n="2">
+        <label for="confNombre2">Otra persona <span class="dim">(opcional)</span></label><input id="confNombre2" autocomplete="off" maxlength="30">
+        <label for="confClave2">Contraseña</label><input id="confClave2" type="password" autocomplete="new-password" maxlength="200">
+        <label for="confRepetir2">Repetila</label><input id="confRepetir2" type="password" autocomplete="new-password" maxlength="200">
+        <label for="confPerfil2">Perfil</label><select id="confPerfil2"><option value="">Uno nuevo, con su nombre</option></select>
+      </div>
+      <p class="hint">Los perfiles que ya existen (con sus filtros, favoritos y notas) aparecen en la lista cuando el token está bien.</p>
+    </fieldset>
+    <button class="primary" type="submit">Guardar y entrar</button>
+    <p class="hint puerta-progreso" role="status"></p>
+  </form>
+      <div class="puerta-panel" id="portadaSesion" hidden>
+        <h2 class="puerta-marca"><img src="/icon.svg" alt="" width="34" height="34"> Hola, <span id="portadaNombre"></span></h2>
+        <p>Ya entraste en esta compu.</p>
+        <a class="primary boton" href="/buscar/">Ir al buscador</a>
+      </div>
+    </div>
+  </section>
+  <section class="portada-abiertas" aria-labelledby="sinEntrar">
+    <h2 id="sinEntrar">Sin entrar</h2>
+    <ul>
+      <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a><span>Cuánto te presta cada banco y cuánto pagás por mes.</span></li>
+      <li><a href="/gastos/compra/">Gastos de compra</a><span>Escribano, sellos e inmobiliaria, en la Ciudad o en la Provincia.</span></li>
+      <li><a href="/gastos/venta/">Gastos de venta</a><span>Cuánto te queda después de los gastos.</span></li>
+      <li><a href="/precios/">Precio del m² por barrio</a><span>El informe de mercado, barrio por barrio.</span></li>
+      <li><a href="/ayuda/">Guías</a><span>Antes de comprar, luz y ruido, y las palabras de los avisos.</span></li>
+    </ul>
+  </section>
+</main>

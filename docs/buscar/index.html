@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="es-AR" data-pagina="buscador" data-vista="buscar">
+<!-- La arma npm run armar (herramientas/paginas.mjs): no la cambies acá -->
+<html lang="es-AR" data-pagina="buscador" data-vista="buscar" data-sesion="pedida">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Seguridad: solo corre el código de esta página; solo se conecta con GitHub (los datos) y con los
-     buscadores de direcciones de la Ciudad, de la Nación y de OpenStreetMap. Fotos y mapas, de cualquier sitio https. -->
+<!-- Se usa después de entrar: solo corre el código de este sitio y solo se conecta con los que dice abajo. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' https://api.github.com https://servicios.usig.buenosaires.gob.ar https://apis.datos.gob.ar https://nominatim.openstreetmap.org; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
@@ -12,86 +12,106 @@
 <title>Buscador · Jacarandá</title>
 <meta name="description" content="Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Jacarandá">
+<meta property="og:title" content="Buscador · Jacarandá">
 <meta property="og:description" content="Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.">
 <meta property="og:image" content="https://jacaranda.dev.ar/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<!-- Se piden todos juntos desde el principio (si no, cada archivo espera al que lo nombra) -->
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="/js/acceso.js?v=947bca4c27">
+<link rel="modulepreload" href="/js/acceso.js?v=b26d225fb8">
 <link rel="modulepreload" href="/js/cifrado.js?v=e2a5310c55">
-<link rel="modulepreload" href="/js/cuenta.js?v=8c933d4f37">
-<link rel="modulepreload" href="/js/datos.js?v=3433db8ad5">
+<link rel="modulepreload" href="/js/cuenta.js?v=8c8675e150">
+<link rel="modulepreload" href="/js/datos.js?v=1e0aa851d6">
 <link rel="modulepreload" href="/js/github.js?v=e4e717abc0">
 <link rel="modulepreload" href="/js/preferencias.js?v=a65c13b9ad">
-<link rel="modulepreload" href="/js/sesion.js?v=97cc1dcaf7">
+<link rel="modulepreload" href="/js/sesion.js?v=2b45a107ab">
 <link rel="modulepreload" href="/js/texto.js?v=2353b9d319">
 <link rel="stylesheet" href="/vendor/leaflet/leaflet.css?v=a783710282">
-<link rel="stylesheet" href="/css/estilos.css?v=cf04a55b13">
+<link rel="stylesheet" href="/css/estilos.css?v=cbf94c0d9d">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
-<script src="/js/tema.js?v=4f600332e4"></script>
-<script type="module" src="/js/principal.js?v=33c8f09fde"></script>
+<script src="/js/tema.js?v=fdc57ae7fb"></script>
+<script type="module" src="/js/principal.js?v=382c0c2389"></script>
 <script defer src="/vendor/leaflet/leaflet.js?v=db49d009c8"></script>
-<script defer src="/js/comun.js?v=d42ec9c7d6"></script>
-<script defer src="/js/guias.js?v=c437134a15"></script>
-<script defer src="/js/calculadoras.js?v=55a4cce801"></script>
-<script defer src="/js/precios.js?v=c7519bcc05"></script>
-<script defer src="/js/ayuda.js?v=df526682c0"></script>
+<script defer src="/js/comun.js?v=b1a3a82f16"></script>
+<script defer src="/js/encabezado.js?v=c49bd8254c"></script>
+<script defer src="/js/base.js?v=9ddaf24464"></script>
+<script defer src="/js/progreso.js?v=9730f253d2"></script>
+<script defer src="/js/zonaprop.js?v=a81b2f9079"></script>
+<script defer src="/js/calculadoras.js?v=2393a212ef"></script>
+<script defer src="/js/credito.js?v=c17751d1ab"></script>
 <script defer src="/js/asistente.js?v=ddc9e41d2a"></script>
-<script defer src="/js/evolucion.js?v=dfd28e8115"></script>
-<script defer src="/js/credito.js?v=4ca41bb3b6"></script>
-<script defer src="/js/app/inicio.js?v=e223bb9d5e"></script>
-<script defer src="/js/app/analisis.js?v=df0cbcbf62"></script>
-<script defer src="/js/app/filtros.js?v=4a355e6201"></script>
-<script defer src="/js/app/lista.js?v=15ae77b69c"></script>
+<script defer src="/js/recorrido.js?v=f9e1e66993"></script>
+<script defer src="/js/series.js?v=0d451e398d"></script>
+<script defer src="/js/app/inicio.js?v=b2d70f804f"></script>
+<script defer src="/js/app/analisis.js?v=3467036206"></script>
+<script defer src="/js/app/filtros.js?v=2569d793c2"></script>
+<script defer src="/js/app/lista.js?v=ff51c50c79"></script>
 <script defer src="/js/app/mapa.js?v=62f7fd8e70"></script>
-<script defer src="/js/app/detalle.js?v=50059de567"></script>
-<script defer src="/js/app/busqueda.js?v=9c0cf11d38"></script>
-<script defer src="/js/app/eventos.js?v=da8b774efc"></script>
-<script defer src="/js/app/ventanas.js?v=6db525e462"></script>
-<script defer src="/js/app/rutas.js?v=7ca748ce44"></script>
+<script defer src="/js/app/detalle.js?v=3616ac7b94"></script>
+<script defer src="/js/app/busqueda.js?v=566910fb5f"></script>
+<script defer src="/js/app/eventos.js?v=9edc7eaa54"></script>
+<script defer src="/js/app/ventanas.js?v=0519980b50"></script>
+<script defer src="/js/app/rutas.js?v=49cab51fbc"></script>
 <script defer src="/js/exportar.js?v=20d3dc1193"></script>
 </head>
 <body>
 <!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->
-<main class="puerta" id="puerta" hidden></main>
-
+<div class="puerta" id="puerta" role="alert" hidden></div>
 <div id="app" hidden>
 <header class="top">
-  <a class="brand" href="/?inicio" title="Inicio: las herramientas que se usan sin entrar">
-    <img class="brand-icon" src="/icon.svg" alt="" width="30" height="30">
-    <h1 id="appName">Jacarandá</h1>
-  </a>
-
-  <button class="who" id="whoBtn" type="button" title="Tu cuenta: contraseña y salir"></button>
-
+  <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
+  <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><h1 class="marca">Jacarandá</h1></a>
   <div class="search">
     <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M13 13l4 4"/></svg>
-    <input id="q" type="search" placeholder="Buscar palabra o dirección (ej: terraza, Gurruchaga 1500)" autocomplete="off">
+    <input id="q" type="search" aria-label="Buscar" placeholder="Buscar palabra o dirección (ej: terraza, Gurruchaga 1500)" autocomplete="off">
   </div>
-
-  <div class="status" id="status">
-    <button class="status-txt" id="statusText" type="button" title="Estado de la búsqueda: las últimas búsquedas y su resultado">Cargando…</button>
-    <button class="hdr-btn fav-btn" id="favBtn" aria-pressed="false" title="Ver solo tus favoritos, sin filtros"><span aria-hidden="true">♥</span> Favoritos <span class="n"></span></button>
-    <button class="hdr-btn theme-btn" id="themeBtn" title="Pasar a modo oscuro" aria-label="Pasar a modo oscuro"></button>
-    <button class="hdr-btn" id="helpBtn">Ayuda</button>
-    <button class="hdr-btn" id="settingsBtn">Ajustes</button>
-    <button id="updateBtn" class="primary small">Buscar novedades</button>
-  </div>
+  <a class="status-txt" id="statusText" href="/estado/" title="Estado de la búsqueda: las últimas búsquedas y su resultado">Cargando…</a>
+  <button class="hdr-btn fav-btn" id="favBtn" type="button" aria-pressed="false" title="Ver solo tus favoritos, sin filtros"><span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span></button>
+  <button class="primary small" id="updateBtn" type="button">Buscar novedades</button>
 </header>
-
+<nav class="menu-panel" id="menu" popover aria-label="Menú">
+  <button class="menu-cerrar" type="button" popovertarget="menu" popovertargetaction="hide">Cerrar</button>
+  <div class="menu-grupos">
+    <section><h2>Buscar</h2><ul>
+      <li class="con-sesion"><a href="/buscar/" aria-current="page">Buscador</a></li>
+      <li class="con-sesion"><a href="/favoritos/" id="menuFavoritos">Favoritos <span class="fav-n"></span></a></li>
+      <li class="con-sesion"><a href="/estado/">Estado de la búsqueda</a></li>
+      <li class="sin-sesion"><a href="/">Entrar</a></li>
+      <li class="solo-chico"><button type="button" id="menuNovedades">Buscar novedades</button></li>
+    </ul></section>
+    <section><h2><span class="con-sesion">Tu cuenta</span><span class="con-sesion" id="menuNombre"></span><span class="sin-sesion">Apariencia</span></h2><ul>
+      <li class="con-sesion"><a href="/ajustes/">Ajustes</a></li>
+      <li><button type="button" id="temaBtn">Modo oscuro</button></li>
+      <li class="con-sesion"><button type="button" id="salirBtn">Salir</button></li>
+    </ul></section>
+    <section><h2>Herramientas</h2><ul>
+      <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a></li>
+      <li><a href="/gastos/compra/">Gastos de compra</a></li>
+      <li><a href="/gastos/venta/">Gastos de venta</a></li>
+      <li><a href="/precios/">Precio del m²</a></li>
+      <li><a href="/precios/evolucion/">El m² en el tiempo</a></li>
+    </ul></section>
+    <section><h2>Guías</h2><ul>
+      <li><a href="/ayuda/">Ayuda</a></li>
+      <li><a href="/ayuda/#visita">Antes de comprar</a></li>
+    </ul></section>
+    <section><h2>Sitios oficiales</h2><ul>
+      <li><a href="https://ciudad3d.buenosaires.gob.ar/" target="_blank" rel="noopener">Ciudad 3D<small>qué se puede construir en cada parcela</small></a></li>
+      <li><a href="https://www.colegioinmobiliario.org.ar/servicios/guia-de-matriculados" target="_blank" rel="noopener">Corredores matriculados<small>si la inmobiliaria está habilitada</small></a></li>
+    </ul></section>
+  </div>
+</nav>
 <section class="run" id="run" hidden aria-live="polite"></section>
 
 <main class="layout" id="layout" data-view="split">
   <aside class="filters" id="filters" aria-label="Filtros">
     <div class="filters-head">
       <h2>Filtros</h2>
-      <button class="hide-filters" id="hideFilters" title="Ocultar los filtros" aria-label="Ocultar los filtros"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+      <button class="hide-filters" id="hideFilters" title="Ocultar los filtros" aria-label="Ocultar los filtros"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="solo-grande" d="M10 3.5 5.5 8l4.5 4.5"/><path class="solo-chico" d="M4 4l8 8M12 4l-8 8"/></svg></button>
     </div>
     <div class="filters-tools">
       <button class="ghost small wiz-btn" id="wizardBtn" title="Armar la búsqueda paso a paso"><span aria-hidden="true">✦</span> Asistente</button>
@@ -103,16 +123,17 @@
     </div>
     <p class="legend">Cada toque cambia la opción:
       <span class="chip s2 demo">obligatoria</span> <span class="chip s1 demo">deseable</span> <span class="chip s-1 demo">excluida</span>
-      <button class="link" data-helpopen="uso">¿Cómo funciona?</button>
+      <a href="/ayuda/#uso">¿Cómo funciona?</a>
     </p>
     <div id="filterBody"></div>
+    <div class="filters-foot solo-chico"><button class="primary" id="verLista" type="button">Ver la lista</button></div>
   </aside>
   <div class="gutter" data-gutter="filters" role="separator" aria-orientation="vertical" aria-label="Ancho de los filtros (arrastrá o usá las flechas)" tabindex="0" title="Arrastrá para cambiar el ancho. Doble clic: volver al original"></div>
 
   <section class="results" aria-label="Resultados">
     <div class="results-bar">
       <div class="count-wrap">
-        <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+        <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
         <div class="count"><strong id="count">0</strong> <span id="countLabel">departamentos</span></div>
       </div>
       <div class="results-tools">
@@ -143,9 +164,9 @@
           <option value="deal">y después, más baratos que parecidos</option>
           <option value="near">y después, más cerca de la dirección</option>
         </select>
-        <button class="link qmark" data-helpopen="orden" title="¿Cómo se ordena?" aria-label="¿Cómo se ordena?">?</button>
+        <a class="link qmark" href="/ayuda/#orden" title="¿Cómo se ordena?" aria-label="¿Cómo se ordena?">?</a>
         <div class="seg" role="group" aria-label="Vista">
-          <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+          <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
           <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
           <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
         </div>
@@ -161,10 +182,10 @@
   <section class="mapwrap" aria-label="Mapa">
     <div id="map"></div>
     <div class="map-tools" aria-label="Vista">
-      <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
+      <button class="show-filters" data-showfilters hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5h6.5M12.5 5H14M2 11h1.5M7.5 11H14"/><circle cx="10.5" cy="5" r="1.8"/><circle cx="5.5" cy="11" r="1.8"/></svg>Filtros <span class="badge filters-badge" hidden></span></button>
       <span class="map-count" id="mapCount"></span>
       <div class="seg" role="group" aria-label="Vista">
-        <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14"/></svg></button>
+        <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
         <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
         <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
       </div>
@@ -195,9 +216,7 @@
     <div id="modalBody"></div>
   </div>
 </div>
-
 </div>
-
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

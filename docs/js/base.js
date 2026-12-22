@@ -1,0 +1,40 @@
+'use strict';
+// Lo que comparten las páginas que se usan con la sesión (el buscador, Ajustes y Estado): el estado, los datos y cómo
+// va la búsqueda.
+
+const S = {
+  meta: null, items: [], byId: new Map(), marks: {}, profile: null, state: null,
+  searchIds: null, filtered: [], evals: new Map(), shown: 0, selected: null,
+  map: null, points: null, hot: null, hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
+};
+
+// Los datos están en GitHub (js/datos.js): se usan después de entrar con usuario y contraseña.
+const J = () => window.Jacaranda.datos;
+
+// Hace algo que puede fallar sin tirar error: devuelve { ok, error } (y lo que devuelva la tarea)
+async function attempt(task) {
+  try {
+    return { ...(await task()), ok: true };
+  } catch (e) {
+    return { ok: false, error: e?.message || 'No hay conexión con GitHub' };
+  }
+}
+
+// Las marcas de un departamento: las de todos sus avisos, juntas
+function markFor(x) {
+  const out = { fav: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: x.u[0] };
+  for (const u of x.u) {
+    const m = S.marks[u];
+    if (!m) continue;
+    for (const k of ['fav', 'discard', 'visited', 'contacted']) if (m[k]) out[k] = 1;
+    if (m.note) { out.note = m.note; out.uid = u; }
+  }
+  return out;
+}
+
+// Los que abriste. Se guardan todos los avisos del departamento y no solo el identificador del grupo, que cambia cuando
+// el mismo departamento aparece en otro portal.
+const isSeen = x => S.seen.has(x.id) || x.u.some(u => S.seen.has(u));
+
+// El rango de precios que se busca en los portales, en palabras
+const capRange = (min, max) => (min ? `de USD ${fmt(min)} a USD ${fmt(max)}` : `de hasta USD ${fmt(max)}`);

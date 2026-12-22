@@ -315,7 +315,7 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, f"typeof S !== 'undefined' && S.items?.length === {self.n} && R.lista")
 
     def test_direcciones(self):
-        """Ficha, Favoritos, Ajustes y Estado con dirección; filtros."""
+        """Ficha y Favoritos con dirección, y los filtros de un link."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         base = self.url.rstrip("/")
         # la ficha: /depto/?id=…, y Atrás vuelve a la lista
@@ -333,19 +333,18 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, abierta, 10)
         pg.click("#drawerClose")
         esperar(pg, "location.pathname === '/buscar/'", 5)
-        # Favoritos, Ajustes y Estado
+        # Favoritos: con el botón y con el menú, sin volver a cargar
+        ev(pg, "window.sigue = true")
         pg.click("#favBtn")
         pg.wait_for_url("**/favoritos/")
         pg.go_back()
         esperar(pg, "!S.favView && location.pathname === '/buscar/'", 5)
-        pg.click("#settingsBtn")
-        pg.wait_for_url("**/ajustes/")
-        pg.keyboard.press("Escape")
-        esperar(pg, "location.pathname === '/buscar/' && $('#modalBg').hidden", 5)
-        pg.goto(f"{base}/estado/")
-        self.listo(pg)
-        pg.wait_for_selector("#estBuscar .hint")
-        self.assertIn("Todavía no hay ninguna", pg.inner_text("#estBuscar"))
+        pg.click(".menu-btn")
+        pg.click("#menuFavoritos")
+        pg.wait_for_url("**/favoritos/")
+        self.assertTrue(
+            ev(pg, "S.favView && window.sigue && !$('#menu').matches(':popover-open')")
+        )
         # los filtros van en la dirección y un link los aplica
         pg.goto(f"{base}/buscar/?precio=-60000&ambientes=2-")
         self.listo(pg)
@@ -393,8 +392,76 @@ class NavegadorTest(unittest.TestCase):
         self.assertLess(ev(pg, "S.filtered.length"), antes)
         pg.locator("[data-view='map']:visible").first.click()
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
-        ev(pg, "openSettings()")
-        pg.wait_for_selector("#modalBody .card, #modalBody h2, #modalBody section")
+        self.assertEqual(errores, [])
+
+    def test_menu_y_paginas(self):
+        """El menú, Ajustes, Estado y volver al mismo lugar."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        base = self.url.rstrip("/")
+        # se baja en la lista, se pasa a Ajustes desde el menú y Atrás
+        # vuelve al mismo lugar
+        ev(pg, "$('.results').scrollTop = 5000")
+        pg.wait_for_timeout(400)
+        lugar = ev(pg, "$('.results').scrollTop")
+        self.assertGreater(lugar, 1000)
+        pg.click(".menu-btn")
+        self.assertEqual(ev(pg, "document.activeElement.className"), "menu-btn")
+        pg.keyboard.press("Escape")
+        self.assertFalse(ev(pg, "$('#menu').matches(':popover-open')"))
+        pg.click(".menu-btn")
+        pg.click("#menu a[href='/ajustes/']")
+        pg.wait_for_selector("#busqueda #rango")
+        self.assertEqual(pg.text_content("#menuNombre"), "Matías")
+        # el rango de precios se guarda (y el que no sirve, no)
+        pg.fill("#capVal", "1000")
+        pg.click("#rango button")
+        self.assertNotIn("datos/ajustes.json", self.gh.guardado)
+        pg.fill("#capVal", "120000")
+        pg.click("#rango button")
+        esperar(pg, "$('#toast').textContent.includes('USD 120.000')", 10)
+        self.assertEqual(
+            json.loads(self.gh.guardado["datos/ajustes.json"])["precio_max_usd"], 120000
+        )
+        # borrar todo pide escribir la palabra
+        pg.click("#busqueda summary")
+        pg.click("[data-borrar=todo]")
+        self.assertTrue(pg.is_disabled(".pregunta [value=si]"))
+        pg.fill(".pregunta input", "borrar")
+        self.assertTrue(pg.is_enabled(".pregunta [value=si]"))
+        pg.click(".pregunta [value=no]")
+        pg.wait_for_selector(".pregunta", state="detached")
+        # el modo oscuro, desde el menú
+        pg.click(".menu-btn")
+        pg.click("#temaBtn")
+        self.assertEqual(ev(pg, "document.documentElement.dataset.theme"), "dark")
+        ev(pg, "history.back()")
+        pg.wait_for_url("**/buscar/**", wait_until="commit")
+        self.listo(pg)
+        esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10)
+        # Estado
+        pg.goto(f"{base}/estado/")
+        pg.wait_for_selector("#estBusquedas .hint")
+        self.assertIn("Todavía no hay ninguna", pg.inner_text("#estBusquedas"))
+        self.assertIn(f"{self.n} departamentos", pg.inner_text("#estTexto"))
+        # Salir borra la sesión y lo que se bajó con ella
+        pg.click(".menu-btn")
+        pg.click("#salirBtn")
+        pg.wait_for_selector("#formAcceso:not([hidden])")
+        guardado = "Object.keys(localStorage).filter(k => k.startsWith('jacaranda:'))"
+        self.assertEqual(ev(pg, guardado), [])
+        self.assertFalse(ev(pg, "caches.has('jacaranda-datos')"))
+        self.assertEqual(errores, [])
+
+    def test_paginas_con_sesion(self):
+        """Los precios suman los de tu búsqueda si entraste."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.goto(self.url + "precios/")
+        pg.wait_for_selector("input[name=m2scope]", state="attached")
+        self.assertIn("tu búsqueda", pg.inner_text("table.m2t thead"))
+        pg.goto(self.url + "precios/evolucion/?barrio=Balvanera&serie=1u")
+        pg.wait_for_selector("#evChart svg")
+        self.assertIn("Balvanera", pg.inner_text(".ev-legend"))
+        self.assertTrue(pg.is_checked("input[name=evamb][value='1']"))
         self.assertEqual(errores, [])
 
     def test_paginas_abiertas(self):
@@ -450,7 +517,12 @@ class NavegadorTest(unittest.TestCase):
         pg.goto(self.url + "ayuda/#glosario")
         pg.wait_for_selector("#helpBody .gloss, #helpBody dl, #helpBody h2")
         self.assertIn("Palabras de los avisos", pg.inner_text("#helpBody h2"))
-        pg.click(".help-nav [data-guia=visita]")
+        # sin sesión, el menú no ofrece lo que necesita entrar
+        pg.click(".menu-btn")
+        self.assertFalse(pg.is_visible("#menuFavoritos"))
+        self.assertTrue(pg.is_visible("#menu a[href='/']"))
+        pg.keyboard.press("Escape")
+        pg.click(".help-nav a[href='#visita']")
         esperar(pg, "location.hash === '#visita'", 5)
         self.assertEqual(pedidos_github, [])
         self.assertEqual(errores, [])
@@ -460,8 +532,28 @@ class NavegadorTest(unittest.TestCase):
         pg, errores = self.abrir(
             viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True
         )
+        # la lista primero; los filtros, en una pantalla que se cierra
+        self.assertFalse(pg.is_visible("#filters"))
+        pg.click(".results [data-showfilters]")
+        self.assertTrue(pg.is_visible("#verLista"))
+        self.assertIn(str(self.n), pg.inner_text("#verLista"))
+        pg.click("#verLista")
+        self.assertFalse(pg.is_visible("#filters"))
+        # nada más ancho que la pantalla
+        self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)
         pg.locator(".card:not(.sk) .title").first.click()
         pg.wait_for_selector(".d-head")
+        for ruta in (
+            "ajustes/",
+            "estado/",
+            "ayuda/",
+            "precios/",
+            "precios/evolucion/",
+            "gastos/compra/",
+        ):
+            pg.goto(self.url + ruta)
+            pg.wait_for_timeout(700)
+            self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390, ruta)
         self.assertEqual(errores, [])
 
 

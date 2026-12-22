@@ -1,32 +1,93 @@
 <!doctype html>
+<!-- La arma npm run armar (herramientas/paginas.mjs): no la cambies acá -->
 <html lang="es-AR" data-pagina="perdida">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
+<!-- Página abierta: se usa sin entrar y no toca nada privado (ni la sesión ni el token). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="light dark">
 <title>No existe esa página · Jacarandá</title>
-<link rel="stylesheet" href="/css/estilos.css?v=cf04a55b13">
+<meta name="description" content="Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="No existe esa página · Jacarandá">
+<meta property="og:description" content="Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.">
+<meta property="og:image" content="https://jacaranda.dev.ar/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/estilos.css?v=cbf94c0d9d">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
-<script src="/js/tema.js?v=4f600332e4"></script>
+<link rel="apple-touch-icon" href="/icon-180.png">
+<script src="/js/tema.js?v=fdc57ae7fb"></script>
+<script defer src="/js/comun.js?v=b1a3a82f16"></script>
+<script defer src="/js/encabezado.js?v=c49bd8254c"></script>
 <script defer src="/js/redireccion.js?v=9884cffa6d"></script>
 </head>
 <body class="pub">
+<a class="pub-saltar" href="#contenido">Ir al contenido</a>
 <header class="top pub-top">
-  <a class="brand" href="/?inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><span class="pub-marca">Jacarandá</span></a>
+  <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
+  <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><span class="marca">Jacarandá</span></a>
+  <nav class="pub-nav" aria-label="Herramientas">
+    <a href="/creditos-hipotecarios/">Crédito</a>
+    <a href="/gastos/compra/">Gastos de compra</a>
+    <a href="/gastos/venta/">Gastos de venta</a>
+    <a href="/precios/">Precio del m²</a>
+    <a href="/ayuda/">Ayuda</a>
+  </nav>
+  <a class="hdr-btn fav-btn con-sesion" href="/favoritos/"><span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span></a>
+  <a class="hdr-btn hdr-buscador" href="/buscar/"><span class="con-sesion">Buscador</span><span class="sin-sesion">Entrar</span></a>
 </header>
-<main class="pub-main" id="perdida" hidden>
-  <h1>No existe esa página</h1>
-  <div class="help-body">
-    <p>Puede ser un link viejo o con un error. Estas sí existen:</p>
-    <ul class="steps">
-      <li><a href="/buscar/">El buscador</a> (con tu usuario y contraseña)</li>
-      <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a>, <a href="/gastos/compra/">gastos de compra</a> y <a href="/gastos/venta/">de venta</a></li>
-      <li><a href="/precios/">Precio del m² por barrio</a> y <a href="/ayuda/">las guías</a></li>
-    </ul>
+<nav class="menu-panel" id="menu" popover aria-label="Menú">
+  <button class="menu-cerrar" type="button" popovertarget="menu" popovertargetaction="hide">Cerrar</button>
+  <div class="menu-grupos">
+    <section><h2>Buscar</h2><ul>
+      <li class="con-sesion"><a href="/buscar/">Buscador</a></li>
+      <li class="con-sesion"><a href="/favoritos/" id="menuFavoritos">Favoritos <span class="fav-n"></span></a></li>
+      <li class="con-sesion"><a href="/estado/">Estado de la búsqueda</a></li>
+      <li class="sin-sesion"><a href="/">Entrar</a></li>
+    </ul></section>
+    <section><h2><span class="con-sesion">Tu cuenta</span><span class="con-sesion" id="menuNombre"></span><span class="sin-sesion">Apariencia</span></h2><ul>
+      <li class="con-sesion"><a href="/ajustes/">Ajustes</a></li>
+      <li><button type="button" id="temaBtn">Modo oscuro</button></li>
+      <li class="con-sesion"><button type="button" id="salirBtn">Salir</button></li>
+    </ul></section>
+    <section><h2>Herramientas</h2><ul>
+      <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a></li>
+      <li><a href="/gastos/compra/">Gastos de compra</a></li>
+      <li><a href="/gastos/venta/">Gastos de venta</a></li>
+      <li><a href="/precios/">Precio del m²</a></li>
+      <li><a href="/precios/evolucion/">El m² en el tiempo</a></li>
+    </ul></section>
+    <section><h2>Guías</h2><ul>
+      <li><a href="/ayuda/">Ayuda</a></li>
+      <li><a href="/ayuda/#visita">Antes de comprar</a></li>
+    </ul></section>
+    <section><h2>Sitios oficiales</h2><ul>
+      <li><a href="https://ciudad3d.buenosaires.gob.ar/" target="_blank" rel="noopener">Ciudad 3D<small>qué se puede construir en cada parcela</small></a></li>
+      <li><a href="https://www.colegioinmobiliario.org.ar/servicios/guia-de-matriculados" target="_blank" rel="noopener">Corredores matriculados<small>si la inmobiliaria está habilitada</small></a></li>
+    </ul></section>
+  </div>
+</nav>
+<main class="pub-main" id="contenido" tabindex="-1">
+  <div id="perdida" hidden>
+    <h1>No existe esa página</h1>
+    <div class="help-body">
+      <p>Puede ser un link viejo o con un error. Estas sí existen:</p>
+      <ul class="steps">
+        <li><a href="/buscar/">El buscador</a> (con tu usuario y contraseña)</li>
+        <li><a href="/creditos-hipotecarios/">Crédito hipotecario</a>, <a href="/gastos/compra/">gastos de compra</a> y <a href="/gastos/venta/">de venta</a></li>
+        <li><a href="/precios/">Precio del m² por barrio</a> y <a href="/ayuda/">las guías</a></li>
+      </ul>
+    </div>
   </div>
 </main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

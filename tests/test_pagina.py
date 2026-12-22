@@ -8,6 +8,7 @@ en Argenprop y Cabaprop.
 import gzip
 import io
 import json
+import re
 import sqlite3
 import tempfile
 import unittest
@@ -242,6 +243,18 @@ class PublicarTest(unittest.TestCase):
             self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])
             meta2 = json.loads((solo / "meta.json").read_text())
             self.assertEqual(meta2["zonaprop"], meta["zonaprop"])
+
+
+class GuiasTest(unittest.TestCase):
+    """Lo que las guías repiten del buscador."""
+
+    def test_comunas(self):
+        """Las comunas de la ayuda son las del buscador."""
+        guias = (Path(__file__).parent.parent / "docs" / "js" / "guias.js").read_text("utf-8")
+        cuerpo = guias.split("const COMUNAS = [", 1)[1].split("];", 1)[0]
+        filas = re.findall(r"'([^']+)'", cuerpo)
+        de_la_ayuda = {b: n for n, fila in enumerate(filas, 1) for b in fila.split(", ")}
+        self.assertEqual(de_la_ayuda, geo.COMUNA_DE)
 
 
 class CompararTest(unittest.TestCase):

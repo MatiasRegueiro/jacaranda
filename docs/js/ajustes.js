@@ -1,0 +1,206 @@
+'use strict';
+// La página de Ajustes (/ajustes/): qué busca y cuándo, los favoritos de Zonaprop, tu cuenta (js/cuenta.js), la
+// apariencia y el diagnóstico. No arma la lista ni el mapa: la lista se lee después, para las cuentas que la necesitan.
+
+const AJ = { lista: false };  // lista: ya se leyó la lista de departamentos
+
+const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['diag', 'Si algo no anda']];
+
+function horarioHTML(p) {
+  if (!p.supported) return '<p class="hint">No se pudo leer la búsqueda automática.</p>';
+  const horas = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+  const hora = `${(p.hora || '09:00').slice(0, 2)}:00`;
+  return `<div class="sch-time">
+      <label class="toggle big"><input type="checkbox" id="schOn"${p.enabled ? ' checked' : ''}> Buscar sola todos los días a las</label>
+      <select id="schTime" aria-label="Hora de la búsqueda automática">${horas.map(v => `<option${v === hora ? ' selected' : ''}>${v}</option>`).join('')}</select>
+    </div>
+    <p class="hint">Busca la PC de casa: tiene que estar prendida (si a esa hora estaba apagada, busca apenas se prende). No hace falta tener esta página abierta.</p>`;
+}
+
+function busquedaHTML() {
+  const ultima = S.meta.completa?.ultima;
+  return `<h2>Búsqueda</h2>
+    <form class="cap-range" id="rango" novalidate>
+      <label>Precio desde (USD)<input type="text" inputmode="numeric" id="capMin" value="${S.meta.precio_min ? fmt(S.meta.precio_min) : ''}" placeholder="Sin mínimo" autocomplete="off"></label>
+      <label>Hasta (USD)<input type="text" inputmode="numeric" id="capVal" value="${fmt(S.meta.precio_max || 115000)}" autocomplete="off"></label>
+      <button class="primary" type="submit">Guardar</button>
+    </form>
+    <p class="hint">Es lo que busca en los portales, para todos los perfiles: los 48 barrios de la Ciudad${S.meta.partidos?.length ? `, ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista, usá el filtro de precio del buscador.</p>
+    <div id="schBox">${horarioHTML(S.sched)}</div>
+    <div class="row-btns"><button class="ghost" id="fullSearch">Hacer una búsqueda completa ahora</button></div>
+    <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así saca los avisos que ya no están y ve los cambios de precio. Las demás leen solo lo nuevo. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
+    <details class="more-b">
+      <summary>Volver a bajar los datos</summary>
+      <dl class="aj-borrar">
+        <div><dt><button class="ghost small" data-borrar="fichas">Volver a bajar las fichas</button></dt><dd>Si ves fotos o datos viejos. La lista sigue igual mientras las renueva.</dd></div>
+        <div><dt><button class="ghost small" data-borrar="precio">Borrar los que quedan fuera del rango</button></dt><dd>Los que cuestan menos que el mínimo o más que el máximo de arriba.</dd></div>
+        <div><dt><button class="danger small" data-borrar="todo">Borrar todo y bajarlo de nuevo</button></dt><dd>Tarda media hora o más, y esa vez nada se marca como nuevo.</dd></div>
+      </dl>
+      <p class="hint">Los tres empiezan una búsqueda. Siempre se mantienen los favoritos, los que tienen nota y los perfiles.</p>
+    </details>`;
+}
+
+function vistosHTML() {
+  const n = AJ.lista ? S.items.filter(isSeen).length : null;
+  return `<h2>Ya los viste</h2>
+    <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste”. Se recuerda en este navegador${n == null ? '.' : n ? `: ${n === 1 ? 'hay 1' : `hay ${fmt(n)}`}.` : '; todavía no abriste ninguno.'}</p>
+    <div class="row-btns"><button class="ghost" id="clearSeen"${S.seen.size ? '' : ' disabled'}>Marcar todos como no vistos</button></div>`;
+}
+
+const aparienciaHTML = () => `<h2>Apariencia</h2>
+    <div class="radios" role="radiogroup" aria-label="Modo claro u oscuro">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
+    <p class="hint">También se cambia desde el menú. Se recuerda en este navegador.</p>`;
+
+const diagHTML = () => `<h2>Si algo no anda</h2>
+    <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo y los últimos errores. No tiene contraseñas ni el token. Cómo salieron las últimas búsquedas está en <a href="/estado/">Estado de la búsqueda</a>.</p>
+    <div class="row-btns"><button class="ghost" id="diagCopy">Copiar el diagnóstico</button></div>`;
+
+function ajustesHTML() {
+  const html = { busqueda: busquedaHTML(), zonaprop: zpHTML(), vistos: vistosHTML(), cuenta: '', apariencia: aparienciaHTML(), diag: diagHTML() };
+  return `<div class="ajustes">
+      <nav class="aj-nav" aria-label="Secciones">${SECCIONES.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('')}</nav>
+      <div class="settings">${SECCIONES.map(([id]) => `<section id="${id}">${html[id]}</section>`).join('')}</div>
+    </div>`;
+}
+
+// El resumen de "Si algo no anda": versiones, datos, marcas, búsqueda, Zonaprop y los últimos errores
+function diagText() {
+  const marcas = Object.values(S.marks), z = zpAccount(), r = S.zpRun;
+  const codigo = Object.fromEntries([...document.scripts].map(s => s.src.split('/').pop().split('?v=')));
+  return JSON.stringify({
+    pagina: { direccion: location.host, codigo, navegador: navigator.userAgent, pantalla: `${innerWidth}x${innerHeight}`, tema: document.documentElement.dataset.theme },
+    datos: { version: S.meta.version || null, publicado: S.meta.publicado || null, ultimaBusqueda: S.meta.last_ok?.finished || null, departamentos: AJ.lista ? S.items.length : null, buscando: S.running },
+    perfil: { nombre: S.profile, favoritos: marcas.filter(m => m.fav).length, notas: marcas.filter(m => m.note).length, descartados: marcas.filter(m => m.discard).length },
+    zonaprop: z ? { estado: z.estado, leidos: z.leidos || null, favoritos: z.favoritos?.length || 0, guardada: !!z.guardada, auto: z.auto || null, intento: z.intento || null, aplicados: S.zp?.aplicados?.length ?? null, error: z.error || null, claveDeLaPC: !!S.meta.zonaprop?.clave } : null,
+    corrida: r ? { estado: r.estado, resultado: r.resultado, nombre: r.nombre, url: r.url || null } : null,
+    errores: leerErrores(),
+  }, null, 1);
+}
+
+async function copiarDiagnostico(btn) {
+  const texto = diagText();
+  try {
+    await navigator.clipboard.writeText(texto);
+    toast('Listo: el diagnóstico quedó copiado. Pegalo en un mensaje.', 5000);
+  } catch (e) {
+    // sin permiso para copiar: se muestra para copiarlo a mano
+    const caja = $('.diag-text') || btn.closest('section').appendChild(Object.assign(document.createElement('textarea'), { className: 'diag-text', readOnly: true }));
+    caja.value = texto;
+    caja.select();
+  }
+}
+
+// El rango de precios de la búsqueda (el mínimo es opcional)
+async function guardarRango() {
+  const num = id => Number($(id).value.replace(/\D/g, '')) || 0;
+  const max = num('#capVal'), min = num('#capMin');
+  if (!(max >= 20000 && max <= 5000000)) { toast('El máximo tiene que estar entre USD 20.000 y USD 5.000.000.', 5000); $('#capVal').focus(); return; }
+  if (min >= max) { toast('El mínimo tiene que ser menor que el máximo.', 5000); $('#capMin').focus(); return; }
+  const r = await attempt(() => J().guardarRango(min || null, max));
+  if (!r.ok) { toast(`No se pudo guardar: ${r.error}`, 6000); return; }
+  Object.assign(S.meta, { precio_max: max, precio_min: min || null });
+  toast(`Listo: busca departamentos ${capRange(min, max)}, desde la próxima búsqueda.`, 6000);
+}
+
+async function guardarHorario() {
+  const activa = $('#schOn').checked, hora = $('#schTime').value;
+  const r = await attempt(async () => ({ sched: await J().guardarPrograma(activa, hora) }));
+  if (r.ok) S.sched = r.sched;
+  toast(!r.ok ? `No se pudo guardar: ${r.error}` : activa ? `Listo: busca sola todos los días a las ${hora}.` : 'Listo: la búsqueda automática quedó apagada.', 4500);
+}
+
+// Cuántos departamentos de la lista cuestan menos del mínimo o más del máximo (sin favoritos ni notas)
+const fueraDelRango = (min, max) => S.items.filter(x => x.p && (x.p < min || x.p > max) && !markFor(x).fav && !markFor(x).note).length;
+
+const CUIDA = 'Los favoritos, las notas y los perfiles se mantienen.';
+function preguntarBorrado(modo) {
+  const min = S.meta.precio_min || 0, max = S.meta.precio_max || 115000;
+  if (modo === 'fichas') {
+    return preguntar(`¿Volver a bajar todas las fichas? Empieza una búsqueda que las renueva (tarda más que de costumbre). Mientras tanto, la lista sigue como está. ${CUIDA}`, { si: 'Volver a bajarlas' });
+  }
+  if (modo === 'precio') {
+    return preguntar(`¿Borrar los departamentos que cuestan ${min ? `menos de USD ${fmt(min)} o ` : ''}más de USD ${fmt(max)}?${AJ.lista ? ` En la lista hay ${fmt(fueraDelRango(min, max))}.` : ''} Empieza una búsqueda que los borra antes de buscar. ${CUIDA}`, { si: 'Borrarlos', peligro: true });
+  }
+  return preguntar(`Esto borra ${AJ.lista ? `los ${fmt(S.items.length)}` : 'todos los'} departamentos y empieza una búsqueda que baja todo de nuevo (media hora o más). Hasta que termine, la lista sigue como está, y esa vez nada se marca como nuevo. ${CUIDA}`,
+    { si: 'Borrar todo', peligro: true, escribir: 'BORRAR' });
+}
+
+// Lanza una búsqueda y pasa a Estado, donde se ve cómo va
+async function buscarAhora(btn, { completa = true, borrar = 'nada' } = {}) {
+  btn.disabled = true;
+  const r = await attempt(async () => ({ lanzada: await J().buscarNovedades({ completa, borrar }) }));
+  if (r.ok && r.lanzada.ok) { location.href = '/estado/'; return; }
+  toast(r.ok ? 'Ya hay una búsqueda en curso: probá cuando termine.' : `No se pudo iniciar la búsqueda: ${r.error}`, 6000);
+  btn.disabled = false;
+}
+
+function wireAjustes(caja) {
+  caja.addEventListener('click', async e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.zp) zpAction(b.dataset.zp, b);
+    else if (b.dataset.borrar) { if (await preguntarBorrado(b.dataset.borrar)) buscarAhora(b, { completa: b.dataset.borrar !== 'precio', borrar: b.dataset.borrar }); }
+    else if (b.id === 'fullSearch') buscarAhora(b);
+    else if (b.id === 'diagCopy') copiarDiagnostico(b);
+    else if (b.id === 'clearSeen' && await preguntar('¿Marcar todos los departamentos que abriste como no vistos?', { si: 'Marcarlos' })) {
+      S.seen.clear();
+      store(`vistos:${S.profile}`, '[]');
+      $('#vistos').innerHTML = vistosHTML();
+      toast('Listo: ningún departamento figura como visto.');
+    }
+  });
+  caja.addEventListener('submit', e => {
+    if (e.target.id === 'zpForm') { e.preventDefault(); zpConnect(e.target); }
+    if (e.target.id === 'rango') { e.preventDefault(); guardarRango(); }
+  });
+  caja.addEventListener('change', e => {
+    if (e.target.id === 'schOn' || e.target.id === 'schTime') guardarHorario();
+    else if (e.target.name === 'tema') setTheme(e.target.value);
+    else if (e.target.id === 'capVal' || e.target.id === 'capMin') { const d = e.target.value.replace(/\D/g, ''); e.target.value = d ? fmt(Number(d)) : ''; }
+  });
+  // la sección que se está leyendo, marcada en el índice
+  const vista = new IntersectionObserver(es => {
+    for (const x of es) if (x.isIntersecting) $$('.aj-nav a').forEach(a => a.setAttribute('aria-current', a.hash === `#${x.target.id}`));
+  }, { rootMargin: '-15% 0px -75% 0px' });
+  $$('.settings > section', caja).forEach(s => vista.observe(s));
+}
+
+// Los links viejos usaban ?seccion=
+function irALaSeccion() {
+  const id = location.hash.slice(1) || new URLSearchParams(location.search).get('seccion');
+  if (SECCIONES.some(([k]) => k === id)) document.getElementById(id).scrollIntoView({ block: 'start' });
+}
+
+// Lo que necesita la lista entera: cuántos viste y qué favoritos de Zonaprop no están (tarda un poco: va después)
+async function leerLista() {
+  const { items } = await J().lista();
+  for (const x of items) x.u ||= [x.id];  // (la lista llega compacta, ver expandItems)
+  S.items = items.filter(x => !x.gn);
+  S.byUid = new Map(items.flatMap(x => x.u.map(u => [u, x])));
+  AJ.lista = true;
+  $('#vistos').innerHTML = vistosHTML();
+  renderZp();
+}
+
+async function boot() {
+  const yo = window.Jacaranda.sesion, caja = $('#herramienta');
+  try {
+    const [meta, perfil, programa] = await Promise.all([J().meta(), J().cargarPerfil(yo.perfil, yo.nombre), J().programa().catch(() => ({ supported: false }))]);
+    Object.assign(S, { meta, profile: perfil.nombre, marks: perfil.marcas, zp: perfil.zonaprop, sched: programa });
+  } catch (e) {
+    caja.innerHTML = `<div class="empty"><h3>No se pudieron leer los ajustes</h3><p>${esc(e.message)}</p></div>`;
+    return;
+  }
+  try { S.seen = new Set(JSON.parse(store(`vistos:${S.profile}`) || '[]')); } catch (e) { S.seen = new Set(); }
+  caja.removeAttribute('aria-live');
+  caja.innerHTML = ajustesHTML();
+  window.Jacaranda.cuenta.mostrar($('#cuenta'));
+  wireAjustes(caja);
+  irALaSeccion();
+  ZP.alTerminar = async () => { S.meta = await J().meta(); renderZp(); };
+  zpPoll();
+  J().estado().then(st => { S.running = st.running; S.progress = st.progress; }).catch(() => {});
+  leerLista().catch(() => {});  // (sin la lista, esas dos cuentas no se muestran)
+}
+
+window.Jacaranda.listo.then(boot);

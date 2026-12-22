@@ -1,6 +1,6 @@
 'use strict';
-// Precio del m² por barrio: el informe de mercado (datos/precios-m2.json) y, en el buscador, lo que juntó Jacarandá en
-// tu búsqueda. Lo usan la ayuda del buscador y la página /precios/.
+// La tabla de /precios/: el informe de mercado (datos/precios-m2.json) y, si entraste, lo que juntó Jacarandá en tu
+// búsqueda.
 
 const M2 = { ref: null, scope: 'mine', sort: 'm2', dir: -1 };
 
@@ -9,7 +9,7 @@ async function loadM2Ref() {
   return M2.ref;
 }
 
-// busqueda (solo en el buscador): { mias: barrios y partidos de tu búsqueda, avisos: [{ b, m2 }], partidos }
+// busqueda (solo con la sesión): { mias: barrios y partidos de tu búsqueda, avisos: [{ b, m2 }], partidos }
 function m2Rows(busqueda) {
   const mine = busqueda?.mias || new Set();
   const mineStats = {};
@@ -58,7 +58,7 @@ function helpM2(busqueda = null) {
       ${busqueda ? `<td class="num">${n(r.jm2)}</td>
       <td class="num dim">${r.jn ? fmt(r.jn) : '—'}</td>` : ''}</tr>`).join('');
   return `
-    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} con datos al ${esc(R.fecha)}${busqueda ? ', junto con lo que juntó Jacarandá en tu búsqueda' : ''}.${staleHTML(R.fecha)}${busqueda ? ' Para ver cómo cambió con los años, mirá <button class="link" data-help="evol">El m² en el tiempo</button>.' : ''}</p>
+    <p>Cuánto se pide por metro cuadrado en cada barrio, según el informe de mercado de ${esc(R.fuente)} con datos al ${esc(R.fecha)}${busqueda ? ', junto con lo que juntó Jacarandá en tu búsqueda' : ''}.${staleHTML(R.fecha)} Para ver cómo cambió con los años, mirá <a href="/precios/evolucion/">El m² en el tiempo</a>.</p>
     <div class="facts">
       <div><b>USD ${fmt(c.m2)}</b><span>el m² en toda la Ciudad (mediana de ${fmt(c.avisos)} avisos)</span></div>
       <div><b>USD ${fmt(c.venta2)}</b><span>precio típico de un 2 ambientes</span></div>
@@ -91,7 +91,7 @@ function helpM2(busqueda = null) {
 
 const usd = v => (v == null ? '<span class="dim">—</span>' : 'USD ' + fmt(v));
 
-// Ordenar la tabla y elegir qué barrios se ven. redibujar: vuelve a armar la tabla donde esté (ayuda o página)
+// Ordenar la tabla y elegir qué barrios se ven
 function wirePrecios(redibujar) {
   document.addEventListener('click', e => {
     const s = e.target.closest('[data-m2sort]');
@@ -105,3 +105,20 @@ function wirePrecios(redibujar) {
     if (e.target.name === 'm2scope') { M2.scope = e.target.value; redibujar(); }
   });
 }
+
+abrirPagina(async caja => {
+  await loadM2Ref();
+  let busqueda = null;
+  const dibujar = () => { caja.innerHTML = `<div class="help-body wide">${helpM2(busqueda)}</div>`; };
+  dibujar();
+  wirePrecios(dibujar);
+  // con la sesión, además, lo que juntó Jacarandá en tu búsqueda (la lista tarda un poco más)
+  if (!(await window.Jacaranda.listo)) return;
+  try {
+    const { datos } = window.Jacaranda, [meta, { items }] = await Promise.all([datos.meta(), datos.lista()]);
+    busqueda = { mias: new Set([...meta.barrios, ...meta.partidos]), avisos: items.filter(x => !x.gn), partidos: meta.partidos };
+    dibujar();
+  } catch (e) {
+    toast(`No se pudo leer tu búsqueda: ${e.message}`);
+  }
+});

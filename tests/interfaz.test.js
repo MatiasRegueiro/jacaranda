@@ -1,4 +1,4 @@
-// Pruebas de la interfaz (docs/js/app/*.js, ayuda.js, credito.js, exportar.js): la lógica que no depende de la pantalla.
+// Pruebas de la interfaz (los scripts comunes de docs/js/): la lógica que no depende de la pantalla.
 // Son scripts comunes (no módulos): se leen de su código solo las funciones que se prueban y se corren aparte, con lo
 // que usan (S, J, toast…) armado en cada prueba.
 import assert from "node:assert/strict";
@@ -7,10 +7,12 @@ import test from "node:test";
 import vm from "node:vm";
 import * as espree from "espree";
 
-// Los archivos de la interfaz, ya leídos: { código, árbol }
-const ARCHIVOS = Object.fromEntries([...readdirSync(new URL("../docs/js/app/", import.meta.url)).map((n) => `app/${n.slice(0, -3)}`), "comun", "guias", "calculadoras", "precios", "ayuda", "credito", "exportar"].map((nombre) => {
-  const codigo = readFileSync(new URL(`../docs/js/${nombre}.js`, import.meta.url), "utf8");
-  return [nombre, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }];
+// Los archivos de la interfaz (todos menos los módulos), ya leídos: { código, árbol }
+const JS = new URL("../docs/js/", import.meta.url);
+const ARCHIVOS = Object.fromEntries(readdirSync(JS, { recursive: true }).filter((f) => f.endsWith(".js")).flatMap((f) => {
+  const codigo = readFileSync(new URL(f, JS), "utf8");
+  if (/^\s*(import|export)\s/m.test(codigo)) return [];
+  return [[f, { codigo, arbol: espree.parse(codigo, { ecmaVersion: 2024, range: true }) }]];
 }));
 
 // Las declaraciones de nivel superior con esos nombres (de cualquiera de esos archivos), corridas en un contexto con
@@ -171,7 +173,7 @@ test("esperando a la PC: si está buscando, cuánto le falta; si no responde, qu
   p = progreso(cola(120), "leer");
   assert.match(p.texto, /La PC de casa no responde: debe estar apagada o suspendida\. Se hace sola cuando se prenda/);
   p = progreso(cola(120), "leer", null, { running: true, progress: { portals: { zonaprop: { eta: 700 }, argenprop: { eta: 300 } } } });
-  assert.match(p.texto, /La PC está buscando novedades: sigue cuando termine \(faltan ~12 min\)\. Podés cerrar esta ventana\./);
+  assert.match(p.texto, /La PC está buscando novedades: sigue cuando termine \(faltan ~12 min\)\. Podés cerrar esta página\./);
   p = progreso(cola(120), "leer", null, { running: true, progress: { portals: {} } });
   assert.match(p.texto, /sigue cuando termine\. Podés/);
 });

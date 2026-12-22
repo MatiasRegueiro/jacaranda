@@ -127,7 +127,7 @@ function wireUI() {
     if (d) { S.state.open[d.dataset.g] = d.open; saveState(); }
   }, true);
 
-  $('#hideFilters').addEventListener('click', () => setFiltersHidden(true));
+  for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', () => setFiltersHidden(true));
   $$('[data-showfilters]').forEach(b => b.addEventListener('click', () => { setFiltersHidden(false); $('#filters').scrollTop = 0; }));
   $('#resetFilters').addEventListener('click', () => {
     const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapLayers: S.state.mapLayers,
@@ -287,7 +287,7 @@ function wireUI() {
   });
   $('#run').addEventListener('click', async e => {
     if (e.target.closest('#runStop')) {
-      if (!confirm('¿Detener la búsqueda? Lo que ya se bajó queda guardado y la próxima vez sigue desde ahí.')) return;
+      if (!(await preguntar('¿Detener la búsqueda? Lo que ya se bajó queda guardado y la próxima vez sigue desde ahí.', { si: 'Detenerla' }))) return;
       try {
         await J().detener();
         toast('Deteniendo… guarda lo que bajó y para (tarda un minuto).', 5000);

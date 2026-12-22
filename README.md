@@ -43,16 +43,20 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   cada lista con `-deseable` o `-excluida` detrás; las características, `con`,
   `prefiero` y `sin`), así una búsqueda se
   guarda o se manda con un link. Cada ficha tiene la suya (`/depto/?id=…`),
-  igual que `/favoritos/`, `/ajustes/` y `/estado/` (las últimas búsquedas y
-  lecturas de Zonaprop, con su resultado); Atrás las cierra. Son copias de
-  `docs/buscar/index.html` que arma `npm run versiones`. Los links viejos o
-  parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo (`docs/404.html`).
+  igual que `/favoritos/`: son la misma página que `/buscar/`, y Atrás las
+  cierra. `/ajustes/` y `/estado/` (las últimas búsquedas y lecturas de
+  Zonaprop, con su resultado) son páginas aparte; al volver al buscador, la
+  lista sigue donde estaba. El menú, igual en todas, lleva a cada una. Los
+  links viejos o parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo
+  (`docs/404.html`).
 - **Herramientas sin entrar**: el simulador de crédito
   (`/creditos-hipotecarios/`), los gastos de compra y de venta
   (`/gastos/compra/` y `/gastos/venta/`), el precio del m² por barrio
-  (`/precios/`) y las guías (`/ayuda/`) se usan sin cuenta y no tocan nada
-  privado: no cargan la sesión ni el token, y solo piden el dólar y la UVA del
-  día (dolarapi.com y el Banco Central). Quedan fuera de los buscadores
+  (`/precios/`) y su evolución (`/precios/evolucion/`), y las guías
+  (`/ayuda/`) se usan sin cuenta; solo piden el dólar y la UVA del día
+  (dolarapi.com y el Banco Central). Las de precios, si entraste en esa compu,
+  suman los barrios y los avisos de tu búsqueda; las demás ni siquiera cargan
+  la sesión. Quedan fuera de los buscadores
   (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
   referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
   por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
@@ -78,6 +82,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 |---|---|
 | `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas; la interfaz, por tema, en `docs/js/app/`) |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
+| `herramientas/` | arma las páginas de `docs/`: el encabezado, el menú, los permisos y los scripts de cada una (`paginas.mjs`), y la versión de cada archivo (`armar.mjs`) |
 | `tests/` | pruebas del buscador y de la página |
 | `instalar/` | instala el buscador en la PC de casa (una sola vez) |
 
@@ -155,11 +160,10 @@ token. Las demás solo pueden cambiar su contraseña.
 - **Buscar novedades** (arriba a la derecha): la hace la PC de casa y tarda
   unos minutos. Se puede cerrar la página.
 - **Búsqueda automática**: en **Ajustes**, la hora de todos los días.
-- **Perfiles**: cada persona entra en el suyo; con la lista de arriba puede
-  mirar el de otra. Filtros, favoritos y notas se guardan solos en unos
+- **Perfiles**: cada persona entra en el suyo. Filtros, favoritos y notas se guardan solos en unos
   segundos y se ven desde cualquier compu. Si dos personas cambian algo a la
   vez, se combinan.
-- Todo lo demás está en **Ayuda**, dentro de la página.
+- Todo lo demás está en **Ayuda**, en el menú de la página.
 
 ## Si algo falla
 
@@ -207,7 +211,8 @@ token. Las demás solo pueden cambiar su contraseña.
   guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
   pero no los datos. En cada compu, la sesión (con el token) queda cifrada con
   AES-GCM, con una clave que el navegador guarda aparte y no deja exportar
-  (`docs/js/sesion.js`): el token no queda a la vista en el disco.
+  (`docs/js/sesion.js`): el token no queda a la vista en el disco. «Salir»
+  borra la sesión y los datos que se habían guardado en esa compu.
 - La página no carga código de otros sitios (fuentes y Leaflet incluidos en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
   GitHub y con los buscadores de direcciones de la Ciudad, de la Nación y de
@@ -234,10 +239,13 @@ python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
 
-Después de cambiar un `.js` o un `.css` de la página: `npm run versiones`. Pone
-la huella de cada archivo en su dirección (`js/comun.js?v=…`) para que el
-navegador no mezcle un archivo nuevo con uno viejo que tenía guardado (`npm
-test` falla si quedó alguno sin actualizar).
+Las páginas de `docs/` (los `.html`) no se editan: las arma `npm run armar`
+con `herramientas/paginas.mjs` (qué páginas hay, con qué scripts y permisos, y
+el menú) y `herramientas/plantillas/`. Hay que correrlo después de cambiar
+eso, un `.js` o un `.css`: además pone la huella de cada archivo en su
+dirección (`js/comun.js?v=…`), para que el navegador no mezcle un archivo
+nuevo con uno viejo que tenía guardado (`npm test` falla si quedó alguno sin
+actualizar).
 
 La página de punta a punta, en Chromium y con datos inventados
 (`tests/test_navegador.py`):
@@ -264,7 +272,7 @@ usan datos reales recortados: avisos con otro nombre de inmobiliaria
 (`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
 inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
 interfaz y las calculadoras, el cifrado, el cliente de GitHub y los datos, la
-cuenta de Zonaprop, los scripts de la interfaz cargados juntos y en orden) y
+cuenta de Zonaprop, los scripts de cada página cargados juntos y en orden) y
 de los extractores de los portales, en `tests/*.test.js`. Para ver qué partes cubren:
 `python -m coverage run -m unittest discover -s tests && python -m coverage report`
 y `node --test --experimental-test-coverage tests/*.test.js`.

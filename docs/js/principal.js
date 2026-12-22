@@ -1,29 +1,28 @@
-// Arranque. En la portada (/): entrar con usuario y contraseña (o la configuración inicial) y pasar al buscador; si ya
-// entraste en esta compu, va directo. En el buscador (/buscar/ y las direcciones de la ficha, Favoritos, Ajustes y
-// Estado): sin sesión, vuelve a la portada; con sesión, abre Jacarandá (app/ventanas.js espera a `Jacaranda.listo`).
+// La sesión de cada página, según su data-sesion (herramientas/paginas.mjs):
+// - "portada" (/): entrar con usuario y contraseña (o la configuración inicial) y pasar al buscador; si ya entraste en
+//   esta compu, va directo.
+// - "pedida" (el buscador, Ajustes y Estado): sin sesión, vuelve a la portada; con sesión, arranca la página.
+// - "opcional" (páginas abiertas que suman tus datos): con o sin sesión, arranca.
+// Cada página espera a `Jacaranda.listo`, que da la sesión (o null).
 
-import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=947bca4c27";
+import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=b26d225fb8";
 import { usuariosDe } from "./cifrado.js?v=e2a5310c55";
-import { Cuenta } from "./cuenta.js?v=8c933d4f37";
-import { Datos } from "./datos.js?v=3433db8ad5";
+import { Cuenta } from "./cuenta.js?v=8c8675e150";
+import { Datos } from "./datos.js?v=1e0aa851d6";
 import { ErrorDeToken, GitHub } from "./github.js?v=e4e717abc0";
-import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=97cc1dcaf7";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=2b45a107ab";
 
-const PORTADA = document.documentElement.dataset.pagina === "portada";
+const MODO = document.documentElement.dataset.sesion;
 const RAIZ = new URL("../", import.meta.url);
 
-// Adónde ir después de entrar: la dirección que se pidió antes (?volver=, solo de este sitio) o el buscador. Los
-// links viejos a la ayuda (/?ayuda=tema) siguen andando.
+// Adónde ir después de entrar: la dirección que se pidió antes (?volver=, solo de este sitio) o el buscador
 function destino(url = location.href) {
-  const q = new URL(url).searchParams;
-  const volver = q.get("volver");
+  const volver = new URL(url).searchParams.get("volver");
   if (volver) {
     const u = new URL(volver, RAIZ);
     if (u.origin === RAIZ.origin && !u.pathname.startsWith("//")) return u.pathname + u.search + u.hash;
   }
-  const buscar = new URL("buscar/", RAIZ);
-  if (q.get("ayuda")) buscar.searchParams.set("ayuda", q.get("ayuda"));
-  return buscar.pathname + buscar.search;
+  return new URL("buscar/", RAIZ).pathname;
 }
 
 let arrancar;
@@ -58,14 +57,18 @@ function entrar(sesion) {
         : `No se pudieron guardar los cambios: ${error?.message || "sin conexión"}. Se reintenta con el próximo cambio.`;
     globalThis.toast?.(texto, 8000);
   });
+  if (MODO === "opcional") {
+    arrancar(sesion);
+    return;
+  }
   interfazLista().then((lista) => {
     if (!lista) return;
     document.getElementById("app").hidden = false;
-    arrancar();
+    arrancar(sesion);
   });
 }
 
-// Los scripts de la interfaz (los comunes de index.html) ya corrieron y están todos. Si el navegador mezcló archivos
+// Los scripts comunes de la página ya corrieron y están todos. Si el navegador mezcló archivos
 // de dos versiones de la página (los guarda un rato), alguno no arranca: se vuelven a pedir todos, una sola vez.
 // (los scripts comunes terminan de correr justo antes de DOMContentLoaded; "interactive" llega antes que eso)
 const SCRIPTS_LISTOS = new Promise((r) => {
@@ -133,29 +136,36 @@ async function entrarDesdeLaPortada(sesion) {
 async function iniciar() {
   // No se deja usar dentro de otra página (así nadie la "disfraza").
   if (window.top !== window.self) {
-    mostrarFalla("Jacarandá no se puede abrir dentro de otra página.");
+    if (MODO === "opcional") arrancar(null);
+    else mostrarFalla("Jacarandá no se puede abrir dentro de otra página.");
+    return;
+  }
+  let sesion = await leerSesion();
+  if (!sesion && MODO !== "portada") {
+    if (MODO === "opcional") arrancar(null);
+    else aLaPortada();
     return;
   }
   let acceso;
   try {
     acceso = await leerAccesoPublicado();
   } catch (error) {
-    mostrarFalla(`No se pudo abrir Jacarandá: ${error.message} Probá recargar la página.`);
+    if (MODO === "opcional") arrancar(null);
+    else mostrarFalla(`No se pudo abrir Jacarandá: ${error.message} Probá recargar la página.`);
     return;
   }
-  const hayPersonas = usuariosDe(acceso).length > 0;
-  let sesion = hayPersonas ? await leerSesion() : null;
-  // Si a la persona la borraron, se le cierra la sesión.
-  if (sesion && !usuariosDe(acceso).some((u) => u.clave === sesion.clave)) {
+  const usuarios = usuariosDe(acceso);
+  // A quien borraron de Jacarandá se le cierra la sesión.
+  if (sesion && !usuarios.some((u) => u.clave === sesion.clave)) {
+    await SCRIPTS_LISTOS; // (usa encabezado.js)
     cerrarSesion("Tu usuario ya no está en Jacarandá.");
     sesion = null;
   }
-  if (!PORTADA) {
+  if (MODO !== "portada") {
     if (sesion) entrar({ ...sesion, tokenVence: typeof acceso.token_vence === "string" ? acceso.token_vence : "" });
+    else if (MODO === "opcional") arrancar(null);
     else aLaPortada();
-    return;
-  }
-  if (!hayPersonas) {
+  } else if (!usuarios.length) {
     mostrarConfiguracion(entrarDesdeLaPortada);
   } else if (sesion && !new URLSearchParams(location.search).has("inicio")) {
     location.replace(destino()); // ya entraste: directo al buscador

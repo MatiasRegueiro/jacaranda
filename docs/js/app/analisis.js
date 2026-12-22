@@ -295,5 +295,5 @@ function envSection(x) {
   if (x.dl) rows.push(['Robos y hurtos', crimeText(x)]);
   const jaca = x.ja ? `<p class="jaca-line">${JACA_ICON} ${x.ja === 1 ? 'Hay un jacarandá' : `Hay ${x.ja} jacarandás`} en la cuadra: en noviembre se pone violeta. <button class="link" data-jaca>Ver los jacarandás en el mapa</button></p>` : '';
   return `<div class="d-sec"><h3>Entorno</h3><dl class="d-env">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>${jaca}
-    <p class="hint">Datos oficiales de la Ciudad y de la Provincia. Qué miden y sus límites, en <button class="link" data-helpopen="entorno">Ayuda → El entorno</button>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
+    <p class="hint">Datos oficiales de la Ciudad y de la Provincia. Qué miden y sus límites, en <a href="/ayuda/#entorno">Ayuda → El entorno</a>.${x.ca ? ' La ubicación del aviso es aproximada.' : ''}</p></div>`;
 }

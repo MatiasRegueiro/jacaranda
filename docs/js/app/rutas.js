@@ -1,14 +1,11 @@
 'use strict';
 
-// Las direcciones del buscador: /buscar/ (con los filtros en la dirección), /depto/?id=…, /favoritos/, /ajustes/ y
-// /estado/. Son la misma página (cada carpeta tiene una copia de buscar/index.html, ver herramientas/versiones.mjs):
-// al abrir algo, la dirección cambia y Atrás lo cierra; recargar o mandar el link abre lo mismo.
+// Las direcciones del buscador: /buscar/ (con los filtros en la dirección), /depto/?id=… y /favoritos/. Son la misma
+// página (cada una tiene su copia, ver herramientas/paginas.mjs): al abrir algo, la dirección cambia y Atrás lo cierra;
+// recargar o mandar el link abre lo mismo.
 
-const VISTAS = { buscar: 'buscar/', depto: 'depto/', favoritos: 'favoritos/', ajustes: 'ajustes/', estado: 'estado/' };
-const TITULOS = {
-  buscar: () => 'Buscador', depto: ({ id }) => tidy(S.byId?.get(id)?.t || '') || 'Departamento', favoritos: () => 'Favoritos',
-  ajustes: () => 'Ajustes', estado: () => 'Estado de la búsqueda',
-};
+const VISTAS = { buscar: 'buscar/', depto: 'depto/', favoritos: 'favoritos/' };
+const TITULOS = { buscar: () => 'Buscador', depto: ({ id }) => tidy(S.byId?.get(id)?.t || '') || 'Departamento', favoritos: () => 'Favoritos' };
 // lista: ya se aplicó la del arranque; aplicando: no cambiar la dirección; atras: se pidió Atrás y todavía no llegó
 const R = { lista: false, aplicando: false, atras: false };
 
@@ -16,21 +13,21 @@ function rutaDe(url = location.href) {
   const u = new URL(url), raiz = new URL(SITIO).pathname;
   const resto = u.pathname.startsWith(raiz) ? u.pathname.slice(raiz.length).replace(/index\.html$/, '') : '';
   const vista = Object.keys(VISTAS).find(k => resto === VISTAS[k] || resto === VISTAS[k].slice(0, -1)) || 'buscar';
-  return { vista, id: u.searchParams.get('id') || '', seccion: decodeURIComponent(u.hash.slice(1)), params: u.searchParams };
+  return { vista, id: u.searchParams.get('id') || '', params: u.searchParams };
 }
 
-function urlDe(vista, { id = '', seccion = '' } = {}) {
+function urlDe(vista, { id = '' } = {}) {
   const u = new URL(VISTAS[vista], SITIO);
   if (vista === 'buscar') u.search = filtrosAParams(S.state).toString();
   if (vista === 'depto') u.searchParams.set('id', id);
-  if (seccion) u.hash = seccion;
-  return u.pathname + u.search + u.hash;
+  return u.pathname + u.search;
 }
 
-const aqui = () => location.pathname + location.search + location.hash;
+const aqui = () => location.pathname + location.search;
 
 function titular(vista, extra = {}) {
-  document.title = `${TITULOS[vista](extra)} · ${S.meta?.nombre || 'Jacarandá'}`;
+  document.title = `${TITULOS[vista](extra)} · Jacarandá`;
+  marcarMenu(`/${VISTAS[vista]}`);
 }
 
 // Abrir algo: la dirección pasa a la suya (reemplazar: sin sumar un paso a Atrás)
@@ -61,7 +58,6 @@ async function aplicarRuta(ruta = rutaDe()) {
   R.aplicando = true;
   try {
     if (ruta.vista !== 'depto' && $('#drawer').classList.contains('open')) closeDetail();
-    if (!['ajustes', 'estado'].includes(ruta.vista) && S.modalRuta) closeModal();
     if (ruta.vista !== 'favoritos' && S.favView) setFavView(false);
     if (ruta.vista === 'depto') {
       const x = S.byId.get(ruta.id) || S.byUid?.get(ruta.id);
@@ -71,8 +67,6 @@ async function aplicarRuta(ruta = rutaDe()) {
         history.replaceState(null, '', urlDe('buscar'));
       }
     } else if (ruta.vista === 'favoritos' && !S.favView) setFavView(true);
-    else if (ruta.vista === 'ajustes' && S.modalRuta !== 'ajustes') openSettings(ruta.seccion);
-    else if (ruta.vista === 'estado' && S.modalRuta !== 'estado') openEstado();
     titular(rutaDe().vista, ruta);
   } finally {
     R.aplicando = false;
@@ -85,6 +79,29 @@ async function rutaInicial() {
   await aplicarRuta();
   R.lista = true;
   actualizarDireccion();
+  volverAlLugar();
+  addEventListener('pagehide', anotarLugar);
+}
+
+// ----------------------------------------------------------------------------
+// Volver al mismo lugar de la lista: al irse a otra página se anota hasta dónde se había bajado y, al volver con los
+// mismos filtros (con Atrás o desde el menú, en la misma pestaña), se muestra ahí
+// ----------------------------------------------------------------------------
+history.scrollRestoration = 'manual';
+// En la compu se desplaza la lista; en el celular, la página
+const listaPropia = () => { const r = $('.results'); return r.scrollHeight > r.clientHeight + 1 ? r : null; };
+
+function anotarLugar() {
+  const y = Math.round(listaPropia()?.scrollTop ?? scrollY);
+  try { sessionStorage.setItem('lugar', JSON.stringify({ url: aqui(), y, n: S.shown })); } catch (e) { /* sin almacenamiento */ }
+}
+
+function volverAlLugar() {
+  let l;
+  try { l = JSON.parse(sessionStorage.getItem('lugar')); } catch (e) { return; }
+  if (!l || l.url !== aqui() || !(l.y > 0)) return;
+  while (S.shown < Math.min(l.n, S.filtered.length)) renderList(false);
+  (listaPropia() ?? window).scrollTo(0, l.y);
 }
 
 // ----------------------------------------------------------------------------

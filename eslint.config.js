@@ -1,12 +1,16 @@
+import { readdirSync, readFileSync } from "node:fs";
 import js from "@eslint/js";
 import globals from "globals";
 
 // Los archivos de la página son de dos tipos:
 // - módulos (acceso, cifrado, cuenta, datos, github, principal, sesion…), con import/export;
-// - los de la interfaz (app/*, comun, ayuda, calculadoras, credito…, y paginas.js en las páginas abiertas), que comparten
-//   funciones y variables globales entre sí (se cargan en orden desde index.html; tests/carga.test.js
-//   los revisa juntos, con lo que falta y lo que sobra).
-const INTERFAZ = ["app/*", "comun", "guias", "calculadoras", "precios", "paginas", "ayuda", "asistente", "evolucion", "credito", "tema", "exportar"].map((n) => `docs/js/${n}.js`);
+// - los de la interfaz (app/*, comun, encabezado, paginas…), que comparten funciones y variables globales entre sí: se
+//   cargan en el orden que dice herramientas/paginas.mjs, y tests/carga.test.js revisa juntos los de cada página (lo que
+//   falta y lo que sobra).
+const esModulo = (f) => /^\s*(import|export)\s/m.test(readFileSync(new URL(`docs/js/${f}`, import.meta.url), "utf8"));
+const INTERFAZ = readdirSync(new URL("docs/js/", import.meta.url), { recursive: true })
+  .filter((f) => f.endsWith(".js") && !esModulo(f))
+  .map((f) => `docs/js/${f}`);
 
 export default [
   js.configs.recommended,
