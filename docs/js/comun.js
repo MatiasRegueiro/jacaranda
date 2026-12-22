@@ -120,4 +120,5 @@ function keepError(msg, where = '') {
   store(ERRORES, JSON.stringify([...leerErrores(), e].slice(-10)));
 }
 addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno || ''}`); });
-addEventListener('unhandledrejection', e => keepError(e.reason?.message || e.reason || 'promesa rechazada'));
+// (si el fundido entre dos páginas no llega a hacerse, Chrome lo avisa como error: no lo es)
+addEventListener('unhandledrejection', e => { const msg = e.reason?.message || e.reason || 'promesa rechazada'; if (!/^Transition was /.test(msg)) keepError(msg); });

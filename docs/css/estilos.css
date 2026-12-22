@@ -1090,9 +1090,12 @@ body.wiz-open .modal-bg { z-index: 65; }
   .mb-caja, .barrio-cab { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .alcanza-tabla { max-height: none; }
   .alcanza-tabla .cuestan { display: none; }
+  .alcanza-res { font-size: 21px; }
+}
+/* en el celular, en el mapa de barrios solo van los nombres que entran más grandes */
+@media (max-width: 560px) {
   .mb-n text:not(.grande) { display: none; }
   .mb-n .grande { font-size: 28px; }
-  .alcanza-res { font-size: 21px; }
 }
 
 /* ---------- Ajustes (/ajustes/) ---------- */
