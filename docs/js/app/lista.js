@@ -37,10 +37,12 @@ function renderList(reset) {
   $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : '';
 }
 
+// Si el aviso dice una zona que no es el barrio donde está (en un partido, la zona es la localidad: "Olivos, Vicente López")
+const otraZona = x => !!(x.zo && x.b && !isPartido(x.b) && !fold(x.zo).startsWith(fold(x.b)) && !fold(x.b).startsWith(fold(x.zo)));
+
 function placeHTML(x) {
+  if (!otraZona(x)) return esc(placeName(x));
   const b = x.b || 'Barrio sin dato', z = x.zo;
-  // (en un partido, la zona es la localidad: "Olivos, Vicente López")
-  if (!z || isPartido(b) || fold(z).startsWith(fold(b)) || fold(b).startsWith(fold(z))) return esc(placeName(x));
   return `${esc(b)} <small class="zo" title="El portal lo publicó como ${esc(z)}; según el mapa queda en ${esc(b)}">(el aviso dice ${esc(z)})</small>`;
 }
 const fold = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

@@ -7,10 +7,10 @@
 
 const CERCA_RADIO = 800;  // metros: unas 8 cuadras
 const CERCA_CORTA = 8;    // renglones a la vista; el resto, plegado
-// [capa, título, rubros de OpenStreetMap, cuántos se muestran]
+// [capa, título, rubros de OpenStreetMap, cuántos se muestran], de lo que más importa a lo que menos
 const CERCA_RUBROS = [
-  ['compras', 'Supermercado', ['supermarket'], 2], ['compras', 'Verdulería', ['greengrocer'], 1], ['compras', 'Panadería', ['bakery'], 1],
-  ['compras', 'Café', ['cafe'], 2], ['salud', 'Farmacia', ['pharmacy'], 2], ['salud', 'Hospital o centro de salud', ['hospital', 'clinic'], 2],
+  ['compras', 'Supermercado', ['supermarket'], 2], ['salud', 'Farmacia', ['pharmacy'], 2], ['salud', 'Hospital o centro de salud', ['hospital', 'clinic'], 2],
+  ['compras', 'Café', ['cafe'], 2], ['compras', 'Panadería', ['bakery'], 1], ['compras', 'Verdulería', ['greengrocer'], 1],
 ];
 
 // ----------------------------------------------------------------------------
@@ -127,7 +127,7 @@ function verdeCerca(x) {
   return [[esc(nombre) + (x.pv[1] ? '' : ' <small>enfrente o al lado</small>'), x.pv[1] || null]];
 }
 
-// Primero, lo más cercano de cada cosa; todo lo demás, plegado y por rubro
+// Primero, lo más cercano de cada cosa (si no entran todas, las que más importan); todo lo demás, plegado y por rubro
 async function llenarCerca(x) {
   const [pois, lineas] = await Promise.all([poisCerca(x.lo, x.la).catch(() => null), J().colectivos().catch(() => [])]);
   const caja = $('#cercaLista');
@@ -135,8 +135,9 @@ async function llenarCerca(x) {
   const rubros = CERCA_RUBROS.map(([capa, titulo, subs, n]) => ({ capa, hay: (pois || []).filter(p => subs.includes(p.sub)).slice(0, n).map(p => [conRubro(titulo, p.nombre), p.d, [p.lo, p.la]]) }));
   const transporte = transporteCerca(x, lineas, (pois || []).filter(p => p.sub === 'bus_stop')), escuelas = escuelasCerca(x), verde = verdeCerca(x);
   const grupos = [['transporte', transporte], ['escuelas', escuelas], ['verde', verde], ...['compras', 'salud'].map(c => [c, rubros.filter(r => r.capa === c).flatMap(r => r.hay)])].filter(([, r]) => r.length);
-  const cortos = [...transporte.filter(r => r[1] != null).sort((a, b) => a[1] - b[1]).slice(0, 2), ...escuelas.slice(0, 1), ...verde, ...rubros.filter(r => r.hay.length).map(r => r.hay[0])]
-    .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity)).slice(0, CERCA_CORTA);
+  // (del transporte, la estación más cercana y los colectivos, que van al final)
+  const cortos = [...new Set([transporte[0], transporte.at(-1)]), escuelas[0], verde[0], ...rubros.map(r => r.hay[0])].filter(Boolean).slice(0, CERCA_CORTA)
+    .sort((a, b) => (a[1] ?? Infinity) - (b[1] ?? Infinity));
   const hay = grupos.reduce((n, [, r]) => n + r.length, 0);
   caja.innerHTML = `<ul>${cortos.map(renglon).join('')}</ul>
     ${pois ? '' : '<p class="hint">No se pudieron leer los comercios: probá más tarde.</p>'}

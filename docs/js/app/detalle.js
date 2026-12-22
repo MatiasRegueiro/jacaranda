@@ -202,8 +202,8 @@ function historialDe(det) {
 
 // Lo que casi nunca hace falta, plegado al final
 function masDatosHTML(x, det) {
-  const publicado = det.map(d => d.published_at).filter(Boolean).sort()[0], zona = x.zo && fold(x.zo) !== fold(x.b) ? x.zo : null;
-  const filas = [['Publicado', publicado && dmy(publicado)], ['Lo vimos por primera vez', dmy(x.fs)], ...(isPartido(x.b) ? [['Partido', x.b]] : [['Comuna', x.cm]]), ['Zona según el aviso', zona]];
+  const publicado = det.map(d => d.published_at).filter(Boolean).sort()[0];
+  const filas = [['Publicado', publicado && dmy(publicado)], ['Lo vimos por primera vez', dmy(x.fs)], ...(isPartido(x.b) ? [['Partido', x.b]] : [['Comuna', x.cm]])];
   const crudo = [];  // los datos sueltos de cada portal, sin repetir (avisos repetidos) ni vacíos
   for (const d of det) {
     const texto = (d.raw_features || []).join(' · ');
@@ -229,7 +229,9 @@ function avisosDe(x, det) {
 const irAlAviso = (a, clase = 'ghost') => `<a class="${clase} d-aviso" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${icono('afuera')}<span>${a.activo ? 'Ver en' : 'Ya no está en'} ${esc(a.portal)}</span></a>`;
 
 function avisosHTML(x, avisos) {
-  const inmos = [...new Map(avisos.filter(a => a.inmobiliaria).map(a => [fold(a.inmobiliaria), a.inmobiliaria])).values()], base = priceHTML(x);
+  // (sin la matrícula: "RedSuma CUCICBA N° 7615" es la misma que "Red Suma")
+  const sinMatricula = t => t.replace(/[\s,|(–-]*\b(cucicba|cmcp\w*|cpi|matr[ií]cula|mat\.?)\b.*$/i, '') || t, base = priceHTML(x);
+  const inmos = [...new Map(avisos.filter(a => a.inmobiliaria).map(a => sinMatricula(a.inmobiliaria)).map(t => [fold(t).replace(/[^a-z0-9]/g, ''), t])).values()];
   return `<div class="d-avisos">
     ${avisos.map((a, i) => `${irAlAviso(a, i || !a.activo ? 'ghost' : 'primary')}
       ${a.precio && a.precio !== base ? `<small>${esc(a.portal)} pide ${a.precio}</small>` : ''}
@@ -292,7 +294,7 @@ function detailHTML(x, det) {
     ${galeriaHTML(fotos)}
     <div class="d-cuerpo">
       <div class="d-main">
-        <header class="d-cab"><h2>${esc([tidy(x.a), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p></header>
+        <header class="d-cab"><h2>${esc([tidy(x.a), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}</header>
         <ul class="d-datos">${datosDe(x).map(([dato, que]) => `<li><b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
         ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
         ${seccion('Qué tiene', tieneHTML(x, det))}
@@ -327,7 +329,7 @@ function histSVG(hist) {
 function descriptions(det) {
   const out = [];
   for (const d of [...det].sort((a, b) => (b.description || '').length - (a.description || '').length)) {
-    const text = String(d.description || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const text = String(d.description || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     const key = fold(text).replace(/[^a-z0-9]+/g, '');
     if (!key) continue;
     const same = out.find(o => o.key.includes(key) || key.includes(o.key));

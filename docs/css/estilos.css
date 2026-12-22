@@ -605,7 +605,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .d-main { display: grid; gap: 26px; min-width: 0; }
 .d-cab h2 { font: 400 30px/1.2 var(--serif); margin: 0 0 6px; }
 .d-cab p { margin: 0; font-size: 16px; color: var(--ink-2); }
-.d-datos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 16px 20px; }
+.d-cab .hint { margin-top: 4px; font-size: 14px; }
+.d-datos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 16px 36px; }
 .d-datos li { display: grid; gap: 1px; align-content: start; }
 .d-datos b { font-size: 17px; font-weight: 600; }
 .d-datos span { font-size: 14px; color: var(--ink-2); }
@@ -689,7 +690,7 @@ a.d-aviso { display: flex; align-items: center; justify-content: center; gap: 8p
   .d-main, .d-lat { display: contents; }
   .d-precio { order: -5; } .d-cab { order: -4; } .d-datos { order: -3; } .d-alerta { order: -2; } .d-seg { order: -1; }
   .d-cab h2 { font-size: 24px; }
-  .d-datos { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 14px 12px; }
+  .d-datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 14px 12px; }
   .d-avisos .primary, .d-botones .fav { display: none; }  /* están abajo */
   .d-map { height: 260px; }
   .d-pie { position: sticky; bottom: 0; z-index: 3; display: flex; gap: 10px; margin: 24px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
