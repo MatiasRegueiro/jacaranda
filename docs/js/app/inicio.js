@@ -37,32 +37,23 @@ function diaDeLaBusqueda() {
 
 // ----------------------------------------------------------------------------
 // Versión nueva de la página. Suele quedar abierta días enteros: cada tanto se fija si se publicó una versión nueva
-// de sus archivos y, si hay, ofrece recargarla (bajándolos de nuevo: si no, el navegador usaría los que guardó).
+// y, si hay, ofrece recargarla. Cada archivo lleva la huella de su contenido en la dirección (herramientas/armar.mjs):
+// hay una nueva si la página publicada pide alguno que esta no cargó.
 // ----------------------------------------------------------------------------
-const codeFiles = () => [...new Set([location.origin + location.pathname, ...[...document.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')]
-  .map(e => e.src || e.href).filter(u => u.startsWith(location.origin) && /\/(js|css)\//.test(u))])];
-// La "huella" de los archivos: con 'force-cache', los que se están usando; con 'no-cache', los publicados. Es la de
-// su contenido: GitHub Pages cambia la fecha (y el ETag) de todos los archivos cada vez que se publica algo, aunque
-// no hayan cambiado.
-async function codeStamp(cache) {
-  const texts = await Promise.all(codeFiles().map(u => fetch(u, { cache }).then(r => (r.ok ? r.text() : null)).catch(() => null)));
-  if (texts.includes(null)) return null;
-  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texts.join('\u0000')));
-  return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
+const codigoDe = doc => [...doc.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(u => /^\/(js|css)\//.test(u));
+const codigoPublicado = () => fetch(location.pathname, { cache: 'no-cache' }).then(async r => (r.ok ? codigoDe(new DOMParser().parseFromString(await r.text(), 'text/html')) : [])).catch(() => []);
 
 async function checkCode() {
   if (document.hidden || $('.update-bar') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;
   checkCode.at = Date.now();
-  checkCode.base ??= await codeStamp('force-cache');
-  const now = await codeStamp('no-cache');
-  if (!checkCode.base || !now || now === checkCode.base) return;
+  const cargado = new Set(codigoDe(document));
+  if ((await codigoPublicado()).every(u => cargado.has(u))) return;
   const bar = document.createElement('div');
   bar.className = 'update-bar';
   bar.setAttribute('role', 'status');
   bar.innerHTML = 'Hay una versión nueva de Jacarandá. <button class="primary small">Recargar</button><button class="link" aria-label="Más tarde">Más tarde</button>';
   bar.querySelector('.primary').addEventListener('click', async () => {
-    await Promise.all(codeFiles().map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+    await fetch(location.href, { cache: 'reload' }).catch(() => {});  // (si no, el navegador usaría la que guardó)
     location.reload();
   });
   bar.querySelector('.link').addEventListener('click', () => bar.remove());

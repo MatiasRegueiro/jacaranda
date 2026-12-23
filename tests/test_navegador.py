@@ -631,6 +631,20 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("#filters", state="visible")
         self.assertEqual(errores, [])
 
+    def test_version_nueva(self):
+        """Avisa solo si la página publicada pide otros archivos."""
+        pg, errores = self.abrir()
+        revisar = (
+            "(async () => { checkCode.at = 0; await checkCode(); return !!$('.update-bar') })()"
+        )
+        self.assertFalse(ev(pg, revisar))
+        html = (RAIZ / "docs" / "buscar" / "index.html").read_text(encoding="utf-8")
+        nuevo = html.replace("/js/comun.js?v=", "/js/comun.js?v=0")
+        self.assertNotEqual(html, nuevo)
+        pg.route("**/buscar/", lambda r: r.fulfill(body=nuevo, content_type="text/html"))
+        self.assertTrue(ev(pg, revisar))
+        self.assertEqual(errores, [])
+
     def test_la_pc_que_busca(self):
         """El instalador para una PC nueva se baja de Ajustes."""
         pg, errores = self.abrir()
