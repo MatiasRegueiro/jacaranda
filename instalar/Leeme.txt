@@ -1,0 +1,21 @@
+﻿Jacarandá: instalar el buscador en una PC
+=========================================
+
+Para una PC nueva o recién formateada. Hace falta Windows de 64 bits con
+Chrome o Edge.
+
+1. Si todavía no lo hiciste, extraé todo: clic derecho en
+   instalar-jacaranda.zip, «Extraer todo».
+2. Abrí «Instalar en esta PC.bat» con doble clic. Si Windows dice que
+   protegió tu PC, tocá «Más información» y «Ejecutar de todas formas».
+3. Se abre una página de GitHub (hay que entrar con la cuenta dueña de los
+   datos). Buscá la línea que empieza con ./config.cmd, copiá lo que sigue a
+   --token y pegalo en la ventana negra. Vale por una hora.
+4. Opcional: «Agregar un segundo runner.bat», para que lo que pedís desde la
+   página no espere a que termine una búsqueda. Pide otro código igual.
+5. En jacaranda.dev.ar, tocá «Buscar novedades»: la primera búsqueda trae la
+   última copia de los datos (menos de 200 MB).
+6. En Ajustes, Favoritos de Zonaprop, volvé a conectar cada cuenta.
+
+Lo demás se instala solo. Los favoritos, las notas y los filtros están en
+GitHub: no se pierden.

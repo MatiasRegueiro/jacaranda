@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 import unittest
 import urllib.error
+from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -211,6 +212,15 @@ class CopiasTest(unittest.TestCase):
         self.assertEqual(borradas, ["/releases/assets/1"])
         # si la última es reciente, no hace otra
         self.assertFalse(estado.guardar(Fake(responder), log=lambda *_: None, every_days=36500))
+        # salvo que se haya pedido una (desde Ajustes) después de esa
+        for pedida, hace in {
+            "2026-12-19T09:00:00.000Z": False,
+            "2026-12-20T09:00:01.000Z": True,
+            None: False,
+            "mañana": False,
+        }.items():
+            with mock.patch.object(estado, "settings", return_value={"copia": pedida}):
+                self.assertEqual(estado._pedida(datetime(2026, 12, 20, 9, tzinfo=UTC)), hace)
 
     def test_trae_la_ultima_si_no_hay_base(self):
         """Baja y abre la copia más nueva (solo si falta la base)."""

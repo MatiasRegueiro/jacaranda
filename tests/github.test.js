@@ -340,3 +340,22 @@ test("lista: la primera vez, o si no cierra la cuenta, se baja entera", async ()
     assert.ok(bajados.includes(sha("2")), JSON.stringify(caso.guardadas));
   }
 });
+
+test("la copia de la base: de cuándo es y pedir otra", async () => {
+  const guardado = [];
+  const repositorio = { ajustes: { precio_max_usd: 120000 }, copias: [{ creada: "2026-12-17T19:06:33Z", bytes: 179264817 }] };
+  const gh = {
+    copias: async () => repositorio.copias, leer: async () => ({ contenido: repositorio.ajustes, sha: "s" }),
+    guardar: async (...args) => { guardado.push(args); repositorio.ajustes = args[2]; },
+  };
+  const d = new Datos({ github: gh, repoDatos: "x/y" });
+  assert.deepEqual(await d.copia(), { ultima: repositorio.copias[0], pedida: false });
+  await d.pedirCopia();
+  assert.equal(guardado[0][2].precio_max_usd, 120000); // lo demás queda
+  assert.equal((await d.copia()).pedida, true);
+  repositorio.copias = [{ creada: new Date(Date.now() + 1000).toISOString(), bytes: 1 }]; // ya se hizo
+  assert.equal((await d.copia()).pedida, false);
+  repositorio.copias = [];
+  repositorio.ajustes = {};
+  assert.deepEqual(await d.copia(), { ultima: null, pedida: false });
+});

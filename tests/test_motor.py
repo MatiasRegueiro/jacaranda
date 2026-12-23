@@ -342,6 +342,33 @@ class DuplicadosTest(unittest.TestCase):
         self.assertEqual(groups["ar:3"], groups["ca:4"])
         self.assertNotEqual(groups["zo:1"], groups["ar:3"])
 
+    def test_hacen_falta_pruebas(self):
+        """Cerca y a un precio parecido hay muchos: no alcanza."""
+
+        def grupos(a, b):
+            return len(set(dedup.cluster([dict(a), dict(b)]).values()))
+
+        zp = dict(self.BASE, uid="zo:1", source="zonaprop", address="Güemes al 3900")
+        zp.update(price_usd=66000, sup_cubierta=26, publisher="Four")
+        ar = dict(zp, uid="ar:2", source="argenprop", address="Aráoz 2300", publisher="Ariel")
+        ar.update(price_usd=69900, sup_cubierta=28)
+        self.assertEqual(grupos(zp, ar), 2)
+        # en otra calle, el mismo precio y los mismos metros: la esquina
+        self.assertEqual(grupos(zp, dict(ar, price_usd=66000)), 2)
+        self.assertEqual(grupos(zp, dict(ar, price_usd=66000, sup_cubierta=26)), 1)
+        # o la misma inmobiliaria
+        self.assertEqual(grupos(zp, dict(ar, publisher="Four Propiedades")), 1)
+        # en la misma cuadra: otra unidad, o la misma según lo demás
+        a = dict(zp, address="Gallo 1200", price_usd=112300, sup_cubierta=47)
+        b = dict(ar, address="Gallo 1200", price_usd=114900, sup_cubierta=45)
+        self.assertEqual(grupos(a, b), 2)
+        igual = {"antiguedad": 30, "orientacion": "N", "expensas_ars": 120000}
+        self.assertEqual(grupos(dict(a, **igual), dict(b, **igual, price_usd=112300)), 1)
+        # el mismo precio, con metros distintos: en uno nuevo son dos
+        b["price_usd"] = 112300
+        self.assertEqual(grupos(dict(a, antiguedad=0), dict(b, antiguedad=0)), 2)
+        self.assertEqual(grupos(dict(a, antiguedad=40), dict(b, antiguedad=50)), 1)
+
     def test_un_dormitorio_de_diferencia(self):
         """4 ambientes con 2 o con 3 dormitorios: un error de carga."""
         a = {"uid": "ar:1", "source": "argenprop", "address": "Ceretti 3100", "dormitorios": 2}

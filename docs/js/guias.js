@@ -94,6 +94,7 @@ const helpNovedades = () => `
     <h3>Cuándo dos avisos son el mismo departamento</h3>
     <ul class="steps">
       <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo (menos de 6 % de diferencia).</li>
+      <li>Hay algo más que los une: la misma inmobiliaria, el mismo texto o los mismos metros; en la misma cuadra también vale que coincida casi todo lo demás (precio, antigüedad, orientación, expensas). Si dicen calles distintas, tienen que tener además el mismo precio.</li>
       <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y ninguno dice otra unidad (otra UF, otro piso u otra letra). Si los dos dicen el mismo piso y la misma letra, se juntan aunque un dato no coincida. Un dato distinto suele ser un error de carga (también un dormitorio de diferencia con los mismos ambientes: 4 ambientes con 2 o con 3); varios a la vez, no.</li>
       <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo. Si son dos inmobiliarias con precios distintos, se juntan cuando una de ellas publica la misma unidad en otro portal que la une.</li>
       <li>Los emprendimientos de Zonaprop (un aviso con varias unidades: “1, 2 y 3 ambientes”, “desde USD …”) no son un departamento: cada unidad que entra en tu rango de precios aparece aparte, con su precio, sus ambientes, su superficie y sus fotos.</li>
@@ -109,6 +110,7 @@ const helpNovedades = () => `
       <li>Hacer una búsqueda completa cuando quieras.</li>
       <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
       <li>Conectar tu cuenta de Zonaprop (cada perfil la suya), para que pasen tus favoritos de allá (ver ${helpLink('#marcas', 'Favoritos y perfiles')}).</li>
+      <li><b>La PC que busca</b>: el instalador para una PC nueva o recién formateada, con los pasos, y de cuándo es la copia de los datos.</li>
       <li><b>Si algo no anda</b>: un resumen para copiar y mandar a quien te ayuda (qué versión de la página y de los datos ves y los últimos errores; sin contraseñas ni el token).</li>
     </ul>`;
 

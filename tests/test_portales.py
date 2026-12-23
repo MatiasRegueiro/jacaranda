@@ -70,7 +70,7 @@ class PortalesTest(unittest.TestCase):
         """Un 0 que es un dato sin cargar (baños, ambientes…)."""
         n = leer("ca:6aa315a33e6a16a1804ba38d", ambientes=2, dormitorios=0, banos=0)
         self.assertEqual((n["ambientes"], n["dormitorios"], n["banos"]), (2, None, None))
-        mono = leer("ca:6aa315a33e6a16a1804ba38d", ambientes=1, dormitorios=0)
+        mono = leer("me:MLA1847954027", ambientes=1, dormitorios=0, title="Monoambiente")
         self.assertEqual(mono["dormitorios"], 0)
         # título armado por el portal con los datos vacíos
         n = leer("zo:59428722", False, ambientes=0, title="Departamento 0 Ambientes 1 Dorm.")

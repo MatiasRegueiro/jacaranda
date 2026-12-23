@@ -631,6 +631,18 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("#filters", state="visible")
         self.assertEqual(errores, [])
 
+    def test_la_pc_que_busca(self):
+        """El instalador para una PC nueva se baja de Ajustes."""
+        pg, errores = self.abrir()
+        pg.goto(self.url + "ajustes/#pc")
+        esperar(pg, "$('#pcCopia')?.textContent.includes('copia')")
+        with pg.expect_download() as bajada:
+            pg.click("#pc a[download]")
+        with zipfile.ZipFile(bajada.value.path()) as z:
+            self.assertIsNone(z.testzip())
+            self.assertIn("instalar.ps1", z.namelist())
+        self.assertEqual(errores, [])
+
     def test_indice_de_ajustes(self):
         """El índice marca la sección que se lee, hasta la última."""
         pg, errores = self.abrir(viewport={"width": 1300, "height": 800})

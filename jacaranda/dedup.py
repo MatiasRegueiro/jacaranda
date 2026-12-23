@@ -21,10 +21,11 @@ tres preguntas:
      son de la misma calle y piden casi el mismo precio, lo que no
      coincide son errores de carga.
 2. En portales distintos, ¿hay pruebas de que lo son? (match_score):
-   estar a menos de 150 m o en la misma calle y cuadra (aunque esté mal
-   escrita; compartir un nombre de pila no alcanza) y, si son calles
-   distintas, coincidir en algo más que el precio (ambientes, superficie
-   o inmobiliaria).
+   la misma calle y cuadra (aunque esté mal escrita; compartir un
+   nombre de pila no alcanza) o a menos de 150 m y, además, la misma
+   inmobiliaria, el mismo texto o los mismos metros (con el mismo
+   precio, si dicen calles distintas). En la misma cuadra también vale
+   que coincida lo demás: precio, antigüedad, orientación, expensas.
 3. En el mismo portal (same_listing): la misma cuadra (o el mismo
    punto), el mismo precio, ambientes y superficie, y nada que muestre
    que es otra unidad (frente y contrafrente, orientaciones opuestas,
@@ -455,6 +456,62 @@ def contradict(a, b):
 # -- 2. entre portales: ¿hay pruebas? ----------------------------------
 
 
+def _mismas_medidas(a, b):
+    """Si dicen los mismos metros.
+
+    None si no se sabe: no hay cuál comparar o coincide solo una de las
+    dos (la total cambia si se cuenta entero el balcón).
+    """
+    igual = {
+        bool(_close(a[k], b[k], 0.03, 1.5))
+        for k in ("sup_cubierta", "sup_total")
+        if a.get(k) and b.get(k)
+    }
+    return igual.pop() if len(igual) == 1 else None
+
+
+def _probado(a, b):
+    """Si hay pruebas de que son el mismo.
+
+    Estar cerca y pedir parecido no alcanza: a 150 m hay muchos (Güemes
+    3900 y Aráoz 2300, dos monoambientes de 26 y 28 m²). Tiene que ser
+    la misma inmobiliaria, el mismo texto, los mismos metros o el mismo
+    precio; si dicen calles distintas, los dos. En la misma cuadra
+    también valen otros datos que coincidan (_se_parecen).
+    """
+    ka, kb = a.get("_ak"), b.get("_ak")
+    if same_publisher(a, b) or (a.get("_tk") and a["_tk"] == b.get("_tk")) or _same_unit(a, b):
+        return True
+    metros, precio = _mismas_medidas(a, b), _close(a["price_usd"], b["price_usd"], 0.005)
+    if same_street(ka, kb) is False:
+        return bool(metros and precio and a.get("ambientes") == b.get("ambientes"))
+    if same_block(ka, kb):
+        return bool(metros or _se_parecen(a, b))
+    return bool(metros or (precio and _sup_ok(a, b)))
+
+
+def _se_parecen(a, b):
+    """Si, en la misma cuadra, coinciden más de lo que se contradicen.
+
+    En una cuadra hay varios edificios y en cada uno, muchas unidades:
+    Gallo 1200, contrafrente al norte y frente al este, a USD 112.300 y
+    USD 114.900, son dos.
+    """
+    puntos = 2.0 if _close(a["price_usd"], b["price_usd"], 0.01) else 0.0
+    aa, ab = a.get("antiguedad"), b.get("antiguedad")
+    puntos += bool(aa and ab and abs(aa - ab) <= 3)  # (dos "a estrenar" no dice nada)
+    puntos += bool(a.get("orientacion") and a["orientacion"] == b.get("orientacion"))
+    puntos += bool(_close(a.get("expensas_ars"), b.get("expensas_ars"), 0.1))
+    puntos += 0.5 * bool(a.get("disposicion") and a["disposicion"] == b.get("disposicion"))
+    if _mismas_medidas(a, b) is False:
+        # en un edificio usado, el mismo precio pesa más que los metros
+        # (cada uno los mide a su manera); en uno nuevo hay varias
+        # unidades al mismo precio, con metros distintos
+        usado = max(aa or 0, ab or 0) > 5
+        puntos -= not (usado and _close(a["price_usd"], b["price_usd"], 0.005))
+    return puntos - sum(_differences(a, b)) >= 2
+
+
 def match_score(a, b):
     """Puntaje de parecido entre dos avisos de portales distintos.
 
@@ -469,17 +526,9 @@ def match_score(a, b):
     if (not same_addr and (d is None or d > 150)) or contradict(a, b):
         return None
     pa, pb = a["price_usd"], b["price_usd"]
-    sup_ok = _sup_ok(a, b)
-    # En otra calle (cerca), además del precio tiene que coincidir algo
-    # más: los ambientes, la superficie o la inmobiliaria. Moldes 800 y
-    # Amenábar 1001 son dos edificios a una cuadra, con precio parecido.
-    if (
-        same_street(ka, kb) is False
-        and not (a.get("ambientes") and a["ambientes"] == b.get("ambientes"))
-        and not sup_ok
-        and not same_publisher(a, b)
-    ):
+    if not _probado(a, b):
         return None
+    sup_ok = _sup_ok(a, b)
     score = 0.0
     score += 3 if same_addr else 0
     score += 3 if _same_unit(a, b) else 0

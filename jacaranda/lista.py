@@ -375,7 +375,7 @@ def _item(cid, uids, recs, hist, base, gone):
         elif m.get("estado_obra") == "Terminado" and any(n.get("obra_desc") for _, n in recs):
             m["antiguedad"] = 0
     feats = merge_features(recs)
-    srcs, prices, drop = [], [], None
+    srcs, prices, drops = [], [], []
     for r, n in recs:
         pu = n.get("price_usd")
         cur = "USD" if pu else (n.get("currency") or "")
@@ -385,11 +385,13 @@ def _item(cid, uids, recs, hist, base, gone):
             # gana un precio publicado completo; después un total
             # estimado; último, uno que es solo el anticipo
             prices.append((2 if only_anticipo else 1 if n.get("total_estimado") else 0, pu, n))
-        d = price_drop(hist.get(r["uid"], []))
-        if d and (drop is None or d[0] > drop[0]):
-            drop = d
+        if d := price_drop(hist.get(r["uid"], [])):
+            drops.append((pu, d))
     best = min(prices, key=lambda x: (x[0], x[1])) if prices else None
     price, pn = (best[1], best[2]) if best else (None, {})
+    # la baja, si es del precio que se muestra: uno que bajó de 90.000 a
+    # 87.000 cuando en otro portal siempre estuvo a 82.000 no bajó
+    drop = max((d for pu, d in drops if pu == price), default=None)
     sin_total = bool(best and best[0] == 2)
     aq = None
     if pn.get("anticipo_usd"):  # el aviso publica solo el anticipo de un pozo
@@ -477,6 +479,7 @@ def _item(cid, uids, recs, hist, base, gone):
         if "Vendido" in ventas
         else ("Reservado" if "Reservado" in ventas else None),
         "alq": any(n.get("alquiler") for _, n in recs) or None,
+        "ot": next((n["otra_cosa"] for _, n in recs if n.get("otra_cosa")), None),
         "dr": round(drop[0] * 100, 1) if drop else None,
         "pp": rnd(drop[2]) if drop else None,
         "ca": bool(located.get("coord_aprox")),  # ubicado por la dirección

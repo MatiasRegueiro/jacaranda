@@ -285,6 +285,55 @@ class TextosTest(unittest.TestCase):
         self.assertIsNone(leer(description=varias)["ambientes"])
         self.assertIsNone(leer(ambientes=40)["ambientes"])
 
+    def test_ambientes_mal_cargados(self):
+        """El título manda, si la descripción no apoya al portal."""
+
+        def dos(titulo, texto="", ambientes=1):
+            return leer(title=titulo, description=texto, ambientes=ambientes)["ambientes"]
+
+        self.assertEqual(dos("Departamento 2 ambientes con balcón"), 2)
+        self.assertEqual(dos("Monoambiente divisible", ambientes=2), 1)
+        self.assertEqual(dos("Venta en Palermo", "Hermoso tres ambientes al frente"), 3)
+        # la descripción le da la razón al portal
+        self.assertEqual(dos("Depto 3 amb", "Dos ambientes al frente", 2), 2)
+        # no se sabe: queda el del portal
+        self.assertEqual(dos("1 ambiente y medio", ambientes=2), 2)
+        self.assertEqual(dos("Monoambientes, 2 y 3 ambientes en pozo", ambientes=2), 2)
+        # un número que no puede ser
+        self.assertIsNone(leer(ambientes=13, sup_cubierta=43)["ambientes"])
+
+    def test_medidas_y_expensas_del_texto(self):
+        """Lo que falta o se contradice, de la descripción."""
+        x = leer(sup_cubierta=30, description="35 m2 totales, 30 m2 cubiertos")
+        self.assertEqual((x["sup_cubierta"], x["sup_total"]), (30, 35))
+        x = leer(sup_cubierta=35, sup_total=35, description="Total 35 m², cubierta: 30 m²")
+        self.assertEqual((x["sup_cubierta"], x["sup_total"]), (30, 35))
+        # dos medidas distintas: no se sabe de cuál habla
+        x = leer(sup_cubierta=30, description="Unidades de 40 m2 totales y 52 m2 totales")
+        self.assertIsNone(x["sup_total"])
+        for texto, pesos in {
+            "Expensas $ 98.500": 98500,
+            "Expensas aproximadas: $120000 por mes": 120000,
+            "Expensas $ 45.000, marzo 2023": None,
+            "Expensas $ 4.000 por m2": None,
+            "Expensas de cochera $ 35.000": None,
+        }.items():
+            self.assertEqual(leer(description=texto)["expensas_ars"], pesos, texto)
+
+    def test_a_estrenar_que_no_es(self):
+        """Los años en 0 que quedan si nadie los carga."""
+        with mock.patch.object(nz, "now_local", return_value=datetime(2026, 12, 1)):
+            for texto, anios in {
+                "Excelente a estrenar, 30 años de garantía": 0,
+                "Edificio de 40 años, muy luminoso": 40,
+                "Construido en 1986": 40,
+                "Reciclado a nuevo, vista abierta": None,
+                "Muy luminoso, con balcón": 0,
+                "Edificio con gimnasio renovado. Entrega en marzo": 0,
+            }.items():
+                x = leer(description=texto, antiguedad_raw="A estrenar")
+                self.assertEqual(x["antiguedad"], anios, texto)
+
     def test_disposicion_y_orientacion_del_texto(self):
         """Si el portal no las trae, salen de la descripción."""
         n = leer(description="Al contrafrente, orientación: noreste. Muy silencioso.")
@@ -345,6 +394,18 @@ class TextosTest(unittest.TestCase):
         n = leer(description="Saldo en cuotas ajustadas por CAC", antiguedad_raw="1 año")
         self.assertEqual((n["obra_desc"], n["entrega_futura"]), (None, False))
         self.assertIsNone(leer(description=entrega, antiguedad_raw="10 años")["obra_desc"])
+
+    def test_no_es_un_departamento(self):
+        """Oficinas y locales listados entre los departamentos."""
+        for titulo, que in {
+            "Venta oficina en Microcentro": "oficina",
+            "Local a la calle": "local",
+            "Consultorio 25 m2": "consultorio",
+            "Departamento u oficina 2 ambientes": None,
+            "Oficina o vivienda": None,
+            "Departamento en venta, ideal consultorio": None,
+        }.items():
+            self.assertEqual(leer(title=titulo)["otra_cosa"], que, titulo)
 
     def test_vendido_y_reservado(self):
         """No cuentan el Senado ni «80 % vendido»."""

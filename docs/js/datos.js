@@ -14,7 +14,7 @@
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=fcf144c397";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=34ca1b917a";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=23aed023b3";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -510,6 +510,21 @@ export class Datos {
     const nuevo = { ...contenido, programa: { activo: !!enabled, hora } };
     await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
     return leerPrograma(nuevo);
+  }
+
+  /**
+   * La copia de la base que trae una PC nueva: { ultima: { creada, bytes } o null, pedida }. pedida: si se pidió otra que
+   * todavía no se hizo.
+   */
+  async copia() {
+    const [[ultima = null], { contenido }] = await Promise.all([this.#gh.copias(this.#repo), this.#ajustes()]);
+    return { ultima, pedida: Date.parse(contenido.copia) > (ultima ? Date.parse(ultima.creada) : 0) };
+  }
+
+  /** Pide otra copia: la hace la PC al terminar la próxima búsqueda (ver jacaranda/estado.py). */
+  async pedirCopia() {
+    const { contenido, sha } = await this.#ajustes();
+    await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, copia: new Date().toISOString() }, sha, "Pedido de una copia de la base");
   }
 
   /**

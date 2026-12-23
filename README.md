@@ -139,12 +139,16 @@ minutos a 48 horas), en **Settings → Pages** marcá **Enforce HTTPS**.
 
 ### 4. Que la PC de casa busque
 
-En la PC (Windows, con Chrome o Edge), abrí **Instalar en esta PC.bat**
-(carpeta `instalar`) con doble clic. Instala el *runner* de GitHub: en un
-momento abre una página de GitHub y pide pegar el código que aparece después de
-`--token`. Desde ahí arranca solo al prender la compu, sin ventana, y guarda la
-base de avisos en `%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera
-búsqueda trae la última copia guardada en GitHub). Python no hace falta
+En la PC (Windows, con Chrome o Edge), abrí **Instalar en esta PC.bat** con
+doble clic. Está en la carpeta `instalar`, y para una PC nueva se baja de
+**Ajustes → La PC que busca** (`npm run armar` arma ese .zip con lo de la
+carpeta). Instala el *runner* de GitHub: en un momento abre una página de
+GitHub y pide pegar el código que aparece después de `--token`. Desde ahí
+arranca solo al prender la compu, sin ventana, y guarda la base de avisos en
+`%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera búsqueda trae la última
+copia guardada en GitHub: una por semana, o cuando se pide desde Ajustes). Lo
+único que no se recupera son las cuentas de Zonaprop: se conectan de nuevo.
+Python no hace falta
 instalarlo: antes de cada búsqueda, `instalar/python.ps1` prepara con
 [uv](https://docs.astral.sh/uv/) el Python que usa Jacarandá (3.15) en la
 carpeta del runner, sin tocar Windows; para pasar a otra versión, se cambia

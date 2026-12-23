@@ -125,6 +125,16 @@ class ListaTest(unittest.TestCase):
         """La última baja de precio y el precio anterior."""
         it = self.items["me:MLA1847954027"]
         self.assertEqual((it["dr"], it["pp"]), (6.8, 75000))
+        # si en otro portal siempre estuvo más barato, no bajó
+        con = base()
+        r = con.execute("SELECT uid, norm_json FROM listings WHERE uid LIKE 'zo:%'").fetchone()
+        otro = {**json.loads(r[1]), "price_usd": 66000}
+        con.execute(
+            "UPDATE listings SET norm_json=? WHERE uid='me:MLA1847954027'", (json.dumps(otro),)
+        )
+        x = next(i for i in lista.build(con)[0] if i["id"] == it["id"])
+        con.close()
+        self.assertEqual((x["p"], x.get("dr")), (66000, None))
 
     def test_textos_para_buscar(self):
         """Para buscar: título, dirección, inmobiliaria, descripción."""

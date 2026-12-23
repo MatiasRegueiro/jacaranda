@@ -445,7 +445,7 @@ test("nombres de hoja y de columnas como los pide Excel", () => {
 const NUM_AR = new Intl.NumberFormat("es-AR");
 function calculadoras({ dolar = 1500, gastos = {}, venta = {} } = {}) {
   const guardado = { gastos: JSON.stringify(gastos), gastosVenta: JSON.stringify(venta) };
-  return cargar(["GASTOS_DEF", "VENTA_DEF", "LUGAR", "gastosDefaults", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos",
+  return cargar(["GASTOS_DEF", "VENTA_DEF", "LUGAR", "isoDate", "todayISO", "leerValores", "gastosDefaults", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos",
     "ownVenta", "ventaParams", "calcVenta", "dec"], {
     DIA: { dolar: { venta: dolar } }, store: (k) => guardado[k] ?? null, fmt: (n) => NUM_AR.format(Math.round(n)),
   });
@@ -466,6 +466,45 @@ test("gastos de compra en la Ciudad: vivienda única exenta hasta el tope, si no
   assert.equal(Math.round(f.calcGastos(200000, otra, "caba").sellos), 3500);
   // sin inmobiliaria, sin comisión
   assert.equal(f.calcGastos(100000, { ...f.gastosParams(), inmo: false }, "caba").com, 0);
+});
+
+test("gastos de compra: el mínimo del escribano y el dólar que se probó otro día", () => {
+  const f = calculadoras(), P = f.gastosParams();
+  // USD 60.000 a $ 1.500: el 2 % son $ 1.800.000, menos que el mínimo ($ 1.980.000 = USD 1.320)
+  const r = f.calcGastos(60000, P, "caba");
+  assert.deepEqual([r.esc, r.escNota], [1320, "Es el mínimo del arancel: $ 1.980.000"]);
+  assert.equal(f.calcGastos(100000, P, "caba").escNota, "");
+  assert.equal(f.calcGastos(60000, P, "pba").esc, 1200);  // el arancel es de la Ciudad
+  assert.equal(f.calcGastos(60000, { ...P, escribano: 1.5 }, "caba").esc, 900);  // lo que pasó el escribano
+  assert.equal(f.calcGastos(0, P, "caba").total, 0);
+  // el dólar cambiado a mano vale por el día; lo demás queda
+  const dolar = (gastos) => { const p = calculadoras({ gastos }).gastosParams(); return [p.dolar, p.comision]; };
+  assert.deepEqual(dolar({ dolar: 1300, comision: 3, dia: "2020-01-01" }), [1500, 3]);
+  assert.deepEqual(dolar({ dolar: 1300, comision: 3, dia: f.todayISO() }), [1300, 3]);
+  assert.deepEqual(dolar({ dolar: 0, dia: f.todayISO() }), [1500, 4]);
+});
+
+test("el crédito: la cuota, lo que se debe y con qué ingresos entra", () => {
+  const f = cargar(["cuotaFrances", "montoPara", "saldo", "crBankKey", "crBank", "pesos", "fmt", "NUM", "dec", "listY"], { Intl });
+  // mes a mes, como lo calcula el banco: interés sobre lo que se debe y el resto baja la deuda
+  const cuota = f.cuotaFrances(50000, 7.5, 240);
+  let debe = 50000;
+  for (let m = 1; m <= 240; m++) {
+    debe = debe * (1 + 0.075 / 12) - cuota;
+    if (m === 60) assert.ok(Math.abs(debe - f.saldo(50000, cuota, 7.5, 60)) < 0.01);
+  }
+  assert.ok(Math.abs(debe) < 0.01);  // con la última cuota no se debe nada
+  assert.equal(Math.round(f.montoPara(cuota, 7.5, 240)), 50000);
+  assert.equal(f.cuotaFrances(1200, 0, 12), 100);
+  const banco = { id: "x", banco: "X", tna: 7.5, plazo: 20, ratio: 25, financia: 70, abierta: true };
+  const P = { precio: 100000, dolar: 1500, uva: 2000, pct: 70, plazo: 20, ingreso: 0, sueldo: "", unica: true };
+  const r = f.crBank(banco, P);
+  assert.deepEqual([r.usd, r.monto, r.status], [70000, 52500, "falta"]);
+  assert.equal(Math.round(r.ingresoNec), Math.round(r.cuotaArs * 4));
+  assert.equal(f.crBank(banco, { ...P, ingreso: r.ingresoNec + 10 }).status, "ok");
+  assert.equal(f.crBank(banco, { ...P, ingreso: r.ingresoNec * 0.5 }).status, "no");
+  assert.match(f.crBank(banco, { ...P, ingreso: r.ingresoNec * 0.5 }).blocks[0], /hasta USD 35\.00[01]/);
+  assert.equal(f.crBank({ ...banco, tope: 75000000 }, P).usd, 50000);  // el tope en pesos
 });
 
 test("gastos de compra en la Provincia: 2 %, salvo vivienda única con valuación fiscal baja", () => {

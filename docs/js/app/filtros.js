@@ -617,11 +617,13 @@ function evaluate(x, C, ctx, why) {
     if (!why) return null;
     why.push(x.ex == null ? unkWhy('las expensas') : `Expensas: $ ${fmt(x.ex)} (filtro: hasta $ ${fmt(st.expmax)})`);
   }
-  if (!inRange(x.sc, st.supc, st.unknown)) {
+  // si falta la cubierta, no puede ser más que la total; y si falta la total, es la cubierta o más
+  const cub = x.sc ?? (x.st < st.supc.min ? x.st : null), tot = x.st ?? (st.supt.min && !st.supt.max && x.sc >= st.supt.min ? x.sc : null);
+  if (!inRange(cub, st.supc, st.unknown)) {
     if (!why) return null;
-    why.push(x.sc == null ? unkWhy('la superficie cubierta') : `Superficie cubierta: ${fmt(x.sc)} m² (filtro: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')})`);
+    why.push(cub == null ? unkWhy('la superficie cubierta') : `Superficie ${x.sc == null ? 'total' : 'cubierta'}: ${fmt(cub)} m² (filtro: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')} cubiertos)`);
   }
-  if (!inRange(x.st, st.supt, st.unknown)) {
+  if (!inRange(tot, st.supt, st.unknown)) {
     if (!why) return null;
     why.push(x.st == null ? unkWhy('la superficie total') : `Superficie total: ${fmt(x.st)} m² (filtro: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')})`);
   }

@@ -4,7 +4,7 @@
 
 const AJ = { lista: false };  // lista: ya se leyó la lista de departamentos
 
-const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['diag', 'Si algo no anda']];
+const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['pc', 'La PC que busca'], ['diag', 'Si algo no anda']];
 
 function horarioHTML(p) {
   if (!p.supported) return '<p class="hint">No se pudo leer la búsqueda automática.</p>';
@@ -51,12 +51,44 @@ const aparienciaHTML = () => `<h2>Apariencia</h2>
     <div class="radios" role="radiogroup" aria-label="Modo claro u oscuro">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
     <p class="hint">También se cambia desde el menú. Se recuerda en este navegador.</p>`;
 
+// Para una PC nueva o recién formateada: el instalador (herramientas/armar.mjs lo arma con lo de instalar/) y los pasos
+const pcHTML = () => `<h2>La PC que busca</h2>
+    <p class="hint">Las búsquedas las hace la PC de casa. Si la formateás o la cambiás, se vuelve a instalar con esto; nada de lo que hay en su disco hace falta guardarlo aparte.</p>
+    <div class="row-btns"><a class="ghost" href="/descargas/instalar-jacaranda.zip" download>Descargar el instalador</a></div>
+    <p class="hint" id="pcCopia"></p>
+    <details class="more-b">
+      <summary>Cómo instalarlo en una PC nueva</summary>
+      <ol class="steps">
+        <li>Descargá el instalador en esa PC (Windows, con Chrome o Edge) y extraelo: clic derecho sobre el archivo, <b>Extraer todo</b>.</li>
+        <li>En la carpeta que se crea, abrí <b>Instalar en esta PC</b> con doble clic. Si Windows dice que protegió tu PC, tocá <b>Más información</b> y <b>Ejecutar de todas formas</b>.</li>
+        <li>Se abre una página de GitHub (hay que entrar con la cuenta dueña de los datos). En la línea que empieza con <b>./config.cmd</b>, copiá lo que sigue a <b>--token</b> y pegalo en la ventana negra.</li>
+        <li>Opcional: <b>Agregar un segundo runner</b>, para que lo que pedís desde la página no espere a que termine una búsqueda. Pide otro código igual.</li>
+        <li>Volvé acá y tocá “Buscar novedades”: la primera búsqueda trae la última copia de los datos y sigue desde ahí.</li>
+        <li>Conectá de nuevo <a href="#zonaprop">cada cuenta de Zonaprop</a>: la contraseña estaba guardada solo en la otra PC.</li>
+      </ol>
+      <p class="hint">Favoritos, notas, filtros y personas no se pierden: están en GitHub. Alguno de los portales puede pedir una vez que confirmes que no sos un robot (aparece la ventana de Chrome en la PC).</p>
+    </details>`;
+
+// De cuándo es la copia de los datos que traería una PC nueva
+async function verCopia() {
+  const { ultima, pedida } = await J().copia();
+  $('#pcCopia').innerHTML = `${ultima ? `La última copia de los datos es de ${daysText(isoDate(new Date(ultima.creada)))} (${fmt(ultima.bytes / 1e6)} MB). Se hace sola una vez por semana, al terminar una búsqueda.` : 'Todavía no hay ninguna copia de los datos: se hace al terminar la próxima búsqueda.'}
+    ${pedida ? '<b>Se va a hacer otra al terminar la próxima búsqueda.</b>' : ultima && daysSince(isoDate(new Date(ultima.creada))) > 0 ? 'Si vas a formatear la PC, <button type="button" class="link" id="pedirCopia">pedí una copia al día</button> antes.' : ''}`;
+}
+
+async function pedirCopia(btn) {
+  btn.disabled = true;
+  const r = await attempt(async () => { await J().pedirCopia(); return {}; });
+  toast(r.ok ? 'Listo: la copia se hace al terminar la próxima búsqueda. Buscá novedades y esperá a que termine antes de formatear.' : `No se pudo pedir: ${r.error}`, 8000);
+  if (r.ok) await verCopia(); else btn.disabled = false;
+}
+
 const diagHTML = () => `<h2>Si algo no anda</h2>
     <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo y los últimos errores. No tiene contraseñas ni el token. Cómo salieron las últimas búsquedas está en <a href="/estado/">Estado de la búsqueda</a>.</p>
     <div class="row-btns"><button class="ghost" id="diagCopy">Copiar el diagnóstico</button></div>`;
 
 function ajustesHTML() {
-  const html = { busqueda: busquedaHTML(), zonaprop: zpHTML(), vistos: vistosHTML(), cuenta: '', apariencia: aparienciaHTML(), diag: diagHTML() };
+  const html = { busqueda: busquedaHTML(), zonaprop: zpHTML(), vistos: vistosHTML(), cuenta: '', apariencia: aparienciaHTML(), pc: pcHTML(), diag: diagHTML() };
   return `<div class="ajustes">
       <nav class="aj-nav" aria-label="Secciones">${SECCIONES.map(([id, t]) => `<a href="#${id}">${t}</a>`).join('')}</nav>
       <div class="settings">${SECCIONES.map(([id]) => `<section id="${id}">${html[id]}</section>`).join('')}</div>
@@ -140,6 +172,7 @@ function wireAjustes(caja) {
     if (b.dataset.zp) zpAction(b.dataset.zp, b);
     else if (b.dataset.borrar) { if (await preguntarBorrado(b.dataset.borrar)) buscarAhora(b, { completa: b.dataset.borrar !== 'precio', borrar: b.dataset.borrar }); }
     else if (b.id === 'fullSearch') buscarAhora(b);
+    else if (b.id === 'pedirCopia') pedirCopia(b);
     else if (b.id === 'diagCopy') copiarDiagnostico(b);
     else if (b.id === 'clearSeen' && await preguntar('¿Marcar todos los departamentos que abriste como no vistos?', { si: 'Marcarlos' })) {
       S.seen.clear();
@@ -217,6 +250,7 @@ async function boot() {
   ZP.alTerminar = async () => { S.meta = await J().meta(); renderZp(); };
   zpPoll();
   J().estado().then(st => { S.running = st.running; S.progress = st.progress; }).catch(() => {});
+  verCopia().catch(() => {});  // (sin eso, solo no dice de cuándo es)
   leerLista().catch(() => {});  // (sin la lista, esas dos cuentas no se muestran)
 }
 

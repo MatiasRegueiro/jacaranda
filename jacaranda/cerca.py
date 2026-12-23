@@ -337,7 +337,12 @@ class Near:
         return bool(self.estaciones or self.verdes or self.escuelas or self._jac.cells)
 
     def transporte(self, lat, lng, top=3):
-        """[[estación, metros], ...]: la más cercana de 3 líneas."""
+        """[[estación, metros], ...]: la más cercana de 3 líneas.
+
+        Y la de cada tipo que no haya entrado (subte, tren, metrobús),
+        para los filtros: con tres metrobuses más cerca, un subte a 400
+        m también cuenta.
+        """
         best = {}
         for i in self._est.near(lng, lat, RADIO):
             e = self.estaciones[i]
@@ -345,8 +350,12 @@ class Near:
             key = (e["m"], e["l"])
             if d <= RADIO and (key not in best or d < best[key][1]):
                 best[key] = (i, d)
-        near = sorted(best.values(), key=lambda t: t[1])[:top]
-        return [[i, int(round(d, -1))] for i, d in near]
+        near, modos = [], set()
+        for i, d in sorted(best.values(), key=lambda t: t[1]):
+            if len(near) < top or self.estaciones[i]["m"] not in modos:
+                near.append([i, int(round(d, -1))])
+                modos.add(self.estaciones[i]["m"])
+        return near
 
     def verde(self, lat, lng):
         """[plaza, metros] de la plaza o parque más cercano, o None."""

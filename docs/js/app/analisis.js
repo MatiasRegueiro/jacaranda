@@ -20,6 +20,7 @@ function oddData(x, ref) {
   if (x.mo === 'dudosa') q.push('El aviso dice que el precio está en pesos, pero el número parece en dólares (así lo tomamos).');
   if (x.aq && !x.aq[1]) q.push('El precio publicado es solo el anticipo y el aviso no dice el total.');
   if (x.alq) q.push('El título dice “alquiler”: puede ser un error del aviso o que se venda con inquilino.');
+  if (x.ot) q.push(`El título dice que es ${x.ot === 'oficina' ? 'una oficina' : `un ${x.ot}`}, no un departamento.`);
   if (x._ant) q.push(`Pozo a USD ${fmt(x.m2)} por m², menos de la mitad de lo común en ${x.b} (USD ${fmt(x._ant)}): el precio parece ser solo el anticipo.`);
   else if (x.p && !x.aq && x.p < 20000) q.push(`Precio muy bajo para un departamento (USD ${fmt(x.p)}).`);
   if (x.m2 && ref && !x._ant) {
@@ -116,7 +117,7 @@ function priceScaleHTML(x) {
   const vs = d === 0 ? 'igual que el del medio' : `${Math.abs(d)} % ${d < 0 ? 'menos' : 'más'} que el del medio`;
   const label = `Precio por m² comparado con ${fmt(x._c.n)} parecidos: la mitad pide entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}; este pide USD ${fmt(x.m2)}, ${vs}.`;
   return `<div class="pscale ${word}" role="img" aria-label="${esc(label)}">
-      <div class="ps-track"><span class="ps-mid" style="left:${pos(st.p25)};width:calc(${pos(st.p75)} - ${pos(st.p25)})"></span><span class="ps-med" style="left:${pos(st.p50)}"></span><span class="ps-dot" style="left:${pos(x.m2)}"></span></div>
+      <div class="ps-track" style="--p25:${pos(st.p25)};--p75:${pos(st.p75)}"><span class="ps-med" style="left:${pos(st.p50)}"></span><span class="ps-dot" style="left:${pos(x.m2)}"></span></div>
       <div class="ps-ends" aria-hidden="true"><span>Más barato</span><span>Más caro</span></div>
       <p class="ps-txt" aria-hidden="true">Este pide USD ${fmt(x.m2)} por m²; la mitad de los parecidos, entre USD ${fmt(st.p25)} y USD ${fmt(st.p75)}.</p>
     </div>`;

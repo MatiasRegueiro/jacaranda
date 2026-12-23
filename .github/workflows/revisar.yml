@@ -44,6 +44,29 @@ jobs:
           npm run lint
           npm test
 
+  instalador:
+    # Lo que se baja de Ajustes para instalar el buscador en una PC nueva
+    # (instalar/): que Windows lo entienda, y que el runner de GitHub se baje
+    # y sea el original. No instala nada.
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Que no tengan errores
+        shell: powershell
+        run: |
+          $fallas = @()
+          foreach ($f in Get-ChildItem instalar\*.ps1) {
+            $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            $fallas += $e
+          }
+          if ($fallas) { $fallas | Out-String | Write-Host; exit 1 }
+      - name: Probar el instalador
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalar\instalar.ps1 -Probar
+
   navegador:
     # La página de punta a punta en Chromium, con datos inventados
     # (tests/test_navegador.py): entrar, la lista, el detalle, un filtro,

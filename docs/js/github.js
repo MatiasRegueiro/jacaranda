@@ -207,6 +207,20 @@ export class GitHub {
     }
   }
 
+  /** Las copias de la base guardadas (en la versión «estado»), la más nueva primero: [{ creada, bytes }]. */
+  async copias(repo) {
+    try {
+      const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/releases/tags/estado`);
+      return (datos?.assets ?? [])
+        .filter((x) => String(x?.name).startsWith("estado-"))
+        .map((x) => ({ creada: String(x.created_at), bytes: Number(x.size) || 0 }))
+        .sort((a, b) => b.creada.localeCompare(a.creada));
+    } catch (error) {
+      if (error instanceof NoEncontrado) return [];
+      throw error;
+    }
+  }
+
   /** Comprueba que el token puede usar el repositorio. */
   async comprobarRepo(repo) {
     const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}`);

@@ -145,6 +145,7 @@ function alertasDe(x) {
   const a = [];
   if (x.gn) a.push(['Ya no está publicado.', `Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.`]);
   if (x.ev) a.push([x.ev === 'Vendido' ? 'Dice que está vendido.' : 'Dice que está reservado.', 'El aviso sigue publicado: antes de ir, preguntá si está disponible.']);
+  if (entregaVencida(x)) a.push(['La fecha de entrega ya pasó.', `El aviso dice que la posesión era en ${esc(lower1(x.po).replace(' ', ' de '))}: puede estar terminado o atrasado. Preguntalo.`]);
   if (pozoDudoso(x)) a.push(['Puede no estar terminado.', `La descripción dice «${esc(x.ob)}». Confirmalo con la inmobiliaria.`]);
   if (x._q.length) a.push(['Para revisar.', x._q.length === 1 ? esc(x._q[0]) : `<ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`]);
   return a;

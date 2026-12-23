@@ -94,8 +94,8 @@ const CAPAS = {
     armar: () => ({ fuentes: {}, capas: [
       { id: 'e-verde', source: 'calles', 'source-layer': 'landcover', type: 'fill', debajo: true, filter: ['==', ['get', 'class'], 'grass'], paint: { 'fill-color': '#3f9b56', 'fill-opacity': 0.4 } },
       { id: 'e-verde-n', source: 'calles', 'source-layer': 'poi', type: 'symbol', minzoom: 14, tip: true, filter: ['in', ['get', 'subclass'], ['literal', ['park', 'garden', 'playground', 'dog_park']]],
-        layout: { 'icon-image': 'arbol|#2c7a4f', 'icon-size': segunZoom(14, 0.6, 17, 1), 'text-field': ['step', ['zoom'], '', 15.5, NOMBRE], 'text-font': LETRA, 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['get', 'rank'] },
-        paint: { 'text-color': '#2c7a4f', 'text-halo-color': '#fff', 'text-halo-width': 1.4 } },
+        layout: { 'icon-image': 'arbol|#29754b', 'icon-size': segunZoom(14, 0.6, 17, 1), 'text-field': ['step', ['zoom'], '', 15.5, NOMBRE], 'text-font': LETRA, 'text-size': 11, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 8, 'symbol-sort-key': ['get', 'rank'] },
+        paint: { 'text-color': '#29754b', 'text-halo-color': '#fff', 'text-halo-width': 1.4 } },
     ] }),
     leyenda: () => [['zona', '#3f9b56', 'Plazas, parques y otros espacios con pasto']],
   },

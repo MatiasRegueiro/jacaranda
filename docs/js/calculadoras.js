@@ -13,6 +13,7 @@ const whereSelect = () => `<label class="f">Dónde está<select data-where>${WHE
 const GASTOS_DEF = {
   escribano: 2,        // % honorarios (arancel del Colegio de Escribanos de la Ciudad, 2026)
   ivaEsc: 21,          // % IVA sobre los honorarios
+  escMin: 1980000,     // $ mínimo de esos honorarios en la Ciudad
   gastos: 1,           // % estudio de títulos, inscripción en el Registro y otros gastos de la escritura
   comision: 4,         // % comisión inmobiliaria del comprador (tope de la Ley 2340)
   ivaCom: 21,          // % IVA sobre la comisión
@@ -36,15 +37,27 @@ const CALC_SOURCES = [
 ];
 // Valores por defecto: los de arriba, con el dólar del día (DIA, en comun.js).
 const gastosDefaults = () => Object.assign({}, GASTOS_DEF, DIA.dolar?.venta ? { dolar: Math.round(DIA.dolar.venta) } : {});
-// Solo se guardan los valores que la persona cambió (así el dólar se sigue actualizando solo).
-function ownGastos() {
+// Los valores que la persona cambió en una calculadora, guardados en esta compu. El dólar y la UVA valen por el día: si
+// no, un valor probado una vez quedaba fijo mientras los de verdad cambiaban.
+function leerValores(clave) {
   let own;
-  try { own = JSON.parse(store('gastos') || '{}') || {}; } catch (e) { own = {}; }
+  try { own = JSON.parse(store(clave) || '{}') || {}; } catch (e) { own = {}; }
+  if (own.dia !== todayISO()) { delete own.dolar; delete own.uva; }
+  delete own.dia;
+  return own;
+}
+const guardarValores = (clave, own) => store(clave, JSON.stringify(own.dolar || own.uva ? { ...own, dia: todayISO() } : own));
+function ownGastos() {
+  const own = leerValores('gastos');
   for (const k of Object.keys(own)) if (own[k] === GASTOS_DEF[k]) delete own[k];
   return own;
 }
 
-function gastosParams() { return Object.assign(gastosDefaults(), ownGastos()); }
+function gastosParams() {
+  const own = ownGastos();
+  if (!(own.dolar > 0)) delete own.dolar;  // (el casillero vacío)
+  return Object.assign(gastosDefaults(), own);
+}
 const pctOf = (base, p) => base * (Number(p) || 0) / 100;
 // El impuesto de sellos de toda la operación (en USD), que por costumbre pagan por mitades quien compra y quien vende.
 // unica: quien compra la va a usar como vivienda única (en la Ciudad, exenta hasta el tope).
@@ -64,12 +77,14 @@ function sellosTodo(price, P, where, unica) {
 
 function calcGastos(price, P = gastosParams(), where = LUGAR.where) {
   const pct = pctOf;
-  const escr = pct(price, P.escribano), ivaEsc = pct(escr, P.ivaEsc), gastos = pct(price, P.gastos);
+  // el arancel de la Ciudad tiene un mínimo (no se usa si se cargó otro porcentaje: es lo que pasó el escribano)
+  const minimo = where !== 'pba' && price > 0 && P.escribano === GASTOS_DEF.escribano ? P.escMin / P.dolar : 0;
+  const escr = Math.max(pct(price, P.escribano), minimo), ivaEsc = pct(escr, P.ivaEsc), gastos = pct(price, P.gastos);
   const { total: sellosTotal, nota: sellosNota } = sellosTodo(price, P, where, P.unica);
   const sellos = pct(sellosTotal, P.parte);
   const com = P.inmo ? pct(price, P.comision) : 0, ivaCom = pct(com, P.ivaCom);
   const total = escr + ivaEsc + gastos + sellos + com + ivaCom;
-  return { esc: escr, ivaEsc, gastos, sellos, sellosNota, com, ivaCom, total, pct: price ? (total / price) * 100 : 0 };
+  return { esc: escr, escNota: escr === minimo ? `Es el mínimo del arancel: $ ${fmt(P.escMin)}` : '', ivaEsc, gastos, sellos, sellosNota, com, ivaCom, total, pct: price ? (total / price) * 100 : 0 };
 }
 const GP_LABEL = { escribano: 'Honorarios del escribano (%)', ivaEsc: 'IVA sobre los honorarios (%)', gastos: 'Estudio de títulos e inscripción (%)',
   parte: 'Parte del impuesto de sellos que pagás (%)', comision: 'Comisión inmobiliaria (%)', ivaCom: 'IVA sobre la comisión (%)',
@@ -92,7 +107,7 @@ function calcHTML(price) {
     <table class="ref calc-t">
       <thead><tr><th>Concepto</th><th class="num">%</th><th class="num">USD</th></tr></thead>
       <tbody>
-        <tr><th>Honorarios del escribano</th><td class="num">${num('escribano', P.escribano)}</td><td class="num" data-out="esc"></td></tr>
+        <tr><th>Honorarios del escribano<small data-out="escNota"></small></th><td class="num">${num('escribano', P.escribano)}</td><td class="num" data-out="esc"></td></tr>
         <tr><th>IVA sobre los honorarios<small>Porcentaje de los honorarios. No va si el escribano es monotributista.</small></th><td class="num">${num('ivaEsc', P.ivaEsc)}</td><td class="num" data-out="ivaEsc"></td></tr>
         <tr><th>Estudio de títulos, inscripción y otros gastos<small>Los certificados de dominio, inhibición y deudas, por costumbre, los paga quien vende.</small></th><td class="num">${num('gastos', P.gastos)}</td><td class="num" data-out="gastos"></td></tr>
         <tr><th>Impuesto de sellos<small><span data-out="sellosNota"></span>. En la columna %, la parte que pagás vos (por costumbre, la mitad).</small></th><td class="num">${num('parte', P.parte)}</td><td class="num" data-out="sellos"></td></tr>
@@ -156,7 +171,7 @@ function wireCalc() {
       const own = ownGastos();
       const v = valorDe(e.target);
       if (v === gastosDefaults()[k]) delete own[k]; else own[k] = v;
-      store('gastos', JSON.stringify(own));
+      guardarValores('gastos', own);
     }
     updateCalc();
   });
@@ -200,8 +215,7 @@ const VENTA_SOURCES = [
 ];
 // Solo se guardan los valores que la persona cambió
 function ownVenta() {
-  let own;
-  try { own = JSON.parse(store('gastosVenta') || '{}') || {}; } catch (e) { own = {}; }
+  const own = leerValores('gastosVenta');
   for (const k of Object.keys(own)) if (own[k] === VENTA_DEF[k]) delete own[k];
   return own;
 }
@@ -300,7 +314,7 @@ function wireVenta() {
     } else if (g) {  // (lo de la Provincia es del departamento: lo comparte con la de compra)
       const own = ownGastos();
       if (e.target.checked === gastosDefaults()[g]) delete own[g]; else own[g] = e.target.checked;
-      store('gastos', JSON.stringify(own));
+      guardarValores('gastos', own);
     }
     updateVenta();
   });

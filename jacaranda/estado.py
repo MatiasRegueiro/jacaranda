@@ -2,7 +2,8 @@
 
 - traer: si en esta compu no hay base, baja la última copia guardada.
 - guardar: sube una copia comprimida de la base a la versión «estado»
-  (Releases) y deja solo las 3 más nuevas.
+  (Releases) y deja solo las 3 más nuevas. Una por semana, o cuando se
+  pide desde Ajustes («copia» en datos/ajustes.json: cuándo se pidió).
 - publicar: arma los archivos de la página y los deja en la rama
   «publicado», en un solo commit sin historia (así el repositorio no
   crece con cada búsqueda).
@@ -22,7 +23,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import candado, publicar
-from .common import DATA, DB_PATH, now
+from .common import DATA, DB_PATH, now, settings
 from .gh import GitHubError
 
 TAG = "estado"
@@ -80,8 +81,19 @@ def traer(gh, log=print):
     return True
 
 
+def _pedida(last):
+    """Si desde Ajustes se pidió una copia después de la última."""
+    try:
+        return datetime.fromisoformat(str(settings().get("copia"))) > last
+    except (TypeError, ValueError):
+        return False
+
+
 def guardar(gh, log=print, every_days=0):
-    """Sube una copia de la base (si pasaron every_days o más)."""
+    """Sube una copia de la base.
+
+    Si pasaron every_days o más desde la última, o se pidió una.
+    """
     if not DB_PATH.exists():
         log("No hay base para guardar.")
         return False
@@ -90,7 +102,7 @@ def guardar(gh, log=print, every_days=0):
     if copies and every_days:
         last = datetime.fromisoformat(copies[0]["created_at"])
         days = (datetime.now(last.tzinfo) - last).total_seconds() / 86400
-        if days < every_days:
+        if days < every_days and not _pedida(last):
             log(f"Copia de la base: hay una de hace {days:.0f} días, no hace falta otra.")
             return False
     name = f"{PREFIX}{now():%Y%m%d-%H%M}.tar.gz"

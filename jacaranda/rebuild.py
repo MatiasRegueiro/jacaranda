@@ -20,7 +20,7 @@ from .common import now_iso
 from .dedup import attach, cluster
 from .normalize import DOLAR_DEFAULT, fold, normalize
 
-NORM_VERSION = 30  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 31  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):

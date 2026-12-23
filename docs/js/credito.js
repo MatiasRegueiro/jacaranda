@@ -17,11 +17,7 @@ const pesos = v => `$\u00a0${fmt(v)}`;  // (con un espacio que no se corta)
 const dec2 = v => Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // Lo que la persona cambió (el precio y la superficie vienen de cada aviso y no se guardan)
-function crOwn() {
-  let own;
-  try { own = JSON.parse(store('credito') || '{}') || {}; } catch (e) { own = {}; }
-  return own;
-}
+const crOwn = () => leerValores('credito');
 function crAuto() {
   const u = DIA.uva || {}, ref = CR.data || {};
   return {
@@ -127,7 +123,7 @@ function creditoHTML() {
         <label>Tus ingresos<select data-cr="brecha">${CR_BRECHA.map(([v, l]) => opt(v, P.brecha, l)).join('')}</select></label>
         <label>Tasación y gastos del banco (% del préstamo)<input type="number" min="0" step="0.1" data-cr="gastosCred" value="${P.gastosCred}"></label>
       </div>
-      <p class="hint">UVA: ${pesos(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. ${DIA.uva?.inflacion != null ? `Inflación de los últimos 12 meses: ${dec(DIA.uva.inflacion)} %${DIA.uva.inflacion_fecha ? ` (${dmy(DIA.uva.inflacion_fecha)})` : ''}.` : ''} ${DIA.dolar?.venta ? `El dólar es ${esc(DIA.fuente || 'el de la última búsqueda')}.` : 'El dólar es uno de referencia: poné el de hoy.'}</p>
+      <p class="hint">UVA: $\u00a0${dec2(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. ${DIA.uva?.inflacion != null ? `Inflación de los últimos 12 meses: ${dec(DIA.uva.inflacion)} %${DIA.uva.inflacion_fecha ? ` (${dmy(DIA.uva.inflacion_fecha)})` : ''}.` : ''} ${DIA.dolar?.venta ? `El dólar es ${esc(DIA.fuente || 'el de la última búsqueda')}.` : 'El dólar es uno de referencia: poné el de hoy.'}</p>
     </details>
     <p><button class="link" id="crReset">Volver a los valores por defecto</button></p>
     <div id="crOut"></div>
@@ -144,7 +140,7 @@ function crOutHTML() {
   if (!rows.length) return '<p class="hint">No se pudieron leer los datos de los bancos.</p>';
   // el banco del detalle: el que tocaste; si no, el primero de la lista
   const sel = rows.find(r => r.b.id === CR.bank) || rows[0];
-  const g = calcGastos(P.precio, gastosParams(), P.where), gCred = sel.usd * P.gastosCred / 100, anticipo = P.precio - sel.usd;
+  const g = calcGastos(P.precio, { ...gastosParams(), unica: P.unica, dolar: P.dolar }, P.where), gCred = sel.usd * P.gastosCred / 100, anticipo = P.precio - sel.usd;
   const ahorro = anticipo + g.total + gCred;
   const status = r => ({
     ok: '<span class="cr-ok">✓ Entrás</span>',
@@ -230,7 +226,7 @@ function wireCredito() {
     else {
       const own = crOwn(), def = Object.assign({}, CR_DEF, crAuto());
       if (v === def[k] || (k === 'ingreso' && !v)) delete own[k]; else own[k] = v;
-      store('credito', JSON.stringify(own));
+      guardarValores('credito', own);
     }
     if (k === 'sueldo') {  // el detalle pasa al banco donde cobrás (su mejor línea para vos)
       const best = v && crResults(crParams()).find(r => crBankKey(r.b) === v);

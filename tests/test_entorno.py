@@ -166,6 +166,15 @@ class CercaTest(unittest.TestCase):
         self.assertIn(("t", "San Martín", "Palermo"), names)
         self.assertEqual([d for _, d in tp], sorted(d for _, d in tp))
 
+    def test_transporte_de_cada_tipo(self):
+        """Tres líneas y la del tipo que falte, aunque quede lejos."""
+        near = cerca.Near(dict(tablas()))
+        near.estaciones = [
+            {"m": "m", "l": str(k), "n": "", "la": -34.6 - k * 1e-3, "lo": -58.4} for k in range(4)
+        ] + [{"m": "s", "l": "B", "n": "", "la": -34.605, "lo": -58.4}]
+        near._est = mock.Mock(near=lambda *_: range(5))
+        self.assertEqual([i for i, _ in near.transporte(-34.6, -58.4)], [0, 1, 2, 4])
+
     def test_plaza(self):
         """Adentro de la plaza, 0 m; cerca, la distancia al borde."""
         self.assertEqual(self.near.verde(-34.5891, -58.4145)[1], 0)

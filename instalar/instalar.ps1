@@ -10,22 +10,41 @@
 # Con -Segundo instala otro runner en la misma PC: así lo que se pide
 # desde la página (por ejemplo, conectar la cuenta de Zonaprop o leer los
 # favoritos) no espera a que termine la búsqueda. Usan la misma base.
-param([switch]$Segundo)
+#
+# Con -Probar baja el runner a una carpeta temporal y revisa que sea el
+# original, sin instalar nada (lo corre la revisión del código en GitHub).
+param([switch]$Segundo, [switch]$Probar)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'  # Invoke-WebRequest baja mucho más rápido
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo     = 'https://github.com/MatiasRegueiro/jacaranda-datos'
+# el runner que se probó, por si no se puede saber cuál es el último
 $Version  = '2.338.2'
 $Sha256   = 'a1f17aa987fc8158bc7521d284912267a0d01b7c2c4684b33c86783b5e8221cc'
-$Base     = Join-Path $env:LOCALAPPDATA 'Jacaranda'
+$Base     = if ($Probar) { Join-Path ([IO.Path]::GetTempPath()) 'jacaranda-prueba' } else { Join-Path $env:LOCALAPPDATA 'Jacaranda' }
 $Datos    = Join-Path $Base 'datos'
 $Runner   = Join-Path $Base $(if ($Segundo) { 'runner-2' } else { 'runner' })
 $Nombre   = if ($Segundo) { "$env:COMPUTERNAME-2" } else { $env:COMPUTERNAME }
 $Atajo    = if ($Segundo) { 'Jacaranda (buscador 2).lnk' } else { 'Jacaranda (buscador).lnk' }
 
 function Paso($texto) { Write-Host ''; Write-Host "  $texto" -ForegroundColor Cyan }
+
+# El último runner que publicó GitHub, con la huella que informa: uno viejo
+# puede no dejar registrar la PC. $null si no contesta.
+function UltimoRunner {
+    try {
+        $r = Invoke-RestMethod -UseBasicParsing -TimeoutSec 20 -Uri 'https://api.github.com/repos/actions/runner/releases/latest'
+        foreach ($a in $r.assets) {
+            if ([string]$a.name -match '^actions-runner-win-x64-(\d+\.\d+\.\d+)\.zip$') {
+                $v = $Matches[1]
+                if ([string]$a.digest -match '^sha256:([0-9a-fA-F]{64})$') { return @{ Version = $v; Sha256 = $Matches[1].ToLower() } }
+            }
+        }
+    } catch { }
+    return $null
+}
 
 try {
     New-Item -ItemType Directory -Force -Path $Datos, $Runner | Out-Null
@@ -37,6 +56,8 @@ try {
     if (Test-Path (Join-Path $Runner '.runner')) {
         Write-Host '       Ya estaba instalado.'
     } else {
+        $ultimo = UltimoRunner
+        if ($ultimo) { $Version = $ultimo.Version; $Sha256 = $ultimo.Sha256 }
         $zip = Join-Path $Base "actions-runner-win-x64-$Version.zip"
         if (-not (Test-Path $zip)) {
             Write-Host '       Bajando (100 MB)...'
@@ -48,6 +69,12 @@ try {
         }
         Expand-Archive -Path $zip -DestinationPath $Runner -Force
         Remove-Item $zip
+        if ($Probar) {
+            if (-not (Test-Path (Join-Path $Runner 'config.cmd'))) { throw 'Al runner le falta config.cmd.' }
+            Remove-Item $Base -Recurse -Force
+            Write-Host "       Bien: el runner $Version es el original$(if ($ultimo) { ' y el último' })."
+            exit 0
+        }
 
         Write-Host ''
         Write-Host '       Se abre una página de GitHub. Buscá la línea que empieza con' -ForegroundColor Yellow
@@ -98,11 +125,11 @@ try {
     } else {
         Write-Host '  Listo. Esta PC ya recibe las búsquedas de jacaranda.dev.ar.' -ForegroundColor Green
     }
-    Write-Host '  Avisale a Claude.'
+    if (-not $Segundo) { Write-Host '  Ahora entrá a jacaranda.dev.ar y tocá «Buscar novedades»: en una PC nueva, primero trae la última copia de los datos.' }
     exit 0
 } catch {
     Write-Host ''
     Write-Host "  Algo falló: $($_.Exception.Message)" -ForegroundColor Red
-    Write-Host '  Copiá lo que aparece arriba y mandáselo a Claude.'
+    Write-Host '  Si no sabés qué pasó, copiá lo que aparece arriba para pedir ayuda.'
     exit 1
 }

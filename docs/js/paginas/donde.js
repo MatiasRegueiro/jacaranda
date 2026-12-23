@@ -25,9 +25,9 @@ function leerPedido() {
 // Cuánto queda para el departamento: el presupuesto menos los gastos de compra (que dependen del precio)
 function paraElDepto(total, conGastos) {
   if (!conGastos) return total;
-  let lo = total * 0.7, hi = total;
+  let lo = 0, hi = total;
   const P = gastosParams();
-  for (let i = 0; i < 30; i++) { const p = (lo + hi) / 2; if (p + calcGastos(p, P, 'caba').total > total) hi = p; else lo = p; }
+  for (let i = 0; i < 40; i++) { const p = (lo + hi) / 2; if (p + calcGastos(p, P, 'caba').total > total) hi = p; else lo = p; }
   return Math.floor(lo);
 }
 
@@ -39,8 +39,10 @@ function precioDeReferencia(barrio) {
   return r?.m2 ? { m2: r.m2, viene: 'informe' } : null;
 }
 
-// Los avisos de ese tipo que entran, por barrio
-const sirve = (x, neto) => !x.gn && !x.alq && x.p && !(x.aq && !x.aq[1]) && x.p <= neto && (D.ambientes === 3 ? x.am === 3 : x.am === D.ambientes) && (x.sc || x.st || 0) >= D.metros && (D.estado === 'e' ? x.an === 0 : x.an !== 0);
+// Los avisos de ese tipo que entran: los mismos que muestra el buscador con «Ver» (linkAlBuscador), sin los que están en
+// obra o no dicen el precio total, los metros o los años
+const sirve = (x, neto) => !x.gn && !['En pozo', 'En construcción'].includes(x.eo) && x.p && !(x.aq && !x.aq[1]) && x.p <= neto
+  && x.am === D.ambientes && x.sc >= D.metros && (D.estado === 'e' ? x.an === 0 : x.an > 0);
 
 // Cada barrio con su resultado: { nombre, clase, metros, m2, n }
 function resultados(neto) {
@@ -57,7 +59,7 @@ function resultados(neto) {
   }).sort((a, b) => (b.metros ?? -1) - (a.metros ?? -1) || a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-const linkAlBuscador = (barrio, neto) => `/buscar/?${new URLSearchParams({ barrio, precio: `-${neto}`, ambientes: `${D.ambientes}-${D.ambientes}`, cubierta: `${D.metros}-`, ...(D.estado === 'e' ? { anios: '0-0' } : {}) })}`;
+const linkAlBuscador = (barrio, neto) => `/buscar/?${new URLSearchParams({ barrio, precio: `-${neto}`, ambientes: `${D.ambientes}-${D.ambientes}`, cubierta: `${D.metros}-`, anios: D.estado === 'e' ? '0-0' : '1-' })}`;
 const queBusca = () => `${AMB_NOMBRE[D.ambientes]} ${D.estado === 'e' ? 'a estrenar' : 'usado'} de ${fmt(D.metros)} m² cubiertos`;
 
 function salidaHTML() {

@@ -30,6 +30,13 @@ const deCantidad = (k, palabras, que, uno) => [new RegExp(`(?:(${HASTA})|(${DESD
 }];
 
 const CERCANIAS = { subte: 'tp:s', tren: 'tp:t', metrobus: 'tp:m', premetro: 'tp:p', plaza: 'pv:pv', parque: 'pv:pv', jardin: 'es:i', primaria: 'es:p', secundaria: 'es:s', escuela: 'es:p', colegio: 'es:p' };
+const LUGARES_CERCA = Object.keys(CERCANIAS).join('|');
+// Cerca de algo; con una distancia, la opción de los filtros que la abarca
+const cerca = (que, m) => {
+  const r = m && (CERCA_OPTS.find(([v]) => v >= m) || CERCA_OPTS.at(-1))[0], [dim, v] = CERCANIAS[que].split(':');
+  return { txt: `${r ? `a ${r} m o menos` : 'cerca'}: ${DIMS[dim].fmt(v).toLowerCase()}`, hacer: st => { st.tri[CERCANIAS[que]] = 2; if (r) st.cercaR = r; } };
+};
+const publicados = (dias, txt) => ({ txt, hacer: st => { st.pub = dias; st.pubFrom = null; } });
 const RUMBOS = { norte: 'N', noreste: 'NE', este: 'E', sudeste: 'SE', sur: 'S', sudoeste: 'SO', oeste: 'O', noroeste: 'NO' };
 const TIPOS = { duplex: 'Dúplex', triplex: 'Tríplex', loft: 'Loft', penthouse: 'Penthouse', ph: 'PH', semipiso: 'Semipiso' };
 const POZO_AN = 'an:En pozo o en construcción', DUDOSO_AN = 'an:A estrenar, pero parece pozo';
@@ -38,13 +45,17 @@ const EN_M2 = '(?:m2|mt2|mts2|mts|metros(?: cuadrados)?)( (?:totales|en total|to
 
 // Cada regla: [lo que reconoce (sin tildes ni mayúsculas), qué filtro pone]. En orden: lo más específico, antes.
 const REGLAS_FRASE = [
-  [new RegExp(`(?:con )?expensas (?:de |bajas )?(?:${HASTA}(?: a)? )?${PLATA}`), m => gastoExpensas(m)],
+  [new RegExp(`(?:con )?expensas (?:de |bajas )?(?:${HASTA}(?: a)? |(?:menores|inferiores|maximas) (?:a|de) )?${PLATA}`), m => gastoExpensas(m)],
   [new RegExp(`(?:${HASTA} )?${PLATA} de expensas`), m => gastoExpensas(m)],
-  [/mono ?ambientes?(?: divididos?)?/, () => ({ txt: 'monoambiente', hacer: st => { st.rng.am = { min: 1, max: 1 }; } })],
+  [/mono ?ambientes?(?: divididos?)?|monos?/, () => ({ txt: 'monoambiente', hacer: st => { st.rng.am = { min: 1, max: 1 }; } })],
   deCantidad('am', 'ambientes?|ambs?\\b\\.?', 'ambientes', 'ambiente'),
   deCantidad('do', 'dormitorios?|dorms?\\b\\.?|habitacion(?:es)?|cuartos?', 'dormitorios', 'dormitorio'),
   deCantidad('ba', 'banos?', 'baños', 'baño'),
   deCantidad('co', 'cocheras', 'cocheras', 'cochera'),
+  // "a 300 metros del subte", "a dos cuadras de una plaza": no son metros cuadrados
+  [new RegExp(`(?:a )?(?:${HASTA} )?(?:(\\d{2,4}) ?(?:m|mts|metros)|${N} cuadras?)(?: o menos)? (?:del?|a|al)(?: la| las| los| un| una)? (${LUGARES_CERCA})s?`), m => cerca(m[3], m[1] ? Number(m[1]) : enNumero(m[2]) * 100)],
+  // "mínimo 45 m2, máximo 60"
+  [new RegExp(`(?:de |entre )?(?:${DESDE} )?(\\d{2,3}) ?${EN_M2}(?: o mas)?,? (?:y |pero )?(?:(?:maximo|max|no mas de|como mucho) (\\d{2,3})(?: ?${EN_M2})?(?! (?:mil|k|lucas|usd|dolares) )|(?:hasta|a|y) (\\d{2,3}) ?${EN_M2})`), m => metros(Number(m[1]), Number(m[3] || m[5]), m[2] || m[4] || m[6])],
   [new RegExp(`(?:de|entre)? ?(\\d{2,3}) ?(?:a|y|-) ?(\\d{2,3}) ?${EN_M2}`), m => metros(Number(m[1]), Number(m[2]), m[3])],
   [new RegExp(`${HASTA} (\\d{2,3}) ?${EN_M2}`), m => metros(null, Number(m[1]), m[2])],
   [new RegExp(`(?:de )?(?:${DESDE} )?(\\d{2,3}) ?${EN_M2}(?: o mas)?`), m => metros(Number(m[1]), null, m[2])],
@@ -54,15 +65,19 @@ const REGLAS_FRASE = [
   [/a estrenar/, () => marcar('an:A estrenar', 'a estrenar')],
   [/\busados?/, () => ({ txt: 'usado', hacer: st => { for (const k of [POZO_AN, DUDOSO_AN, 'an:A estrenar']) st.tri[k] = -1; } })],
   [new RegExp(`(?:entre|de|desde) ${PLATA} (?:y|a|hasta) ${PLATA}`), m => { const b = enPlata(m[3], m[4]), a = enPlata(m[1], m[2] || (Number(m[1]) < 2000 ? m[4] : '')); return precio(a, b); }],
+  [new RegExp(`${PLATA} ?(?:a|-) ?${PLATA}`), m => { const b = enPlata(m[3], m[4]); return m[4] || Number(m[3].replace(/[.,]/g, '')) >= 10000 ? precio(enPlata(m[1], m[2] || (Number(m[1]) < 2000 ? m[4] : '')), b) : null; }],
   [new RegExp(`${HASTA}(?: los)? ${PLATA}`), m => precio(null, enPlata(m[1], m[2]))],
   [new RegExp(`${DESDE}(?: los)? ${PLATA}`), m => precio(enPlata(m[1], m[2]), null)],
   [new RegExp(`(?:por |de )?${PLATA}`), m => (m[2] || /usd|dolar|u\$s|us\$/.test(m[0]) || enPlata(m[1]) === Number(m[1].replace(/[.,]/g, '')) ? precio(null, enPlata(m[1], m[2])) : null)],
-  [/(?:cerca|al lado|proximo|a pasos) (?:del?|a|al)(?: la| las| los| un| una)? (subte|tren|metrobus|premetro|plaza|parque|escuela|colegio|primaria|secundaria|jardin)s?/, m => marcar(CERCANIAS[m[1]], `cerca: ${DIMS[CERCANIAS[m[1]].slice(0, 2)].fmt(CERCANIAS[m[1]].slice(3)).toLowerCase()}`)],
+  [new RegExp(`(?:cerca|al lado|proximo|a pasos) (?:del?|a|al)(?: la| las| los| un| una)? (${LUGARES_CERCA})s?`), m => cerca(m[1])],
   [/(?:en )?(?:calles? |zonas? )?(?:tranquil[oa]s?|silencios[oa]s?)|sin ruidos?/, () => ({ txt: 'calle tranquila', hacer: st => { st.maxNoise = 70; } })],
   [/(?:que )?no (?:se inunden?|sea inundable|inundable)|sin inundacion(?:es)?/, () => ({ txt: 'fuera de zonas inundables', hacer: st => { st.avoidFlood = true; } })],
   [/(?:en )?(?:zonas?|barrios?) segur[oa]s?/, () => ({ txt: 'sin las zonas con más robos', hacer: st => { st.maxCrime = 75; } })],
-  [/(?:que )?(?:bajaron?|con baja) de precio|rebajad[oa]s?|retasad[oa]s?/, () => ({ txt: 'bajaron de precio', hacer: st => { st.onlyDrop = true; } })],
-  [/oportunidad(?:es)?|gangas?|mas baratos que parecidos/, () => ({ txt: 'más baratos que parecidos', hacer: st => { st.onlyDeal = true; } })],
+  [/(?:publicad[oa]s? )?(?:en |de )?(?:esta semana|la ultima semana|los ultimos 7 dias)/, () => publicados(7, 'de la última semana')],
+  [/(?:publicad[oa]s? )?(?:en |de )?(?:este mes|el ultimo mes|los ultimos 30 dias)/, () => publicados(30, 'del último mes')],
+  [/(?:publicad[oa]s?|nuev[oa]s?) (?:de )?(?:hoy|ayer)(?: o ayer)?/, () => publicados(1, 'de hoy o ayer')],
+  [/(?:que )?(?:bajaron?|bajo|con baja) de precio|rebajad[oa]s?|retasad[oa]s?/, () => ({ txt: 'bajaron de precio', hacer: st => { st.onlyDrop = true; } })],
+  [/oportunidad(?:es)?|gangas?|mas baratos? que (?:los |sus )?parecidos/, () => ({ txt: 'más baratos que parecidos', hacer: st => { st.onlyDeal = true; } })],
   [/(?:al |de )?contrafrente/, () => marcar('di:Contrafrente', 'contrafrente')],
   [/(?:al |de )frente/, () => marcar('di:Frente', 'al frente')],
   [/(?:con )?(?:orientacion|orientad[oa]s?|que mire|mirando|vista)(?: al?)? (norte|noreste|este|sudeste|sudoeste|sur|noroeste|oeste)/, m => marcar(`or:${RUMBOS[m[1]]}`, `orientación ${m[1]}`)],
@@ -80,7 +95,7 @@ const OTRAS_PALABRAS = {
 };
 // Palabras que no dicen nada por sí solas
 const RELLENO = new Set(('a al algo alguno alquilar amplio aprox apto barato barrio barrios busco buscar buscando cerca ciudad como con cualquier de del departamento departamentos depto deptos dpto dolares donde el en entre era es esta este estos etc favor '
-  + 'gustaria hay la las lindo lo los mas me mi necesito ni no o para pero por preferentemente propiedad que quiero quisiera se sea ser si sobre su tenga tener tengan tenga todo todos u un una unidad unos usd venta ver y zona zonas caba capital').split(' '));
+  + 'gustaria hay la las lindo lo los mas me mi necesito ni no o para pero por preferentemente propiedad que quiero quisiera se sea ser si sobre su acepta acepte acepten admita admite permita permite tenga tener tengan tenga todo todos u un una unidad unos usd venta ver y zona zonas caba capital').split(' '));
 
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -108,7 +123,7 @@ function leerFrase(texto) {
   };
   // Los lugares, primero: "Parque Chas" no es un parque, ni "Villa del Parque" una plaza
   const lugares = lugaresDeFrase(), nombres = [...lugares.keys()].sort((a, b) => b.length - a.length).map(escRe).join('|');
-  if (nombres) probar(new RegExp(`(sin |menos |salvo |excepto |que no sean? (?:en )?)?(?:(?:en |por |de )?(?:el barrio |la zona |zona )?(?:de )?)(${nombres})`), m => ({ ...marcar(...lugares.get(m[2]), m[1] ? -1 : 2), lugar: true }));
+  if (nombres) probar(new RegExp(`(sin |menos |salvo |excepto |fuera de |(?:que )?no (?:sean? |este |esten |quede )?(?:en )?)?(?:(?:en |por |de )?(?:el barrio |la zona |zona )?(?:de )?)(${nombres})`), m => ({ ...marcar(...lugares.get(m[2]), m[1] ? -1 : 2), lugar: true }));
   for (const [re, hacer] of REGLAS_FRASE) probar(re, hacer);
   const caract = new Map();
   for (const f of S.meta.features || []) for (const p of [escRe(fold(f.label)), ...(OTRAS_PALABRAS[f.key] || [])]) caract.set(p, f);

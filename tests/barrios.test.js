@@ -53,7 +53,7 @@ test("el dibujo: cada barrio lleva a su página y el elegido se marca", () => {
 // «¿Dónde me alcanza?», con los datos de verdad
 function alcanza(D, avisos = null) {
   const f = cargar(["METROS", "D", "paraElDepto", "precioDeReferencia", "sirve", "resultados", "linkAlBuscador", "EV", "evSeries", "evPct", "evStats",
-    "GASTOS_DEF", "LUGAR", "gastosDefaults", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos", "dec"], {
+    "GASTOS_DEF", "LUGAR", "gastosDefaults", "isoDate", "todayISO", "leerValores", "ownGastos", "gastosParams", "pctOf", "sellosTodo", "calcGastos", "dec"], {
     M2: { ref: INFORME }, BARRIOS: { lista: DIBUJO }, AVISOS: avisos, DIA: { dolar: { venta: 1500 } }, store: () => null, fmt, URLSearchParams,
   });
   f.EV.data = { oficial: SERIES };
@@ -89,7 +89,7 @@ test("en qué barrios alcanza, con los precios de referencia", () => {
 
 test("en qué barrios alcanza, con los avisos de Jacarandá", () => {
   const x = { b: "Almagro", p: 90000, am: 2, sc: 42, an: 30 };
-  const avisos = [x, { ...x, sc: 0, st: 45 }, { ...x, p: 120000 }, { ...x, am: 3 }, { ...x, sc: 35 }, { ...x, an: 0 }, { ...x, alq: 1 }, { ...x, gn: 1 }, { ...x, p: null }, { ...x, b: "Boedo" }];
+  const avisos = [x, { ...x, sc: null, st: 45 }, { ...x, an: null }, { ...x, eo: "En construcción" }, { ...x, sc: 40 }, { ...x, p: 120000 }, { ...x, am: 3 }, { ...x, sc: 35 }, { ...x, an: 0 }, { ...x, gn: 1 }, { ...x, p: null }, { ...x, b: "Boedo" }];
   const f = alcanza({ ambientes: 2, metros: 40, estado: "u", fuente: "avisos" }, avisos);
   assert.deepEqual(plano(f.resultados(100000).filter((r) => r.n)), [{ nombre: "Almagro", n: 2, clase: "justo" }, { nombre: "Boedo", n: 1, clase: "justo" }]);
   assert.equal(alcanza({ ambientes: 2, metros: 40, estado: "e", fuente: "avisos" }, avisos).resultados(100000)[0].n, 1);
