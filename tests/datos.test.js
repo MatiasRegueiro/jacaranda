@@ -1,12 +1,21 @@
 // Pruebas de la página (node --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { combinarMarcas, grupoDeFicha, leerPrograma, ultimaHora } from "../docs/js/datos.js";
+import { combinarMarcas, grupoDeFicha, leerPrograma, queDicen, ultimaHora } from "../docs/js/datos.js";
 import { claveDeArchivo } from "../docs/js/texto.js";
 
 test("el archivo de fichas coincide con publicar.py", () => {
   const casos = { a: "2c", b: "25", "zo:1": "3f", "ar:123": "10", "me:MLA1": "0c" };
   for (const [id, esperado] of Object.entries(casos)) assert.equal(grupoDeFicha(id), esperado);
+});
+
+test("se busca por cómo empieza cada palabra", () => {
+  const palabras = { a: "airbnb balcon c consumo led philips 1174", b: "melian 3200 ph sum balcones", c: "" };
+  assert.deepEqual(queDicen(palabras, "balc"), ["a", "b"]);
+  assert.deepEqual(queDicen(palabras, "sum"), ["b"]);  // no "consumo"
+  assert.deepEqual(queDicen(palabras, "c/balcon -sum"), ["a"]);
+  assert.deepEqual(queDicen(palabras, "melian 3200"), ["b"]);
+  assert.deepEqual(queDicen(palabras, "-ph -"), ["c"]);
 });
 
 test("la clave de un perfil es como slugify en Python", () => {

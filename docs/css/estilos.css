@@ -435,13 +435,15 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .flag.odd { background: var(--ladrillo-soft); color: var(--ladrillo); cursor: help; }
 .sale-band { position: absolute; left: 0; right: 0; bottom: 0; padding: 5px 10px; background: rgba(30, 43, 37, .84); color: #fff; font-size: 13px; font-weight: 700; }
 .sale-band.sold { background: rgba(178, 70, 46, .92); }
-.sale-band ~ .seen-tag { bottom: 34px; }
 .ph:has(.sale-band) .dots { bottom: 32px; }
 .heart { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--glass); display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
 .heart svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.8; }
 .heart:hover svg { stroke: var(--jaca); }
 .heart.on svg { fill: var(--jaca); stroke: var(--jaca); }
-.seen-tag { position: absolute; left: 8px; bottom: 8px; background: rgba(30, 43, 37, .72); color: #fff; font-size: 13px; padding: 2px 7px; border-radius: 5px; display: inline-flex; gap: 5px; align-items: center; }
+/* Al pie de la foto: "Ya lo viste" a la izquierda y las etiquetas a la derecha; si no entran, una arriba de la otra */
+.ph-pie { position: absolute; left: 8px; right: 8px; bottom: 16px; display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 4px 8px; pointer-events: none; }
+.sale-band ~ .ph-pie { bottom: 42px; }
+.seen-tag { pointer-events: auto; background: rgba(30, 43, 37, .72); color: #fff; font-size: 13px; padding: 2px 7px; border-radius: 5px; display: inline-flex; gap: 5px; align-items: center; }
 .seen-tag:hover { background: rgba(30, 43, 37, .92); }
 .seen-tag b { font-weight: 700; opacity: .8; }
 .card.hover { border-color: var(--hot); }
@@ -1305,10 +1307,9 @@ body.wiz-open .modal-bg { z-index: 65; }
 @keyframes sk-pulse { 50% { opacity: .55; } }
 
 /* Hasta dos etiquetas sobre la foto (pileta, terraza, a estrenar…) */
-.ph-tags { position: absolute; right: 8px; bottom: 18px; display: flex; gap: 4px; flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 70%; pointer-events: none; }
+.ph-tags { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap-reverse; justify-content: flex-end; }
 .ph-tags:empty { display: none; }
 .ph-tags span { font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: var(--glass); color: var(--ink); }
-.sale-band ~ .ph-tags { bottom: 44px; }
 
 /* La escala de precio de la ficha: la franja es la mitad del medio de los parecidos; la raya, el del medio */
 .pscale { margin: 2px 0; }

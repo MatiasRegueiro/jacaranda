@@ -204,7 +204,7 @@ function stackPopupHTML(st) {
   const rows = [...st].sort(byPrice).map(y => {
     const mk = markFor(y);
     return `<button class="pop-row${isSeen(y) ? ' seen' : ''}" data-open="${esc(y.id)}"><span class="price">${mk.fav ? '♥ ' : ''}${priceHTML(y)}</span>
-      <span class="dim">${esc([y.am ? (y.am === 1 ? 'monoambiente' : y.am + ' amb.') : '', y.sc ? fmt(y.sc) + ' m²' : '', y.a !== x.a ? tidy(y.a) : ''].filter(Boolean).join(' · '))}</span></button>`;
+      <span class="dim">${esc([y.am ? (y.am === 1 ? 'monoambiente' : y.am + ' amb.') : '', y.sc ? fmt(y.sc) + ' m²' : '', y.a !== x.a ? direccion(y) : piso(y)].filter(Boolean).join(' · '))}</span></button>`;
   }).join('');
   return `<div class="pop"><div><b>${st.length} departamentos en el mismo lugar</b></div>
     <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${st.some(y => y.ca) ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
@@ -214,7 +214,7 @@ function stackPopupHTML(st) {
 function popupHTML(x) {
   return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}
     <div class="price">${priceHTML(x)}</div>
-    <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
+    <div>${esc([placeName(x), direccion(x)].filter(Boolean).join(', '))}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
     <div class="specs">${specsHTML(x)}</div>
     <button class="ghost small" data-open="${esc(x.id)}">Ver la ficha</button></div>`;
 }

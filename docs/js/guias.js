@@ -9,7 +9,7 @@ const checklist = items => `<ul class="check">${items.map(t => `<li><label><inpu
 const helpUso = () => `
     <h3>Buscar con una frase</h3>
     <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió: con “Aplicar” (o Enter) queda puesto en los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (con, sin, “si se puede”) y lo que querés tener cerca.</p>
-    <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”.</p>
+    <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”. Alcanza con el principio: “balc” encuentra “balcón”.</p>
     <h3>Marcar lo que buscás</h3>
     <p>Cada opción de los filtros se toca varias veces y va cambiando:</p>
     <ul class="steps">
@@ -38,7 +38,7 @@ const helpLista = () => `
       <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su ficha alguna vez.</li>
       <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
-      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta.</li>
+      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni la preinstalación del aire acondicionado.</li>
     </ul>
     <h3>Avisos para mirar con cuidado</h3>
     <ul class="steps">
@@ -94,7 +94,7 @@ const helpNovedades = () => `
     <h3>Cuándo dos avisos son el mismo departamento</h3>
     <ul class="steps">
       <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo (menos de 6 % de diferencia).</li>
-      <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y la dirección no dice otra unidad (otra UF u otro piso). Un dato distinto suele ser un error de carga (también un dormitorio de diferencia con los mismos ambientes: 4 ambientes con 2 o con 3); varios a la vez, no.</li>
+      <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y ninguno dice otra unidad (otra UF, otro piso u otra letra). Si los dos dicen el mismo piso y la misma letra, se juntan aunque un dato no coincida. Un dato distinto suele ser un error de carga (también un dormitorio de diferencia con los mismos ambientes: 4 ambientes con 2 o con 3); varios a la vez, no.</li>
       <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo. Si son dos inmobiliarias con precios distintos, se juntan cuando una de ellas publica la misma unidad en otro portal que la une.</li>
       <li>Los emprendimientos de Zonaprop (un aviso con varias unidades: “1, 2 y 3 ambientes”, “desde USD …”) no son un departamento: cada unidad que entra en tu rango de precios aparece aparte, con su precio, sus ambientes, su superficie y sus fotos.</li>
     </ul>

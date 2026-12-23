@@ -385,6 +385,37 @@ def _other_unit(a, b):
     return any(ua[k] != ub[k] for k in ua.keys() & ub.keys())
 
 
+def _other_floor(a, b):
+    """Si los textos dicen otro piso, u otra letra del mismo.
+
+    "Piso 3° B, frente" y "Piso 4° B, contrafrente", de una misma
+    inmobiliaria y al mismo precio, son dos departamentos. La planta
+    baja no cuenta: casi siempre se nombra por otra cosa ("en PB,
+    laundry"). "3° B" y "3° 2" son dos formas de llamar a uno.
+    """
+    (fa, _, la), (fb, _, lb) = ((n.get("unidad") or "PB").partition(" ") for n in (a, b))
+    if "PB" in (fa, fb):
+        return False
+    return fa != fb or bool(la and lb and la != lb and la.isdigit() == lb.isdigit())
+
+
+def _same_unit(a, b):
+    """Si los textos dicen el mismo piso y letra, en la misma cuadra.
+
+    Con una superficie parecida, es prueba de sobra: Melián 3200 3° B la
+    publican dos inmobiliarias, a USD 105.550 y USD 111.000, y Argenprop
+    dice 1 ambiente donde los demás dicen 2.
+    """
+    u = a.get("unidad") or ""
+    if " " not in u or u != b.get("unidad") or not same_block(a["_ak"], b["_ak"]):
+        return False
+    aa, ab = a.get("ambientes"), b.get("ambientes")
+    if aa and ab and abs(aa - ab) > 1:
+        return False
+    sizes = [(a.get(k), b.get(k)) for k in ("sup_cubierta", "sup_total")]
+    return any(_close(x, y, 0.05, 2) for x, y in sizes)
+
+
 def contradiction(a, b):
     """Por qué dos avisos no pueden ser el mismo ("" si pueden)."""
     pa, pb = a.get("price_usd"), b.get("price_usd")
@@ -392,6 +423,8 @@ def contradiction(a, b):
         return "el precio difiere más de 6 %"
     if same_ad(a, b):
         return "otra unidad (UF, piso o depto)" if _other_unit(a, b) else ""
+    if _same_unit(a, b):
+        return ""
     aa, ab = a.get("ambientes"), b.get("ambientes")
     if aa is not None and ab is not None and aa != ab:
         return "otros ambientes"
@@ -400,7 +433,7 @@ def contradiction(a, b):
         return "otros dormitorios"
     if _sup_ok(a, b) is False:
         return "otra superficie"
-    if _other_unit(a, b):
+    if _other_unit(a, b) or _other_floor(a, b):
         return "otra unidad (UF, piso o depto)"
     if _far_apart(a, b):
         return "en dos barrios lejanos"
@@ -449,6 +482,7 @@ def match_score(a, b):
         return None
     score = 0.0
     score += 3 if same_addr else 0
+    score += 3 if _same_unit(a, b) else 0
     score += 2 * (1 - min(d, 150) / 150) if d is not None else 0
     score += 2 * (1 - abs(pa - pb) / max(pa, pb) / 0.06)
     score += 1 if sup_ok else 0
@@ -485,6 +519,8 @@ def same_listing(a, b, loose=False):
     """
     if a["source"] != b["source"] or not a.get("price_usd"):
         return False
+    if _same_unit(a, b):
+        return not contradict(a, b)
     ka, kb = a.get("_ak"), b.get("_ak")
     d = dist_m(a, b)
     near = d is not None and d <= 30 and (loose or (not ka and not kb))
@@ -601,7 +637,7 @@ def cluster(records):
                 continue
             if a["source"] == b["source"]:
                 if same_listing(a, b):
-                    if same_publisher(a, b):
+                    if same_publisher(a, b) or _same_unit(a, b):
                         same_pub.append((i, j))
                     else:
                         other_pub.add((i, j))
@@ -642,7 +678,7 @@ def cluster(records):
         members[ri] += members[rj]
 
     # 1. el mismo aviso (o una unidad igual) de una inmobiliaria en un
-    # portal
+    # portal, o el mismo piso y letra de dos
     for i, j in same_pub:
         join(i, j, True)
     # 2. entre portales, del más parecido al menos
@@ -709,6 +745,7 @@ def explain(a, b):
         f"misma calle: {_yes(same_street(a['_ak'], b['_ak']))}",
         f"misma cuadra: {_yes(same_block(a['_ak'], b['_ak']))}",
         f"unidad: {a['_uk'] or '-'} y {b['_uk'] or '-'}",
+        f"piso: {a.get('unidad') or '-'} y {b.get('unidad') or '-'}",
         f"distancia: {dist}",
         f"inmobiliaria: {a.get('publisher')!r} y {b.get('publisher')!r}",
         f"la misma inmobiliaria: {_yes(same_publisher(a, b))}",

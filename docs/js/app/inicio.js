@@ -27,6 +27,9 @@ const tidy = (s, nombre = false) => {
     return w[0].toUpperCase() + w.slice(1);
   });
 };
+// El piso y el departamento que dice el aviso ("3° B", "piso 3"), si la dirección no los trae
+const piso = x => (/^\d+°$/.test(x.un || '') ? `piso ${x.un.slice(0, -1)}` : x.un || '');
+const direccion = x => [tidy(x.a), piso(x)].filter(Boolean).join(', ');
 // El dólar y la UVA que usan las calculadoras: los que trajo la última búsqueda
 function diaDeLaBusqueda() {
   Object.assign(DIA, { dolar: S.meta?.dolar || null, uva: S.meta?.uva || null, fuente: 'el de la última búsqueda' });

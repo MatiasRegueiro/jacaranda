@@ -20,6 +20,7 @@ los lee con el token de GitHub de cada persona:
 
 import gzip
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -61,13 +62,17 @@ def _write(path, data, gz=False):
     path.write_bytes(gzip.compress(body, 6, mtime=0) if gz else body)
 
 
-def search_words(text):
-    """Palabras distintas de un texto, sin mayúsculas ni tildes.
+_PALABRA = re.compile(r"[a-z0-9]+(?:[.,]\d+)*")
 
-    La página busca cada palabra escrita dentro de estas (así «balc»
-    encuentra «balcón»), así que alcanza con cada palabra una vez.
+
+def search_words(text):
+    """Palabras distintas de un texto, sin mayúsculas, tildes ni signos.
+
+    La página busca las que empiezan con lo que se escribe («balc»
+    encuentra «balcón», y «sum» no encuentra «consumo»), así que alcanza
+    con cada palabra una vez.
     """
-    return " ".join(sorted(set(fold(text).split())))
+    return " ".join(sorted(set(_PALABRA.findall(fold(text)))))
 
 
 def listing_details(con, ids):

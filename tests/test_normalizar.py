@@ -105,6 +105,95 @@ class TextosTest(unittest.TestCase):
             self.assertNotIn(k, n["features"], k)
         self.assertEqual(n["features"]["quincho"], 2)
 
+    def test_menciones(self):
+        """Una mención negada, opcional o del barrio no cuenta."""
+        casos = {
+            "accesible": {
+                "Edificio apto para personas con movilidad reducida.": 2,
+                "El inmueble no es accesible para personas con movilidad reducida.": -1,
+                (
+                    "Por ser antiguo, el edificio puede no contar con rampa para personas con "
+                    "movilidad reducida, y no ser accesible para personas con discapacidad."
+                ): None,
+            },
+            "aire": {
+                "Dos aires acondicionados frío/calor.": 2,
+                "Preinstalación de aire acondicionado en todos los ambientes.": None,
+                "Preparado para instalación de split.": None,
+                "Preinstalación para split en el living. Aire acondicionado en el dormitorio.": 2,
+                "No tiene aire acondicionado.": -1,
+                "No se incluyen en el precio: muebles, aires acondicionados ni estufas.": None,
+            },
+            "encargado": {
+                "Encargado permanente con vivienda.": 2,
+                "Portero eléctrico con visor.": None,
+                "Edificio sin encargado, bajas expensas.": -1,
+                "No cuenta con servicio de encargado.": -1,
+            },
+            "apto_credito": {
+                "Es apta para crédito.": 2,
+                "Sin deudas, apto crédito.": 2,
+                "La unidad no es apta crédito hipotecario.": -1,
+                "Apto crédito: no.": -1,
+            },
+            "apto_profesional": {
+                "Ideal para inversión, apto profesional.": 2,
+                "No cuenta con cochera ni apto profesional.": -1,
+                "Apto profesional: no confirmado.": None,
+            },
+            "gimnasio": {
+                "Amenities: gimnasio y pileta.": 2,
+                "Cerca de supermercados, gimnasios y escuelas.": None,
+                "A dos cuadras de un gimnasio.": None,
+                "Próximamente gimnasio.": None,
+            },
+            "cancha": {
+                "Cancha de paddle.": 2,
+                "Vista a la cancha de Boca.": None,
+            },
+            "baulera": {
+                "Con baulera en el subsuelo.": 2,
+                "Baulera opcional.": None,
+                "Bauleras disponibles por USD 2.000.": None,
+                "Cochera: no. Baulera: no.": -1,
+            },
+            "sum": {
+                "El edificio no cuenta con amenities, laundry, SUM ni pileta.": -1,
+                "Sin expensas altas y con SUM.": 2,
+            },
+            "terraza": {
+                "Terraza propia de 20 m².": 2,
+                "El edificio cuenta con terraza de uso común.": None,
+            },
+            "gas": {"Dueño directo, sin gastos de escribanía.": None, "Edificio sin gas.": -1},
+            "financiacion": {"Dueño financia el 50%.": 2, "No se financia.": -1},
+            "luminoso": {"Se divide sin perder luminosidad.": 2, "No es luminoso.": -1},
+            "vestidor": {"Dormitorio con vestidor.": 2, "Ideal para vestidor.": None},
+            "lavarropas": {
+                "Conexión para lavarropas.": 2,
+                "Laundry con lavarropas.": None,
+            },
+        }
+        for clave, textos in casos.items():
+            for texto, v in textos.items():
+                self.assertEqual(leer(description=texto)["features"].get(clave), v, texto)
+
+    def test_rotulos(self):
+        """Lo que carga el portal, sin confundir unas con otras."""
+        for rotulo, si, no in (
+            ("Living", None, "living_comedor"),
+            ("Living comedor", "living_comedor", None),
+            ("Desayunador", None, "comedor_diario"),
+            ("Encargado / Vigilancia", "encargado", "seguridad"),
+            ("Portero eléctrico", None, "encargado"),
+            ("Vigilancia", "seguridad", "encargado"),
+            ("Línea telefónica", "telefono", None),
+        ):
+            f = leer(features=[f"General » {rotulo}"])["features"]
+            if si:
+                self.assertEqual(f.get(si), 1, rotulo)
+            self.assertNotIn(no, f, rotulo)
+
     def test_pileta(self):
         """La de la cocina y la de lavar no son la del edificio."""
         for texto in (
@@ -129,6 +218,46 @@ class TextosTest(unittest.TestCase):
         aparte = leer(description="Impecable y cochera opcional por separado.")
         self.assertNotIn("cochera", aparte["features"])
         self.assertEqual(leer(cocheras=1)["features"]["cochera"], 1)
+        # el portal dice 1, pero el aviso aclara que se paga aparte
+        n = leer(cocheras=1, description="Cochera opcional: USD 20.000.")
+        self.assertEqual((n["cocheras"], n["features"].get("cochera")), (None, None))
+        # las 30 del edificio
+        n = leer(cocheras=30, description="Edificio con pileta.")
+        self.assertEqual((n["cocheras"], n["features"].get("cochera")), (None, None))
+        for texto, v in (
+            ("El valor incluye 1 cochera en el edificio.", 1),
+            ("Se vende con cochera, un valor agregado.", 1),
+            ("Cocheras no incluidas en el precio.", 0),
+            ("Se vende con o sin cochera.", 0),
+            ("Posibilidad de alquilar cochera en el edificio.", 0),
+            ("No posee cochera, pero la zona ofrece opciones.", -1),
+            ("Cámaras en palieres y cocheras.", None),
+            ("El edificio cuenta con cochera de cortesía.", None),
+        ):
+            self.assertEqual(nz.dice_cochera(nz.fold(texto)), v, texto)
+
+    def test_reservado(self):
+        """Si lo dice con todas las letras al empezar."""
+        for texto, v in (
+            ("Atención: esta oferta se encuentra reservada. 2 ambientes.", "Reservado"),
+            ("--Propiedad vendida-- 2 ambientes con balcón", "Vendido"),
+            ("Living con espacio reservado para el lavarropas.", None),
+        ):
+            self.assertEqual(leer(description=texto)["estado_venta"], v, texto)
+
+    def test_piso_y_departamento(self):
+        """Para distinguir los avisos de un mismo edificio."""
+        for datos, v in (
+            ({"description": 'A ESTRENAR\nPISO 3° "B" – FRENTE\n• Piso 3°\n• Depto "B"'}, "3° B"),
+            ({"description": "Ubicado en un séptimo piso. Laundry en PB."}, "7°"),
+            ({"address": 'Álvarez Thomas 800 "1°D"'}, "1° D"),
+            ({"title": "Depto en PB al frente"}, "PB"),
+            ({"description": "Edificio de 7º pisos."}, None),
+            ({"description": "Piso 4 ambientes en Recoleta."}, None),
+            ({"description": "Quedan el 4° y 5° piso."}, None),
+            ({"description": "Piso 2 A y piso 3 C disponibles."}, None),
+        ):
+            self.assertEqual(leer(**datos)["unidad"], v, datos)
 
     def test_tipo(self):
         """Dúplex, loft, PH… del portal, el título o la descripción."""
@@ -138,6 +267,9 @@ class TextosTest(unittest.TestCase):
             ({"title": "Piso exclusivo"}, "Piso"),
             ({"title": "Depto en 5º piso"}, "Estándar"),
             ({"title": "Tipo casa PH"}, "PH"),
+            ({"title": "Piso 12 con balcón"}, "Estándar"),
+            ({"title": "Piso alto, luminoso"}, "Estándar"),
+            ({"description": "Unidades de 1 y 2 ambientes y dúplex con terraza."}, "Estándar"),
             ({"description": "Hermoso semi piso de categoría"}, "Semipiso"),
             ({"ambientes": 1}, "Monoambiente"),
         ):
@@ -160,6 +292,23 @@ class TextosTest(unittest.TestCase):
         self.assertEqual(n["orientacion"], "NE")
         self.assertEqual(leer(description="Frente a la calle.")["disposicion"], "Frente")
         self.assertEqual(leer(description="Departamento interno.")["disposicion"], "Interno")
+        for texto in (
+            "Con salida a patio interno.",
+            "Unidades al frente y contrafrente.",
+            "Placares con frente integral.",
+        ):
+            self.assertIsNone(leer(description=texto)["disposicion"], texto)
+
+    def test_el_texto_corrige_al_portal(self):
+        """Dos unidades del mismo edificio, cargadas igual."""
+        campos = {"disposicion": "Contrafrente", "orientacion": "Norte"}
+        n = leer(description='PISO 3° "B" – FRENTE – ORIENTACIÓN NOROESTE', **campos)
+        self.assertEqual((n["disposicion"], n["orientacion"]), ("Frente", "NO"))
+        n = leer(description='PISO 4° "B" – CONTRAFRENTE – ORIENTACIÓN NORESTE', **campos)
+        self.assertEqual((n["disposicion"], n["orientacion"]), ("Contrafrente", "NE"))
+        # si el texto no es claro, queda lo del portal
+        n = leer(description="Living al frente y dormitorio al contrafrente.", **campos)
+        self.assertEqual((n["disposicion"], n["orientacion"]), ("Contrafrente", "N"))
 
     def test_antiguedad_del_texto(self):
         """Años de antigüedad o "a estrenar"."""

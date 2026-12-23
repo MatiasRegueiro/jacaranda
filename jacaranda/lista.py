@@ -321,6 +321,26 @@ def short_address(addr, barrio=None, zona=None):
     return out if re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}", out) else None
 
 
+# La dirección ya dice el piso ("Defensa 300, Piso 2", "Salta 910 3A")
+_CON_PISO = re.compile(r"\b(?:piso|pb|planta baja|uf|dto|depto|dpto)\b|[°º]|\d\s+\d{1,2} ?[a-z]?$")
+
+
+def _unidad(recs, address):
+    """El piso (y departamento), si los avisos coinciden: "3° B".
+
+    None si la dirección ya lo dice. Uno puede decir solo el piso y otro
+    también la letra: vale el más completo.
+    """
+    if address and _CON_PISO.search(fold(address)):
+        return None
+    dichas = sorted({n["unidad"] for _, n in recs if n.get("unidad")}, key=len)
+    if not dichas or any(d.split()[0] != dichas[-1].split()[0] for d in dichas):
+        return None
+    if len({d for d in dichas if " " in d}) > 1:
+        return dichas[-1].split()[0]
+    return dichas[-1]
+
+
 def _item(cid, uids, recs, hist, base, gone):
     """Un departamento para la página, con claves cortas.
 
@@ -410,6 +430,7 @@ def _item(cid, uids, recs, hist, base, gone):
     exps = [n["expensas_ars"] for _, n in recs if n.get("expensas_ars")]
     if located.get("barrio_geo"):
         m["barrio"], m["comuna"] = located.get("barrio"), located.get("comuna")
+    address = short_address(m.get("address"), m.get("barrio"), m.get("zona"))
     return {
         "id": cid,
         "u": uids if uids != [cid] else None,
@@ -421,7 +442,8 @@ def _item(cid, uids, recs, hist, base, gone):
         "b": m.get("barrio"),
         "zo": m.get("zona"),
         "cm": m.get("comuna"),
-        "a": short_address(m.get("address"), m.get("barrio"), m.get("zona")),
+        "a": address,
+        "un": _unidad(recs, address),
         "la": rnd(located.get("lat"), 6),
         "lo": rnd(located.get("lng"), 6),
         "am": m.get("ambientes"),

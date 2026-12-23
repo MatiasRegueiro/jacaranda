@@ -131,6 +131,8 @@ class ListaTest(unittest.TestCase):
         texto = self.textos["ar:20436126"]
         self.assertIn("PROPIEDADES DEL SUR", texto)
         self.assertIn("LATERAL", texto)
+        palabras = publicar.search_words("Balcón c/parrilla, SUM (45.000 m²). Balcón.")
+        self.assertEqual(palabras, "45.000 balcon c m parrilla sum")
 
     def test_expensas_que_dicen_mas_portales(self):
         """Las expensas de la mayoría, no las de un aviso mal hecho."""

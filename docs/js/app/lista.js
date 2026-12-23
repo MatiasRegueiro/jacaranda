@@ -122,12 +122,11 @@ function card(x) {
       ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
       ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
       <div class="flags">${flags.join('')}</div>
-      ${ph.length ? `<div class="ph-tags">${photoTags(x).map(t => `<span>${esc(t[1])}</span>`).join('')}</div>` : ''}
       ${saleBand(x)}
       <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
       </button>
-      ${seen ? '<button class="seen-tag" data-unseen title="Marcar como no visto">Ya lo viste <b aria-hidden="true">×</b></button>' : ''}
+      <div class="ph-pie">${seen ? '<button class="seen-tag" data-unseen title="Marcar como no visto">Ya lo viste <b aria-hidden="true">×</b></button>' : ''}${ph.length ? `<div class="ph-tags">${photoTags(x).map(t => `<span>${esc(t[1])}</span>`).join('')}</div>` : ''}</div>
     </div>
     <div class="info">
       <div class="line1">
@@ -138,7 +137,7 @@ function card(x) {
       ${priceNote(x)}
       ${isDeal(x) ? `<div class="deal" title="${esc(dealText(x))}">${dealLabel(x)}</div>` : ''}
       ${x.ex ? `<div class="exp">+ $ ${fmt(x.ex)} de expensas</div>` : ''}
-      <div class="place">${placeHTML(x)}${x.a ? ` <span>${esc(tidy(x.a))}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
+      <div class="place">${placeHTML(x)}${direccion(x) ? ` <span>${esc(direccion(x))}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
       <div class="specs">${specsHTML(x)}</div>
       ${envChips(x)}
       <a class="title" href="${esc(urlDe('depto', { id: x.id }))}">${esc(tidy(x.t) || 'Ver el departamento')}</a>
@@ -311,7 +310,7 @@ function compareHTML() {
     ['Vs. parecidos', x => x._c?.d, x => (x._c ? (x._c.d < 0 ? `${-x._c.d} % más barato` : x._c.d > 0 ? `${x._c.d} % más caro` : 'Igual') : null), true],
     ['Expensas', x => x.ex, x => (x.ex ? '$ ' + fmt(x.ex) : null), true],
     ['Barrio', null, x => placeHTML(x)],
-    ['Dirección', null, x => esc(tidy(x.a))],
+    ['Dirección', null, x => esc(direccion(x))],
     ['Ambientes', x => x.am, x => x.am],
     ['Dormitorios', x => x.do, x => x.do],
     ['Baños', x => x.ba, x => (x.ba != null ? x.ba + (x.to ? ' + toilette' : '') : null)],

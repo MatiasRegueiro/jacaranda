@@ -482,6 +482,39 @@ class DuplicadosTest(unittest.TestCase):
             a, b = dict(ar, address="San Luis 3100 piso 5"), dict(zo, **cambio)
             self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2, cambio)
 
+    def test_piso_y_letra(self):
+        """Melián 3200: 3° B, 4° B y el 3° B de otra inmobiliaria."""
+        base = {"price_usd": 105550, "address": "Melián al 3200", "publisher": "Zipcode"}
+        base.update(ambientes=2, sup_cubierta=37, sup_total=42, disposicion="Contrafrente")
+        zo = dict(base, uid="zo:1", source="zonaprop", unidad="3° B")
+        me = dict(base, uid="me:2", source="mercadolibre", unidad="4° B", price_usd=109500)
+
+        def grupos(*recs):
+            return len(set(dedup.cluster([dict(r) for r in recs]).values()))
+
+        self.assertEqual(grupos(zo, me), 2)
+        # el mismo, aunque Argenprop diga 1 ambiente y otra pida más
+        ar = dict(base, uid="ar:3", source="argenprop", unidad="3° B", ambientes=1)
+        otra = dict(zo, uid="zo:4", publisher="Rymberg", price_usd=111000, disposicion="Frente")
+        self.assertEqual(grupos(zo, ar, otra), 1)
+        # la planta baja no alcanza para separarlos, ni otra forma de
+        # nombrar la unidad; otra letra, sí
+        for unidad, n in (("PB", 1), ("3°", 1), ("3° 2", 1), ("3° C", 2)):
+            self.assertEqual(grupos(zo, dict(ar, unidad=unidad, ambientes=2)), n, unidad)
+
+    def test_piso_en_la_tarjeta(self):
+        """El más completo, si coinciden y la dirección no lo dice."""
+
+        def unidad(address, *dichas):
+            return lista._unidad([(None, {"unidad": u}) for u in dichas], address)
+
+        self.assertEqual(unidad("Melian al 3200", "3°", None, "3° B"), "3° B")
+        self.assertEqual(unidad("Melian al 3200", "3° B", "3° 2"), "3°")
+        self.assertIsNone(unidad("Melian al 3200", "3°", "4°"))
+        self.assertIsNone(unidad("Defensa 300, Piso 2", "2°"))
+        self.assertIsNone(unidad("Cittadini 2398 3A", "3° A"))
+        self.assertIsNone(unidad("Melian al 3200", None))
+
     def test_ambientes_de_la_mayoria(self):
         """Si no coinciden, manda lo que dicen más portales."""
         fila = {"url": "https://x.com/a", "first_seen": "2026-12-01T10:00:00", "first_run": 1}

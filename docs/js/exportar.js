@@ -39,7 +39,7 @@ const exportStatus = x => (x.gn ? 'Ya no está publicado' : x.ev || 'Disponible'
 const EXPORT_GROUPS = [
   ['IDENTIFICACIÓN', '6366F1', [
     { h: 'Aviso', w: 9, v: () => '🔗 Ver', link: x => listingUrl(x.s[0]?.[1]), keep: true },
-    { h: 'Dirección', w: 26, max: 52, v: x => tidy(x.a) || null, keep: true },
+    { h: 'Dirección', w: 26, max: 52, v: x => direccion(x) || null, keep: true },
   ]],
   ['FINANCIERO', '059669', [
     { h: 'Precio (USD)', w: 14, v: x => totalPrice(x), fmt: 'usd', b: true, keep: true },
@@ -395,7 +395,7 @@ function printViewHTML(xs) {
   const today = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
   const rows = xs.map((x, i) => `<tr>
       <td class="pv-n">${i + 1}</td>
-      <td><b>${esc(tidy(x.a) || 'Sin dirección')}</b><span>${esc(placeName(x))}</span></td>
+      <td><b>${esc(direccion(x) || 'Sin dirección')}</b><span>${esc(placeName(x))}</span></td>
       <td class="r">${usd(totalPrice(x))}</td>
       <td class="r">${x.m2 ? fmt(x.m2) : '—'}</td>
       <td class="r">${x.ex ? `$ ${fmt(x.ex)}` : '—'}</td>
@@ -419,7 +419,7 @@ function printViewHTML(xs) {
       <div class="pv-photo">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : '<span>Sin foto</span>'}<i>${i + 1}</i></div>
       <div>
         <div class="pv-price"><b>${totalPrice(x) == null ? 'Precio a consultar' : usd(totalPrice(x))}</b>${x.m2 ? `<span>USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span>+ $ ${fmt(x.ex)} de expensas</span>` : ''}${x.gn ? '<em>Ya no está publicado</em>' : x.ev ? `<em>${esc(x.ev)}</em>` : ''}</div>
-        <h3>${esc(tidy(x.a) || 'Sin dirección')} <small>${esc(placeName(x))}</small></h3>
+        <h3>${esc(direccion(x) || 'Sin dirección')} <small>${esc(placeName(x))}</small></h3>
         <p class="pv-facts">${facts.map(esc).join(' · ')}</p>
         ${eq.length ? `<p class="pv-chips">${eq.map(t => `<span>${esc(t)}</span>`).join('')}</p>` : ''}
         ${near.length ? `<p class="pv-near">${near.map(esc).join(' · ')}</p>` : ''}

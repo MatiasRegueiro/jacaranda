@@ -21,7 +21,9 @@ from .geo import COMUNA_DE
 # Taxonomía de características (lo que se ve como filtros en la página)
 # (clave, etiqueta, grupo, patrones en los datos del portal, patrones en
 # la descripción, negaciones en la descripción). Todos los patrones se
-# aplican sobre texto en minúsculas y sin acentos.
+# aplican sobre texto en minúsculas y sin acentos. Las menciones
+# negadas ("sin encargado"), opcionales o de la preinstalación no hace
+# falta sacarlas acá: ver _dice.
 # ----------------------------------------------------------------------
 FEATURES = [
     # Características de la propiedad
@@ -30,11 +32,11 @@ FEATURES = [
         "Apto crédito",
         "Propiedad",
         [r"apto credito"],
-        [r"apto (a |al |para )?(un )?credito", r"acepta credito"],
+        [r"apt[oa]s? (a |al |para )?(un )?credito", r"acepta credito"],
         [
             r"no (es |esta |resulta )?apto (a |al |para )?(un )?credito",
             r"no acepta credito",
-            r"no apto cred",
+            r"no apt[oa]s? cred",
         ],
     ),
     (
@@ -50,7 +52,7 @@ FEATURES = [
         "Permite mascotas",
         "Propiedad",
         [r"mascota"],
-        [r"(acepta|permite|admite)n? mascotas", r"apto mascotas", r"pet ?friendly"],
+        [r"(acepta|permite|admite)n? mascotas", r"apto mascotas", r"pet ?-?friendly"],
         [r"no (se )?(acepta|permite|admite)n? mascotas", r"sin mascotas"],
     ),
     (
@@ -151,12 +153,19 @@ FEATURES = [
             r"no (tiene|hay) (lugar|espacio|conexion) (p/? ?|para )(el )?lavarrop",
         ],
     ),
-    ("living_comedor", "Living comedor", "Ambientes", [r"living"], [r"living[ -]?comedor"], []),
+    (
+        "living_comedor",
+        "Living comedor",
+        "Ambientes",
+        [r"living[ -]?comedor"],
+        [r"living[ -]?comedor"],
+        [],
+    ),
     (
         "comedor_diario",
         "Comedor diario",
         "Ambientes",
-        [r"comedor (de )?diario", r"desayunador"],
+        [r"comedor (de )?diario"],
         [r"comedor (de )?diario"],
         [],
     ),
@@ -207,10 +216,17 @@ FEATURES = [
         [],
     ),
     ("baulera", "Baulera", "Ambientes", [r"baulera"], [r"baulera"], []),
-    ("escritorio", "Escritorio", "Ambientes", [r"escritorio"], [r"\bescritorio\b"], []),
+    (
+        "escritorio",
+        "Escritorio",
+        "Ambientes",
+        [r"escritorio", r"^estudio$"],
+        [r"\bescritorio\b"],
+        [],
+    ),
     # Edificio y amenities
     # "cochera optativa": se vende aparte
-    ("cochera", "Cochera", "Edificio", [r"cochera(?!s? (optativa|opcional))"], [], []),
+    ("cochera", "Cochera", "Edificio", [r"cochera(?!s? (optativa|opcional|de cortesia))"], [], []),
     (
         "ascensor",
         "Ascensor",
@@ -223,15 +239,22 @@ FEATURES = [
         "encargado",
         "Encargado",
         "Edificio",
-        [r"encargad", r"portero"],
-        [r"encargad", r"portero"],
+        [r"encargad[oa](?! virtual)"],
+        [
+            r"\bencargad[oa]s?\b(?! (virtual|de (la |las )?(venta|comerc|obra)))",
+            (
+                r"\bportero\b(?! ?-?(electr|visor|v/|c/|con (visor|camara|video)|automat|digital|"
+                r"inteligent|virtual|domotic|llamad))"
+            ),
+        ],
         [],
     ),
     (
         "seguridad",
         "Seguridad o vigilancia",
         "Edificio",
-        [r"vigilancia", r"seguridad"],
+        # ("Encargado / Vigilancia", de Zonaprop, es el encargado)
+        [r"(?<!/ )vigilancia", r"seguridad"],
         [r"vigilancia (24|permanente|privada)", r"seguridad (24|privada|las 24)"],
         [],
     ),
@@ -262,11 +285,30 @@ FEATURES = [
         [r"\bs\.?u\.?m\.?\b", r"salon de usos multiples"],
         [],
     ),
-    ("gimnasio", "Gimnasio", "Edificio", [r"gimnasio", r"\bgym\b"], [r"gimnasio", r"\bgym\b"], []),
+    (
+        "gimnasio",
+        "Gimnasio",
+        "Edificio",
+        [r"gimnasio", r"\bgym\b"],
+        [r"gimnasio\b", r"\bgym\b"],
+        [],
+    ),
     ("solarium", "Solárium", "Edificio", [r"solarium"], [r"solarium"], []),
     ("laundry", "Laundry", "Edificio", [r"laundry", r"^lavanderia$"], [r"laundry"], []),
     ("quincho", "Quincho", "Edificio", [r"quincho"], [r"quincho"], []),
-    ("cancha", "Cancha de deportes", "Edificio", [r"cancha"], [r"cancha de"], []),
+    (
+        "cancha",
+        "Cancha de deportes",
+        "Edificio",
+        [r"cancha"],
+        [
+            (
+                r"cancha de(?!l? (club|boca|river|velez|ferro|racing|atlanta|argentinos|huracan|"
+                r"san lorenzo))"
+            )
+        ],
+        [],
+    ),
     (
         "spa",
         "Sauna, spa o hidromasaje",
@@ -284,7 +326,7 @@ FEATURES = [
         "Servicios",
         [r"gas natural"],
         [r"gas natural"],
-        [r"sin gas", r"no (tiene|hay) gas"],
+        [r"sin gas\b", r"no (tiene|hay) gas\b"],
     ),
     ("agua_corriente", "Agua corriente", "Servicios", [r"agua corriente"], [], []),
     (
@@ -316,7 +358,13 @@ FEATURES = [
         "Aire acondicionado",
         "Servicios",
         [r"aire acondicionado", r"\bsplit"],
-        [r"aire acondicionado", r"\bsplits?\b", r"\ba/?a\b"],
+        [
+            r"\baires? (acondicionado|frio)",
+            r"acondicionadores? de aire",
+            r"\bsplits?\b",
+            r"\ba/?a\b",
+            r"\ba/c\b",
+        ],
         [],
     ),
     (
@@ -338,7 +386,7 @@ FEATURES = [
         [],
     ),
     ("cable", "TV por cable", "Servicios", [r"cable"], [], []),
-    ("telefono", "Teléfono", "Servicios", [r"telefono"], [], []),
+    ("telefono", "Teléfono", "Servicios", [r"telefono", r"linea telefonica"], [], []),
 ]
 
 
@@ -350,7 +398,10 @@ def _any_of(pats):
     return re.compile("|".join(f"(?:{p})" for p in pats), re.MULTILINE) if pats else None
 
 
-_COMPILED = [(k, _any_of(lp), _any_of(dp), _any_of(np)) for k, _, _, lp, dp, np in FEATURES]
+_COMPILED = [
+    (k, _any_of(lp), _any_of(dp), _any_of([rf"\b{p}" if p[0] != "\\" else p for p in np]))
+    for k, _, _, lp, dp, np in FEATURES
+]
 
 
 CABAPROP_BARRIOS = {
@@ -1023,6 +1074,117 @@ def _from_mercadolibre(lst, det):
 
 
 # ----------------------------------------------------------------------
+# -- qué dice una mención en la descripción ----------------------------
+
+# Donde empieza la frase (o el renglón) de una mención
+_CORTE = re.compile(r"[.;:!?¡¿•*|\n]| [-–—+/] |^[-–]")
+_VERBO = (
+    r"(?:es|son|esta|ser|resulta|tiene|tienen|tener|tendra|hay|habra|posee|poseen|poseer|"
+    r"cuentan? con|contar con|disponen? de|incluyen?|lleva|se (?:acepta|admite|permite|incluye|"
+    r"vende)n?|depende(?:r|n)? del?)"
+)
+_GAP = r"(?: (?!con\b|y\b|e\b|o\b|en\b|es\b|pero\b|aunque\b|cuenta\b|tiene\b|posee\b)[\w°º/#]+)"
+# "sin encargado", "no cuenta con servicio de encargado", "ni pileta"
+_NIEGA = re.compile(
+    r"(?:\b(?:sin(?! (?:dud|expens|salir|interm|comis|igual|neces|inter|estren|uso|perder|resign|"
+    rf"sacrific|antic))|ni){_GAP}{{0,3}}"
+    rf"|\bno {_VERBO}{_GAP}{{0,4}}|\bno|\bfaltan?{_GAP}{{0,2}}) ?$"
+)
+# "no cuenta con amenities, laundry, SUM ni pileta": todo lo del medio
+_LISTA_NO = re.compile(rf"\b(?:sin|no {_VERBO})\b(?!.*\b(?:con|pero)\b)")
+# Cuando lo dice después: "Sauna: no", "Apto profesional no."
+_DESPUES_NO = re.compile(r"\w{0,3} ?: ?no\b(?! (?:confirm|inclu))|\w{0,3} no ?(?:[.,;\n]|$)")
+# Lo que se ofrece aparte ("baulera opcional") o no está confirmado
+_APARTE = re.compile(
+    r"\w{0,2},? ?[(-]? ?(?:opcional|optativ|no inclu|no se incluy|a cotizar|: ?no (?:conf|inc))"
+)
+# "posibilidad de toilette", "futuro gimnasio", "ideal para vestidor"
+_QUIZAS = re.compile(
+    rf"\b(?:opcional(?:es)?|optativ[oa]s?|(?:posibilidad|opcion)(?:es)? (?:de|a){_GAP}{{0,3}}|"
+    rf"futur[oa]s?{_GAP}{{0,3}}|proximamente{_GAP}{{0,2}}|ideal para{_GAP}{{0,2}}) ?$"
+)
+_LUGAR_PARA = re.compile(rf"\b(?:espacio|lugar|sector|instalacion)\w* (?:p/|para){_GAP}{{0,3}} ?$")
+# El aire: la preinstalación no alcanza ("preinstalación para split")
+_PREINST = re.compile(
+    r"\b(?:pre ?-?instal\w*|instalacion(?:es)? (?:completa |electrica )?(?:p/|para)|preparad\w+|"
+    r"preparacion|previsi\w+|previst\w+|(?:para )?(?:colocar|instalar|recibir|la colocacion|"
+    r"la instalacion|colocacion|futura instalacion))\b[^.;:\n]{0,48}$"
+    r"|\b(?:conexion|toma|espacio|lugar|base|caneria)(?:e?s)? (?:p/|para|de)[^.;:,\n]{0,28}$"
+)
+_SIN_EQUIPO = re.compile(
+    r"[^.;\n]{0,40}?(?:no se prov|no inclu|no forma|sin equipo|sin (?:la )?prov)"
+)
+_CERCA_DE = re.compile(
+    r"\b(?:cerca|cercan\w+|proxim\w+|rodead\w+|barrio|zona|clubes?|vista (?:a|al)|"
+    r"a (?:\w+ )?(?:metros|mts|pasos|cuadras?))\b[^.;\n]{0,60}$"
+)
+_COMUN = re.compile(
+    r"\w{0,2},? (?:\w+ )?(?:(?:de|en) (?:uso )?comun|comun(?:es|itari\w)?\b(?! de uso excl)|"
+    r"compartid|(?:del|en el) edificio|en (?:la )?(?:terraza|azotea))"
+)
+# De quién es: lo del edificio no cuenta como del departamento
+_PROPIOS = frozenset({"terraza", "patio", "jardin", "lavadero"})
+# Lo que vale aunque sea "posible" (financiar, vender con muebles) o
+# "ideal para" (ser oficina)
+_OFRECE = frozenset(
+    {"financiacion", "amoblado", "apto_credito", "apto_profesional", "mascotas", "lavarropas"}
+)
+# Listas de lo que se llevan ("no se incluyen: muebles, aires…")
+_NO_INCLUYE = re.compile(r"\bno (?:se )?inclu\w+[^.\n]{0,100}$")
+
+
+def _dice(key, rx, text):
+    """Si el texto dice que lo tiene: 2 (sí), -1 (no) o None (nada).
+
+    Alcanza con una mención que valga. No valen las negadas, las que lo
+    ofrecen aparte o como posible, ni las del barrio.
+    """
+    niega = False
+    for m in rx.finditer(text):
+        antes = text[max(0, m.start() - 110) : m.start()]
+        frase = _CORTE.split(antes)[-1]
+        tramo = frase.rsplit(",", 1)[-1]
+        despues = text[m.end() : m.end() + 70]
+        if key == "accesible":
+            # "el edificio puede no contar con rampa para personas con
+            # movilidad reducida": un texto legal, no dice nada
+            if re.search(r"\b(?:puede|pueden|podria) no\b", antes):
+                continue
+            if re.search(r"\b(?:no|sin|ni)\b", frase) or _DESPUES_NO.match(despues):
+                niega = True
+                continue
+            return 2
+        if (
+            _NIEGA.search(tramo)
+            or _DESPUES_NO.match(despues)
+            or (_LISTA_NO.search(frase) and re.match(r"[^.;!?\n]{0,60}\bni\b", despues))
+        ):
+            niega = True
+            continue
+        if key not in ("financiacion", "amoblado") and _APARTE.match(despues):
+            continue
+        if key not in _OFRECE and _QUIZAS.search(tramo):
+            continue
+        if key == "aire" and (
+            _PREINST.search(antes) or _NO_INCLUYE.search(antes) or _SIN_EQUIPO.match(despues)
+        ):
+            continue
+        if key in ("horno", "toilette", "vestidor", "escritorio") and _LUGAR_PARA.search(tramo):
+            continue
+        if key in ("gimnasio", "cancha") and _CERCA_DE.search(antes):
+            continue
+        if key == "baulera" and (
+            _COCHERA_APARTE.search(frase) or _COCHERA_PRECIO.search(_HASTA.split(despues[:45])[0])
+        ):
+            continue
+        if key in _PROPIOS and _COMUN.match(despues):
+            continue
+        if key == "lavarropas" and re.search(r"\b(?:laundry|lavanderia)\b", tramo):
+            continue
+        return 2
+    return -1 if niega else None
+
+
 def detect_features(texts, desc_f, title_f):
     """Características que menciona el aviso."""
     feats = {}
@@ -1036,14 +1198,23 @@ def detect_features(texts, desc_f, title_f):
             feats[key] = 1
         elif npat and npat.search(joined_desc):
             feats[key] = -1
-        elif dpat and dpat.search(joined_desc):
-            feats[key] = 2
+        elif dpat and (v := _dice(key, dpat, joined_desc)):
+            feats[key] = v
     return feats
+
+
+# Lo que hay en el edificio, no lo que es este ("unidades de 1 y 2
+# ambientes y dúplex", "ideal para hacer un loft")
+_DE_OTRAS = re.compile(
+    r"\b(?:unidades|departamentos|monoambientes|tipologias|pisos|ideal|potencial)\b[^.;\n]{3,80}$"
+)
 
 
 def detect_subtipo(tipo_unidad, title_f, desc_f, ambientes):
     """Tipo de departamento (monoambiente, dúplex...)."""
     tu = fold(tipo_unidad)
+    if re.search(r"\bsemi ?-?piso\b", title_f):
+        return "Semipiso"
     for pat, name in (
         (r"duplex", "Dúplex"),
         (r"triplex", "Tríplex"),
@@ -1063,20 +1234,22 @@ def detect_subtipo(tipo_unidad, title_f, desc_f, ambientes):
         (r"\bloft\b", "Loft"),
         (r"pent ?house", "Penthouse"),
         (r"\bsemi ?piso\b", "Semipiso"),
-        (r"^\s*piso\b|\bpiso (exclusivo|completo|entero)\b", "Piso"),
+        # (no "Piso 12, con balcón" ni "Piso alto")
+        (r"^\s*piso (?:de|en|al|con|\d amb)\b|\bpiso (exclusivo|completo|entero|unico)\b", "Piso"),
         (r"\bph\b", "PH"),
     ):
         if re.search(pat, title_f):
             return name
     for pat, name in (
-        (r"\ben duplex\b|\bduplex\b", "Dúplex"),
+        (r"\bduplex\b", "Dúplex"),
         (r"\btriplex\b", "Tríplex"),
         (r"\bloft\b", "Loft"),
         (r"pent ?house", "Penthouse"),
         (r"\bsemi ?piso\b", "Semipiso"),
     ):
-        if re.search(pat, desc_f[:600]):
-            return name
+        for m in re.finditer(pat, desc_f[: 150 if name == "Penthouse" else 600]):
+            if not _DE_OTRAS.search(desc_f[max(0, m.start() - 100) : m.start()]):
+                return name
     if ambientes == 1:
         return "Monoambiente"
     return "Estándar"
@@ -1421,7 +1594,12 @@ def detect_estado_venta(title_f, desc_f, reserved=False):
         for m in _ESTADO_VENTA.finditer(title_f)
         if not re.search(r"(%|\b(el|del|al|la)) ?$", title_f[max(0, m.start() - 5) : m.start()])
     ]
-    m = re.match(r"\W*(reservad[oa]|vendid[oa]|senad[oa])\b", desc_f)
+    m = re.match(r"\W*(reservad[oa]|vendid[oa]|senad[oa])\b", desc_f) or re.search(
+        r"\b(?:propiedad|unidad|departamento|depto|oferta|operacion|inmueble)"
+        r"(?: (?:ya )?(?:se encuentra|esta|fue))? (reservad[oa]|vendid[oa])\b"
+        r"(?! (?:par|con|a |en ))",
+        title_f + " \n " + desc_f[:300],
+    )
     if m:
         found.append(m.group(1))
     if any(f.startswith("vendid") for f in found):
@@ -1615,27 +1793,205 @@ def _set_age(r, title_f, desc_f):
     r.pop("_kind", None)
 
 
+_AL_CONTRA = re.compile(r"\bcontra ?-?frente\b|\bc/ ?(?:frente|fte)\b")
+_AL_FRENTE = re.compile(
+    r"(?:\b(?:al|a la|(?:departamento|depto|unidad|amb\w*|piso|es) de|disposicion:?|externo|"
+    r"piso(?: \d+)?(?: ?[°º])?(?: \"?[a-z]\"?)?)[ ,–-]*)\bfrente\b"
+    r"(?! (?:a|al|de la|del|integral|vidriad\w+)\b(?! edif))|\bfrente a la calle\b"
+)
+_INTERNO = re.compile(
+    r"(?<!patio )(?<!patio propio )(?<!balcon )(?<!jardin )(?<!pulmon )(?<!parque )(?<!verde )"
+    r"(?<!aereo )(?<!pasillo )(?<!espacio )(?<!hall )(?<!palier )(?<!reglamento )(?<!corredor )"
+    r"(?<!sector )(?<!telefono )(?<!numero )(?<!comedor )(?<!lavadero )(?<!ambiente )"
+    r"\b(?:interno|(?:unidad|disposicion|ubicacion):? interna)\b"
+    r"(?! (?:del|de la|al|y|con|que|funcional|practica|comoda|permite|optim\w+)\b)"
+)
+_ORIENTADO = re.compile(
+    r"orientacion(?: (?:es|al|hacia|cardinal|predominante|solar))?\s*(?:al |hacia el |hacia |: ?|"
+    r"- ?|– ?)?(nor ?-?este|nor ?-?oeste|su[dr] ?-?este|su[dr] ?-?oeste|norte|sur|este|oeste)\b"
+    r"(?! ?[/-] ?(?:n|s|e|o))"
+)
+_DE_UN_CUARTO = re.compile(r"\b(?:dormitorio|habitacion|cuarto|cocina|living|patio)\b[^.;\n]*$")
+
+
+def _hacia_donde(text):
+    """Frente o contrafrente, si el texto dice uno solo de los dos."""
+    contra, frente = bool(_AL_CONTRA.search(text)), bool(_AL_FRENTE.search(text))
+    if contra == frente:
+        return None
+    return "Contrafrente" if contra else "Frente"
+
+
 def _set_layout(r, title_f, desc_f):
-    """Disposición y orientación (si faltan, de la descripción)."""
+    """Disposición y orientación.
+
+    El desplegable del portal suele quedar mal cargado (dos unidades del
+    mismo edificio con la misma, aunque el texto diga "3° B frente" y
+    "4° B contrafrente") y Mercado Libre solo tiene los cuatro puntos
+    cardinales: si el título o el primer párrafo dicen otra cosa, vale
+    lo que dicen.
+    """
     r["disposicion_desc"] = False
     text = desc_f + " " + title_f
+    dice = _hacia_donde(title_f) or _hacia_donde(title_f + " \n " + desc_f[:300])
     if not r.get("disposicion"):
-        if re.search(r"contra ?frente", text):
-            r["disposicion"] = "Contrafrente"
-        elif re.search(r"\b(al|a la) frente\b|\bfrente a la calle\b", text):
-            r["disposicion"] = "Frente"
-        elif re.search(r"\b(interno|unidad interna|departamento interno)\b", text):
-            r["disposicion"] = "Interno"
-        if r.get("disposicion"):
-            r["disposicion_desc"] = True
-    if not r.get("orientacion"):
-        m = re.search(
-            r"orientaci[oó]n\s*(?:al\s*|hacia "
-            r"el\s*|:\s*)?(norte|sur|este|oeste|noreste|noroeste|sudeste|sureste|sudoeste|suroeste)\b",
-            desc_f,
-        )
-        if m:
-            r["orientacion"] = norm_orientacion(m.group(1))
+        if not dice and not (dice := _hacia_donde(text)) and _INTERNO.search(text):
+            dice = None if _AL_CONTRA.search(text) or _AL_FRENTE.search(text) else "Interno"
+        r["disposicion"], r["disposicion_desc"] = dice, bool(dice)
+    elif (
+        dice
+        and {dice, r["disposicion"]} in ({"Frente", "Contrafrente"}, {"Frente", "Interno"})
+        and _hacia_donde(title_f + " \n " + desc_f[:600])
+    ):
+        r["disposicion"], r["disposicion_desc"] = dice, True
+    dichas = [
+        norm_orientacion(m.group(1))
+        for m in _ORIENTADO.finditer(text)
+        if not _DE_UN_CUARTO.search(text[max(0, m.start() - 60) : m.start()])
+    ]
+    if dichas and (len(set(dichas)) == 1 or not r.get("orientacion")):
+        r["orientacion"] = dichas[0]
+
+
+# -- piso y departamento ----------------------------------------------
+
+_ORDINALES = (
+    *("primer", "segundo", "tercer", "cuarto", "quinto", "sexto"),
+    *("septimo", "octavo", "noveno", "decimo", "undecimo", "duodecimo"),
+)
+_PISO = (
+    r"(?:piso\s*:?\s*(?:n[°º]\s*)?(?P<p1>\d{1,2})(?!\d)\s*(?:[°º]|(?:er|do|to|mo|vo|no)\b)?|"
+    r"(?P<p2>\d{1,2})\s*[°º](?:\s*piso)?|(?P<p5>\d{1,2}) ?(?:er|do|ro|to|mo|vo|no)\.? piso|"
+    rf"(?P<p4>{'|'.join(_ORDINALES)})o? piso|"
+    r"(?:(?<=en )|(?<=,)|(?<=, )|(?<=piso )|^)(?P<p3>pb|planta baja))"
+)
+_LETRA = (
+    r"(?:[\s,–/-]*(?:"
+    r"(?:depto|dpto|dto|departamento|unidad|uf)\.?\s*[\"“'´]*(?P<l1>[a-z]|\d{1,3})(?![\w°º])|"
+    r"[\"“'´]+(?P<l2>[a-z]|\d{1,3})[\"”'´]+|"
+    r"(?P<l3>[a-z])(?=\s*(?:[.,;:|)\n\"”–-]|$))))?"
+)
+_UNIDAD = re.compile(
+    rf"(?<![\w,.]){_PISO}{_LETRA}"
+    r"(?!\s*,?\s*(?:amb|dorm|pisos|m2|m²|mts|metros|%|(?:y|al?|o|e|,|/|-) \d{1,2} ?[°º]))"
+)
+# El piso de otra cosa ("SUM en 9° piso", "edificio de 12 pisos")
+_OTRO_PISO = re.compile(
+    r"\b(?:sum|terraza|pileta|piscina|solarium|laundry|amenities|cocheras?|bauleras?|parrilla|"
+    r"edificio|gimnasio|gym|lavadero|desde|del?|distribuid\w+|local(?:es)?|patio|"
+    r"unidades|vivienda|encargado)\b[^.;\n]{0,40}$"
+)
+
+
+_Y_OTRO = re.compile(r"\b(?:y|e|o|u|al?|hasta|entre) (?:en |el |la |un |de )?$")
+
+
+def detect_unidad(title_f, desc_f, address=None):
+    """El piso y el departamento, si el aviso los dice: "3° B".
+
+    Sirve para distinguir los avisos de un mismo edificio. Se mira el
+    título y el principio de la descripción; si nombra dos unidades (una
+    lista de las que hay en venta), no se sabe cuál es.
+    """
+    vistos = {}
+    for text in (fold(address or ""), title_f, desc_f[:450]):
+        for m in _UNIDAD.finditer(text):
+            antes = text[max(0, m.start() - 45) : m.start()]
+            if _Y_OTRO.search(antes):  # "del 2° al 5° piso"
+                return None
+            if _OTRO_PISO.search(antes):
+                continue
+            n = m["p1"] or m["p2"] or m["p5"] or (m["p4"] and _ORDINALES.index(m["p4"]) + 1)
+            piso = f"{int(n)}°" if n else "PB"
+            letra = (m["l1"] or m["l2"] or m["l3"] or "").upper()
+            vistos.setdefault(piso, set()).update({letra} - {""})
+    if len(vistos) != 1:
+        return None
+    ((piso, letras),) = vistos.items()
+    if len(letras) > 1 or not (piso == "PB" or 0 < int(piso[:-1]) <= 50):
+        return None
+    return " ".join([piso, *letras])
+
+
+# -- cochera ----------------------------------------------------------
+
+_COCHERA = re.compile(r"\b(?:cochera|garage|garaje)(s?)\b(?! (?:comercial|de cortesia))")
+_COCHERA_TIPO = re.compile(
+    r" (?:fija|propia|cubierta|descubierta|semicubierta|semi cubierta|individual)\b"
+)
+# "con cochera", "+ cochera", "c/cochera"
+_CON_COCHERA = re.compile(
+    r"(?:\b(?:con|tiene|posee|dispone de|su|c/|y|mas)(?: una| 1)?|\+(?: 1)?) ?$"
+)
+_INCLUYE_COCHERA = re.compile(r"\b(?<!no )inclu(?:ye|yendo)(?: (?:una?|1|la|2|dos))? ?$")
+# Se vende aparte ("cochera opcional", "posibilidad de cochera")
+_COCHERA_APARTE = re.compile(
+    r"\b(?:opcional\w*|optativ\w*|opc|opcion|posibilidad|posible|adquirir\w*|alquil\w+|comprar|"
+    r"disponib\w+|con o sin|adicional\w*)\b[^,]{0,25}$|\bhay\b[^,]{0,12}$"
+)
+_COCHERA_PRECIO = re.compile(
+    r"\b(?:opcional\w*|optativ\w*|disponib\w+|(?:no|sin) (?:esta )?inclu\w+|a la venta|aparte|"
+    r"por separado|a cotizar|consult\w+|posibilidad|adquir\w+|adicional\w*|usd|"
+    r"valor(?! (?:agregad|diferencial|inclu)))\b|u\$|\$ ?\d"
+)
+# Del edificio, no de este departamento
+_COCHERA_AJENA = re.compile(
+    r"\bedificio (?:cuenta|posee|tiene|ofrece|dispone|con)|\b(?:para|porton|acceso a|en|a las?)$"
+)
+
+
+_HASTA = re.compile(r"[.;\n|]| [-–—] ")
+
+
+def dice_cochera(text):
+    """Si el texto dice que la cochera viene con el departamento.
+
+    1: sí; 0: se vende aparte ("cochera opcional"); -1: no tiene; None:
+    no lo dice (o habla de las cocheras del edificio).
+    """
+    dice = set()
+    for m in _COCHERA.finditer(text):
+        antes = _CORTE.split(text[max(0, m.start() - 70) : m.start()])[-1]
+        despues = _HASTA.split(text[m.end() : m.end() + 45])[0]
+        if _COCHERA_APARTE.search(antes):
+            dice.add(0)
+        elif _NIEGA.search(antes.rsplit(",", 1)[-1]) or _DESPUES_NO.match(text[m.end() :][:12]):
+            dice.add(-1)
+        elif _INCLUYE_COCHERA.search(antes) or re.match(
+            r"(?!.{0,22}\bno\b)[\w ]{0,20} incluid[oa]", despues
+        ):
+            return 1
+        elif _COCHERA_PRECIO.search(despues):
+            dice.add(0)
+        elif (
+            not m[1]
+            and not _COCHERA_AJENA.search(antes.rstrip())
+            and (_CON_COCHERA.search(antes) or _COCHERA_TIPO.match(despues))
+        ):
+            dice.add(1)
+    return next((v for v in (0, 1, -1) if v in dice), None)
+
+
+def _set_cochera(r, feats, text):
+    """La cochera, si viene con el departamento.
+
+    El campo del portal no alcanza: con "cochera opcional" muchos cargan
+    una, y otros ponen las que tiene todo el edificio (30).
+    """
+    dice = dice_cochera(text)
+    if (r.get("cocheras") or 0) > 3 and dice != 1:
+        r["cocheras"] = None
+        feats.pop("cochera", None)
+    campo = r.get("cocheras") or feats.get("cochera") == 1
+    if campo and dice in (None, 1):
+        feats["cochera"] = 1
+        return
+    r["cocheras"] = None
+    feats.pop("cochera", None)
+    if dice == 1:
+        feats["cochera"] = 2
+    elif dice == -1:
+        feats["cochera"] = -1
 
 
 def _set_features(r, texts, title_f, desc_f):
@@ -1648,24 +2004,7 @@ def _set_features(r, texts, title_f, desc_f):
         feats["luminoso"] = -1
     if r.get("toilettes"):
         feats["toilette"] = 1
-    if r.get("cocheras"):
-        feats["cochera"] = 1
-    elif (
-        "cochera" not in feats
-        and re.search(
-            r"(con|incluye|y) cochera|cochera (fija|propia|cubierta|incluida|en el edificio)",
-            desc_f,
-        )
-        and not re.search(
-            r"cochera (opcional|aparte|por separado|a cotizar|no incluida|en venta)|posibilidad "
-            r"de (comprar )?cochera|sin cochera",
-            desc_f,
-        )
-    ):
-        feats["cochera"] = 2
-        r["cocheras"] = None
-    if re.search(r"sin cochera", desc_f) and feats.get("cochera") != 1:
-        feats["cochera"] = -1
+    _set_cochera(r, feats, title_f + " \n " + desc_f)
     r["features"] = feats
     r["raw_features"] = sorted({t for t in texts if t})[:80]
 
@@ -1691,6 +2030,7 @@ def normalize(source, lst, det, dolar=None):
     _set_sizes(r, title_f, desc_f)
     _set_age(r, title_f, desc_f)
     _set_layout(r, title_f, desc_f)
+    r["unidad"] = detect_unidad(title_f, desc_f, r.get("address"))
     _set_features(r, texts, title_f, desc_f)
 
     # precio por m² (si es solo el anticipo, el m² no dice nada)

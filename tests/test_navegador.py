@@ -429,6 +429,8 @@ class NavegadorTest(unittest.TestCase):
 
     def contexto(self, **opciones):
         """Un navegador nuevo, con GitHub de mentira y sin internet."""
+        # la hora de acá (si no, de noche ya está en otro día)
+        opciones.setdefault("timezone_id", "America/Argentina/Buenos_Aires")
         ctx = self.browser.new_context(**opciones)
         self.addCleanup(ctx.close)
         ctx.route("https://api.github.com/**", self.gh.responder)
@@ -564,6 +566,28 @@ class NavegadorTest(unittest.TestCase):
         pg.locator("[data-view='map']:visible").first.click()
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
         self.assertEqual(errores, [])
+
+    def test_pie_de_la_foto(self):
+        """«Ya lo viste», las etiquetas y los puntitos no se pisan."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        for ancho in (1400, 900, 390):
+            pg.set_viewport_size({"width": ancho, "height": 860})
+            pisados = ev(
+                pg,
+                """(() => {
+  const x = S.filtered.find(x => x.ph.length > 1);
+  x.an = 0; x.eo = 'Terminado'; x.ob = null; x.f.pileta = 1;
+  setSeen(x, true);
+  rerenderCard(x.id);
+  const c = document.querySelector(`.card[data-id="${CSS.escape(x.id)}"]`);
+  const cajas = ['.seen-tag', '.ph-tags', '.dots i:first-child', '.dots i:last-child']
+    .map(q => c.querySelector(q).getBoundingClientRect());
+  const pisa = (a, b) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  return cajas.flatMap((a, i) => cajas.slice(i + 1).map(b => pisa(a, b))).filter(Boolean).length;
+})()""",
+            )
+            self.assertEqual((pisados, errores), (0, []), ancho)
 
     def test_dos_pestanias(self):
         """Una ficha en otra pestaña: los cambios se ven en las dos."""

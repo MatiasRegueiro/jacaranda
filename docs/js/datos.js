@@ -81,6 +81,16 @@ export function ultimaHora(hora, ahora = Date.now()) {
 // Margen para que la PC la lance sola antes que la página
 const MARGEN_PROGRAMA = 30 * 60_000;
 
+const PALABRA = /[a-z0-9]+(?:[.,]\d+)*/g;  // (la misma que en publicar.py)
+
+/** Los que dicen todas las palabras de un texto, y ninguna de las que van con "-". */
+export function queDicen(palabras, texto) {
+  const incluir = [], excluir = [];
+  for (const t of texto.split(/\s+/)) (t.startsWith("-") ? excluir : incluir).push(...(t.match(PALABRA) ?? []));
+  const dice = (p, t) => p.startsWith(t) || p.includes(` ${t}`);
+  return Object.keys(palabras).filter((id) => incluir.every((t) => dice(palabras[id], t)) && !excluir.some((t) => dice(palabras[id], t)));
+}
+
 export class Datos {
   #gh;
   #repo;
@@ -240,20 +250,16 @@ export class Datos {
     return (await this.#fichas.get(grupo))?.[id] ?? [];
   }
 
-  /** Ids de los departamentos con todas las palabras (y ninguna de las que van con "-"). */
+  /**
+   * Ids de los departamentos con todas las palabras (y ninguna de las que van con "-"). Alcanza con cómo empieza cada
+   * una: "balc" encuentra "balcón" (y "sum" no encuentra "consumo").
+   */
   async buscar(texto, fold) {
     this.#palabras ||= this.#archivo("buscar.json.gz").then((d) => d.palabras || {}).catch((error) => {
       this.#palabras = null;
       throw error;
     });
-    const palabras = await this.#palabras;
-    const terminos = fold(texto).split(/\s+/).filter(Boolean);
-    const incluir = terminos.filter((t) => !t.startsWith("-"));
-    const excluir = terminos.filter((t) => t.startsWith("-") && t.length > 1).map((t) => t.slice(1));
-    return Object.keys(palabras).filter((id) => {
-      const p = palabras[id];
-      return incluir.every((t) => p.includes(t)) && !excluir.some((t) => p.includes(t));
-    });
+    return queDicen(await this.#palabras, fold(texto));
   }
 
   evolucion() {

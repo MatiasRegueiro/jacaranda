@@ -296,7 +296,7 @@ function detailHTML(x, det) {
     ${galeriaHTML(fotos)}
     <div class="d-cuerpo">
       <div class="d-main">
-        <header class="d-cab"><h2>${esc([tidy(x.a), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) && hasSpot(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}</header>
+        <header class="d-cab"><h2>${esc([direccion(x), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) && hasSpot(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}</header>
         <ul class="d-datos">${datosDe(x).map(([k, dato, que]) => `<li>${icono(k)}<b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
         ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
         ${seccion('Qué tiene', tieneHTML(x, det))}

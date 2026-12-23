@@ -271,6 +271,11 @@ test("los textos en mayúsculas pasan a minúsculas con iniciales (y las siglas 
   assert.equal(tidy("PH EN PALERMO CON SUM"), "PH en Palermo con SUM");
   assert.equal(tidy("Ya está bien escrito"), "Ya está bien escrito");
   assert.equal(tidy("matias santoro", true), "Matias Santoro");
+  const { direccion } = cargar(["SIGLAS", "MENORES", "tidy", "piso", "direccion"]);
+  assert.equal(direccion({ a: "MELIAN AL 3200", un: "3° B" }), "Melian al 3200, 3° B");
+  assert.equal(direccion({ a: "Melian al 3200", un: "3°" }), "Melian al 3200, piso 3");
+  assert.equal(direccion({ a: "Defensa 300, Piso 2" }), "Defensa 300, Piso 2");
+  assert.equal(direccion({}), "");
 });
 
 test("el escape de HTML cubre comillas y menores", () => {
@@ -345,7 +350,7 @@ function planilla() {
   const marks = { "zo:1": { fav: 1, note: "Llamar el sábado" } };
   const globales = {
     S: { profile: "Matías", state: { useDesc: true } },
-    fmt: (n) => n.toLocaleString("es-AR"), tidy: (t) => t, placeName: (x) => x.b, srcNames: (x) => x.s.map((s) => s[0]),
+    fmt: (n) => n.toLocaleString("es-AR"), tidy: (t) => t, direccion: (x) => x.a, placeName: (x) => x.b, srcNames: (x) => x.s.map((s) => s[0]),
     markFor: (x) => marks[x.id] || {}, featLabel: (k) => ({ balcon: "Balcón", pileta: "Pileta", sum: "SUM" })[k] || k,
     listingUrl: (u) => (/^https:\/\//.test(u || "") ? u : "#"), totalPrice: (x) => x.p, enObra: () => false, ORIENT: { NO: "Noroeste" },
     cocheras: () => null, nearRail: () => null, station: () => null, lineName: () => "", fmtDist: (m) => `${m} m`,
