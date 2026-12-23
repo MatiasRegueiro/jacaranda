@@ -60,16 +60,33 @@ class Portales:
         self.errores = []  # lo que contestan los próximos listados
         self.pedidos = []  # (portal, qué, cuántos)
 
-    def listado(self, src, barrio, o, pagina):
+    def listado(self, src, o, pagina):
         """Una página de un listado, ordenado por más nuevos."""
+        barrio = self.barrio(src, o)
         self.pedidos.append((src, "listado", pagina))
         if self.errores:
-            return {"error": self.errores.pop(0)}
+            error = self.errores.pop(0)
+            return {"error": error, "status": 403 if error == "challenge" else 0}
         lo, hi = o.get("priceMin") or 0, o["priceMax"]
-        hay = [a for a in self.avisos.get((src, barrio), []) if lo <= a["price"] <= hi]
+        hay = [
+            a
+            for (portal, b), avisos in self.avisos.items()
+            for a in avisos
+            if portal == src and barrio in (None, b) and lo <= a["price"] <= hi
+        ]
+        if barrio is None:
+            hay.sort(key=lambda a: -int(a["id"]))  # (el número más alto, el más nuevo)
         n = scrape.PAGE_SIZE[src]
         items = [{"source": src, **a} for a in hay[(pagina - 1) * n : pagina * n]]
         return {"total": len(hay), "page": pagina, "items": items}
+
+    @staticmethod
+    def barrio(src, o):
+        """El barrio de una búsqueda (None: toda la Ciudad)."""
+        if src == "cabaprop":
+            return {47: "Palermo", 6: "Balvanera"}[o["barrioIds"][0]] if "barrioIds" in o else None
+        code = o.get("cityIds")
+        return {"1": "Palermo", "2": "Balvanera"}.get(code, code)
 
     def ficha(self, url):
         """La ficha de un aviso."""
@@ -87,12 +104,8 @@ class Portales:
             src = codigos[arg["s"]]
             self.pedidos.append((src, "fichas", len(arg["u"])))
             return [self.ficha(u) for u in arg["u"]]
-        src = codigos[arg["s"] if accion.startswith("lists(") else accion[:2]]
-        o, paginas = arg["o"], arg["p"] if isinstance(arg["p"], list) else [arg["p"]]
-        de = {"1": "Palermo", "2": "Balvanera", "47": "Palermo", "6": "Balvanera"}
-        barrio = de[str(o.get("cityIds") or o["barrioIds"][0])]
-        out = [{"page": p, **self.listado(src, barrio, o, p)} for p in paginas]
-        return out if accion.startswith("lists(") else out[0]
+        src = codigos[arg["s"]]
+        return [self.listado(src, arg["o"][i], pagina) for i, pagina in arg["t"]]
 
 
 class Pestana:
@@ -173,7 +186,7 @@ class CorridaTest(unittest.TestCase):
         self.progreso = carpeta / "progreso.json"
         self.addCleanup(scrape.STOP.clear)
 
-    def buscar(self, horas=1, completa=False):
+    def buscar(self, horas=1, completa=False, **mas):
         """Una corrida, tantas horas después de la anterior.
 
         Devuelve cómo terminó y lo que se registró.
@@ -184,7 +197,7 @@ class CorridaTest(unittest.TestCase):
         )
         salida = io.StringIO()
         with contextlib.redirect_stdout(salida):
-            fin = asyncio.run(scrape.amain(args))
+            fin = asyncio.run(scrape.amain(args, **mas))
         return fin, salida.getvalue()
 
     def consulta(self, sql, *datos):
@@ -229,7 +242,8 @@ class CorridaTest(unittest.TestCase):
         av["zonaprop", "Palermo"][:0] = [aviso(801), aviso(802)]
         av["zonaprop", "Palermo"][2] = aviso(1, 80000)
         self.portales.pedidos.clear()
-        fin, registro = self.buscar()
+        with mock.patch.dict(scrape.DEFAULTS["zonaprop"], simultaneos=6):
+            fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
         self.assertIn("Búsqueda rápida en Zonaprop", registro)
         self.assertIn("Departamentos: 2 nuevos, 1 bajó de precio", registro)
@@ -244,19 +258,135 @@ class CorridaTest(unittest.TestCase):
         """Baja el ritmo y lo recuerda; si sigue, queda para después."""
         av = self.portales.avisos
         av["cabaprop", "Palermo"] = [aviso(i) for i in range(1, 6)]
-        self.portales.errores = ["challenge"]
+        self.portales.errores = ["challenge"] * 8
         fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
-        self.assertIn("frenó las consultas", registro)
+        self.assertIn("frenó las consultas (código 403)", registro)
         techos = self.consulta("SELECT substr(k, 7), v FROM meta WHERE k LIKE 'techo_%'")
         maximos = {src: scrape.DEFAULTS[src]["ritmo_max"] for src, _ in techos}
         self.assertTrue(any(float(v) < maximos[src] for src, v in techos), techos)
+        # un pedido suelto que falla no alcanza para parar
+        self.portales.errores = ["challenge"]
+        fin, registro = self.buscar(completa=True)
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("rechazó 1 de 2 pedidos (código 403); pruebo de nuevo", registro)
+        self.assertNotIn("frenó las consultas", registro)
         # siempre frenado: se corta y no se da de baja nada
         self.portales.errores = ["challenge"] * 100
         fin, registro = self.buscar(completa=True)
         self.assertEqual(fin, "parcial", registro)
         self.assertIn("sigue frenando las consultas", registro)
         self.assertEqual(len(self.activos()), 5)
+
+    def test_se_corta_internet(self):
+        """Espera y sigue donde estaba; si no vuelve, queda a medias."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
+        self.portales.errores = ["fetch Failed to fetch"] * 9
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("no contesta (¿se cortó internet?)", registro)
+        self.assertEqual(len(self.activos()), 40)
+        self.portales.errores = ["fetch Failed to fetch"] * 200
+        fin, registro = self.buscar(completa=True)
+        self.assertEqual(fin, "parcial", registro)
+        self.assertIn("No hay conexión con", registro)
+        self.assertEqual(len(self.activos()), 40)
+
+    def test_lo_ultimo_de_toda_la_ciudad(self):
+        """La rápida no va barrio por barrio."""
+        otros = [b for b in geo.COMUNA_DE if b not in ("Palermo", "Balvanera")]
+        ciudad = [*BARRIOS, *({"nombre": b, "zonaprop": b} for b in otros)]
+        partido = {"nombre": "San Isidro", "partido": True, "zonaprop": "9"}
+        av = self.portales.avisos
+        av["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 901)]
+        av["zonaprop", "9"] = [aviso(5000)]
+        # en Cabaprop, uno que no dice el barrio
+        av["cabaprop", "Palermo"] = [aviso(i, 50000 + 1000 * i) for i in range(1, 41)]
+        av["cabaprop", "sin barrio"] = [aviso(50, 72000)]
+        with mock.patch.dict(CFG, barrios=[*ciudad, partido]):
+            fin, registro = self.buscar()
+            self.assertEqual(fin, "ok", registro)
+            self.assertEqual(len(self.activos()), 942)
+            tramos = "SELECT DISTINCT seg FROM listings WHERE source='cabaprop' ORDER BY 1"
+            self.assertEqual(self.consulta(tramos)[0], ("Ciudad · desde USD 50.000",))
+            # aparecen tres
+            av["zonaprop", "Palermo"].append(aviso(901))
+            av["zonaprop", "9"].append(aviso(5001))
+            av["cabaprop", "sin barrio"].append(aviso(51, 72000))
+            self.portales.pedidos.clear()
+            fin, registro = self.buscar()
+            self.assertEqual(fin, "ok", registro)
+            self.assertIn("Departamentos: 3 nuevos", registro)
+            zp = [
+                n for src, que, n in self.portales.pedidos if (src, que) == ("zonaprop", "listado")
+            ]
+            # las primeras páginas siempre; si no traen nada, basta
+            self.assertEqual(
+                sorted(zp), sorted([1, *range(1, scrape.QUICK_PAGES["zonaprop"] + 1)])
+            )
+            nuevo = "SELECT seg, first_run>0 FROM listings WHERE uid='zo:901'"
+            self.assertEqual(self.consulta(nuevo), [(None, 1)])
+            # al otro día ya no está: se nota aunque nunca se haya visto
+            # en su barrio
+            av["zonaprop", "Palermo"].pop()
+            self.portales.terminados = {"901"}
+            fin, registro = self.buscar(horas=24)
+            self.assertEqual(fin, "ok", registro)
+            self.assertNotIn("zo:901", self.activos())
+
+    def test_publica_lo_nuevo_antes_de_renovar(self):
+        """En la completa; lo que no apura va después."""
+        av = self.portales.avisos
+        av["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 6)]
+        av["cabaprop", "Palermo"] = [aviso(20)]
+        self.buscar()
+        av["zonaprop", "Palermo"].insert(0, aviso(6))
+        paso = []
+
+        def publicar():
+            datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+            paso.append((datos["state"], [p for p in self.portales.pedidos if p[1] == "fichas"]))
+
+        self.portales.pedidos.clear()
+        # a los 8 días hay que renovar las seis viejas
+        fin, registro = self.buscar(horas=24 * 8, on_news=publicar)
+        self.assertEqual(fin, "ok", registro)
+        self.assertEqual((len(paso), paso[0][0]), (1, "corriendo"))
+        self.assertEqual(paso[0][1][0], ("zonaprop", "fichas", 1))  # primero la nueva
+        fichas = [n for _, que, n in self.portales.pedidos if que == "fichas"]
+        self.assertEqual(sum(fichas), 7)
+        self.assertIn("Lo nuevo ya está publicado", registro)
+        datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+        self.assertEqual((datos["state"], datos["nuevos"]), ("terminado", 1))
+        self.assertIn("lo_nuevo", datos)
+        # en la rápida no hay nada para después: se publica una vez
+        fin, registro = self.buscar(on_news=publicar)
+        self.assertEqual((fin, len(paso)), ("ok", 1), registro)
+
+    def test_vuelto_a_publicar(self):
+        """El mismo aviso con otro número no es nuevo (y si bajó…)."""
+        texto = {
+            "description": "Departamento al frente con balcón corrido, muy luminoso, a metros "
+            "del subte y de la avenida, en un edificio con ascensor. " * 2,
+            "publisher": "Inmobiliaria de Prueba",
+        }
+        av = self.portales.avisos
+        av["cabaprop", "Palermo"] = [aviso(i, address=f"Calle {i} 100") for i in range(1, 9)]
+        av["cabaprop", "Palermo"].append(aviso(10, 90000, **texto))
+        self.buscar()
+        av["cabaprop", "Palermo"][-1] = {**aviso(10, 85000, **texto), "id": "11"}
+        self.portales.pedidos.clear()
+        fin, registro = self.buscar(horas=24)
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("Vueltos a publicar con otro número: 1", registro)
+        self.assertIn("Departamentos: 0 nuevos, 1 bajó de precio", registro)
+        self.assertEqual(
+            self.consulta("SELECT prev FROM listings WHERE uid='ca:11'"), [("ca:10",)]
+        )
+        precios = "SELECT price FROM prices WHERE uid='ca:11' ORDER BY day"
+        self.assertEqual(self.consulta(precios), [(90000,), (85000,)])
+        # hereda la ficha: no hace falta bajarla
+        self.assertFalse([p for p in self.portales.pedidos if p[1] == "fichas"])
 
     def test_errores_y_codigos_que_no_van(self):
         """Un listado que no se puede leer no da de baja sus avisos."""
@@ -283,7 +413,7 @@ class CorridaTest(unittest.TestCase):
             fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
         self.assertEqual(len(self.activos()), 90)
-        self.assertIn("(hasta USD 57.500)", registro)
+        self.assertIn("leo Palermo (hasta USD 57.500) y Palermo (USD 57.501", registro)
 
     def test_el_aviso_que_su_ficha_da_por_finalizado(self):
         """Se da de baja aunque el listado todavía lo muestre."""
@@ -327,7 +457,7 @@ class CorridaTest(unittest.TestCase):
             mock.patch.object(
                 comandos.estado,
                 "publish",
-                side_effect=publica or (lambda *_: paso.append("datos")),
+                side_effect=publica or (lambda *_, whole=False: paso.append(f"datos {whole}")),
             ),
             contextlib.redirect_stdout(io.StringIO()),
         ):
@@ -338,10 +468,15 @@ class CorridaTest(unittest.TestCase):
     def test_avisa_que_termino_cuando_los_datos_ya_estan(self):
         """La página se actualiza al ver "terminado": va al final."""
         self.portales.avisos["zonaprop", "Palermo"] = [aviso(1), aviso(2, 60000)]
+        self.portales.avisos["cabaprop", "Palermo"] = [aviso(3)]
         sale, paso = self.comando()
         self.assertEqual(sale, 0)
-        self.assertEqual(paso[-2:], ["datos", "terminado"])
+        self.assertEqual(paso[-2:], ["datos True", "terminado"])
         self.assertNotIn("terminado", paso[:-1])
+        self.assertIn("datos False", paso)  # (antes, lo nuevo)
+        # en la rápida, una sola vez y solo lo que cambió
+        sale, paso = self.comando()
+        self.assertEqual([p for p in paso if "datos" in p], ["datos False"])
         # si no se pudieron publicar, se avisa igual, con el error
         sale, paso = self.comando(publica=OSError("sin internet"))
         self.assertEqual((sale, paso[-1]), (0, "terminado"))

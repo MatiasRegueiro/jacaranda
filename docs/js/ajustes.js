@@ -28,7 +28,7 @@ function busquedaHTML() {
     <p class="hint">Es lo que busca en los portales, para todos los perfiles: los 48 barrios de la Ciudad${S.meta.partidos?.length ? `, ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista, usá el filtro de precio del buscador.</p>
     <div id="schBox">${horarioHTML(S.sched)}</div>
     <div class="row-btns"><button class="ghost" id="fullSearch">Hacer una búsqueda completa ahora</button></div>
-    <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así saca los avisos que ya no están y ve los cambios de precio. Las demás leen solo lo nuevo. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
+    <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así saca los avisos que ya no están y ve los cambios de precio, y al final renueva fichas viejas. Las demás leen solo lo nuevo y tardan mucho menos. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
     <details class="more-b">
       <summary>Volver a bajar los datos</summary>
       <dl class="aj-borrar">

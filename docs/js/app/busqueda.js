@@ -17,7 +17,7 @@ async function runSearch(q) {
 // ----------------------------------------------------------------------------
 function updateStatus() {
   const lo = S.meta.last_ok;
-  $('#statusText').textContent = S.running ? (cerrando(S.progress) ? 'Terminando la búsqueda…' : 'Buscando novedades…')
+  $('#statusText').textContent = S.running ? (S.progress?.lo_nuevo ? 'Lo nuevo ya está; renovando fichas viejas…' : cerrando(S.progress) ? 'Terminando la búsqueda…' : 'Buscando novedades…')
     : `${fmt(S.items.length)} departamentos · actualizado ${whenText(lo?.finished || lo?.started)}`;
   const texto = S.running ? (S.runHidden ? 'Ver progreso' : 'Ocultar progreso') : 'Buscar novedades';
   for (const b of $$('#updateBtn, #menuNovedades')) b.textContent = texto;
@@ -30,9 +30,10 @@ function renderRun(p) {
   const visto = String(p?.run) === store('runSeen');
   box.hidden = !p || (S.running ? !!S.runHidden : p.state !== 'terminado' || visto);
   if (!box.hidden) {
+    const nuevos = p.nuevos && (!S.running || p.lo_nuevo) ? '<button class="primary small" id="runNew">Ver los nuevos</button>' : '';
     const { clase, html } = S.running
-      ? avanceHTML(p, '<button class="ghost small" id="runStop">Detener</button><button class="ghost small" id="runHide">Ocultar</button>')
-      : resumenHTML(p, `${p.nuevos ? '<button class="primary small" id="runNew">Ver los nuevos</button>' : ''}<button class="ghost small" id="runClose">Cerrar</button>`);
+      ? avanceHTML(p, nuevos + '<button class="ghost small" id="runStop">Detener</button><button class="ghost small" id="runHide">Ocultar</button>')
+      : resumenHTML(p, nuevos + '<button class="ghost small" id="runClose">Cerrar</button>');
     box.className = `run ${clase}`;
     box.innerHTML = html;
   }
@@ -55,6 +56,7 @@ async function pollStatus() {
       diaDeLaBusqueda();
       await loadData(true);
       if (wasRunning && !st.running) toast('Búsqueda terminada: la lista está actualizada');
+      else if (st.running && st.progress?.lo_nuevo) toast('Lo nuevo ya está en la lista');
     }
     updateStatus();
   } catch (e) { /* GitHub no respondió: se reintenta en el próximo turno */ }

@@ -10,7 +10,7 @@ import { ErrorDeConflicto, ErrorDeGitHub, ErrorDeToken, GitHub, NoEncontrado } f
 // Lo que usa datos.js del navegador al crearse
 globalThis.addEventListener ??= () => {};
 globalThis.document ??= { addEventListener: () => {}, visibilityState: "visible" };
-const { Datos } = await import("../docs/js/datos.js");
+const { Datos, grupoDeFicha } = await import("../docs/js/datos.js");
 
 const REPO = "MatiasRegueiro/jacaranda-datos";
 const b64 = (texto) => Buffer.from(texto, "utf8").toString("base64");
@@ -287,7 +287,7 @@ test("el estado de la búsqueda: en cola, preparándose, avanzando o con error",
 });
 
 // ---------------------------------------------------------------------------
-// La lista: con lo guardado en esta compu y lista-cambios.json.gz, sin bajarla entera
+// Lo publicado: entero una vez por día, y lo que cambió desde entonces en archivos aparte
 // ---------------------------------------------------------------------------
 const { gzipSync, gunzipSync } = await import("node:zlib");
 const gunzip = (b) => gunzipSync(b).toString("utf8");
@@ -297,48 +297,106 @@ const PREF = ["https://www.zonaprop.com.ar/propiedades/clasificado/", "https://i
 const corto = (n, p = 100) => ({ id: `zo:${n}`, p, s: [["zonaprop", `0/d-${n}.html`, p, "USD"]], ph: [`1/${n}/`, "1.jpg", "2.jpg"] });
 const largo = (n, p = 100) => ({ id: `zo:${n}`, p, s: [["zonaprop", `${PREF[0]}d-${n}.html`, p, "USD"]], ph: [`${PREF[1]}${n}/`, "1.jpg", "2.jpg"] });
 
-function conLista({ guardadas = [], cambios, completa }) {
-  const bajados = [], comoGuardados = [];
-  const blobs = { [sha("1")]: gz({ items: [corto(1), corto(2), corto(3)], entorno: { e: 1 }, prefijos: PREF }), [sha("c")]: gz(cambios), [sha("2")]: gz(completa) };
+// archivos: { ruta: [sha, contenido] }; otros: { sha: contenido } (listas de días anteriores); guardadas: { sha: contenido }
+// lo que ya está en esta compu
+function publicado({ archivos, otros = {}, guardadas = {} }) {
+  const bajados = [], cache = new Map(Object.entries(guardadas).map(([s, x]) => [s, gz(x)]));
+  const blobs = new Map([...Object.values(archivos), ...Object.entries(otros)].map(([s, x]) => [s, gz(x)]));
   const github = {
     ultimoCommit: async () => sha("f"),
-    arbol: async () => ({ "lista.json.gz": sha("2"), "lista-cambios.json.gz": sha("c") }),
-    guardados: async () => new Set(guardadas),
-    blob: async (repo, s) => { if (!guardadas.includes(s)) bajados.push(s); return blobs[s]; },
-    guardarComo: async (s, bytes) => comoGuardados.push(s, bytes),
+    arbol: async () => Object.fromEntries(Object.entries(archivos).map(([ruta, [s]]) => [ruta, s])),
+    guardados: async () => new Set(cache.keys()),
+    blob: async (repo, s) => {
+      if (!cache.has(s)) {
+        bajados.push(s);
+        cache.set(s, blobs.get(s));
+      }
+      return cache.get(s);
+    },
+    guardarComo: async (s, bytes) => cache.set(s, bytes),
+    olvidar: async (s) => cache.delete(s),
     limpiarCache: async () => {},
   };
-  return { d: new Datos({ github, repoDatos: `${REPO}-${Math.random()}` }), bajados, comoGuardados };
+  return { d: new Datos({ github, repoDatos: `${REPO}-${Math.random()}` }), bajados, cache };
 }
 
+const DE_HOY = { ver: 2, items: [corto(1), corto(2), corto(3)], entorno: { e: 1 }, prefijos: PREF };
 const CAMBIOS = {
-  ver: 3, n: 3, version: "v3", prefijos: PREF,
-  bases: { [sha("1")]: 1, [sha("9")]: 2 },
-  quita: [[2, "zo:2"]],
-  pone: [[2, corto(3, 90)], [3, corto(4)], [1, corto(1)]],
-  entorno: [3, { e: 2 }],
+  ver: 4, n: 3, version: "v4", prefijos: PREF, fichas: ["zo:3", "zo:4"],
+  bases: { [sha("1")]: 1, [sha("2")]: 2 },
+  quita: [[3, "zo:2"]],
+  pone: [[2, corto(1)], [3, corto(3, 90)], [4, corto(4)]],
+  entorno: [4, { e: 2 }],
 };
-const COMPLETA = { items: [corto(1), corto(3, 90), corto(4)], entorno: { e: 2 }, prefijos: PREF };
+const ARCHIVOS = { "lista.json.gz": [sha("2"), DE_HOY], "lista-cambios.json.gz": [sha("c"), CAMBIOS] };
+const AHORA = [largo(1), largo(3, 90), largo(4)];
 
-test("lista: con la guardada y los cambios no se baja la entera (y queda guardada)", async () => {
-  const { d, bajados, comoGuardados } = conLista({ guardadas: [sha("1")], cambios: CAMBIOS, completa: COMPLETA });
-  const { items, entorno } = await d.lista();
-  assert.deepEqual(items, [largo(1), largo(3, 90), largo(4)]);
+test("lista: la entera de hoy con los cambios encima; la próxima vez, solo los cambios", async () => {
+  const primera = publicado({ archivos: ARCHIVOS });
+  const { items, entorno } = await primera.d.lista();
+  assert.deepEqual(items, AHORA);
   assert.deepEqual(entorno, { e: 2 });
-  assert.deepEqual(bajados, [sha("c")]);
-  await new Promise((r) => setTimeout(r, 50));
-  assert.equal(comoGuardados[0], sha("2"));
-  const guardada = JSON.parse(gunzip(comoGuardados[1]));
-  assert.deepEqual(guardada.items, [largo(1), largo(3, 90), largo(4)]);
+  assert.deepEqual(primera.bajados.toSorted(), [sha("2"), sha("c")]);
+  const segunda = publicado({ archivos: ARCHIVOS, guardadas: { [sha("2")]: DE_HOY } });
+  assert.deepEqual((await segunda.d.lista()).items, AHORA);
+  assert.deepEqual(segunda.bajados, [sha("c")]);
 });
 
-test("lista: la primera vez, o si no cierra la cuenta, se baja entera", async () => {
-  for (const caso of [{ guardadas: [] }, { guardadas: [sha("5")] }, { guardadas: [sha("1")], cambios: { ...CAMBIOS, n: 4 } }]) {
-    const { d, bajados } = conLista({ cambios: CAMBIOS, completa: COMPLETA, ...caso });
-    const { items } = await d.lista();
-    assert.deepEqual(items, [largo(1), largo(3, 90), largo(4)]);
-    assert.ok(bajados.includes(sha("2")), JSON.stringify(caso.guardadas));
+test("lista: con la de ayer y los cambios no se baja la de hoy (y la armada queda guardada)", async () => {
+  const ayer = { items: [corto(1, 120), corto(2), corto(3)], entorno: { e: 1 }, prefijos: PREF }; // (sin su número: lo dicen los cambios)
+  const { d, bajados, cache } = publicado({ archivos: ARCHIVOS, guardadas: { [sha("1")]: ayer } });
+  assert.deepEqual((await d.lista()).items, AHORA);
+  assert.deepEqual(bajados, [sha("c")]);
+  await new Promise((r) => setTimeout(r, 50));
+  const armada = JSON.parse(gunzip(cache.get(sha("2"))));
+  assert.equal(armada.ver, 4);
+  assert.deepEqual(armada.items, AHORA);
+  // y con esa, los cambios siguientes: solo los posteriores
+  const despues = { ...CAMBIOS, ver: 5, n: 2, quita: [[3, "zo:2"], [5, "zo:1"]] };
+  const otra = publicado({ archivos: { ...ARCHIVOS, "lista-cambios.json.gz": [sha("d"), despues] }, guardadas: { [sha("2")]: armada } });
+  assert.deepEqual((await otra.d.lista()).items, [largo(3, 90), largo(4)]);
+});
+
+test("lista: si la guardada no cierra con los cambios, se baja de nuevo", async () => {
+  const rota = { ...DE_HOY, items: [corto(1), corto(9)] };
+  const { d, bajados } = publicado({ archivos: ARCHIVOS, guardadas: { [sha("2")]: rota } });
+  assert.deepEqual((await d.lista()).items, AHORA);
+  assert.deepEqual(bajados, [sha("c"), sha("2")]);
+});
+
+test("lista: publicada entera (o por una versión anterior), sin cambios que sumar", async () => {
+  const entera = { ...DE_HOY, ver: 4, items: [corto(1), corto(3, 90), corto(4)] };
+  const recien = { ...CAMBIOS, quita: [], pone: [], bases: { [sha("2")]: 4 } };
+  // antes la lista no decía su número, y los cambios no la nombraban
+  const anterior = { ...entera };
+  delete anterior.ver;
+  const viejos = { ...recien, bases: { [sha("1")]: 3 } };
+  for (const [lista, cambios] of [[entera, recien], [anterior, viejos]]) {
+    const { d, bajados } = publicado({ archivos: { "lista.json.gz": [sha("2"), lista], "lista-cambios.json.gz": [sha("c"), cambios] } });
+    assert.deepEqual((await d.lista()).items, AHORA);
+    assert.deepEqual(bajados.toSorted(), [sha("2"), sha("c")]);
   }
+  const nada = publicado({ archivos: {} });
+  assert.deepEqual((await nada.d.lista()).items, []);
+});
+
+test("las fichas y las palabras que cambiaron salen de los archivos de cambios", async () => {
+  const [g3, g1] = [grupoDeFicha("zo:3"), grupoDeFicha("zo:1")];
+  const { d, bajados } = publicado({
+    archivos: {
+      ...ARCHIVOS,
+      [`fichas/${g1}.json.gz`]: [sha("a"), { "zo:1": ["la de siempre"], "zo:3": ["vieja"] }],
+      [`fichas/${g3}.json.gz`]: [sha("b"), { "zo:3": ["vieja"] }],
+      [`fichas-cambios/${g3[1]}.json.gz`]: [sha("e"), { "zo:3": ["nueva"] }],
+      "buscar.json.gz": [sha("8"), { palabras: { "zo:1": "balcon", "zo:3": "patio" } }],
+      "buscar-cambios.json.gz": [sha("9"), { palabras: { "zo:3": "balcon", "zo:4": "balcon" } }],
+    },
+  });
+  assert.deepEqual(await d.ficha("zo:3"), ["nueva"]);
+  assert.ok(!bajados.includes(sha("b"))); // no hace falta la entera
+  assert.deepEqual(await d.ficha("zo:1"), ["la de siempre"]);
+  assert.deepEqual(await d.ficha("zo:99"), []);
+  assert.deepEqual((await d.buscar("balcon", (x) => x)).toSorted(), ["zo:1", "zo:3", "zo:4"]);
 });
 
 test("la copia de la base: de cuándo es y pedir otra", async () => {

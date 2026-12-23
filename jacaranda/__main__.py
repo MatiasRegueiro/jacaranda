@@ -50,13 +50,13 @@ from . import common as cm
 from . import db as dbm
 from .dedup import explain
 from .dolar import update_dolar
-from .rebuild import needs_rebuild, rebuild
+from .rebuild import Memory, needs_rebuild, rebuild
 
 # Qué borrar antes de buscar (lo elige la página)
 BORRAR = ("fichas", "todo", "precio")
 
 
-def _after(log):
+def _after(log, mem):
     """Completa los datos después de recorrer los portales.
 
     Ubica más direcciones, renueva el dólar, la UVA, el m² oficial y las
@@ -84,7 +84,7 @@ def _after(log):
         except Exception as e:
             log(f"  (no pude actualizar las capas del entorno: {e})")
         if changed:
-            rebuild(con, log)
+            rebuild(con, log, mem)
     finally:
         con.close()
 
@@ -94,12 +94,20 @@ def cmd_buscar(args):
 
     El aviso de "terminado" sale recién cuando los datos nuevos ya están
     publicados: así todas las páginas abiertas (de cualquier persona) se
-    actualizan apenas lo ven.
+    actualizan apenas lo ven. En la búsqueda completa se publica dos
+    veces: apenas está lo nuevo y al final, con las fichas renovadas.
     """
     log = cm.Log()
     client = gh.from_env()
     pub = progreso.Publisher(client, log) if client else None
     final = {}
+    mem = Memory()  # lo que se compara una vez no se compara de nuevo
+    full = False  # la completa: publicó lo nuevo y siguió renovando
+
+    def on_news():
+        nonlocal full
+        full = True
+        estado.publish(client, log)
 
     def hook(d):
         # al detenerla se avisa enseguida (quizá no llega a publicar)
@@ -129,18 +137,21 @@ def cmd_buscar(args):
         cm.tidy(everything=args.borrar == "todo", log=log)
         if needs_rebuild(con) and con.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
             geo.ensure(log)
-            rebuild(con, log)
+            rebuild(con, log, mem)
     finally:
         con.close()
     status = "error"
     try:
-        status = scrape.main(args)
+        status = scrape.main(args, on_news if client else None, mem)
     finally:
         try:
             if status != "detenida":
-                _after(log)
+                _after(log, mem)
+            mem = None  # (ya no hace falta, y publicar también ocupa)
             if client:
-                estado.publish(client, log)
+                # una vez por día, al final de la completa, se sube
+                # todo; las demás veces, lo que cambió desde entonces
+                estado.publish(client, log, whole=full)
         except Exception as e:
             log(f"No pude publicar los datos para la página: {e}")
             if final:

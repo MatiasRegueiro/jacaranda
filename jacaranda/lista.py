@@ -407,6 +407,10 @@ def _item(cid, uids, recs, hist, base, gone):
                 photos.append(p)
     pub = min((n.get("published_at") for _, n in recs if n.get("published_at")), default=None)
     first = min(r["first_seen"] for r, _ in recs)
+    # si ya se lo conocía, se publicó antes de lo que dice el portal
+    # (volvieron a cargar el aviso, o la fecha es aproximada)
+    if pub and pub[:10] > first[:10]:
+        pub = first
     is_new = is_new_dept(recs, base, pub, first)
     a_estrenar = m.get("estado_obra") == "Terminado" and m.get("antiguedad") == 0
     # El punto del mapa, en este orden: el que da un portal; uno ubicado

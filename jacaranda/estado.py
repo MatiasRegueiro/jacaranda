@@ -6,13 +6,12 @@
   pide desde Ajustes («copia» en datos/ajustes.json: cuándo se pidió).
 - publicar: arma los archivos de la página y los deja en la rama
   «publicado», en un solo commit sin historia (así el repositorio no
-  crece con cada búsqueda).
+  crece con cada búsqueda). Una vez por día, todo; si no, lo que cambió.
 
 Todo con la API de GitHub: anda igual en Windows y en Linux, sin git.
 """
 
 import gzip
-import hashlib
 import json
 import sqlite3
 import tarfile
@@ -22,7 +21,7 @@ from base64 import b64decode, b64encode
 from datetime import datetime
 from pathlib import Path
 
-from . import candado, publicar
+from . import cambios, candado, publicar
 from .common import DATA, DB_PATH, now, settings
 from .gh import GitHubError
 
@@ -131,35 +130,35 @@ def guardar(gh, log=print, every_days=0):
     return True
 
 
-def _blob_sha(data):
-    """El sha de git de un archivo (para no subir lo que ya está)."""
-    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
+def _current(gh, current, log):
+    """Lo publicado ahora: sus huellas y el sha de cada archivo.
 
-
-def _previous(gh, current, log):
-    """Las huellas de la lista publicada y el sha de esa lista.
-
-    Para armar lista-cambios.json.gz (ver cambios.py). Si no se pueden
-    leer, se publica igual y la página baja la lista entera.
+    Para publicar solo lo que cambió (ver cambios.py). Si no se puede
+    leer, se publica todo.
     """
     tree = (current or {}).get("tree", [])
-    shas = {x.get("path"): x.get("sha") for x in tree if x.get("type") == "blob"}
-    if "lista-huellas.json.gz" not in shas:
-        return None, None
-    try:
-        blob = gh.call("GET", f"/git/blobs/{shas['lista-huellas.json.gz']}")
-        previo = json.loads(gzip.decompress(b64decode(blob["content"])))
-    except (GitHubError, OSError, ValueError, KeyError, TypeError) as e:
-        log(f"  (no pude leer lo publicado antes: {e}; la página va a bajar la lista entera)")
-        return None, None
-    return previo, shas.get("lista.json.gz")
+    shas = {x["path"]: x["sha"] for x in tree if x.get("type") == "blob"}
+
+    def read(path):
+        if path not in shas:
+            return None
+        try:
+            blob = gh.call("GET", f"/git/blobs/{shas[path]}")
+            return json.loads(gzip.decompress(b64decode(blob["content"])))
+        except (GitHubError, OSError, ValueError, KeyError, TypeError) as e:
+            log(f"  (no pude leer {path}: {e}; se publica todo)")
+            return None
+
+    huellas = cambios.leer_previo(read("lista-huellas.json.gz"), shas.get("lista.json.gz"))
+    return {"huellas": huellas, "base": read("base-huellas.json.gz"), "shas": shas}
 
 
-def publish(gh, log=print, only_meta=False):
+def publish(gh, log=print, only_meta=False, whole=False):
     """Arma los archivos de la página y los sube a «publicado».
 
     only_meta: solo meta.json; lo demás queda como está (si todavía no
-    hay nada publicado, se publica todo). Con un candado: si otra tarea
+    hay nada publicado, se publica todo). whole: todo, y no solo lo que
+    cambió desde la última vez así. Con un candado: si otra tarea
     de la PC está publicando, se espera y se arma después (con lo de
     las dos), para que la última no borre lo de la otra.
     """
@@ -167,10 +166,11 @@ def publish(gh, log=print, only_meta=False):
         log("No hay base: no hay nada para publicar.")
         return False
     with candado.lock("publicar", wait=PUBLISH_WAIT, log=log, why="está publicando"):
-        return _publish(gh, log, only_meta)
+        return _publish(gh, log, only_meta, whole)
 
 
-def _publish(gh, log, only_meta):
+def _publish(gh, log, only_meta, whole):
+    t0 = time.monotonic()
     with tempfile.TemporaryDirectory() as tmp:
         try:
             current = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")
@@ -179,24 +179,29 @@ def _publish(gh, log, only_meta):
             if e.status not in (404, 409):
                 raise
             current, have = None, set()
+        out, keep = Path(tmp) / "publicado", ()
         if only_meta and current:
-            out = publicar.publish_meta(Path(tmp) / "publicado")
+            publicar.publish_meta(out)
         else:
-            previo, lista_previa = _previous(gh, current, log)
-            out = publicar.publish(Path(tmp) / "publicado", log, previo, lista_previa)
             only_meta = False
-        entries, sent = [], 0
+            actual = _current(gh, current, log)
+            keep = publicar.publish(out, log, actual, whole)
+        entries = [
+            {"path": p, "mode": "100644", "type": "blob", "sha": actual["shas"][p]} for p in keep
+        ]
+        sent = size = 0
         for f in sorted(p for p in out.rglob("*") if p.is_file()):
             data = f.read_bytes()
-            sha = _blob_sha(data)
+            sha = publicar.blob_sha(data)
             if sha not in have:
+                started = time.monotonic()
                 res = gh.call(
                     "POST",
                     "/git/blobs",
                     {"content": b64encode(data).decode(), "encoding": "base64"},
                 )
-                sha, sent = res["sha"], sent + 1
-                time.sleep(BLOB_PAUSE)
+                sha, sent, size = res["sha"], sent + 1, size + len(data)
+                time.sleep(max(0, BLOB_PAUSE - (time.monotonic() - started)))
             path = f.relative_to(out).as_posix()
             entries.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
     # (con base_tree, lo que no se manda queda como estaba)
@@ -211,6 +216,8 @@ def _publish(gh, log, only_meta):
         if e.status not in (404, 422):
             raise
         gh.call("POST", "/git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": commit})
-    what = "meta.json" if only_meta else f"{len(entries)} archivos, {sent} nuevos"
-    log(f"Publicado para la página ({what}).")
+    mb = f"{size / 1e6:.1f}".replace(".", ",")
+    secs = round(time.monotonic() - t0)
+    what = "meta.json" if only_meta else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
+    log(f"Publicado para la página ({what}) en {secs} s.")
     return True

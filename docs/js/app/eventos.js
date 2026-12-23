@@ -286,13 +286,14 @@ function wireUI() {
     } else if (e.target.closest('#runHide')) {
       S.runHidden = true; renderRun(S.progress); updateStatus();
     } else if (e.target.closest('#runClose') || e.target.closest('#runNew')) {
-      store('runSeen', String(S.progress?.run));
+      if (S.running) S.runHidden = true; else store('runSeen', String(S.progress?.run));
       if (e.target.closest('#runNew')) {
         Object.assign(S.state, { onlyNew: true, sort: 'new' });
         renderFilters(); applyView(); saveState(); refresh();
         toast('Mostrando solo los que aparecieron en la última búsqueda');
       }
       renderRun(S.progress);
+      updateStatus();
     }
   });
   document.addEventListener('click', e => { if (e.target.closest('#emptyStart')) startUpdate(); });

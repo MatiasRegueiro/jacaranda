@@ -549,12 +549,12 @@ def match_score(a, b):
 # -- 3. en el mismo portal ---------------------------------------------
 
 # Lo que distingue una unidad de otra igual en el mismo edificio
-_UNIT_FEATURES = ("balcon", "terraza", "patio", "jardin", "cochera", "baulera", "amoblado")
+UNIT_FEATURES = ("balcon", "terraza", "patio", "jardin", "cochera", "baulera", "amoblado")
 
 
 def _unit_features(n):
     f = n.get("features") or {}
-    return {k for k in _UNIT_FEATURES if (f.get(k) or 0) > 0}
+    return {k for k in UNIT_FEATURES if (f.get(k) or 0) > 0}
 
 
 def same_listing(a, b, loose=False):
@@ -610,59 +610,196 @@ def _price_step(r):
     return int(math.log(p) / _PRICE_STEP) if p and p > 0 else None
 
 
-class _Near:
-    """Índice de avisos parecidos, para compararlos.
-
-    Para comparar cada aviso solo con los que están cerca (en el mapa,
-    a unos 150 m, o en la misma cuadra) y piden un precio parecido: con
-    67.000 avisos, compararlos todos con todos tardaría horas.
-    """
-
-    def __init__(self, records):
-        self.grid = defaultdict(list)
-        self.by_addr = defaultdict(list)
-        for i, r in enumerate(records):
-            p = _price_step(r)
-            if p is None:
-                continue  # sin precio no se compara con nada
-            if r.get("lat") is not None:
-                self.grid[(round(r["lat"] / 0.0015), round(r["lng"] / 0.0015), p)].append(i)
-            if r["_ak"]:
-                for w in r["_ak"][0]:
-                    self.by_addr[(w, r["_ak"][1], p)].append(i)
-
-    def candidates(self, a):
-        """Los avisos cercanos y de precio parecido."""
-        cands = set()
-        p = _price_step(a)
-        if p is None:
-            return cands
-        steps = (p - 1, p, p + 1)
-        if a.get("lat") is not None:
-            gx, gy = round(a["lat"] / 0.0015), round(a["lng"] / 0.0015)
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    for s in steps:
-                        cands.update(self.grid.get((gx + dx, gy + dy, s), ()))
-        if a["_ak"]:
-            for w in a["_ak"][0]:
-                for s in steps:
-                    cands.update(self.by_addr.get((w, a["_ak"][1], s), ()))
-        return cands
-
-
-def _prepare(records):
+def prepare(records):
+    """Suma a cada aviso lo que se compara: su dirección y su texto."""
     for r in records:
-        r["_ak"] = addr_key(r.get("address"))
-        r["_uk"] = unit_key(r.get("address"))
-        r["_tk"] = text_key(r.get("description"))
+        if "_ak" not in r:
+            r["_ak"] = addr_key(r.get("address"))
+            r["_uk"] = unit_key(r.get("address"))
+            r["_tk"] = text_key(r.get("description"))
 
 
 def _cleanup(records):
     for r in records:
-        r.pop("_ak", None)
-        r.pop("_uk", None)
-        r.pop("_tk", None)
+        for k in ("_ak", "_uk", "_tk"):
+            r.pop(k, None)
+
+
+class Grouper:
+    """Los avisos y qué pares se parecen, para agruparlos.
+
+    Comparar todos entre sí lleva unos 10 segundos con 68.000 avisos (y
+    eso que cada uno se compara solo con los que están cerca en el mapa,
+    a unos 150 m, o en la misma cuadra, y piden un precio parecido).
+    Pero de una vez a la otra, en la misma búsqueda, cambian unos
+    cientos: con update() se comparan solo esos, y el resultado es el
+    mismo que empezando de cero.
+
+    Cada aviso va con un número de orden, siempre el mismo: con él se
+    desempata.
+    """
+
+    def __init__(self, records=()):
+        """records: [(orden, aviso)], ya preparados (prepare)."""
+        self.recs = {}
+        self.near = defaultdict(set)  # lugar y precio → avisos
+        self.places = {}  # dónde está anotado cada uno
+        self.pairs = {}  # entre portales: (i, j) → puntaje
+        # en el mismo portal, de la misma inmobiliaria o de otra
+        self.same_pub, self.other_pub = set(), set()
+        self.partners = defaultdict(set)  # con quiénes hay un par
+        # lo que ya se preguntó al juntar grupos: (i, j) → si se
+        # contradicen; se olvida si cambia alguno de los dos
+        self.asked, self.asked_with = {}, defaultdict(set)
+        self.update(records)
+
+    @staticmethod
+    def _places(r):
+        """Dónde se anota un aviso, y con qué avisos se lo compara."""
+        p = _price_step(r)
+        if p is None:
+            return [], []  # sin precio no se compara con nada
+        steps, own, look = (p - 1, p, p + 1), [], []
+        if r.get("lat") is not None:
+            gx, gy = round(r["lat"] / 0.0015), round(r["lng"] / 0.0015)
+            own.append((gx, gy, p))
+            around = (-1, 0, 1)
+            look += [(gx + dx, gy + dy, s) for dx in around for dy in around for s in steps]
+        if r["_ak"]:
+            words, block = r["_ak"]
+            own += [(w, block, p) for w in words]
+            look += [(w, block, s) for w in words for s in steps]
+        return own, look
+
+    def candidates(self, r):
+        """Los avisos cercanos y de precio parecido."""
+        out = set()
+        for k in self._places(r)[1]:
+            out |= self.near.get(k, frozenset())
+        return out
+
+    def drop(self, positions):
+        """Saca avisos (dados de baja, o que van a cambiar)."""
+        for i in positions:
+            if self.recs.pop(i, None) is None:
+                continue
+            for k in self.places.pop(i):
+                self.near[k].discard(i)
+            for j in self.asked_with.pop(i, ()):
+                self.asked.pop((i, j) if i < j else (j, i), None)
+            for j in self.partners.pop(i, ()):
+                pair = (i, j) if i < j else (j, i)
+                self.pairs.pop(pair, None)
+                self.same_pub.discard(pair)
+                self.other_pub.discard(pair)
+                self.partners[j].discard(i)
+
+    def update(self, records):
+        """Suma o cambia avisos ([(orden, aviso)]) y los compara."""
+        records = list(records)
+        self.drop(i for i, _ in records)
+        for i, r in records:
+            self.recs[i], self.places[i] = r, self._places(r)[0]
+            for k in self.places[i]:
+                self.near[k].add(i)
+        changed = {i for i, _ in records}
+        recs = self.recs
+        for i, r in records:
+            p = r.get("price_usd")
+            if not p:
+                continue
+            for j in self.candidates(r):
+                if j == i or (j < i and j in changed):
+                    continue
+                # el precio primero: descarta casi todos sin más
+                q = recs[j]["price_usd"]
+                if abs(p - q) <= 0.06 * max(p, q):
+                    self._compare(min(i, j), max(i, j))
+
+    def _compare(self, i, j):
+        a, b = self.recs[i], self.recs[j]
+        if a["source"] == b["source"]:
+            if not same_listing(a, b):
+                return
+            if same_publisher(a, b) or _same_unit(a, b):
+                self.same_pub.add((i, j))
+            else:
+                self.other_pub.add((i, j))
+        else:
+            score = match_score(a, b)
+            if score is None:
+                return
+            self.pairs[i, j] = score
+        self.partners[i].add(j)
+        self.partners[j].add(i)
+
+    def _contradict(self, i, j):
+        pair = (i, j) if i < j else (j, i)
+        if pair not in self.asked:
+            self.asked[pair] = contradict(self.recs[i], self.recs[j])
+            self.asked_with[i].add(j)
+            self.asked_with[j].add(i)
+        return self.asked[pair]
+
+    def groups(self):
+        """Junta los avisos: {uid: el menor uid de su grupo}."""
+        recs = self.recs
+        parent, sources, members = {}, {}, {}
+
+        def find(x):
+            while (up := parent.get(x, x)) != x:
+                parent[x] = parent.get(up, up)
+                x = up
+            return x
+
+        def join(i, j, shared_ok, loose=False):
+            ri, rj = find(i), find(j)
+            if ri == rj:
+                return
+            mi, mj = members.get(ri) or [ri], members.get(rj) or [rj]
+            si = sources.get(ri) or {recs[ri]["source"]}
+            sj = sources.get(rj) or {recs[rj]["source"]}
+            if si & sj and not (
+                shared_ok
+                and all(
+                    (min(x, y), max(x, y)) in self.other_pub
+                    or same_listing(recs[x], recs[y], loose)
+                    for x in mi
+                    for y in mj
+                    if recs[x]["source"] == recs[y]["source"]
+                )
+            ):
+                return
+            if any(self._contradict(x, y) for x in mi for y in mj):
+                return
+            parent[rj] = ri
+            sources[ri], members[ri] = si | sj, mi + mj
+
+        # 1. el mismo aviso (o una unidad igual) de una inmobiliaria en
+        # un portal, o el mismo piso y letra de dos
+        for i, j in sorted(self.same_pub):
+            join(i, j, True)
+        # 2. entre portales, del más parecido al menos
+        best = sorted(((s, i, j) for (i, j), s in self.pairs.items()), reverse=True)
+        for _, i, j in best:
+            join(i, j, False)
+        # 3. al final (así no cambian los demás grupos), dos grupos con
+        # avisos del mismo portal: si la misma inmobiliaria los une y
+        # esos avisos son la misma unidad publicada por dos
+        # inmobiliarias (Salta 500: Gopol, Angélica Bravo y Red
+        # Inmobiliaria en cuatro portales; Combate de los Pozos 731:
+        # Century 21 a USD 75.000 y Sigma a USD 79.000, los dos en
+        # Argenprop)
+        for _, i, j in best:
+            if same_publisher(recs[i], recs[j]):
+                join(i, j, True, loose=True)
+
+        out = {r["uid"]: r["uid"] for r in recs.values()}
+        for root, group in members.items():
+            if find(root) == root:
+                uids = [recs[k]["uid"] for k in group]
+                out.update(dict.fromkeys(uids, min(uids)))
+        return out
 
 
 def cluster(records):
@@ -671,91 +808,13 @@ def cluster(records):
     records: lista de dicts con uid, source y campos normalizados.
     Devuelve {uid: cluster_id}.
     """
-    _prepare(records)
-    near = _Near(records)
-    pairs, same_pub, other_pub = [], [], set()
-    for i, a in enumerate(records):
-        pa = a.get("price_usd")
-        if not pa:
-            continue  # sin precio no se puede comparar con nada
-        for j in near.candidates(a):
-            b = records[j]
-            pb = b.get("price_usd")
-            # el precio primero: descarta casi todos los pares sin más
-            if j <= i or not pb or abs(pa - pb) > 0.06 * max(pa, pb):
-                continue
-            if a["source"] == b["source"]:
-                if same_listing(a, b):
-                    if same_publisher(a, b) or _same_unit(a, b):
-                        same_pub.append((i, j))
-                    else:
-                        other_pub.add((i, j))
-                continue
-            s = match_score(a, b)
-            if s is not None:
-                pairs.append((s, i, j))
-    pairs.sort(reverse=True)
-
-    parent = list(range(len(records)))
-    sources = [{r["source"]} for r in records]
-    members = [[i] for i in range(len(records))]
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    def join(i, j, shared_ok, loose=False):
-        ri, rj = find(i), find(j)
-        if ri == rj:
-            return
-        if sources[ri] & sources[rj] and not (
-            shared_ok
-            and all(
-                (min(x, y), max(x, y)) in other_pub or same_listing(records[x], records[y], loose)
-                for x in members[ri]
-                for y in members[rj]
-                if records[x]["source"] == records[y]["source"]
-            )
-        ):
-            return
-        if any(contradict(records[x], records[y]) for x in members[ri] for y in members[rj]):
-            return
-        parent[rj] = ri
-        sources[ri] |= sources[rj]
-        members[ri] += members[rj]
-
-    # 1. el mismo aviso (o una unidad igual) de una inmobiliaria en un
-    # portal, o el mismo piso y letra de dos
-    for i, j in same_pub:
-        join(i, j, True)
-    # 2. entre portales, del más parecido al menos
-    for _, i, j in pairs:
-        join(i, j, False)
-    # 3. al final (así no cambian los demás grupos), dos grupos con
-    # avisos del mismo portal: si la misma inmobiliaria los une y esos
-    # avisos son la misma unidad publicada por dos inmobiliarias (Salta
-    # 500: Gopol, Angélica Bravo y Red Inmobiliaria en cuatro portales;
-    # Combate de los Pozos 731: Century 21 a USD 75.000 y Sigma a USD
-    # 79.000, los dos en Argenprop)
-    for _, i, j in pairs:
-        if same_publisher(records[i], records[j]):
-            join(i, j, True, loose=True)
-
-    groups = defaultdict(list)
-    for i in range(len(records)):
-        groups[find(i)].append(records[i]["uid"])
-    out = {}
-    for uids in groups.values():
-        cid = min(uids)
-        for u in uids:
-            out[u] = cid
+    prepare(records)
+    out = Grouper(enumerate(records)).groups()
     _cleanup(records)
     return out
 
 
-def attach(extra, records, clusters):
+def attach(extra, grouper, clusters):
     """Suma a su grupo los avisos dados de baja que tienen una marca.
 
     No se agrupan por sí solos, así que se suman después: cada uno va
@@ -763,24 +822,82 @@ def attach(extra, records, clusters):
     si sigue publicado en otro portal; si no se parece a ninguno, queda
     solo. Devuelve {uid: cluster_id}.
     """
-    if not extra:
-        return {}
-    _prepare(records + extra)
-    near = _Near(records)
     out = {}
     for g in extra:
-        scored = ((match_score(g, records[j]), j) for j in near.candidates(g))
-        best = max(((s, j) for s, j in scored if s is not None), default=None)
-        out[g["uid"]] = (
-            clusters.get(records[best[1]]["uid"], records[best[1]]["uid"]) if best else g["uid"]
-        )
-    _cleanup(records + extra)
+        near = [grouper.recs[j] for j in sorted(grouper.candidates(g))]
+        scored = [(match_score(g, r), k) for k, r in enumerate(near)]
+        best = max(((s, k) for s, k in scored if s is not None), default=None)
+        uid = near[best[1]]["uid"] if best else g["uid"]
+        out[g["uid"]] = clusters.get(uid, uid)
+    return out
+
+
+# -- vueltos a publicar ------------------------------------------------
+
+# Días entre que se dio de baja un aviso y apareció el que lo reemplaza
+RELIST_DAYS = 45
+
+
+def same_relisted(old, new):
+    """Si un aviso nuevo es uno dado de baja, publicado otra vez.
+
+    Las inmobiliarias borran y vuelven a cargar sus avisos (o lo hace
+    su sistema, todas las noches): es el mismo, con otro número. Del
+    mismo portal y la misma inmobiliaria, con el mismo texto, en el
+    mismo lugar y del mismo tamaño. El precio puede ser otro: es lo que
+    interesa saber.
+    """
+    pa, pb = old.get("price_usd"), new.get("price_usd")
+    if old["source"] != new["source"] or not pa or not pb or not _close(pa, pb, 0.35):
+        return False
+    if not old["_tk"] or old["_tk"] != new["_tk"] or not same_publisher(old, new):
+        return False
+    if _other_unit(old, new) or _other_floor(old, new):
+        return False
+    for k in ("ambientes", "dormitorios"):
+        if old.get(k) and new.get(k) and old[k] != new[k]:
+            return False
+    for k in ("sup_cubierta", "sup_total"):
+        if _close(old.get(k), new.get(k), 0.02, 1) is False:
+            return False
+    if same_block(old["_ak"], new["_ak"]):
+        return True
+    d = dist_m(old, new)
+    return d <= 150 if d is not None else not old["_ak"] or not new["_ak"]
+
+
+def relisted(gone, fresh):
+    """Qué avisos nuevos son uno dado de baja: {uid nuevo: uid viejo}.
+
+    gone y fresh: avisos preparados, con "_from" (cuándo apareció) y,
+    los dados de baja, "_gone" (cuándo dejó de estar). Cada uno
+    reemplaza a uno solo: en un edificio puede haber varias unidades con
+    el mismo texto; primero se juntan las del mismo precio.
+    """
+    by_text = defaultdict(list)
+    for r in gone:
+        if r["_tk"]:
+            by_text[r["source"], r["_tk"]].append(r)
+    options = []
+    for new in fresh:
+        for old in by_text.get((new["source"], new["_tk"]), ()):
+            # (puede aparecer antes de que se note la baja del otro)
+            days = (new["_from"] - old["_gone"]).total_seconds() / 86400
+            recent = old["_from"] < new["_from"] and -3 <= days <= RELIST_DAYS
+            if recent and same_relisted(old, new):
+                gap = abs(old["price_usd"] - new["price_usd"])
+                options.append((gap, abs(days), new["uid"], old["uid"]))
+    out, used = {}, set()
+    for _, _, new, old in sorted(options):
+        if new not in out and old not in used:
+            out[new] = old
+            used.add(old)
     return out
 
 
 def explain(a, b):
     """Por qué dos avisos se juntan o no, en palabras (para depurar)."""
-    _prepare([a, b])
+    prepare([a, b])
     pa, pb = a.get("price_usd"), b.get("price_usd")
     d = dist_m(a, b)
     gap = f" ({abs(pa - pb) / max(pa, pb):.0%} de diferencia)" if pa and pb else ""

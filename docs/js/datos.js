@@ -7,14 +7,15 @@
 //                      perfil, los escribe la página) y datos/ajustes.json
 //                      (rango de precios y hora de la búsqueda automática)
 //
-// La lista y las fichas se guardan en esta compu por su sha: solo se baja
-// lo que cambió desde la última vez. De la lista, si la guardada es de hace
-// pocas búsquedas, se bajan solo los cambios (lista-cambios.json.gz).
+// Lo publicado se guarda en esta compu por su sha: solo se baja lo que cambió
+// desde la última vez. La lista, las palabras y las fichas se publican enteras
+// una vez por día; en el resto de las búsquedas, lo que cambió va en archivos
+// aparte (lista-cambios, buscar-cambios y fichas-cambios: ver cambios.py).
 
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=fcf144c397";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=23aed023b3";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=11f93ca3c8";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -99,7 +100,8 @@ export class Datos {
   #leyendo = null; // la lectura de la versión publicada, en curso o terminada
   #revisado = 0; // cuándo se revisó por última vez si hay una versión nueva
   #anotada = false; // se está usando la versión anotada en esta compu, todavía sin revisar
-  #fichas = new Map(); // grupo → { id: ficha }
+  #fichas = new Map(); // archivo de fichas → { id: ficha }
+  #conCambios = null; // los departamentos con la ficha en fichas-cambios
   #palabras = null; // { id: palabras } para buscar
   #colectivos = null; // las paradas de colectivo, cuando se piden
   #imagenes = new Map(); // sha → dirección (blob:) de una capa del mapa
@@ -161,6 +163,7 @@ export class Datos {
         this.#archivos = await this.#gh.arbol(this.#repo, commit);
         this.#commit = commit;
         this.#fichas.clear();
+        this.#conCambios = null;
         this.#palabras = null;
         guardarPreferencia(`publicado:${this.#repo}`, { commit, archivos: this.#archivos });
         this.#gh.limpiarCache([...Object.values(this.#archivos), listaVieja].filter(Boolean)).catch(() => {});
@@ -214,40 +217,59 @@ export class Datos {
   }
 
   async lista() {
-    const datos = (await this.#listaConCambios().catch(() => null)) ?? (await this.#archivo("lista.json.gz", { opcional: true }));
+    const datos = await this.#listaArmada();
     return { version: this.#commit, items: expandirDirecciones(datos?.items ?? [], datos?.prefijos), entorno: datos?.entorno ?? {} };
   }
 
-  /** La lista nueva armada con la guardada en esta compu y los cambios, sin bajarla entera (o null). */
-  async #listaConCambios() {
+  /** La lista entera con los cambios encima. Si en esta compu está la de otro día, se parte de esa, sin bajar la de hoy. */
+  async #listaArmada() {
     const archivos = await this.#publicados();
     const sha = archivos?.["lista.json.gz"];
-    const shaCambios = archivos?.["lista-cambios.json.gz"];
-    if (!sha || !shaCambios) return null;
+    if (!sha) return null;
+    const cambios = await this.#archivo("lista-cambios.json.gz", { opcional: true }).catch(() => null);
+    this.#conCambios = Promise.resolve(new Set(cambios?.fichas ?? []));
+    if (!cambios) return this.#archivo("lista.json.gz");
     const guardados = await this.#gh.guardados();
-    if (guardados.has(sha) || ![...guardados].some((s) => s !== shaCambios)) return null; // ya está, o es la primera vez
-    const cambios = await this.#archivo("lista-cambios.json.gz");
-    const shaBase = Object.keys(cambios?.bases ?? {}).find((s) => guardados.has(s));
-    if (!shaBase) return null;
-    const nueva = aplicarCambios(await deGzip(await this.#gh.blob(this.#repo, shaBase)), cambios.bases[shaBase], cambios);
-    if (nueva) {
-      // Se guarda como si fuera la publicada: la próxima vez se lee directo (y sirve de base).
-      const texto = JSON.stringify(nueva); // ahora: la página después cambia los renglones
-      aGzip(texto).then((bytes) => this.#gh.guardarComo(sha, bytes)).catch(() => {});
+    const shaViejo = guardados.has(sha) ? null : Object.keys(cambios.bases ?? {}).find((s) => guardados.has(s));
+    if (shaViejo) {
+      const vieja = await this.#gh.blob(this.#repo, shaViejo).then(deGzip).catch(() => null);
+      const armada = aplicarCambios(vieja, vieja?.ver ?? cambios.bases[shaViejo], cambios);
+      if (armada) {
+        // Se guarda en lugar de la de hoy: dice de qué publicación es, así que sirve igual de base.
+        const texto = JSON.stringify(armada); // ahora: la página después cambia los renglones
+        aGzip(texto).then((bytes) => this.#gh.guardarComo(sha, bytes)).catch(() => {});
+        return armada;
+      }
     }
-    return nueva;
+    for (const otraVez of [false, true]) {
+      const entera = await this.#archivo("lista.json.gz");
+      const ver = entera?.ver ?? cambios.bases?.[sha];
+      if (ver === undefined || ver >= cambios.ver) return entera; // no hay nada más nuevo
+      const armada = aplicarCambios(entera, ver, cambios);
+      if (armada) return armada;
+      if (!otraVez) await this.#gh.olvidar(sha); // la guardada no cierra con los cambios: se baja de nuevo
+    }
+    return this.#archivo("lista.json.gz");
+  }
+
+  /** Un archivo de fichas, { id: ficha } (queda en la memoria). */
+  #grupo(ruta) {
+    if (!this.#fichas.has(ruta)) {
+      this.#fichas.set(ruta, this.#archivo(ruta, { opcional: true }).catch((error) => {
+        this.#fichas.delete(ruta);
+        throw error;
+      }));
+    }
+    return this.#fichas.get(ruta);
   }
 
   /** Todos los avisos de un departamento, con su historial de precios. */
   async ficha(id) {
+    await this.#publicados(); // (si hay una versión nueva, se olvida lo de la anterior)
+    this.#conCambios ||= this.#archivo("lista-cambios.json.gz", { opcional: true }).then((c) => new Set(c?.fichas ?? []), () => new Set());
     const grupo = grupoDeFicha(id);
-    if (!this.#fichas.has(grupo)) {
-      this.#fichas.set(grupo, this.#archivo(`fichas/${grupo}.json.gz`, { opcional: true }).catch((error) => {
-        this.#fichas.delete(grupo);
-        throw error;
-      }));
-    }
-    return (await this.#fichas.get(grupo))?.[id] ?? [];
+    const nueva = (await this.#conCambios).has(id) ? (await this.#grupo(`fichas-cambios/${grupo[1]}.json.gz`))?.[id] : null;
+    return nueva ?? (await this.#grupo(`fichas/${grupo}.json.gz`))?.[id] ?? [];
   }
 
   /**
@@ -255,7 +277,8 @@ export class Datos {
    * una: "balc" encuentra "balcón" (y "sum" no encuentra "consumo").
    */
   async buscar(texto, fold) {
-    this.#palabras ||= this.#archivo("buscar.json.gz").then((d) => d.palabras || {}).catch((error) => {
+    const partes = () => Promise.all([this.#archivo("buscar.json.gz"), this.#archivo("buscar-cambios.json.gz", { opcional: true })]);
+    this.#palabras ||= partes().then(([todas, nuevas]) => ({ ...todas.palabras, ...nuevas?.palabras })).catch((error) => {
       this.#palabras = null;
       throw error;
     });
@@ -662,17 +685,18 @@ export function expandirDirecciones(items, prefijos) {
 }
 
 /**
- * La lista nueva: la guardada (de la publicación `verBase`) con lista-cambios.json.gz encima. null si no
- * cierra la cuenta (entonces se baja la entera).
+ * La lista nueva: una entera (la de la publicación `verBase`) con lista-cambios.json.gz encima. null si no
+ * alcanza o no cierra la cuenta.
  */
 export function aplicarCambios(base, verBase, cambios) {
+  if (!base || !Number.isInteger(verBase)) return null;
   const porId = new Map(expandirDirecciones(base?.items ?? [], base?.prefijos).map((x) => [x.id, x]));
   for (const [v, id] of cambios.quita ?? []) if (v > verBase) porId.delete(id);
   const nuevos = (cambios.pone ?? []).filter(([v]) => v > verBase).map(([, x]) => x);
   for (const x of expandirDirecciones(nuevos, cambios.prefijos)) porId.set(x.id, x);
   if (porId.size !== cambios.n) return null;
   const [verEntorno, entorno] = cambios.entorno ?? [];
-  return { version: cambios.version, items: [...porId.values()], entorno: verEntorno > verBase ? entorno : (base?.entorno ?? {}) };
+  return { version: cambios.version, ver: cambios.ver, items: [...porId.values()], entorno: verEntorno > verBase ? entorno : (base?.entorno ?? {}) };
 }
 
 /** Aviso para una búsqueda que terminó sin publicar su resumen. */

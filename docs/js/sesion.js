@@ -1,6 +1,6 @@
 // Sesión de esta compu y archivo de acceso (docs/acceso.json).
 
-import { validarRepo } from "./github.js?v=23aed023b3";
+import { validarRepo } from "./github.js?v=11f93ca3c8";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js?v=a65c13b9ad";
 
 const RUTA_ACCESO = "docs/acceso.json";

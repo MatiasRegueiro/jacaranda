@@ -74,9 +74,15 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Los íconos** de cada dato y cada característica están en
   `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
   una característica nueva en `normalize.py` necesita el suyo.
-- **La lista se actualiza por partes**: cada búsqueda publica también
-  `lista-cambios.json.gz`, con lo que cambió en las últimas 10; la página la
-  aplica sobre la que tiene guardada en vez de bajar la entera.
+- **Se publica por partes**: la lista, las palabras para buscar y las fichas
+  (unos 60 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
+  que cambió desde entonces (`jacaranda/cambios.py`). La página aplica esos
+  cambios sobre lo que tiene guardado en vez de bajar todo.
+- **Cómo busca** (`jacaranda/scrape.py`): la primera búsqueda del día es
+  completa (lee todos los listados, publica lo nuevo y después renueva fichas
+  viejas); las demás leen solo lo último de cada portal. Si un portal deja de
+  traer un dato, lo dicen el registro y la página de Estado
+  (`jacaranda/control.py`).
 - **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
   la PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás
   allá se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada
@@ -157,7 +163,7 @@ ahí.
 Opcional: **Agregar un segundo runner.bat** instala otro en la misma PC (pide
 otro código de GitHub, igual que el primero). Así lo que se pide desde la
 página mientras busca, como conectar la cuenta de Zonaprop o leer los
-favoritos, no espera a que termine la búsqueda (unos 20 minutos). Los dos
+favoritos, no espera a que termine la búsqueda (la primera del día, unos 20 minutos). Los dos
 usan la misma base; un candado por cuenta y otro para publicar
 (`jacaranda/candado.py`) evitan que se pisen.
 

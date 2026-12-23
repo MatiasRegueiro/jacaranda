@@ -13,11 +13,12 @@ import sqlite3
 import tempfile
 import unittest
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
+from jacaranda import common, control, dedup, dolar, historia, indices, scrape
 from jacaranda import db as dbm
-from jacaranda import dolar, historia, indices, scrape
 
 
 def base(test):
@@ -74,7 +75,15 @@ class BusquedasTest(unittest.TestCase):
             ap.seg_opts("palermo", 55000, 120000)["basePath"],
             "/departamentos/venta/palermo/dolares-55000-120000",
         )
-        self.assertEqual(portal(self, "cabaprop").seg_opts(["9", "3"], 0, 1)["barrioIds"], [3, 9])
+        cp = portal(self, "cabaprop")
+        self.assertEqual(cp.seg_opts(["9", "3"], 0, 1)["barrioIds"], [3, 9])
+        # sin código, toda la Ciudad
+        self.assertEqual(cp.seg_opts(None, 0, 9), {"priceMin": None, "priceMax": 9})
+        self.assertEqual(portal(self).seg_opts(None, 0, 9)["province"], "6")
+        self.assertEqual(
+            ap.seg_opts(None, 0, 9)["basePath"],
+            "/departamentos/venta/capital-federal/dolares-hasta-9",
+        )
 
     def test_rapida_solo_si_hubo_una_completa_hoy(self):
         """La búsqueda rápida necesita una completa reciente."""
@@ -82,7 +91,79 @@ class BusquedasTest(unittest.TestCase):
         self.assertFalse(portal(self, con=con).quick)
         dbm.meta_set(con, "completa_zonaprop", dbm.now_iso())
         self.assertTrue(portal(self, con=con).quick)
-        self.assertFalse(portal(self, "cabaprop", con=con).quick)  # (Cabaprop, siempre completa)
+        self.assertFalse(portal(self, "cabaprop", con=con).quick)  # (cada portal, la suya)
+        # las fichas viejas se renuevan una vez por día
+        self.assertTrue(portal(self, "cabaprop", con=con).rest)
+        dbm.meta_set(con, "repaso_cabaprop", dbm.now_iso())
+        self.assertFalse(portal(self, "cabaprop", con=con).rest)
+
+    def todos(self, src, **cfg):
+        """Un portal con todos los barrios (config.json)."""
+        todo = {**common.load_config(), "precio_min_usd": 55000, "precio_max_usd": 120000}
+        return portal(self, src, **{**todo, **cfg})
+
+    def test_cabaprop_por_tramos_de_precio(self):
+        """Toda la Ciudad: entran los que no dicen el barrio."""
+        tramos = self.todos("cabaprop").listings()
+        self.assertEqual([(x.lo, x.hi) for x in tramos[:2]], [(55000, 59999), (60000, 64999)])
+        self.assertEqual((tramos[-1].lo, tramos[-1].hi, len(tramos)), (115000, 120000, 13))
+        self.assertTrue(all("barrioIds" not in x.opts for x in tramos))
+        # otro rango de precios: los mismos tramos (salvo las puntas)
+        otros = self.todos("cabaprop", precio_min_usd=57000, precio_max_usd=88000).listings()
+        self.assertEqual(
+            [(x.lo, x.hi) for x in (otros[0], otros[-1])], [(57000, 59999), (85000, 88000)]
+        )
+        self.assertEqual([x.key for x in otros], [x.key for x in tramos[:7]])
+        # la primera vez nada es nuevo; al pasar de los barrios a los
+        # tramos, sí (ya se recorría toda la Ciudad)
+        base_ = [x.base for x in self.todos("cabaprop").listings({"Palermo", "Flores"})]
+        self.assertFalse(any(base_))
+        self.assertTrue(all(x.base for x in tramos))
+        uno = self.todos("cabaprop").listings({tramos[0].key})
+        self.assertEqual([x.base for x in uno[:2]], [False, True])
+
+    def test_lo_ultimo_de_cada_portal(self):
+        """Toda la Ciudad y los dos partidos, de una vez."""
+        self.assertEqual(
+            [x.opts for x in self.todos("zonaprop").newest()],
+            [
+                {"province": "6", "priceMin": 55000, "priceMax": 120000},
+                {"cityIds": "1005064,1005056", "priceMin": 55000, "priceMax": 120000},
+            ],
+        )
+        self.assertEqual(
+            [x.opts["basePath"].split("/")[3] for x in self.todos("argenprop").newest()],
+            ["capital-federal", "partido-de-vicente-lopez", "partido-de-san-isidro"],
+        )
+        self.assertEqual(len(self.todos("cabaprop").newest()), 1)
+        ml = self.todos("mercadolibre").newest()
+        self.assertEqual((ml[0].opts["slug"], ml[0].opts["today"]), ("", True))
+        self.assertEqual(len(ml), 3)
+
+    def test_todos_los_barrios_tienen_su_codigo(self):
+        """Faltaba Villa Santa Rita en Argenprop: nunca se leyó."""
+        for b in common.load_config()["barrios"]:
+            for src in ("zonaprop", "argenprop", "cabaprop"):
+                if src != "cabaprop" or not b.get("partido"):
+                    self.assertTrue(b.get(src), f"{b['nombre']}: {src}")
+
+    def test_publicados_hoy(self):
+        """Si Mercado Libre no entiende el filtro, se lee todo."""
+        p = self.todos("mercadolibre")
+        ciudad, partido, _ = p.newest()
+        url = "https://inmuebles.mercadolibre.com.ar/x/_PriceRange_1_PublishedToday_YES"
+        self.assertFalse(p.trusted(ciudad, {"url": url, "total": 90}))  # (falta con qué comparar)
+        p.con.execute(
+            "INSERT INTO source_runs(source, run, complete, total) "
+            "VALUES('mercadolibre', 1, 1, 9000)"
+        )
+        self.assertTrue(p.trusted(ciudad, {"url": url, "total": 90}))
+        self.assertFalse(p.trusted(ciudad, {"url": url, "total": 9000}))
+        self.assertFalse(p.trusted(ciudad, {"url": url, "total": 0}))
+        self.assertFalse(
+            p.trusted(ciudad, {"url": url.removesuffix("_PublishedToday_YES"), "total": 90})
+        )
+        self.assertTrue(p.trusted(partido, {"url": url, "total": 0}))  # (hoy puede no haber)
 
 
 class GuardarTest(unittest.TestCase):
@@ -161,15 +242,144 @@ class BajasTest(unittest.TestCase):
         self.assertEqual(bajas, 7)
 
     def test_avisos_de_busquedas_que_ya_no_se_hacen(self):
-        """Faltaron en dos búsquedas completas seguidas."""
-        self.con.execute("UPDATE listings SET seg='Barrio viejo' WHERE uid IN ('zo:0', 'zo:1')")
-        self.con.execute("INSERT INTO source_runs(source, run, complete) VALUES('zonaprop', 4, 1)")
-        _, bajas = self.corrida(5, range(2, 10), total=8, complete=True)
-        self.assertEqual(bajas, 0)  # (en la corrida 4 se vieron)
-        self.con.execute("INSERT INTO source_runs(source, run, complete) VALUES('zonaprop', 5, 1)")
+        """Si se leyó todo entero, no están; si no, a la segunda."""
+        self.con.execute("UPDATE listings SET seg='Barrio viejo' WHERE uid='zo:0'")
+        self.con.execute("UPDATE listings SET seg=? WHERE uid='zo:1'", (dbm.FAV_SEG,))
+        corrida = "INSERT INTO source_runs(source, run, complete) VALUES('zonaprop', ?, 1)"
+        self.con.execute(corrida, (4,))
+        # quedó alguno sin leer: se espera (en la corrida 4 se vieron)
+        p = portal(self, con=self.con, run_id=5)
+        segs = {"Palermo": {"seen": set(range(8)), "skip": 0, "total": 8, "failed": False}}
+        segs["Flores"] = {"seen": set(range(19)), "skip": 0, "total": 20, "failed": False}
+        p.store([aviso(i) for i in range(2, 10)], set(), seg="Palermo")
+        self.assertEqual(p.drop_gone(segs, True), 0)
+        self.con.execute(corrida, (5,))
+        # todo entero: el del barrio que ya no se busca no está; los
+        # favoritos de Zonaprop esperan a la segunda (aquí, la segunda)
+        self.con.execute("UPDATE listings SET last_run=5 WHERE uid IN ('zo:0', 'zo:1')")
         _, bajas = self.corrida(6, range(2, 10), total=8, complete=True)
-        self.assertEqual(bajas, 2)
-        self.assertEqual(self.activos(), list(range(2, 10)))
+        self.assertEqual((bajas, self.activos()), (1, list(range(1, 10))))
+        self.con.execute(corrida, (6,))
+        _, bajas = self.corrida(7, range(2, 10), total=8, complete=True)
+        self.assertEqual((bajas, self.activos()), (1, list(range(2, 10))))
+
+
+class MercadoLibreTest(unittest.TestCase):
+    """La fecha de publicación, que es aproximada."""
+
+    def test_no_rejuvenece(self):
+        """Dice "hace 4 meses": de dos lecturas, la fecha más vieja."""
+        con = base(self)
+        dbm.upsert_list_item(con, 1, {"source": "mercadolibre", "id": "MLA1", "price": 90000})
+        for leida, queda in (
+            ("2026-08-10", "2026-08-10"),
+            ("2026-08-30", "2026-08-10"),
+            (None, None),
+        ):
+            dbm.save_detail(con, "me:MLA1", {"ok": True, "published_at": leida})
+            det = json.loads(con.execute("SELECT detail_json FROM listings").fetchone()[0])
+            self.assertEqual(det["published_at"], queda)
+
+
+class ControlTest(unittest.TestCase):
+    """El aviso de que un portal dejó de traer un dato."""
+
+    def corrida(self, con, run_id, fotos, src="mercadolibre", n=40):
+        """Una búsqueda que bajó n fichas con esas fotos."""
+        cuando = f"2026-12-{run_id:02d}T10:00:00"
+        con.execute("INSERT INTO runs(id, started) VALUES(?, ?)", (run_id, cuando))
+        norm = json.dumps(
+            {
+                "photos": fotos,
+                "price": 9,
+                "lat": 1,
+                "description": "x",
+                "sup_total": 4,
+                "ambientes": 1,
+                "address": "a",
+                "publisher": "b",
+            }
+        )
+        con.executemany(
+            "INSERT OR REPLACE INTO listings(uid, source, source_id, active, norm_json, "
+            "detail_at) VALUES(?,?,?,1,?,?)",
+            [(f"{src[:2]}:{i}", src, str(i), norm, cuando) for i in range(n)],
+        )
+        logs = []
+        return control.check(con, run_id, logs.append), logs
+
+    def test_avisa(self):
+        """Si casi no llega, o llega mucho menos que antes."""
+        con = base(self)
+        self.assertEqual(self.corrida(con, 1, ["a", "b"]), ([], []))
+        self.assertEqual(self.corrida(con, 2, ["a"], n=20)[0], [])  # (son pocas para saber)
+        falta, logs = self.corrida(con, 3, ["a"])
+        self.assertEqual(
+            falta,
+            [{"portal": "mercadolibre", "dato": "fotos", "antes": 100, "ahora": 0, "fichas": 40}],
+        )
+        self.assertIn("Mercado Libre: casi no llegan las fotos", logs[0])
+        # las fotos faltan aunque nunca hayan llegado
+        self.assertEqual(self.corrida(con, 4, [], "argenprop")[0][0]["antes"], None)
+
+
+class RepublicadosTest(unittest.TestCase):
+    """Un aviso borrado y vuelto a cargar con otro número."""
+
+    def aviso(self, uid, desde, hasta=None, **mas):
+        """Un aviso preparado para comparar."""
+        n = {
+            "uid": uid,
+            "source": "zonaprop",
+            "address": "Cabrera 3200",
+            "publisher": "Norte",
+            "price_usd": 90000,
+            "sup_cubierta": 40,
+            "ambientes": 2,
+            "description": "Departamento muy luminoso con balcón al frente y cocina. " * 3,
+            "_from": datetime.fromisoformat(desde),
+            **mas,
+        }
+        if hasta:
+            n["_gone"] = datetime.fromisoformat(hasta)
+        dedup.prepare([n])
+        return n
+
+    def test_el_mismo(self):
+        """El mismo texto, lugar y tamaño; el precio puede cambiar."""
+        viejo = self.aviso("zo:1", "2026-11-01", "2026-12-01")
+        nuevo = self.aviso("zo:2", "2026-12-02", price_usd=80000)
+        self.assertEqual(dedup.relisted([viejo], [nuevo]), {"zo:2": "zo:1"})
+        for otro in (
+            {"publisher": "Sur"},
+            {"address": "Cabrera 5200"},
+            {"sup_cubierta": 50},
+            {"ambientes": 3},
+            {"price_usd": 150000},
+            {"source": "argenprop"},
+            {"description": "Otro texto, de un departamento distinto. " * 3},
+            {"address": "Cabrera 3200, piso 3", "unidad": "3°"},
+        ):
+            viejo2 = self.aviso("zo:1", "2026-11-01", "2026-12-01", unidad="5°")
+            n = self.aviso("zo:2", "2026-12-02", **otro)
+            self.assertEqual(dedup.relisted([viejo2], [n]), {}, otro)
+        # el que se dio de baja hace mucho, o seguía publicado
+        for baja in ("2026-09-01", "2026-12-20"):
+            viejo2 = self.aviso("zo:1", "2026-08-01", baja)
+            self.assertEqual(dedup.relisted([viejo2], [nuevo]), {}, baja)
+
+    def test_cada_uno_reemplaza_a_uno(self):
+        """Dos unidades con el mismo texto: por el precio."""
+        viejos = [
+            self.aviso("zo:1", "2026-11-01", "2026-12-01"),
+            self.aviso("zo:2", "2026-11-01", "2026-12-01", price_usd=95000),
+        ]
+        nuevos = [
+            self.aviso("zo:3", "2026-12-01", price_usd=95000),
+            self.aviso("zo:4", "2026-12-01"),
+            self.aviso("zo:5", "2026-12-01"),
+        ]
+        self.assertEqual(dedup.relisted(viejos, nuevos), {"zo:3": "zo:2", "zo:4": "zo:1"})
 
 
 class DolarTest(unittest.TestCase):

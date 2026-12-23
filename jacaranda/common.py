@@ -38,10 +38,11 @@ SOURCE_LABEL = {
     "cabaprop": "Cabaprop",
     "mercadolibre": "Mercado Libre",
 }
-# Búsqueda rápida: en estos portales se lee cada listado (ordenado por
-# más nuevos) hasta donde empiezan los avisos conocidos. La primera
-# búsqueda de cada día recorre todo, para ver bajas y cambios de precio.
-QUICK_OK = {"zonaprop", "argenprop"}
+# Búsqueda rápida: en estos portales se lee lo último que se publicó
+# hasta donde empiezan los avisos conocidos (en Mercado Libre, lo de
+# hoy). La primera búsqueda de cada día recorre todo, para ver bajas y
+# cambios de precio.
+QUICK_OK = {"zonaprop", "argenprop", "cabaprop", "mercadolibre"}
 FULL_EVERY_DAYS = 1
 # Tope de precio de "Buscar novedades" (se cambia en Ajustes)
 PRICE_CAP_RANGE = (20_000, 5_000_000)

@@ -296,7 +296,7 @@ class SumarTest(unittest.TestCase):
         # el emprendimiento entero no (en Jacarandá están sus unidades)
         self.assertIsNone(aviso(con, "zo:51000003"))
         # se baja su ficha, como la de cualquier aviso nuevo
-        plan, _ = dbm.details_plan(con, "zonaprop")
+        plan, *_ = dbm.details_plan(con, "zonaprop")
         self.assertIn(("zo:55000002", u["url"]), plan)
         # en la búsqueda siguiente sigue (no está en ningún barrio,
         # pero no se da de baja)
@@ -433,13 +433,13 @@ class PublicarTest(unittest.TestCase):
         return out
 
     @staticmethod
-    def todo(out, _log, _previo=None, _lista_previa=None):
+    def todo(out, _log, _actual=None, whole=True):  # noqa: ARG004
         """En lugar de publicar.publish."""
         out.mkdir(parents=True)
         for name in ("meta.json", "lista.json.gz", "fichas/00.json.gz"):
             (out / name).parent.mkdir(parents=True, exist_ok=True)
             (out / name).write_text(name)
-        return out
+        return ()
 
     def test_solo_meta_sobre_lo_publicado(self):
         """Sube meta.json y arma el árbol sobre el anterior."""
@@ -461,8 +461,8 @@ class PublicarTest(unittest.TestCase):
         self.assertNotIn("base_tree", tree)
         self.assertEqual(len(tree["tree"]), 3)
         # lo que ya está publicado (mismo sha) no se vuelve a subir
-        meta = estado._blob_sha(b"meta.json")
-        gh = GitHubFalso({"sha": "a", "tree": [{"type": "blob", "sha": meta}]})
+        meta = estado.publicar.blob_sha(b"meta.json")
+        gh = GitHubFalso({"sha": "a", "tree": [{"type": "blob", "path": "m", "sha": meta}]})
         estado.publish(gh, lambda *_: None)
         self.assertEqual(len([p for p in gh.pedidos if p[1] == "/git/blobs"]), 2)
 

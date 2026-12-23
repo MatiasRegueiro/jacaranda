@@ -292,6 +292,11 @@ export class GitHub {
     }
   }
 
+  /** Borra de esta compu un archivo guardado. */
+  async olvidar(sha) {
+    await (await abrirCache())?.delete(claveDeCache(sha));
+  }
+
   /** Borra de esta compu los archivos publicados que ya no se usan. */
   async limpiarCache(shasVigentes) {
     const cache = await abrirCache();

@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS listings(
   -- búsqueda (barrio o zona del portal) en la que apareció por última vez
   seg TEXT,
   -- una unidad de un emprendimiento: el aviso del emprendimiento
-  parent TEXT
+  parent TEXT,
+  -- el aviso dado de baja que se volvió a publicar con este número
+  prev TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_listings_source ON listings(source, active);
 CREATE INDEX IF NOT EXISTS ix_listings_cluster ON listings(cluster);
@@ -126,6 +128,7 @@ def connect():
             ("dirty", "INTEGER DEFAULT 1"),
             ("seg", "TEXT"),
             ("parent", "TEXT"),
+            ("prev", "TEXT"),
         ):
             if col not in cols:
                 con.execute(f"ALTER TABLE listings ADD COLUMN {col} {kind}")
@@ -133,6 +136,12 @@ def connect():
         con.execute(
             "CREATE INDEX IF NOT EXISTS ix_listings_parent ON listings(parent) "
             "WHERE parent IS NOT NULL"
+        )
+        # lo que hace falta de cada aviso para saber qué reagrupar, sin
+        # leer su ficha (cientos de MB)
+        con.execute(
+            "CREATE INDEX IF NOT EXISTS ix_listings_light "
+            "ON listings(uid, source, active, dirty, cluster, first_seen, gone_at, prev)"
         )
         con.commit()
         _schema_ok = True
@@ -261,31 +270,36 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     return result
 
 
-def details_plan(
-    con, source, only_with_price=False, refresh_days=120, refresh_max=300, fill_max=0
-):
-    """Fichas para bajar de un portal, en orden.
+def details_plan(con, source, run_id=0, only_with_price=False, refresh_days=120):
+    """Fichas para bajar de un portal: (nuevas, recién, faltan, viejas).
 
-    Primero las que no tienen ficha y cuyo departamento no tiene ficha
-    en otro portal (las de avisos únicos antes que las de avisos que
-    también están en otro portal); después, hasta fill_max, las que no
-    tienen ficha aunque otro portal sí (sin la ficha propia el aviso
-    tiene pocos datos y se junta peor: faltan dormitorios, superficie
-    total, orientación, el punto exacto); por último algunas viejas para
-    refrescar (las más viejas primero; una vieja se refresca salvo que
-    otro portal tenga una reciente). Devuelve (lista, uids que quedan
-    para otra búsqueda).
+    Cada una, [(uid, url)], en orden:
 
-    Los emprendimientos van con las fichas nuevas mientras no se hayan
-    leído sus unidades, y entre las viejas antes que el resto (de ellos
-    salen sus unidades, que no tienen ficha aparte).
+    - nuevas: no tienen ficha y su departamento tampoco en otro portal
+      (los avisos únicos antes que los que también están en otro, que
+      quizás la baje mientras tanto);
+    - recién y faltan: no tienen ficha aunque otro portal sí (sin la
+      ficha propia el aviso tiene pocos datos y se junta peor: faltan
+      dormitorios, superficie total, orientación, el punto exacto). En
+      la primera, los que aparecieron en esta búsqueda (run_id). En la
+      otra van antes los avisos con las fotos incompletas (de versiones
+      anteriores) de un departamento que está solo en ese portal;
+    - viejas: para renovar, las bajadas hace más de refresh_days, salvo
+      que otro portal tenga una reciente. Van primero los
+      emprendimientos (de ellos salen sus unidades, que no tienen ficha
+      aparte).
+
+    Los emprendimientos van con las nuevas mientras no se hayan leído
+    sus unidades.
     """
     # las bajadas antes de esta fecha ya son viejas
     old_from = (now() - timedelta(days=refresh_days)).isoformat(timespec="seconds")
+    photos = PHOTOS_FORMAT.get(source, 0)
     rows = con.execute(
-        """SELECT l.uid, l.url, l.detail_at, l.detail_at IS NOT NULL AS has,
+        """SELECT l.uid, l.url, l.first_run, l.detail_at, l.detail_at IS NOT NULL AS has,
                   json_extract(l.list_json, '$.kind') = 'DEVELOPMENT' AS dev,
                   json_extract(l.detail_json, '$.kind') IS NOT NULL AS read,
+                  COALESCE(json_extract(l.detail_json, '$.fotos_v'), 0) < ? AS few,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
                          AND o.source <> l.source AND o.active = 1) AS dup,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
@@ -295,32 +309,29 @@ def details_plan(
                          AND o.source <> l.source AND o.active = 1
                          AND o.detail_at >= ?) AS fresh
            FROM listings l
-           WHERE l.source=? AND l.active=1 AND l.detail_tries < 3 AND l.parent IS NULL
-             AND (l.detail_at IS NULL
-                  OR l.detail_at < ?
-                  OR (json_extract(l.list_json, '$.kind') = 'DEVELOPMENT'
-                      AND json_extract(l.detail_json, '$.kind') IS NULL))
+           WHERE l.source=? AND l.active=1 AND l.detail_tries < ? AND l.parent IS NULL
              AND (? = 0
                   OR COALESCE(CAST(json_extract(l.list_json, '$.price') AS REAL), 0) >= 1000)
-           ORDER BY (l.detail_at IS NOT NULL), l.first_seen DESC""",
-        (old_from, source, old_from, 1 if only_with_price else 0),
+           ORDER BY l.first_seen DESC""",
+        (photos, old_from, source, MAX_TRIES, 1 if only_with_price else 0),
     ).fetchall()
 
     def unread(r):
         return not r["has"] or (r["dev"] and not r["read"])
 
+    def alone(r):
+        return bool(r["few"] and not r["dup"])
+
     new = [r for r in rows if unread(r) and not r["covered"]]
-    covered = [r for r in rows if unread(r) and r["covered"]]
-    old = sorted(
-        (r for r in rows if not unread(r) and not r["fresh"]),
-        key=lambda r: (not r["dev"], r["detail_at"]),
-    )
-    old = old[:refresh_max]
-    # los únicos primero: los duplicados quizás los cubre otro portal
-    # mientras tanto
     new.sort(key=lambda r: r["dup"])
-    fill, later = covered[:fill_max], [r["uid"] for r in covered[fill_max:]]
-    return [(r["uid"], r["url"]) for r in new + fill + old], later
+    fill = [r for r in rows if unread(r) and r["covered"]]
+    just = [r for r in fill if run_id and r["first_run"] == run_id]
+    fill = [r for r in fill if not (run_id and r["first_run"] == run_id)]
+    have = sorted((r for r in rows if not unread(r)), key=lambda r: r["detail_at"])
+    fill = [r for r in have if alone(r)] + fill
+    old = [r for r in have if not alone(r) and r["detail_at"] < old_from and not r["fresh"]]
+    old.sort(key=lambda r: not r["dev"])
+    return tuple([(r["uid"], r["url"]) for r in part] for part in (new, just, fill, old))
 
 
 def price_usd(item, dolar=None):
@@ -397,6 +408,26 @@ def touch_units(con, run_id, dev_uids):
         )
 
 
+# Con qué número marca el extractor las fichas que traen todas las fotos
+# (fotos_v): las que tienen menos se renuevan antes
+PHOTOS_FORMAT = {"argenprop": 2, "mercadolibre": 2}
+# Veces seguidas que se prueba una ficha que da error. Una vez por
+# semana se empieza de nuevo: el portal pudo arreglarla
+MAX_TRIES = 3
+
+
+def retry_failed(con, days=7):
+    """Vuelve a probar las fichas que ya habían fallado demasiado."""
+    last = meta_get(con, "reintentos")
+    if last and days_since(last) < days:
+        return 0
+    with tx(con):
+        meta_set(con, "reintentos", now_iso())
+        return con.execute(
+            "UPDATE listings SET detail_tries=0 WHERE active=1 AND detail_tries>=?", (MAX_TRIES,)
+        ).rowcount
+
+
 def covered_elsewhere(con, uids):
     """Avisos cuyo departamento ya tiene ficha en otro portal."""
     if not uids:
@@ -465,12 +496,26 @@ def days_since(iso, calendar=False):
 
 
 def save_detail(con, uid, det):
-    """Guarda la ficha de un aviso (o el error al bajarla)."""
+    """Guarda la ficha de un aviso (o el error al bajarla).
+
+    Mercado Libre no dice la fecha de publicación sino "hace 4 meses":
+    es la fecha más tardía posible, así que entre dos lecturas vale la
+    más vieja (si no, el aviso rejuvenece cada vez que se lo lee).
+    """
     if det and det.get("ok"):
+        if uid.startswith("me:") and det.get("published_at"):
+            row = con.execute(
+                "SELECT json_extract(detail_json, '$.published_at') FROM listings WHERE uid=?",
+                (uid,),
+            ).fetchone()
+            if row and row[0] and row[0] < det["published_at"]:
+                det = {**det, "published_at": row[0]}
+        text = json.dumps(det, ensure_ascii=False)
+        # (si dice lo mismo que la anterior, no hay nada que recalcular)
         con.execute(
-            "UPDATE listings SET detail_json=?, detail_at=?, detail_error=NULL, detail_tries=0, "
-            "dirty=dirty+1 WHERE uid=?",
-            (json.dumps(det, ensure_ascii=False), now_iso(), uid),
+            "UPDATE listings SET dirty=dirty+(detail_json IS NOT ?), detail_json=?, detail_at=?, "
+            "detail_error=NULL, detail_tries=0 WHERE uid=?",
+            (text, text, now_iso(), uid),
         )
     elif det and det.get("gone"):
         # un emprendimiento que se finalizó: también sus unidades

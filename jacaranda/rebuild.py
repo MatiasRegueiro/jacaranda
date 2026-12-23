@@ -13,11 +13,12 @@ import json
 import math
 import re
 from collections import defaultdict
+from datetime import datetime, timedelta
 
 from . import db as dbm
 from . import geo
-from .common import now_iso
-from .dedup import attach, cluster
+from .common import now, now_iso
+from .dedup import RELIST_DAYS, UNIT_FEATURES, Grouper, attach, prepare, relisted
 from .normalize import DOLAR_DEFAULT, fold, normalize
 
 NORM_VERSION = 31  # subir cuando cambia la normalización: se recalcula todo
@@ -167,7 +168,9 @@ def drop_wildcards(recs):
             pt = (round(n["lat"], 5), round(n["lng"], 5))
         else:
             continue
-        k = geo.street_key(geo.street_and_number(n.get("address")))
+        if "_sk" not in n:
+            n["_sk"] = geo.street_key(geo.street_and_number(n.get("address")))
+        k = n["_sk"]
         if k:
             spots[pt].add(k)
     fake = {k for k, v in spots.items() if len(v) >= 4}
@@ -225,39 +228,215 @@ def locate_by_address(n, idx, cache):
     return True
 
 
-def _normalize_changed(rows, full, rate, idx, log):
-    """Normaliza lo que hace falta.
+# De cada aviso normalizado, lo que hace falta para compararlo (ver
+# dedup.py), además del lugar
+COMPARED = (
+    "uid",
+    "source",
+    "address",
+    "publisher",
+    "unidad",
+    "price_usd",
+    "moneda",
+    "ambientes",
+    "dormitorios",
+    "banos",
+    "sup_cubierta",
+    "sup_total",
+    "antiguedad",
+    "disposicion",
+    "orientacion",
+    "entrega_futura",
+    "expensas_ars",
+    "zona",
+)
+# Lo que cambia al ubicarlo en el mapa
+PLACE = (
+    "lat",
+    "lng",
+    "coord_aprox",
+    "coord_mala",
+    "coord_orig",
+    "coord_check",
+    "cerca",
+    "borde",
+    "barrio",
+    "comuna",
+    "barrio_geo",
+    "barrio_aviso",
+)
 
-    Es decir, lo que cambió, los precios en pesos (dependen del dólar) y
-    lo que nunca se normalizó. Devuelve (fichas, uids rehechos,
-    [(uid, dirty)] de los que cambiaron, cuántas se normalizaron).
+
+class Memory:
+    """Lo ya leído y comparado, para la próxima vez.
+
+    En una búsqueda se reagrupa varias veces y entre una y otra cambian
+    unos cientos de avisos: con esto se leen y se comparan solo esos (de
+    unos 20 segundos a 2). Vale mientras corra el programa.
     """
-    recs, redone, done, n_norm = [], set(), [], 0
-    for r in rows:
-        stored = json.loads(r["norm_json"]) if r["norm_json"] else None
-        n = stored
-        redo = full or stored is None or r["dirty"] or stored.get("moneda") == "pesos"
-        if redo:
+
+    def __init__(self):
+        """Vacía."""
+        self.key = None  # con qué normalización y límites se armó
+        self.rate = None  # con qué dólar
+        self.recs = {}  # uid → aviso normalizado, solo lo que se compara
+        self.pos = {}  # uid → orden (el de la base)
+        self.skip = set()  # emprendimientos: no se agrupan
+        self.located = None  # cuántas direcciones había ubicadas
+        self.grouper = None
+
+
+def _light(n):
+    """Lo que se compara de un aviso normalizado, ya preparado."""
+    prepare([n])
+    out = {k: n[k] for k in COMPARED if n.get(k) is not None}
+    out.update((k, n[k]) for k in PLACE if k in n)
+    feats = n.get("features") or {}
+    out["features"] = {k: feats[k] for k in UNIT_FEATURES if feats.get(k)}
+    # (del texto alcanza con saber si es igual a otro)
+    out.update(_ak=n["_ak"], _uk=n["_uk"], _tk=n["_tk"] and (hash(n["_tk"]) or 1))
+    if n.get("lat") is None:  # el texto puede hacer falta para ubicarlo
+        out.update(title=n.get("title"), description=n.get("description"))
+    return out
+
+
+def _load(con, mem, uids):
+    """Lee lo normalizado de esos avisos (o de todos, con None)."""
+    sql = "SELECT rowid, uid, source, norm_json FROM listings WHERE norm_json IS NOT NULL"
+    for part in [None] if uids is None else _parts(uids):
+        where = f" AND uid IN ({','.join('?' * len(part))})" if part else ""
+        for r in con.execute(sql + where, part or ()):  # nosec B608
+            n = json.loads(r["norm_json"])
+            n["uid"], n["source"] = r["uid"], r["source"]
+            mem.recs[r["uid"]], mem.pos[r["uid"]] = _light(n), r["rowid"]
+
+
+def _parts(uids, size=500):
+    """Una lista larga en partes, para las consultas."""
+    uids = list(uids)
+    return [uids[i : i + size] for i in range(0, len(uids), size)]
+
+
+def _normalize(con, mem, uids, rate, idx, log):
+    """Normaliza esos avisos.
+
+    Devuelve ({uid: ficha}, [(uid, dirty)] de los que leyó).
+    """
+    fresh, done = {}, []
+    for part in _parts(uids):
+        for r in con.execute(
+            "SELECT rowid, uid, source, list_json, detail_json, norm_json, dirty FROM listings "
+            f"WHERE uid IN ({','.join('?' * len(part))})",  # nosec B608
+            part,
+        ):
+            uid = r["uid"]
+            done.append((uid, r["dirty"]))
             try:
                 lst = json.loads(r["list_json"]) if r["list_json"] else {}
+                if lst.get("kind") == "DEVELOPMENT":
+                    mem.skip.add(uid)
+                    continue
                 det = json.loads(r["detail_json"]) if r["detail_json"] else None
                 n = normalize(r["source"], lst, det, rate)
-                n_norm += 1
             except Exception as e:  # un aviso raro no debe frenar todo
-                log(f"  ! no pude normalizar {r['uid']}: {e}")
-                if n is None:
+                log(f"  ! no pude normalizar {uid}: {e}")
+                if not r["norm_json"]:
                     continue
+                n = json.loads(r["norm_json"])
+            n["uid"], n["source"] = uid, r["source"]
             place_point(n, idx)
-            redone.add(r["uid"])
-            if r["dirty"]:
-                done.append((r["uid"], r["dirty"]))
-        n["uid"], n["source"] = r["uid"], r["source"]
-        recs.append(n)
-    return recs, redone, done, n_norm
+            fresh[uid] = n
+            mem.recs[uid], mem.pos[uid] = _light(n), r["rowid"]
+    return fresh, done
 
 
-def rebuild(con, log=print):
-    """Normaliza lo que cambió, ubica y agrupa los avisos."""
+def _date(iso):
+    try:
+        return datetime.fromisoformat(str(iso)[:19])
+    except ValueError:
+        return None
+
+
+def _relist(con, mem, rows):
+    """Junta cada aviso vuelto a publicar con el que reemplaza.
+
+    El nuevo hereda desde cuándo está y su historial de precios: no es
+    un departamento nuevo, y si cuesta menos, bajó. En Cabaprop, que
+    vuelve a cargar cientos de avisos por noche, también la ficha (es
+    la misma, y bajarlas de nuevo lleva minutos). Devuelve los uids a
+    los que se les copió.
+    """
+    since = (now() - timedelta(days=RELIST_DAYS)).isoformat()
+    used = {r["prev"] for r in rows if r["prev"]}
+    gone, texts = [], set()
+    for r in rows:
+        if r["active"] or (r["gone_at"] or "") < since or r["uid"] in used:
+            continue
+        n, first, last = mem.recs.get(r["uid"]), _date(r["first_seen"]), _date(r["gone_at"])
+        if n and first and last and n["_tk"]:
+            gone.append({**n, "_from": first, "_gone": last})
+            texts.add((n["source"], n["_tk"]))
+    fresh = []
+    for r in rows:
+        if not r["active"] or r["prev"] or (r["first_seen"] or "") < since:
+            continue
+        n, first = mem.recs.get(r["uid"]), _date(r["first_seen"])
+        if n and first and (n["source"], n["_tk"]) in texts:
+            fresh.append({**n, "_from": first})
+    pairs = relisted(gone, fresh)
+    copied = []
+    for new, old in pairs.items():
+        con.execute(
+            "UPDATE listings SET prev=o.uid, first_seen=o.first_seen, first_run=o.first_run "
+            "FROM (SELECT uid, first_seen, first_run FROM listings WHERE uid=?) o "
+            "WHERE listings.uid=?",
+            (old, new),
+        )
+        prices = con.execute(
+            "SELECT day, price, currency FROM prices WHERE uid=? ORDER BY day", (old,)
+        ).fetchall()
+        first = con.execute(
+            "SELECT day, price, currency FROM prices WHERE uid=? ORDER BY day LIMIT 1", (new,)
+        ).fetchone()
+        if first and prices and tuple(first)[1:] == tuple(prices[-1])[1:]:
+            con.execute("DELETE FROM prices WHERE uid=? AND day=?", (new, first["day"]))
+        con.executemany(
+            "INSERT OR IGNORE INTO prices(uid, day, price, currency) VALUES(?,?,?,?)",
+            [(new, *p) for p in prices],
+        )
+        if new.startswith("ca:"):
+            copied += [new] * con.execute(
+                "UPDATE listings SET detail_json=o.detail_json, detail_at=o.detail_at, "
+                "dirty=dirty+1 FROM (SELECT detail_json, detail_at FROM listings WHERE uid=?) o "
+                "WHERE listings.uid=? AND listings.detail_at IS NULL AND o.detail_at IS NOT NULL",
+                (old, new),
+            ).rowcount
+    return copied, len(pairs)
+
+
+def _successor(uid, rows):
+    """El aviso activo que reemplazó a uno dado de baja (o None)."""
+    after = {r["prev"]: r for r in rows if r["prev"]}
+    for _ in range(50):
+        r = after.get(uid)
+        if not r or r["active"]:
+            return r and r["uid"]
+        uid = r["uid"]
+    return None
+
+
+LIGHT = (
+    "SELECT rowid, uid, source, active, dirty, cluster, first_seen, gone_at, prev FROM listings"
+)
+
+
+def rebuild(con, log=print, mem=None):
+    """Normaliza lo que cambió, ubica y agrupa los avisos.
+
+    mem: lo que quedó de la vez anterior en esta misma búsqueda (ver
+    Memory); sin eso se compara todo.
+    """
+    mem = mem if mem is not None else Memory()
     idx = geo.Index()
     if not idx:
         log("  (sin límites oficiales de barrios: se usa el barrio que informa cada portal)")
@@ -268,73 +447,149 @@ def rebuild(con, log=print):
         r[0]: (r[1], r[2])
         for r in con.execute("SELECT q, lat, lng FROM geocache WHERE lat IS NOT NULL")
     }
-    # El aviso de un emprendimiento no es un departamento (junta datos
-    # de todas sus unidades): no va a la lista ni se junta con otros
-    # avisos. Sus unidades son avisos aparte.
-    with dbm.tx(con):
-        if con.execute(
-            "UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=0 "
-            "WHERE json_extract(list_json, '$.kind') = 'DEVELOPMENT' "
-            "AND (norm_json IS NOT NULL OR cluster IS NOT NULL OR dirty)"
-        ).rowcount:
-            dbm.meta_set(con, "data_version", now_iso())
-    rows = [
-        dict(r)
-        for r in con.execute(
-            "SELECT uid, source, list_json, detail_json, norm_json, dirty, active, cluster "
-            "FROM listings WHERE COALESCE(json_extract(list_json, '$.kind'), '') <> 'DEVELOPMENT'"
-        )
+    rate, key = dolar(con), (NORM_VERSION, idx.signature())
+    if full or mem.key != key:
+        mem.__init__()
+        mem.key, mem.rate = key, rate
+        # El aviso de un emprendimiento no es un departamento (junta
+        # datos de todas sus unidades): no va a la lista ni se junta con
+        # otros avisos. Sus unidades son avisos aparte.
+        mem.skip = {
+            r[0]
+            for r in con.execute(
+                "SELECT uid FROM listings WHERE json_extract(list_json, '$.kind') = 'DEVELOPMENT'"
+            )
+        }
+        if not full:
+            _load(con, mem, None)
+    rows = con.execute(LIGHT).fetchall()
+    # los precios en pesos dependen del dólar
+    pesos = rate != mem.rate or mem.grouper is None
+    mem.rate = rate
+    redo = [
+        r["uid"]
+        for r in rows
+        if full
+        or r["dirty"]
+        or (r["uid"] not in mem.recs and r["uid"] not in mem.skip)
+        or (pesos and mem.recs.get(r["uid"], {}).get("moneda") == "pesos")
     ]
-    recs, touched, done, n_norm = _normalize_changed(rows, full, dolar(con), idx, log)
-    orig = {r["uid"]: r["norm_json"] for r in rows}
-    updates = []
+    fresh, done = _normalize(con, mem, redo, rate, idx, log)
+    exists = {r["uid"] for r in rows}
+    for uid in [u for u in mem.recs if u not in exists or u in mem.skip]:
+        del mem.recs[uid], mem.pos[uid]
+    with dbm.tx(con):
+        copied, again = _relist(con, mem, rows)
+    if again:
+        log(f"  Vueltos a publicar con otro número: {again} (siguen siendo los mismos avisos)")
+        rows = con.execute(LIGHT).fetchall()
+        more, extra = _normalize(con, mem, copied, rate, idx, log)
+        fresh.update(more)
+        done = [d for d in done if d[0] not in more] + extra
+    recs = list(mem.recs.values())
+    touched = set(fresh)
     if idx:
         touched |= drop_wildcards(recs)
-    for n in recs:
-        uid = n["uid"]
-        if idx and check_point(n, idx, cache):
-            touched.add(uid)
-        if idx and locate_by_address(n, idx, cache):
-            touched.add(uid)
-        if uid in touched:
-            js = json.dumps(n, ensure_ascii=False)
-            if js != orig[uid]:
-                updates.append((js, uid))
-    active = {r["uid"] for r in rows if r["active"]}
-    live = [x for x in recs if x["uid"] in active]
-    clusters = cluster(live)
-    # los dados de baja con una marca (favorito, nota…) van con el mismo
-    # departamento si sigue en otro portal
-    marked = {r[0] for r in con.execute("SELECT DISTINCT uid FROM marks")}
-    clusters.update(
-        attach([x for x in recs if x["uid"] in marked and x["uid"] not in active], live, clusters)
-    )
+        # los que no cambiaron ya se revisaron, salvo que haya más
+        # direcciones ubicadas
+        same = mem.located == len(cache)
+        mem.located = len(cache)
+        for n in [mem.recs[u] for u in touched] if same else recs:
+            if check_point(n, idx, cache):
+                touched.add(n["uid"])
+            if n.get("lat") is None and "description" not in n:
+                n["title"], n["description"] = _texts(con, fresh, n["uid"])
+            if locate_by_address(n, idx, cache):
+                touched.add(n["uid"])
+    updates = _changed(con, mem, fresh, touched)
+    active = {r["uid"] for r in rows if r["active"]} - mem.skip
+    live = {mem.pos[u]: mem.recs[u] for u in active if u in mem.recs}
+    if mem.grouper is None:
+        mem.grouper = Grouper(live.items())
+    else:
+        known = mem.grouper.recs
+        mem.grouper.drop([i for i in known if i not in live])
+        mem.grouper.update(
+            (i, n) for i, n in live.items() if n["uid"] in touched or i not in known
+        )
+    clusters = mem.grouper.groups()
+    # los dados de baja con una marca (favorito, nota…) van con el aviso
+    # que los reemplazó, o con el mismo departamento si sigue en otro
+    # portal
+    marked = {r[0] for r in con.execute("SELECT DISTINCT uid FROM marks")} & set(mem.recs)
+    lost = []
+    for uid in sorted(marked - active):
+        now_is = _successor(uid, rows)
+        if now_is in clusters:
+            clusters[uid] = clusters[now_is]
+        else:
+            lost.append(mem.recs[uid])
+    clusters.update(attach(lost, mem.grouper, clusters))
     moves = [
         (clusters.get(r["uid"], r["uid"]), r["uid"])
         for r in rows
-        if r["cluster"] != clusters.get(r["uid"], r["uid"])
+        if r["uid"] in mem.recs and r["cluster"] != clusters.get(r["uid"], r["uid"])
+    ]
+    hidden = [
+        (u,) for u in mem.skip & {r["uid"] for r in rows if r["dirty"] or r["cluster"] or full}
     ]
     with dbm.tx(con):
+        con.executemany(
+            "UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=0 WHERE uid=?", hidden
+        )
         con.executemany("UPDATE listings SET norm_json=? WHERE uid=?", updates)
         # si el aviso volvió a cambiar mientras se normalizaba, queda
         # marcado para la próxima
         con.executemany("UPDATE listings SET dirty=0 WHERE uid=? AND dirty=?", done)
         con.executemany("UPDATE listings SET cluster=? WHERE uid=?", moves)
-        if updates or moves or full:
+        if updates or moves or full or hidden:
             dbm.meta_set(con, "data_version", now_iso())
         dbm.meta_set(con, "norm_version", NORM_VERSION)
         dbm.meta_set(con, "geo_ok", idx.signature())
     n_groups = len({clusters.get(u, u) for u in active})
     log(
-        f"Fichas normalizadas: {n_norm} de {len(recs)}{' (todas)' if full else ''} · "
+        f"Fichas normalizadas: {len(fresh)} de {len(recs)}{' (todas)' if full else ''} · "
         f"activas: {len(active)} · departamentos únicos: {n_groups}"
     )
     return {
         "fichas": len(recs),
-        "normalizadas": n_norm,
+        "normalizadas": len(fresh),
         "activas": len(active),
         "unicos": n_groups,
     }
+
+
+def _texts(con, fresh, uid):
+    """El título y la descripción de un aviso."""
+    if uid in fresh:
+        return fresh[uid].get("title"), fresh[uid].get("description")
+    return con.execute(
+        "SELECT json_extract(norm_json, '$.title'), json_extract(norm_json, '$.description') "
+        "FROM listings WHERE uid=?",
+        (uid,),
+    ).fetchone()
+
+
+def _changed(con, mem, fresh, touched):
+    """Las fichas que hay que guardar: [(json, uid)]."""
+    out = []
+    for part in _parts(touched):
+        for uid, before in con.execute(
+            f"SELECT uid, norm_json FROM listings WHERE uid IN ({','.join('?' * len(part))})",  # nosec B608
+            part,
+        ):
+            n = fresh.get(uid) or json.loads(before)
+            place = mem.recs[uid]
+            for k in PLACE:
+                n.pop(k, None)
+                if k in place:
+                    n[k] = place[k]
+            for k in ("_ak", "_uk", "_tk"):
+                n.pop(k, None)
+            after = json.dumps(n, ensure_ascii=False)
+            if after != before:
+                out.append((after, uid))
+    return out
 
 
 def needs_rebuild(con):

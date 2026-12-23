@@ -6,12 +6,14 @@ los lee con el token de GitHub de cada persona:
 - meta.json: datos generales (barrios, características, dólar…).
 - lista.json.gz: un renglón por departamento y las estaciones, plazas y
   escuelas a las que apuntan (lo que hay cerca de cada uno).
-- lista-cambios.json.gz: lo que cambió en las últimas publicaciones,
-  para no bajar la lista entera cada vez (ver cambios.py).
-- lista-huellas.json.gz: para armar el anterior la próxima vez.
 - buscar.json.gz: las palabras de cada departamento, para buscar.
 - fichas/XX.json.gz: el detalle de cada departamento, repartido en
   64 archivos según su número (ver ficha_bucket).
+- lista-cambios.json.gz, buscar-cambios.json.gz y fichas-cambios/X: lo
+  que cambió desde que se publicaron los tres anteriores (ver
+  cambios.py). Los tres se arman de nuevo una vez por día.
+- lista-huellas.json.gz y base-huellas.json.gz: para armar los
+  anteriores la próxima vez.
 - evolucion.json.gz: el m² por barrio a lo largo del tiempo.
 - capas.json y capas/*.png: riesgo hídrico, ruido, boliches y delitos.
 - jacarandas.json.gz: los jacarandás de la Ciudad (para el mapa).
@@ -19,6 +21,7 @@ los lee con el token de GitHub de cada persona:
 """
 
 import gzip
+import hashlib
 import json
 import re
 import shutil
@@ -38,6 +41,10 @@ from .common import (
 from .normalize import FEATURES, fold
 
 BUCKETS = 64
+# Lo que se publica entero una vez por día
+BASE = ("lista.json.gz", "buscar.json.gz", "base-huellas.json.gz", "fichas/")
+# Subir si cambia la forma de las fichas o de las palabras
+FORMATO = 1
 
 
 def ficha_bucket(cid):
@@ -171,16 +178,50 @@ def publish_meta(out):
     return out
 
 
-def publish(out, log=print, previo=None, lista_previa=None):
-    """Escribe todo en la carpeta out (se borra antes).
+def blob_sha(data):
+    """El sha de git de un archivo (es como lo nombra GitHub)."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
 
-    previo y lista_previa: las huellas y el sha de la lista publicadas
-    la vez anterior, para armar lista-cambios.json.gz.
+
+def _json(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def _write_parts(path, parts):
+    """Un .json.gz con {clave: texto que ya es JSON}."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = "{" + ",".join(f"{_json(k)}:{v}" for k, v in parts.items()) + "}"
+    path.write_bytes(gzip.compress(body.encode("utf-8"), 6, mtime=0))
+
+
+def _base_ok(actual):
+    """Si lo publicado sirve para mandar solo los cambios."""
+    huellas, base, shas = actual["huellas"], actual["base"], actual["shas"]
+    return bool(
+        huellas
+        and isinstance(base, dict)
+        and base.get("formato") == FORMATO
+        and shas.get("lista.json.gz") in huellas["bases"].values()
+        and base.get("lista") == shas.get("lista.json.gz")
+        and "buscar.json.gz" in shas
+        and sum(p.startswith("fichas/") for p in shas) == base.get("grupos")
+    )
+
+
+def publish(out, log=print, actual=None, whole=True):
+    """Escribe los archivos en la carpeta out (se borra antes).
+
+    actual: lo que está publicado ahora (las "huellas", la "base" y los
+    "shas": ver estado.py). whole: publicar todo; si no, de la lista,
+    las palabras y las fichas, solo lo que cambió (si se puede y no es
+    demasiado).
+    Devuelve qué archivos de los publicados tienen que quedar.
     """
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     cfg = load_config()
+    actual = actual or {"huellas": None, "base": None, "shas": {}}
     con = dbm.connect()
     try:
         env = capas.Layers()
@@ -191,36 +232,69 @@ def publish(out, log=print, previo=None, lista_previa=None):
         entorno = env.tables()
         prefijos = cambios.tabla_de_prefijos(items)
         indice = {c: i for i, c in enumerate(prefijos)}
-        _write(
-            out / "lista.json.gz",
-            {
-                "version": version,
-                "items": [cambios.compactar(x, indice) for x in items],
-                "entorno": entorno,
-                "prefijos": prefijos,
-            },
-            gz=True,
-        )
-        huellas, hubo = cambios.calcular(items, entorno, previo, lista_previa)
-        _write(out / "lista-huellas.json.gz", huellas, gz=True)
-        if hubo:
-            hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]
+        fichas = {c: _json(d) for c, d in listing_details(con, [x["id"] for x in items]).items()}
+        huellas = cambios.calcular(items, entorno, actual["huellas"])
+        base = {
+            "formato": FORMATO,
+            "f": {c: cambios.huella(t) for c, t in fichas.items()},
+            "b": {c: cambios.huella(t) for c, t in texts.items()},
+        }
+        whole = whole or not _base_ok(actual)
+        if not whole:
+            sha = actual["shas"]["lista.json.gz"]
+            desde = next(int(v) for v, s in huellas["bases"].items() if s == sha)
+            nuevas = {
+                k: [c for c, x in base[k].items() if actual["base"][k].get(c) != x]
+                for k in ("f", "b")
+            }
+            n = max(cambios.cambiados(huellas, desde), len(nuevas["f"]))
+            whole = n > cambios.MUCHO * len(items)
+        if whole:
+            nuevas = {"f": [], "b": []}
             _write(
-                out / "lista-cambios.json.gz",
-                {"version": version, "prefijos": prefijos, **hubo},
+                out / "lista.json.gz",
+                {
+                    "version": version,
+                    "ver": huellas["ver"],
+                    "items": [cambios.compactar(x, indice) for x in items],
+                    "entorno": entorno,
+                    "prefijos": prefijos,
+                },
                 gz=True,
             )
-            log(f"  Cambios desde las últimas publicaciones: {len(hubo['pone'])} departamentos")
+            sha = blob_sha((out / "lista.json.gz").read_bytes())
+            huellas["bases"][str(huellas["ver"])] = sha
+            words = {c: search_words(t) for c, t in texts.items()}
+            _write(out / "buscar.json.gz", {"version": version, "palabras": words}, gz=True)
+            groups = {}
+            for c, t in fichas.items():
+                groups.setdefault(ficha_bucket(c), {})[c] = t
+            for name, parts in groups.items():
+                _write_parts(out / "fichas" / f"{name}.json.gz", parts)
+            base.update(lista=sha, grupos=len(groups))
+            _write(out / "base-huellas.json.gz", base, gz=True)
+        else:
+            changed = {}
+            for c in nuevas["f"]:
+                # (de a 16: uno por la última letra del grupo entero)
+                changed.setdefault(ficha_bucket(c)[-1], {})[c] = fichas[c]
+            for name, parts in changed.items():
+                _write_parts(out / "fichas-cambios" / f"{name}.json.gz", parts)
+            words = {c: search_words(texts[c]) for c in nuevas["b"]}
+            _write(out / "buscar-cambios.json.gz", {"palabras": words}, gz=True)
+        hubo = cambios.armar(items, entorno, huellas, cambios.elegir_bases(huellas, sha))
+        hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]
         _write(
-            out / "buscar.json.gz",
-            {"version": version, "palabras": {c: search_words(t) for c, t in texts.items()}},
+            out / "lista-cambios.json.gz",
+            {"version": version, "prefijos": prefijos, "fichas": nuevas["f"], **hubo},
             gz=True,
         )
-        buckets = {}
-        for cid, detail in listing_details(con, [x["id"] for x in items]).items():
-            buckets.setdefault(ficha_bucket(cid), {})[cid] = detail
-        for name, data in buckets.items():
-            _write(out / "fichas" / f"{name}.json.gz", data, gz=True)
+        _write(out / "lista-huellas.json.gz", huellas, gz=True)
+        if not whole:
+            log(
+                f"  Cambió desde la última vez que se subió todo: {miles(n)} de "
+                f"{miles(len(items))} departamentos"
+            )
         try:
             historia.snapshot(con, items)  # el m² de hoy por barrio, para la evolución
         except Exception as e:
@@ -249,5 +323,5 @@ def publish(out, log=print, previo=None, lista_previa=None):
             _write(out / "geo" / f"{kind}.json", gj)
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
     mb = f"{size:.1f}".replace(".", ",")
-    log(f"  Publicado: {miles(len(items))} departamentos, {mb} MB")
-    return out
+    log(f"  Para publicar: {miles(len(items))} departamentos, {mb} MB")
+    return () if whole else tuple(p for p in actual["shas"] if p.startswith(BASE))

@@ -95,26 +95,31 @@ class PrefijosTest(unittest.TestCase):
 
 
 class CambiosTest(unittest.TestCase):
-    """Desde cada lista anterior de la ventana se llega a la nueva."""
+    """Desde cada lista entera que se cubre se llega a la nueva."""
 
-    def publicar(self, items, entorno, previo, sha):
-        """Una publicación: huellas y cambios (direcciones cortas)."""
-        huellas, hubo = cambios.calcular(items, entorno, previo, sha)
+    def publicar(self, items, entorno, previo, entera):
+        """Una publicación: huellas y cambios (direcciones cortas).
+
+        entera: el sha de la lista publicada ahora, o el de la última
+        (y entonces van solo los cambios).
+        """
+        huellas = cambios.calcular(items, entorno, previo)
+        if entera not in huellas["bases"].values():
+            huellas["bases"][str(huellas["ver"])] = entera
+        hubo = cambios.armar(items, entorno, huellas, cambios.elegir_bases(huellas, entera))
         huellas = json.loads(json.dumps(huellas))  # como queda en el archivo
-        if hubo:
-            prefijos = cambios.tabla_de_prefijos(items, minimo=2)
-            indice = {c: i for i, c in enumerate(prefijos)}
-            hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]
-            hubo = json.loads(json.dumps({"prefijos": prefijos, **hubo}))
-        return huellas, hubo
+        prefijos = cambios.tabla_de_prefijos(items, minimo=2)
+        indice = {c: i for i, c in enumerate(prefijos)}
+        hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]
+        return huellas, json.loads(json.dumps({"prefijos": prefijos, **hubo}))
 
     def test_secuencia(self):
-        """Altas, bajas, rebajas y vueltas, en 15 publicaciones."""
+        """Altas, bajas, rebajas y vueltas; entera cada tres veces."""
         rnd = random.Random(7)  # noqa: S311 (no es para claves)
-        items = {n: aviso(n) for n in range(60)}
+        items = {n: aviso(n) for n in range(200)}
         entorno = {"est": ["Palermo"]}
-        previo, versiones = None, []  # (ver, sha, lista)
-        proximo = 60
+        previo, enteras = None, []  # (ver, sha, lista, entorno)
+        proximo = 200
         for paso in range(15):
             if paso:
                 for n in rnd.sample(sorted(items), 4):
@@ -129,32 +134,35 @@ class CambiosTest(unittest.TestCase):
                 if paso == 9:
                     entorno = {"est": ["Palermo", "Belgrano"]}
             lista = [copy.deepcopy(items[n]) for n in sorted(items)]
-            sha = versiones[-1][1] if versiones else None
-            previo, hubo = self.publicar(lista, entorno, previo, sha)
-            if paso == 0:
-                self.assertIsNone(hubo)
-            else:
-                self.assertEqual(hubo["n"], len(lista))
-                ventana = versiones[-cambios.CAMBIOS_VERSIONES :]
-                self.assertEqual(set(hubo["bases"]), {s for _, s, _, _ in ventana})
-                for ver, s, base, ent in ventana:
-                    self.assertEqual(hubo["bases"][s], ver)
-                    nuevo = aplicar(copy.deepcopy(base), ver, hubo)
-                    self.assertEqual(nuevo, {x["id"]: x for x in lista}, f"desde la {ver}")
-                    e = hubo.get("entorno")
-                    self.assertEqual(e[1] if e and e[0] > ver else ent, entorno)
-                # trae menos que la lista entera
-                self.assertLess(len(hubo["pone"]), len(lista))
-            versiones.append((previo["ver"], f"sha{paso}", lista, entorno))
+            if paso % 3 == 0:
+                enteras.append((paso + 1, f"sha{paso}", lista, entorno))
+            previo, hubo = self.publicar(lista, entorno, previo, enteras[-1][1])
+            self.assertEqual((hubo["ver"], hubo["n"]), (paso + 1, len(lista)))
+            cubre = enteras[-cambios.BASES :]
+            self.assertEqual(hubo["bases"], {s: ver for ver, s, _, _ in cubre})
+            for ver, _, base, ent in cubre:
+                nuevo = aplicar(copy.deepcopy(base), ver, hubo)
+                self.assertEqual(nuevo, {x["id"]: x for x in lista}, f"desde la {ver}")
+                e = hubo.get("entorno")
+                self.assertEqual(e[1] if e and e[0] > ver else ent, entorno)
+            self.assertLess(len(hubo["pone"]), len(lista) / 2)
 
-    def test_huellas_raras(self):
-        """Huellas dañadas o de otro formato: como la primera vez."""
-        huellas, hubo = cambios.calcular([aviso(1)], {}, {"ver": "x"}, "abc")
-        self.assertEqual(huellas["ver"], 1)
-        self.assertIsNone(hubo)
-        huellas, hubo = cambios.calcular([aviso(1)], {}, {"ver": 3, "h": {}}, None)
-        self.assertEqual(huellas["ver"], 4)
-        self.assertIsNone(hubo)  # sin el sha de la lista anterior no hay base
+    def test_si_cambio_casi_todo_no_se_mandan_los_cambios(self):
+        """Desde la de ayer es lo mismo que bajar la entera."""
+        items = [aviso(n) for n in range(20)]
+        previo, _ = self.publicar(items, {}, None, "ayer")
+        items = [aviso(n, 90000) for n in range(20)]
+        _, hubo = self.publicar(items, {}, previo, "hoy")
+        self.assertEqual((hubo["bases"], hubo["pone"]), ({"hoy": 2}, []))
+
+    def test_huellas_de_antes(self):
+        """Dañadas, o de una versión que no anotaba la lista entera."""
+        self.assertIsNone(cambios.leer_previo({"ver": "x"}, "abc"))
+        self.assertIsNone(cambios.leer_previo(None, "abc"))
+        previo = cambios.leer_previo({"ver": 3, "h": {}, "bases": {"2": "s2"}}, "s3")
+        self.assertEqual(previo["bases"], {"2": "s2", "3": "s3"})
+        self.assertEqual(cambios.leer_previo(previo, "s2")["bases"], previo["bases"])
+        self.assertEqual(cambios.calcular([aviso(1)], {}, previo)["ver"], 4)
 
 
 class GitHubConHuellas:
@@ -183,20 +191,21 @@ class AnteriorTest(unittest.TestCase):
     }
 
     def test_lee(self):
-        """Las huellas y el sha de la lista."""
+        """Las huellas y el sha de cada archivo."""
         gh = GitHubConHuellas(gzip.compress(b'{"ver": 4}'))
-        previo, sha = estado._previous(gh, self.ARBOL, lambda *_: None)
-        self.assertEqual((previo, sha), ({"ver": 4}, "a" * 40))
+        actual = estado._current(gh, self.ARBOL, lambda *_: None)
+        self.assertEqual(actual["huellas"], {"ver": 4, "bases": {"4": "a" * 40}})
+        self.assertIsNone(actual["base"])  # (todavía no se publicó)
+        self.assertEqual(actual["shas"]["lista.json.gz"], "a" * 40)
         self.assertEqual(gh.pedidos, [("GET", "/git/blobs/" + "b" * 40)])
 
     def test_sin_huellas_o_con_error(self):
         """Sin el archivo, dañado o con error de GitHub: sigue igual."""
         log = []
-        self.assertEqual(estado._previous(GitHubConHuellas(), None, log.append), (None, None))
-        malo = GitHubConHuellas(b"no es gzip")
-        self.assertEqual(estado._previous(malo, self.ARBOL, log.append), (None, None))
-        caido = GitHubConHuellas(falla=True)
-        self.assertEqual(estado._previous(caido, self.ARBOL, log.append), (None, None))
+        nada = estado._current(GitHubConHuellas(), None, log.append)
+        self.assertEqual(nada, {"huellas": None, "base": None, "shas": {}})
+        for gh in (GitHubConHuellas(b"no es gzip"), GitHubConHuellas(falla=True)):
+            self.assertIsNone(estado._current(gh, self.ARBOL, log.append)["huellas"])
         self.assertEqual(len(log), 2)
 
 

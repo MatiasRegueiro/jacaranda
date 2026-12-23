@@ -7,15 +7,17 @@ Cada portal tiene su propia pestaña y su propio ritmo (pedidos por
 segundo). Si un portal frena las consultas, se espera, se baja el ritmo
 y se sigue; el ritmo aprendido se guarda para la próxima vez.
 
+La primera búsqueda del día es completa: lee todos los listados (así se
+ven las bajas y los cambios de precio), baja las fichas de lo nuevo,
+publica, y recién después completa y renueva fichas viejas. Las demás
+son rápidas: de cada portal se lee lo último que se publicó en toda la
+Ciudad, hasta donde empiezan los avisos conocidos.
+
 Para ir rápido sin que los portales frenen:
   - Los pedidos salen parejos (uno cada 1/ritmo segundos), no en
-    ráfagas.
-  - Búsqueda rápida: entre búsquedas completas, cada listado (ordenado
-    por más nuevos) se lee solo hasta que deja de haber avisos nuevos.
-    La primera búsqueda del día es completa (bajas y cambios de
-    precio).
+    ráfagas, y las páginas de todos los barrios van en una sola fila.
   - No se baja la ficha de un aviso que ya tiene ficha en otro portal
-    (es el mismo departamento).
+    (es el mismo departamento) hasta que haya tiempo.
 
 Se usa con python -m jacaranda buscar (sin opciones: rápida o completa,
 según cuándo fue la última completa). Para probar: --solo-listados,
@@ -28,12 +30,13 @@ import signal
 import threading
 import time
 import traceback
+from collections import Counter, deque
 
 # playwright con parches contra la detección de robots
 from patchright.async_api import async_playwright
 
+from . import control, geo
 from . import db as dbm
-from . import geo
 from . import zonaprop as cuenta
 from .common import (
     BROWSER_PROFILE,
@@ -50,7 +53,7 @@ from .common import (
 )
 from .dolar import dolar_due, fetch_dolar, save_dolar
 from .lista import is_new_dept
-from .rebuild import rebuild
+from .rebuild import Memory, rebuild
 from .ventana import WINDOWS, Hider
 
 EXTRACTORS = (PKG / "extractors.js").read_text(encoding="utf-8")
@@ -82,17 +85,23 @@ READY_JS = """() =>
 # espera si el portal frena. Argenprop usa la protección de Amazon (AWS
 # WAF): cuenta los pedidos de los últimos minutos (5 por defecto),
 # revisa cada ~10 s y bloquea hasta que el conteo baja. Por eso, si
-# frena, se esperan 5 minutos. Medido: Zonaprop aguanta >15/s; Argenprop
-# corta cerca de 5/s sostenidos (protección de Amazon); Cabaprop cerca
-# de 8/s; Mercado Libre anduvo bien a 5/s (cada página tarda ~1 s, por
+# frena, se esperan 5 minutos. Medido en diciembre de 2026: Zonaprop
+# aguanta >15/s; Argenprop corta cerca de 5/s sostenidos; Cabaprop,
+# apenas se pasa de 1/s (frenó en 10 de 32 búsquedas, siempre entre 1,05
+# y 1,1); Mercado Libre anduvo bien a 5/s (cada página tarda ~1 s, por
 # eso más pedidos simultáneos). Cuando un portal frena, se guarda un
 # "techo" (90 % del ritmo que lo hizo frenar) que no se vuelve a pasar.
 DEFAULTS = {
-    "zonaprop": {"ritmo": 14.0, "ritmo_max": 22.0, "simultaneos": 12, "espera_si_frena_seg": 90},
-    "argenprop": {"ritmo": 4.5, "ritmo_max": 4.8, "simultaneos": 6, "espera_si_frena_seg": 300},
-    "cabaprop": {"ritmo": 6.0, "ritmo_max": 7.5, "simultaneos": 8, "espera_si_frena_seg": 120},
-    "mercadolibre": {"ritmo": 4.0, "ritmo_max": 6.0, "simultaneos": 8, "espera_si_frena_seg": 120},
+    "zonaprop": {"ritmo": 14.0, "ritmo_max": 22.0, "simultaneos": 16, "espera_si_frena_seg": 90},
+    "argenprop": {"ritmo": 4.2, "ritmo_max": 4.4, "simultaneos": 6, "espera_si_frena_seg": 300},
+    "cabaprop": {"ritmo": 0.95, "ritmo_max": 0.95, "simultaneos": 4, "espera_si_frena_seg": 120},
+    "mercadolibre": {"ritmo": 5.0, "ritmo_max": 6.0, "simultaneos": 8, "espera_si_frena_seg": 120},
 }
+MIN_RATE = 0.8
+# Subir cuando cambia qué cuenta como un pedido: se olvida lo aprendido
+RATE_VERSION = 2
+# Pedidos por ficha (en Argenprop, las fotos van aparte)
+DETAIL_REQUESTS = {"argenprop": 2}
 # avisos máximos que deja recorrer por búsqueda
 CAP = {
     "zonaprop": 5400,
@@ -104,15 +113,20 @@ PAGE_SIZE = {"zonaprop": 30, "argenprop": 20, "cabaprop": 24, "mercadolibre": 48
 BOGUS = (
     20000  # si un barrio devuelve más que esto, su código está mal (el portal ignora el filtro)
 )
+# Páginas de lo más nuevo que se leen siempre en la búsqueda rápida
+# (unos segundos): dentro del mismo día los portales no van en orden
+QUICK_PAGES = {"zonaprop": 30, "argenprop": 25, "cabaprop": 8, "mercadolibre": 10}
+# Cabaprop se lee por tramos de precio (de 5.000 dólares)
+BAND, BAND_KEY = 5000, "Ciudad · desde USD "
 # Fichas que se vuelven a bajar: las de más de una semana, las más
-# viejas primero, unos 2 minutos y medio por portal en cada búsqueda.
-# Así se renuevan fotos y datos y se ven los avisos finalizados que el
-# portal todavía muestra en sus listados (la ficha responde 410).
-REFRESH_DAYS, REFRESH_SECONDS = 7, 150
-# Fichas de avisos cuyo departamento ya tiene ficha en otro portal: unos
-# 7 minutos por portal en cada búsqueda, hasta tenerlas todas (antes no
-# se bajaban, y sin la ficha propia el aviso se juntaba peor)
-FILL_SECONDS = 420
+# viejas primero. Así se renuevan fotos y datos y se ven los avisos
+# finalizados que el portal todavía muestra en sus listados (la ficha
+# responde 410).
+REFRESH_DAYS = 7
+# Lo que no apura (verificar avisos que faltan, completar y renovar
+# fichas) se hace una vez por día, después de publicar lo nuevo, hasta
+# 12 minutos por portal (los cuatro a la vez)
+REST_SECONDS = 720
 
 
 class Stop(Exception):  # noqa: N818 (no es un error: es la forma de cortar la búsqueda)
@@ -296,6 +310,25 @@ class Browser:
 
 
 # ----------------------------------------------------------------------
+class Listing:
+    """Una búsqueda en un portal: un barrio, una zona o un tramo.
+
+    key la identifica de una corrida a la otra: sirve para saber qué se
+    dio de baja y si es la primera vez que se la recorre (base: lo que
+    trae ya estaba publicado, no es nuevo).
+    """
+
+    def __init__(self, key, opts, lo=0, hi=0, base=False, title=None, part=""):
+        """Todavía sin leer (left: páginas que faltan)."""
+        self.key, self.opts, self.lo, self.hi, self.base = key, opts, lo, hi, base
+        self.title = title or key
+        self.name = self.title + part
+        self.total, self.skipped, self.left = 0, 0, 1
+        self.seen = set()
+        self.failed = False
+
+
+# ----------------------------------------------------------------------
 class Portal:
     """La búsqueda en un portal: listados y fichas."""
 
@@ -311,24 +344,36 @@ class Portal:
             run_id,
         )
         self.shared = shared
-        last_full = dbm.meta_get(con, f"completa_{src}")
+        self.low = int(cfg.get("precio_min_usd") or 0)
+        self.high = int(cfg.get("precio_max_usd") or 0)
+        # si se buscan todos los barrios, lo último de la Ciudad se pide
+        # de una vez (y no barrio por barrio)
+        self.whole = set(geo.COMUNA_DE) <= {b["nombre"] for b in cfg.get("barrios") or []}
         # avisos que faltaron en una búsqueda leída casi entera: se
         # abre su ficha para ver si se finalizaron
         self.to_verify = set()
+        last_full = dbm.meta_get(con, f"completa_{src}")
         self.quick = (
             not full
             and src in QUICK_OK
             and last_full is not None
             and dbm.days_since(last_full, calendar=True) < FULL_EVERY_DAYS
         )
+        # en la completa, después de lo nuevo se renuevan fichas viejas
+        # (una vez por día, aunque el portal haya quedado a medias)
+        rested = dbm.meta_get(con, f"repaso_{src}")
+        self.rest = not self.quick and (
+            full or rested is None or dbm.days_since(rested, calendar=True) >= 1
+        )
         self.code, self.label = CODES[src], SOURCE_LABEL[src]
         o = DEFAULTS[src]
         self.rate_max = float(o["ritmo_max"])
-        self.ceiling = min(
-            self.rate_max, float(dbm.meta_get(con, f"techo_{src}") or self.rate_max)
-        )
-        learned = dbm.meta_get(con, f"ritmo_{src}")
-        self.rate = min(float(learned or o["ritmo"]), self.ceiling)
+        # lo aprendido por una versión que contaba distinto no sirve
+        learned = dbm.meta_get(con, "ritmo_version") == RATE_VERSION
+        top = dbm.meta_get(con, f"techo_{src}") if learned else None
+        self.ceiling = min(self.rate_max, float(top or self.rate_max))
+        rate = dbm.meta_get(con, f"ritmo_{src}") if learned else None
+        self.rate = min(float(rate or o["ritmo"]), self.ceiling)
         self.conc = int(o["simultaneos"])
         self.cool = int(o["espera_si_frena_seg"])
         self.page = None
@@ -336,6 +381,9 @@ class Portal:
         self.prev_floor = None
         self.start_url = START[src]
         self.blocks = 0
+        self.suspect = False  # el último lote vino rechazado
+        self.offline = 0  # lotes seguidos sin conexión
+        self.clue = None  # por qué una ficha vino sin fotos (Mercado Libre)
         self.calm_since = time.monotonic()  # último freno (o inicio)
         self.stats = {
             "avisos": 0,
@@ -447,7 +495,46 @@ class Portal:
             await asyncio.sleep(rest)
         return res
 
-    async def blocked(self):
+    async def slowed(self, bad, n):
+        """Mira los pedidos que fallaron en un lote de n.
+
+        Devuelve True si hay que repetirlos: el portal frenó las
+        consultas o se cortó internet (ya se esperó). Un lote rechazado
+        una sola vez no alcanza para parar varios minutos: a veces es un
+        pedido suelto; se recarga la página y se prueba de nuevo.
+        """
+        lost = sum(1 for r in bad if str(r.get("error")).startswith("fetch"))
+        if lost > n / 2:
+            self.offline += 1
+            if self.offline > 8:
+                raise BrowserError(
+                    f"No hay conexión con {self.label}; lo que falta queda para la próxima"
+                )
+            if self.offline == 2:
+                self.log(f"  {self.label}: no contesta (¿se cortó internet?); sigo probando")
+            await sleep_stoppable(min(60, 4 * 2**self.offline))
+            return True
+        self.offline = 0
+        refused = [r for r in bad if r.get("error") == "challenge"]
+        if len(refused) <= n / 3:
+            self.suspect = False
+            return False
+        codes = ", ".join(sorted({str(r["status"]) for r in refused if r.get("status")}))
+        if not self.suspect:
+            self.suspect = True
+            self.log(
+                f"  {self.label}: rechazó {len(refused)} de {n} pedidos"
+                + (f" (código {codes})" if codes else "")
+                + "; pruebo de nuevo"
+            )
+            await sleep_stoppable(10)
+            await self.ready(force=True)
+            return True
+        self.suspect = False
+        await self.blocked(codes)
+        return True
+
+    async def blocked(self, codes=""):
         """Espera y baja el ritmo si el portal frenó."""
         self.blocks += 1
         self.calm_since = time.monotonic()
@@ -455,15 +542,14 @@ class Portal:
             raise BrowserError(
                 f"{self.label} sigue frenando las consultas; lo que falta queda para la próxima"
             )
-        self.ceiling = max(0.8, round(self.rate * 0.9, 2))
-        self.rate = max(0.8, round(self.rate * 0.7, 2))
-        dbm.meta_set(self.con, f"ritmo_{self.src}", self.rate)
-        dbm.meta_set(self.con, f"techo_{self.src}", self.ceiling)
-        self.con.commit()
+        self.ceiling = max(MIN_RATE, round(self.rate * 0.9, 2))
+        self.rate = max(MIN_RATE, round(self.rate * 0.7, 2))
+        self.remember_rate()
         mins = max(1, round(self.cool / 60))
         self.log(
-            f"  {self.label} frenó las consultas. Espero {mins} min y sigo más despacio "
-            f"({self.rate}/s)."
+            f"  {self.label} frenó las consultas"
+            + (f" (código {codes})" if codes else "")
+            + f". Espero {mins} min y sigo más despacio ({self.rate}/s)."
         )
         prev = dict(self.prog.d["portals"][self.src])
         self.prog.portal(
@@ -476,6 +562,12 @@ class Portal:
         self.prog.portal(
             self.src, fase=prev.get("fase", "fichas"), mensaje=prev.get("mensaje", "")
         )
+
+    def remember_rate(self):
+        """Guarda el ritmo aprendido para la próxima búsqueda."""
+        dbm.meta_set(self.con, f"ritmo_{self.src}", self.rate)
+        dbm.meta_set(self.con, f"techo_{self.src}", self.ceiling)
+        self.con.commit()
 
     # -- listados ------------------------------------------------------
     def codes(self, b):
@@ -497,15 +589,75 @@ class Portal:
         return out
 
     def seg_opts(self, code, lo, hi):
-        """Opciones de búsqueda de un barrio y rango de precio."""
+        """Opciones de búsqueda de un barrio y rango de precio.
+
+        code None: toda la Ciudad.
+        """
+        prices = {"priceMin": lo or None, "priceMax": hi}
         if self.src == "zonaprop":
-            return {"cityIds": code, "priceMin": lo, "priceMax": hi}
+            return {"cityIds": code, **prices} if code else {"province": "6", **prices}
         if self.src == "argenprop":
             rng = f"dolares-{lo}-{hi}" if lo else f"dolares-hasta-{hi}"
-            return {"basePath": f"/departamentos/venta/{code}/{rng}"}
+            return {"basePath": f"/departamentos/venta/{code or 'capital-federal'}/{rng}"}
         if self.src == "mercadolibre":
-            return {"slug": code, "priceMin": lo, "priceMax": hi}
-        return {"barrioIds": sorted(int(i) for i in code), "priceMin": lo, "priceMax": hi}
+            return {"slug": code or "", **prices}
+        return {"barrioIds": sorted(int(i) for i in code), **prices} if code else prices
+
+    def listings(self, known=frozenset()):
+        """Las búsquedas de una corrida completa.
+
+        Una por barrio y por cada zona extra del portal. En Cabaprop, si
+        se buscan todos los barrios, toda la Ciudad en tramos de precio:
+        la misma cantidad de pedidos, y entran también los avisos que no
+        dicen el barrio. known: las que ya se recorrieron alguna vez.
+        """
+        if self.src == "cabaprop" and self.whole:
+            # (antes era por barrio: la primera vez en tramos no es la
+            # primera vez que se recorre)
+            started = any(k.startswith(BAND_KEY) for k in known) or not known
+            out, lo = [], self.low
+            while lo <= self.high:
+                step = lo // BAND * BAND
+                hi = step + BAND - 1 if step + BAND < self.high else self.high
+                key = f"{BAND_KEY}{miles(step)}"
+                base = started and key not in known
+                out.append(Listing(key, self.seg_opts(None, lo, hi), lo, hi, base))
+                lo = hi + 1
+            return out
+        out = []
+        for b in self.cfg["barrios"]:
+            for code, zona in self.codes(b):
+                key = b["nombre"] if not zona else f"{b['nombre']} · {zona}"
+                name = b["nombre"] + (f" ({zona})" if zona else "")
+                opts = self.seg_opts(code, self.low, self.high)
+                out.append(Listing(key, opts, self.low, self.high, key not in known, name))
+        return out
+
+    def newest(self):
+        """Las búsquedas para ver lo último que se publicó.
+
+        Toda la Ciudad y los partidos, por lo más nuevo. (En Mercado
+        Libre, que no ordena por fecha, lo publicado hoy.)
+        """
+        if not self.whole:
+            return self.listings({x.key for x in self.listings()})
+        cities = [
+            (b["nombre"], c)
+            for b in self.cfg["barrios"]
+            for c, _ in self.codes(b)
+            if b.get("partido")
+        ]
+        if self.src == "zonaprop" and cities:  # (acepta varias localidades juntas)
+            cities = [("Vicente López y San Isidro", ",".join(c for _, c in cities))]
+        if self.src == "cabaprop":
+            cities = []
+        out = []
+        for name, code in [("la Ciudad", None), *cities]:
+            opts = self.seg_opts(code, self.low, self.high)
+            if self.src == "mercadolibre":
+                opts["today"] = True
+            out.append(Listing(name, opts, self.low, self.high))
+        return out
 
     def store(self, items, seen, baseline=False, seg=None):
         """Guarda avisos de un listado.
@@ -552,13 +704,7 @@ class Portal:
         """Guarda las unidades de un emprendimiento (de su ficha)."""
         dolar = (dbm.meta_get(self.con, "dolar") or {}).get("venta")
         r = dbm.save_units(
-            self.con,
-            self.run_id,
-            dev_uid,
-            units,
-            int(self.cfg.get("precio_min_usd") or 0),
-            int(self.cfg["precio_max_usd"]),
-            dolar,
+            self.con, self.run_id, dev_uid, units, self.low, self.high or None, dolar
         )
         self.stats["nuevos"] += r.get("nuevo", 0)
         self.stats["bajas_precio"] += r.get("baja", 0)
@@ -566,187 +712,271 @@ class Portal:
         self.stats["unidades"] += r.get("nuevo", 0) + r.get("base", 0)
         self.stats["bajas"] += r.get("gone", 0)
 
-    async def run_list(self):
-        """Recorre los listados de todos los barrios."""
-        pmax = int(self.cfg["precio_max_usd"])
-        pmin = int(self.cfg.get("precio_min_usd") or 0)
-        cap = dbm.meta_get(self.con, f"tope_{self.src}")
-        self.prev_cap = int(cap) if cap and int(cap) < pmax else None
-        floor = dbm.meta_get(self.con, f"piso_{self.src}")
-        self.prev_floor = int(floor) if floor and int(floor) > pmin else None
-        # Una búsqueda por barrio y por cada zona extra del portal.
-        # "key" identifica la búsqueda: la primera vez que se recorre,
-        # lo que trae no cuenta como "nuevo" (ya estaba publicado antes
-        # de que Jacarandá lo buscara).
-        queue = [
-            {
-                "barrio": b,
-                "code": code,
-                "zona": zona,
-                "lo": pmin or None,
-                "hi": pmax,
-                "key": b["nombre"] if not zona else f"{b['nombre']} · {zona}",
-            }
-            for b in self.cfg["barrios"]
-            for code, zona in self.codes(b)
-        ]
-        n_barrios = len(queue)
-        seen, totals, incomplete = set(), 0, []
-        # por búsqueda: avisos vistos, total que informa el portal y si
-        # alguna parte falló (para saber qué se dio de baja)
-        segs = {s["key"]: {"seen": set(), "total": 0, "skip": 0, "failed": False} for s in queue}
-        skipped = (
-            0  # avisos que el portal muestra pero no se guardan (emprendimientos en Mercado Libre)
+    async def read_pages(self, tasks):
+        """Pide [(búsqueda, página)], de una o de varias a la vez."""
+        opts, index = [], {}
+        for x, _ in tasks:
+            if id(x) not in index:
+                index[id(x)] = len(opts)
+                opts.append(x.opts)
+        res = await self.paced(
+            len(tasks),
+            self.call(
+                "return await window.__BD.pages(a.s, a.o, a.t, a.c, a.g);",
+                {
+                    "s": self.code,
+                    "o": opts,
+                    "t": [[index[id(x)], page] for x, page in tasks],
+                    "c": self.conc,
+                    "g": self.gap(),
+                },
+            ),
         )
-        # barrios ya recorridos alguna vez
-        known = set(dbm.meta_get(self.con, f"barrios_{self.src}") or [])
-        done_names = set()
-        await self.ready(force=True)
-        done_barrios = 0
-        while queue:
-            check_stop()
-            seg = queue.pop(0)
-            b = seg["barrio"]
-            rng = (
-                f" (USD {miles(seg['lo'])} a {miles(seg['hi'])})"
-                if seg["lo"] and (seg["lo"] > pmin or seg["hi"] < pmax)
-                else (f" (hasta USD {miles(seg['hi'])})" if seg["hi"] < pmax else "")
-            )
-            name = b["nombre"] + (f" ({seg['zona']})" if seg["zona"] else "") + rng
-            opts = self.seg_opts(seg["code"], seg["lo"], seg["hi"])
-            self.prog.portal(
-                self.src,
-                fase="listados",
-                mensaje=f"Leyendo avisos de {name}",
-                hechas=done_barrios,
-                total=n_barrios,
-            )
-            # página 1: total y decisión de dividir
-            res, tries = None, 0
-            while tries < 4:
-                res = await self.paced(
-                    1,
-                    self.call(
-                        f"return await window.__BD.{self.code}.list(a.o, a.p);",
-                        {"o": opts, "p": 1},
-                    ),
-                )
-                if isinstance(res, dict) and not res.get("error"):
-                    break
-                tries += 1
-                if isinstance(res, dict) and res.get("error") == "codigo":
-                    break  # el portal no reconoce el barrio: no tiene sentido reintentar
-                if isinstance(res, dict) and res.get("error") == "challenge":
-                    await self.blocked()
-                else:
-                    await sleep_stoppable(3 * tries)
-            if isinstance(res, dict) and res.get("error") == "codigo":
-                self.log(
-                    f"  {self.label} no reconoce “{name}” (código {seg['code']}); lo salteo. "
-                    "Hay que corregirlo en config.json."
-                )
-                segs[seg["key"]]["failed"] = True
-                continue
-            if not isinstance(res, dict) or res.get("error"):
-                self.log(
-                    f"  {self.label} · {name}: no se pudo leer "
-                    f"({(res or {}).get('error') if isinstance(res, dict) else 'sin respuesta'})"
-                )
-                incomplete.append(name)
-                segs[seg["key"]]["failed"] = True
-                continue
+        ok = isinstance(res, list) and len(res) == len(tasks)
+        res = res if ok else [None] * len(tasks)
+        return [r if isinstance(r, dict) else {"error": "page"} for r in res]
+
+    async def read_all(self, lists):
+        """Lee enteras esas búsquedas. Devuelve las que leyó.
+
+        Las páginas de todas van en una sola fila, en lotes de unos 8
+        segundos: así el ritmo es parejo, sin esperar a que termine un
+        barrio para empezar el siguiente. Cada búsqueda se abre recién
+        cuando le va llegando el turno (mientras se la lee, el portal
+        sigue agregando y sacando avisos).
+        """
+        to_open, pages, tries = deque(lists), deque(), Counter()
+        out, seen, n, done = [], set(), len(lists), 0
+
+        def opened(x, res):
+            """La primera página: cuántas son (o hay que partirla)."""
+            nonlocal n
             total = res.get("total") or 0
             if total > BOGUS:
                 self.log(
-                    f"  {name}: el portal devolvió {total} avisos; el código de este barrio "
+                    f"  {x.name}: el portal devolvió {total} avisos; el código de este barrio "
                     "parece estar mal. Lo salteo."
                 )
-                incomplete.append(name)
-                segs[seg["key"]]["failed"] = True
-                continue
-            lo, hi = seg["lo"] or 0, seg["hi"]
-            if total > CAP[self.src] and hi - lo > 4000:
-                mid = (lo + hi) // 2
-                queue[0:0] = [dict(seg, lo=lo or None, hi=mid), dict(seg, lo=mid + 1, hi=hi)]
-                n_barrios += 1
-                continue
-            totals += total
-            seg_seen = set()
-            seg_skip = res.get("skipped") or 0
-            base = seg["key"] not in known
-            quick = self.quick and not base  # un barrio que nunca se recorrió se lee entero
-            n_inc = len(incomplete)
-            fresh = self.store(res.get("items") or [], seg_seen, base, seg["key"])
-            pages = list(range(2, max(1, -(-total // PAGE_SIZE[self.src])) + 1))
-            retries = {}
-            if quick and not fresh:
-                # la primera página (la más nueva) no trajo nada nuevo:
-                # el resto ya se conoce
-                pages = []
-            while pages:
-                check_stop()
-                step = self.conc if quick else self.conc * 2
-                chunk, pages = pages[:step], pages[step:]
-                out = await self.paced(
-                    len(chunk),
-                    self.call(
-                        "return await window.__BD.lists(a.s, a.o, a.p, a.c, a.g);",
-                        {"s": self.code, "o": opts, "p": chunk, "c": self.conc, "g": self.gap()},
-                    ),
+                x.failed = True
+                out.append(x)
+                return False
+            if total > CAP[self.src] and x.hi - x.lo > 4000:
+                mid = (x.lo + x.hi) // 2
+                parts = [self.cut(x, x.lo, mid), self.cut(x, mid + 1, x.hi)]
+                self.log(
+                    f"  {self.label}: {miles(total)} avisos son más de los que deja ver; leo "
+                    + " y ".join(y.name for y in parts)
                 )
-                if not isinstance(out, list):
-                    out = [{"page": p, "error": "page"} for p in chunk]
-                failed = [r["page"] for r in out if r.get("error")]
-                chal = sum(1 for r in out if r.get("error") == "challenge")
-                fresh = read = 0
-                for r in out:
-                    if not r.get("error"):
-                        fresh += self.store(r.get("items") or [], seg_seen, base, seg["key"])
-                        seg_skip += r.get("skipped") or 0
-                        read += len(r.get("items") or [])
-                # Ya no traen nada nuevo: corto acá. Uno o dos sueltos
-                # no cuentan: son avisos viejos que recién entran (por
-                # ejemplo, bajaron de precio); no hace falta leer todo
-                # el listado por ellos, los ve la completa del día.
-                if quick and fresh < max(2, read // 100):
-                    pages = []
-                seen |= seg_seen
-                self.prog.portal(self.src, avisos=len(seen), nuevos=self.stats["nuevos"])
-                if chal > len(chunk) / 3:
-                    await self.blocked()
-                for p in failed:
-                    retries[p] = retries.get(p, 0) + 1
-                    if retries[p] <= 3:
-                        pages.append(p)
-                    else:
-                        incomplete.append(f"{name} p.{p}")
-            seen |= seg_seen
-            skipped += seg_skip
-            done_barrios += 1
-            st = segs[seg["key"]]
-            st["seen"] |= seg_seen
-            st["total"] += total
-            st["skip"] += seg_skip
-            if len(incomplete) > n_inc:
-                st["failed"] = True
-            elif len(seg_seen) + seg_skip >= 0.9 * total:
-                done_names.add(seg["key"])
-            self.log(
-                f"  {self.label} · {name}: {len(seg_seen)} de {total} avisos"
-                + (" (rápida: solo lo nuevo)" if quick else "")
-                + (f" ({plural(seg_skip, *SKIPPED)})" if seg_skip else "")
-            )
+                to_open.extendleft(reversed(parts))
+                n += 1
+                return False
+            x.total = total
+            x.left = max(1, -(-total // PAGE_SIZE[self.src]))
+            pages.extend((x, p) for p in range(2, x.left + 1))
+            return True
 
+        def page_done(x):
+            nonlocal done
+            x.left -= 1
+            if x.left:
+                return
+            done += 1
+            out.append(x)
+            if x.failed or len(x.seen) + x.skipped < 0.9 * x.total:
+                self.log(f"  {self.label} · {x.name}: {len(x.seen)} de {x.total} avisos")
+
+        while to_open or pages:
+            check_stop()
+            size = max(self.conc * 2, int(self.rate * 8))
+            batch = [pages.popleft() for _ in range(min(size, len(pages)))]
+            room = min(size - len(batch), max(4, size // 15), len(to_open))
+            batch += [(to_open.popleft(), 1) for _ in range(room)]
+            self.prog.portal(
+                self.src,
+                fase="listados",
+                mensaje=f"Leyendo avisos de {batch[-1][0].name}",
+                hechas=done,
+                total=n,
+            )
+            bad = []
+            for (x, page), res in zip(batch, await self.read_pages(batch), strict=True):
+                if res.get("error") == "codigo":
+                    if page == 1:
+                        self.log(
+                            f"  {self.label} no reconoce “{x.name}”; lo salteo. Hay que "
+                            "corregir su código en config.json."
+                        )
+                        x.total = None  # (no se sabe: no cuenta como incompleta)
+                        out.append(x)
+                    x.failed = True
+                    continue
+                if res.get("error"):
+                    bad.append((x, page, res))
+                    continue
+                if page == 1 and not opened(x, res):
+                    continue
+                self.store(res.get("items") or [], x.seen, x.base, x.key)
+                x.skipped += res.get("skipped") or 0
+                seen |= x.seen
+                page_done(x)
+            self.prog.portal(self.src, avisos=len(seen), nuevos=self.stats["nuevos"])
+            if bad and await self.slowed([r for *_, r in bad], len(batch)):
+                pages.extendleft((x, page) for x, page, _ in reversed(bad))
+                continue
+            for x, page, res in bad:
+                tries[x, page] += 1
+                if tries[x, page] <= 3:
+                    pages.append((x, page))
+                    continue
+                self.log(
+                    f"  {self.label} · {x.name}: no se pudo leer la página {page} ({res['error']})"
+                )
+                x.failed = True
+                page_done(x)
+        return out
+
+    def cut(self, x, lo, hi):
+        """La misma búsqueda en una parte de su rango de precios."""
+        opts = {**x.opts, "priceMin": lo or None, "priceMax": hi}
+        if "basePath" in opts:
+            rng = f"dolares-{lo}-{hi}" if lo else f"dolares-hasta-{hi}"
+            opts["basePath"] = f"{opts['basePath'].rsplit('/', 1)[0]}/{rng}"
+        part = f" (USD {miles(lo)} a {miles(hi)})" if lo else f" (hasta USD {miles(hi)})"
+        return Listing(x.key, opts, lo, hi, x.base, x.title, part)
+
+    def trusted(self, x, res):
+        """Si la lista de "publicados hoy" es de verdad eso.
+
+        Mercado Libre no ordena por fecha: se le pide lo de hoy con un
+        filtro de su página. Si algún día deja de entenderlo contesta
+        otra cosa, y entonces se lee todo.
+        """
+        if not x.opts.get("today"):
+            return True
+        if "PublishedToday" not in str(res.get("url")):
+            return False
+        last = self.con.execute(
+            "SELECT total FROM source_runs WHERE source=? AND complete=1 "
+            "ORDER BY run DESC LIMIT 1",
+            (self.src,),
+        ).fetchone()
+        total = res.get("total") or 0
+        return bool(x.opts.get("slug")) or bool(last and 0 < total < last[0] / 2)
+
+    async def read_newest(self, x):
+        """Lee lo más nuevo de una búsqueda.
+
+        Las primeras páginas siempre (dentro del mismo día, los portales
+        no van en orden estricto) y después mientras sigan apareciendo
+        avisos que no se conocían. Uno o dos sueltos no cuentan: son
+        viejos que recién entran (por ejemplo, bajaron de precio); los
+        ve la búsqueda completa del día. Devuelve False si la lista no
+        sirve (ver trusted).
+        """
+        first = QUICK_PAGES[self.src] if self.whole else 1
+        if x.opts.get("today"):
+            first = 10**6  # todas
+        todo, upto, tries = [1], 1, Counter()
+        fresh = read = new = 0
+        while todo:
+            check_stop()
+            bad = []
+            for page, res in zip(todo, await self.read_pages([(x, p) for p in todo]), strict=True):
+                if res.get("error"):
+                    bad.append((page, res))
+                    continue
+                if page == 1:
+                    x.total = res.get("total") or 0
+                    if not self.trusted(x, res):
+                        return False
+                items = res.get("items") or []
+                n = self.store(items, x.seen)
+                fresh, new, read = fresh + n, new + n, read + len(items)
+                x.skipped += res.get("skipped") or 0
+            self.prog.portal(self.src, avisos=len(x.seen), nuevos=self.stats["nuevos"])
+            if bad:
+                again = await self.slowed([r for _, r in bad], len(todo))
+                for page, _ in bad:
+                    tries[page] += not again
+                todo = [page for page, _ in bad if tries[page] <= 3]
+                x.failed = x.failed or len(todo) < len(bad)
+                if todo:
+                    continue
+            if upto >= first and fresh < max(2, read // 100):
+                break
+            last = -(-x.total // PAGE_SIZE[self.src])
+            top = min(last, max(first, 1) if upto < first else upto + self.conc)
+            todo = list(range(upto + 1, top + 1))[: max(self.conc * 2, int(self.rate * 8))]
+            if upto >= first or upto == 1:
+                fresh = read = 0
+            upto = todo[-1] if todo else upto
+        self.log(
+            f"  {self.label} · {x.name}: lo último, {plural(len(x.seen), 'aviso', 'avisos')} "
+            f"({plural(new, 'que no se conocía', 'que no se conocían')})"
+        )
+        return True
+
+    async def run_list(self):
+        """Recorre los listados.
+
+        En la búsqueda rápida, solo lo más nuevo de toda la Ciudad (y
+        entero un barrio que nunca se recorrió); si no, todo.
+        """
+        cap = dbm.meta_get(self.con, f"tope_{self.src}")
+        self.prev_cap = int(cap) if cap and int(cap) < self.high else None
+        floor = dbm.meta_get(self.con, f"piso_{self.src}")
+        self.prev_floor = int(floor) if floor and int(floor) > self.low else None
+        # las búsquedas que ya se recorrieron alguna vez: lo que trae
+        # una nueva no cuenta como "nuevo" (ya estaba publicado antes de
+        # que Jacarandá lo buscara)
+        known = set(dbm.meta_get(self.con, f"barrios_{self.src}") or [])
+        lists = self.listings(known)
+        self.prog.portal(self.src, fase="listados", mensaje="Leyendo lo último que se publicó")
+        await self.ready(force=True)
+        read = []
+        if self.quick:
+            read = await self.read_all([x for x in lists if x.base])
+            for x in self.newest():
+                if not await self.read_newest(x):
+                    self.log(f"  {self.label}: no deja ver solo lo publicado hoy; leo todo")
+                    self.quick = False
+                    break
+                read.append(x)
+        if not self.quick:
+            read = await self.read_all(lists)
+        self.close_lists(read, known)
+
+    def close_lists(self, read, known):
+        """Lo que queda anotado después de leer los listados."""
+        pages = [x for x in read if x.total is not None]
+        incomplete = [x.name for x in pages if x.failed]
+        seen = set().union(*(x.seen for x in read)) if read else set()
+        skipped, totals = sum(x.skipped for x in read), sum(x.total for x in pages)
         complete = (
             not self.quick
             and not incomplete
             and totals > 0
             and len(seen) + skipped >= 0.9 * totals
         )
-        dbm.meta_set(self.con, f"barrios_{self.src}", sorted(known | done_names))
+        # por búsqueda: avisos vistos, total que informa el portal y si
+        # alguna parte falló (para saber qué se dio de baja)
+        segs = {}
+        for x in read:
+            s = segs.setdefault(x.key, {"seen": set(), "total": 0, "skip": 0, "failed": False})
+            s["seen"] |= x.seen
+            s["total"] += x.total or 0
+            s["skip"] += x.skipped
+            s["failed"] |= x.failed
+        whole = {
+            k
+            for k, s in segs.items()
+            if not s["failed"] and len(s["seen"]) + s["skip"] >= 0.9 * s["total"]
+        }
+        keys = {x.key for x in self.listings()}
+        dbm.meta_set(self.con, f"barrios_{self.src}", sorted((known | whole) & keys or known))
         if not incomplete and not self.quick:  # recorrida completa con este rango
-            dbm.meta_set(self.con, f"tope_{self.src}", pmax)
-            dbm.meta_set(self.con, f"piso_{self.src}", pmin)
+            dbm.meta_set(self.con, f"tope_{self.src}", self.high)
+            dbm.meta_set(self.con, f"piso_{self.src}", self.low)
         with dbm.tx(self.con):
             self.con.execute(
                 "INSERT OR REPLACE INTO source_runs(run, source, complete, seen, total, new) "
@@ -773,6 +1003,10 @@ class Portal:
             if complete
             else f" — quedó incompleto: {', '.join(incomplete[:6]) or 'faltan avisos'}"
         )
+        if skipped:
+            tail = f" ({plural(skipped, *SKIPPED)})" + tail
+        if incomplete and not seen:
+            raise BrowserError("no se pudo leer ningún listado")
         self.log(
             f"{self.label}: {plural(len(seen), 'aviso', 'avisos')} ("
             f"{plural(self.stats['nuevos'], 'nuevo', 'nuevos')}, "
@@ -793,9 +1027,7 @@ class Portal:
             que faltar también en la vez anterior que se leyó;
           - con errores o leída a medias: no se da de baja nada.
         Si en una búsqueda faltaran más de la mitad de golpe, se espera
-        a confirmarlo la vez siguiente. Los avisos de búsquedas que ya
-        no se hacen se dan de baja como antes: si faltaron en dos
-        búsquedas completas seguidas. Devuelve cuántos se dieron de
+        a confirmarlo la vez siguiente. Devuelve cuántos se dieron de
         baja.
         """
         # búsqueda → última corrida leída entera
@@ -841,45 +1073,50 @@ class Portal:
                 (now, self.src, key, cutoff),
             ).rowcount
         dbm.meta_set(self.con, f"segok_{self.src}", ok_runs)
-        # avisos sin búsqueda conocida (de versiones anteriores o de
-        # barrios que ya no se buscan)
+        # los que encontró una búsqueda rápida (no dice en qué barrio) y
+        # no aparecieron en ninguno: se abre su ficha
+        self.to_verify.update(
+            r[0]
+            for r in self.con.execute(
+                "SELECT uid FROM listings WHERE source=? AND seg IS NULL AND active=1 "
+                "AND last_run < ? AND parent IS NULL",
+                (self.src, self.run_id),
+            )
+        )
+        # avisos de búsquedas que ya no se hacen: si se leyó todo
+        # entero, no están; si no, los que faltaron en dos completas
+        # seguidas (los favoritos de Zonaprop, siempre así: los lee
+        # zonaprop.py)
         if complete:
             r = self.con.execute(
                 "SELECT MAX(run) m FROM source_runs WHERE source=? AND complete=1 AND run<?",
                 (self.src, self.run_id),
             ).fetchone()
-            if r and r["m"]:
-                keys = list(segs)
-                marks = ",".join("?" * len(keys))  # solo signos "?": los datos van aparte
-                bajas += self.con.execute(
-                    "UPDATE listings SET active=0, gone_at=? WHERE source=? AND active=1 "
-                    f"AND last_run < ? AND (seg IS NULL OR seg NOT IN ({marks}))",  # nosec B608
-                    (now, self.src, r["m"], *keys),
-                ).rowcount
+            entire = all(len(s["seen"]) + s["skip"] >= s["total"] for s in segs.values())
+            keys = list(segs)
+            marks = ",".join("?" * len(keys))  # solo signos "?": los datos van aparte
+            bajas += self.con.execute(
+                "UPDATE listings SET active=0, gone_at=? WHERE source=? AND active=1 "
+                f"AND seg NOT IN ({marks}) AND last_run < CASE seg WHEN ? THEN ? ELSE ? END",  # nosec B608
+                (
+                    now,
+                    self.src,
+                    *keys,
+                    dbm.FAV_SEG,
+                    r["m"] or 0,
+                    self.run_id if entire else r["m"] or 0,
+                ),
+            ).rowcount
         return bajas
 
     # -- fichas --------------------------------------------------------
-    async def run_details(self, limit=0):
-        """Baja las fichas que faltan."""
+    def plan(self):
+        """Las fichas que hacen falta (ver details_plan)."""
         only_price = not self.cfg.get("fichas", {}).get("bajar_sin_precio", False)
-        # para saber qué avisos son el mismo departamento en otro portal
-        await self.shared.recluster(self.log)
-        todo, skipped = dbm.details_plan(
-            self.con,
-            self.src,
-            only_with_price=only_price,
-            refresh_days=REFRESH_DAYS,
-            refresh_max=int(self.rate * REFRESH_SECONDS),
-            fill_max=int(self.rate * FILL_SECONDS),
-        )
-        if skipped:
-            self.log(
-                f"  {self.label}: {plural(len(skipped), 'ficha queda', 'fichas quedan')} para "
-                "las próximas búsquedas (ese departamento ya tiene ficha en otro portal)"
-            )
-        # los que faltaron en el listado van primero; si su ficha no
-        # dice que se finalizó, no se guarda (salvo que hiciera falta)
-        verify, planned = set(), {uid for uid, _ in todo}
+        return dbm.details_plan(self.con, self.src, self.run_id, only_price, REFRESH_DAYS)
+
+    def missing(self, limit):
+        """Los avisos para verificar: faltaron en el listado."""
         # también los que su ficha daba por finalizados y volvieron por
         # el listado antes de que existiera RECHECK_GONE_DAYS
         self.to_verify.update(
@@ -889,35 +1126,87 @@ class Portal:
                 (self.src,),
             )
         )
-        if self.to_verify:
-            # SQLite acepta hasta 32.766 valores por consulta
-            uids = sorted(self.to_verify)[:30000]
-            q = ",".join("?" * len(uids))  # solo signos "?": los datos van aparte
-            check = self.con.execute(
-                f"SELECT uid, url FROM listings WHERE source=? AND active=1 AND uid IN ({q}) "  # nosec B608
-                "ORDER BY last_seen DESC",
-                (self.src, *uids),
-            ).fetchall()[:VERIFY_MAX]
-            verify = {uid for uid, _ in check}
+        if not self.to_verify:
+            return []
+        # SQLite acepta hasta 32.766 valores por consulta
+        uids = sorted(self.to_verify)[:30000]
+        q = ",".join("?" * len(uids))  # solo signos "?": los datos van aparte
+        check = self.con.execute(
+            f"SELECT uid, url FROM listings WHERE source=? AND active=1 AND uid IN ({q}) "  # nosec B608
+            "ORDER BY last_seen DESC",
+            (self.src, *uids),
+        ).fetchall()[:limit]
+        if check:
             self.log(
                 f"  {self.label}: {plural(len(check), 'aviso', 'avisos')} que no "
                 "aparecieron en el listado: se abre su ficha para ver si siguen publicados"
             )
-            todo = [tuple(c) for c in check] + [t for t in todo if t[0] not in verify]
-        if limit:
-            todo = todo[:limit]
-        # las que se piden aunque otro portal ya tenga ficha (ver
-        # FILL_SECONDS): no se saltean en el camino
-        wanted = dbm.covered_elsewhere(self.con, [u for u, _ in todo][:30000])
+        return [tuple(c) for c in check]
+
+    async def run_details(self, limit=0):
+        """Baja las fichas de lo nuevo."""
+        # para saber qué avisos son el mismo departamento en otro portal
+        await self.shared.recluster(self.log)
+        new, now, _, _ = self.plan()
+        per_min = int(self.rate * 60 / DETAIL_REQUESTS.get(self.src, 1))
+        now = now[:per_min]
+        # (en la completa, los que faltaron se verifican después)
+        check = [] if self.rest else self.missing(max(5, per_min // 2))
+        todo = check + [t for t in new + now if t not in check]
+        await self.get_details(
+            todo[:limit] if limit else todo,
+            check={u for u, _ in check},
+            wanted={u for u, _ in now},
+            planned={u for u, _ in new + now},
+        )
+
+    async def run_rest(self):
+        """Lo que no apura, con un tiempo máximo (REST_SECONDS).
+
+        Verifica los avisos que faltaron en el listado, baja las fichas
+        que faltan (aunque su departamento tenga una de otro portal) y
+        renueva las más viejas.
+        """
+        dbm.meta_set(self.con, f"repaso_{self.src}", dbm.now_iso())
+        self.con.commit()
+        check = self.missing(VERIFY_MAX)
+        new, now, fill, old = self.plan()
+        planned = [*new, *now, *fill, *old]
+        uids = {u for u, _ in check}
+        todo = check + [t for t in planned if t[0] not in uids]
+        if todo:
+            await self.get_details(
+                todo,
+                check=uids,
+                wanted={u for u, _ in now + fill},
+                planned={u for u, _ in planned},
+                deadline=time.monotonic() + REST_SECONDS,
+            )
+
+    async def get_details(self, todo, check=(), wanted=(), planned=(), deadline=None):
+        """Baja fichas, en lotes de unos 8 segundos.
+
+        check: avisos que se abren solo para ver si siguen publicados;
+        planned: los que además necesitan la ficha; wanted: se piden
+        aunque otro portal ya tenga la de ese departamento.
+        deadline: hasta cuándo (lo que falte queda para otra búsqueda).
+        """
+        fase = "repaso" if deadline else "fichas"
+        what = "Renovando fichas" if deadline else "Fichas"
         total = len(todo)
         if not total:
             self.prog.portal(
-                self.src, fase="fichas", mensaje="No hay fichas nuevas", hechas=0, total=0, eta=0
+                self.src, fase=fase, mensaje="No hay fichas nuevas", hechas=0, total=0, eta=0
             )
             return
         self.log(
-            f"{self.label}: bajando {plural(total, 'ficha', 'fichas')} a {dec(self.rate)} por "
-            "segundo…"
+            f"{self.label}: {plural(total, 'ficha', 'fichas')} "
+            + (
+                f"para renovar (hasta {round(REST_SECONDS / 60)} min)"
+                if deadline
+                else "para bajar"
+            )
+            + f", a {dec(self.rate)} pedidos por segundo…"
         )
         # una ficha que ya se bajó bien (una borrada no sirve para
         # arrancar)
@@ -932,16 +1221,18 @@ class Portal:
         await self.ready(force=True)
         # gone: salteadas porque otro portal ya bajó ese departamento;
         # finished: avisos que el portal dice que se finalizaron
+        todo = list(todo)
         done = ok = gone = finished = 0
         t0 = time.monotonic()
         i = 0
-        again = {}
-        while i < len(todo):
+        again = Counter()
+        while i < len(todo) and not (deadline and time.monotonic() >= deadline):
             check_stop()
             size = max(self.conc * 2, int(self.rate * 8))
             block = todo[i : i + size]
             # otro portal la bajó mientras tanto
-            covered = dbm.covered_elsewhere(self.con, [u for u, _ in block]) - verify - wanted
+            uids = [u for u, _ in block]
+            covered = dbm.covered_elsewhere(self.con, uids).difference(check, wanted)
             if covered:
                 with dbm.tx(self.con):
                     dbm.drop_stale_details(self.con, list(covered))
@@ -960,68 +1251,49 @@ class Portal:
                     ),
                 )
                 if not isinstance(res, list):
-                    res = [{"error": "page"}] * len(chunk)
-                chal = [
-                    c
-                    for c, d in zip(chunk, res, strict=False)
-                    if isinstance(d, dict) and d.get("error") == "challenge"
+                    res = []
+                res = [r if isinstance(r, dict) else {"error": "page"} for r in res]
+                res += [{"error": "page"}] * (len(chunk) - len(res))
+                # los que no llegaron a contestar se piden otra vez: ya,
+                # si fallaron muchos; si no, al final (hasta 2 veces)
+                late = [
+                    (c, r)
+                    for c, r in zip(chunk, res, strict=True)
+                    if str(r.get("error")).startswith(("challenge", "fetch"))
                 ]
-                if len(chal) > len(chunk) / 3:
-                    await self.blocked()
-                    continue  # reintenta el mismo lote
+                if late and await self.slowed([r for _, r in late], len(chunk)):
+                    todo[i : i + len(block)] = [c for c, _ in late]
+                    gone += len(covered)
+                    done += len(chunk) - len(late)
+                    block = []
+                else:
+                    for c, _ in late:
+                        again[c[0]] += 1
+                        if again[c[0]] <= 2:
+                            todo.append(c)
+                lost = {c[0] for c, _ in late if not block or again[c[0]] <= 2}
                 with dbm.tx(self.con):
-                    for (uid, _), det in zip(chunk, res, strict=False):
-                        if isinstance(det, dict) and det.get("error") == "challenge":
+                    for (uid, _), det in zip(chunk, res, strict=True):
+                        if uid in lost:
                             continue
-                        # un emprendimiento: cada unidad va aparte
-                        units = det.pop("units", None) if isinstance(det, dict) else None
-                        if units is not None and det.get("ok"):
-                            self.save_units(uid, units)
-                        if isinstance(det, dict) and det.get("gone"):
-                            finished += 1
-                        elif uid in verify and uid not in planned:
-                            # sigue publicado y no necesitaba ficha
-                            self.con.execute(
-                                "UPDATE listings SET detail_error=NULL "
-                                "WHERE uid=? AND detail_error='baja'",
-                                (uid,),
-                            )
-                            continue
-                        dbm.save_detail(self.con, uid, det if isinstance(det, dict) else None)
-                        ok += 1 if isinstance(det, dict) and det.get("ok") else 0
-                for c in chal:  # los pocos frenados se reintentan al final (hasta 2 veces)
-                    again[c[0]] = again.get(c[0], 0) + 1
-                    if again[c[0]] <= 2:
-                        todo.append(c)
+                        n_ok, n_gone = self.save(uid, det, uid in check and uid not in planned)
+                        ok, finished = ok + n_ok, finished + n_gone
+            if not block:
+                continue
             i += len(block)
             gone += len(covered)
-            done = i - gone
-            # fijo: las que otro portal ya bajó cuentan como revisadas
-            # (antes el total iba bajando)
-            total = len(todo)
-            el = time.monotonic() - t0
-            speed = done / el if el else 0
-            # lo que falta, en la proporción que de verdad hubo que
-            # bajar hasta ahora
-            eta = int((total - i) * (done / i) / speed) if speed and i else None
-            msg = f"Fichas: {miles(i)} de {miles(total)}" + (
-                f" ({miles(gone)} ya estaban en otro portal)" if gone else ""
-            )
-            self.prog.portal(
-                self.src,
-                fase="fichas",
-                hechas=i,
-                total=total,
-                eta=eta,
-                ritmo=round(speed, 1),
-                mensaje=msg,
-            )
+            done += len(chunk)
+            self.show_details(fase, what, i, len(todo), done, gone, t0, deadline)
             if (i // size) % 15 == 1 or i >= len(todo):
                 self.log(
-                    f"  {self.label}: fichas {miles(i)} de {miles(total)} · bajadas {miles(done)} "
-                    f"({miles(ok)} bien) · {dec(speed)} por segundo"
+                    f"  {self.label}: fichas {miles(i)} de {miles(len(todo))} · bajadas "
+                    f"{miles(done)} ({miles(ok)} bien) · "
+                    f"{dec(done / max(0.1, time.monotonic() - t0))} por segundo"
                     + (f" · {miles(gone)} ya estaban en otro portal" if gone else "")
                 )
+        if i < len(todo):
+            left = plural(len(todo) - i, "ficha queda", "fichas quedan")
+            self.log(f"  {self.label}: {left} para otra búsqueda")
         if finished:
             no_more = plural(
                 finished, "aviso ya no está publicado", "avisos ya no están publicados"
@@ -1034,22 +1306,75 @@ class Portal:
                 "(cada una es un aviso)"
             )
         self.stats["bajas"] += finished
-        self.stats.update(fichas=done, fichas_ok=ok)
+        self.stats["fichas"] += done
+        self.stats["fichas_ok"] += ok
 
-    async def run(self, only_lists=False, limit=0):
-        """Listados y fichas de este portal."""
+    def save(self, uid, det, only_check):
+        """Guarda lo que contestó una ficha.
+
+        only_check: solo se abrió para ver si el aviso sigue publicado.
+        Devuelve (1 si está bien, 1 si el aviso se finalizó).
+        """
+        # un emprendimiento: cada unidad va aparte
+        units = det.pop("units", None)
+        if units is not None and det.get("ok"):
+            self.save_units(uid, units)
+        clue = det.pop("pista", None)
+        if clue and not self.clue:
+            self.clue = clue
+            self.log(f"  {self.label}: la ficha {uid} vino sin fotos. {clue}")
+        if only_check and not det.get("gone"):
+            # sigue publicado y no necesitaba ficha
+            self.con.execute(
+                "UPDATE listings SET detail_error=NULL WHERE uid=? AND detail_error='baja'",
+                (uid,),
+            )
+            return 0, 0
+        dbm.save_detail(self.con, uid, det)
+        return int(bool(det.get("ok"))), int(bool(det.get("gone")))
+
+    def show_details(self, fase, what, i, total, done, gone, t0, deadline):
+        """El avance de las fichas, para la página."""
+        now = time.monotonic()
+        speed = done / (now - t0) if now > t0 else 0
+        # lo que falta, en la proporción que de verdad hubo que bajar
+        # hasta ahora
+        eta = int((total - i) * (done / i) / speed) if speed and i else None
+        if deadline:
+            eta = min(int(deadline - now), eta or 0) if deadline > now else 0
+        self.prog.portal(
+            self.src,
+            fase=fase,
+            hechas=i,
+            total=total,
+            eta=eta,
+            ritmo=round(speed, 1),
+            mensaje=f"{what}: {miles(i)} de {miles(total)}"
+            + (f" ({miles(gone)} ya estaban en otro portal)" if gone else ""),
+        )
+
+    async def run(self, only_lists=False, limit=0, ready=None):
+        """Listados y fichas de este portal.
+
+        ready: avisa cuando lo nuevo ya está (en la búsqueda completa,
+        después siguen las fichas que no apuran).
+        """
         try:
-            await self.run_list()
-            if not only_lists:
-                await self.run_details(limit)
+            try:
+                await self.run_list()
+                if not only_lists:
+                    await self.run_details(limit)
+            finally:
+                if ready:
+                    ready.set()
+            if self.rest and not only_lists and not limit:
+                await self.run_rest()
             # anduvo bien: la próxima vez más rápido (sin pasar el techo
             # aprendido)
             if self.blocks == 0:
                 self.ceiling = round(min(self.rate_max, self.ceiling * 1.05), 2)
                 self.rate = round(min(self.ceiling, self.rate * 1.2), 2)
-            dbm.meta_set(self.con, f"ritmo_{self.src}", self.rate)
-            dbm.meta_set(self.con, f"techo_{self.src}", self.ceiling)
-            self.con.commit()
+            self.remember_rate()
             self.prog.portal(self.src, fase="listo", eta=0, mensaje=self.summary())
             return "ok"
         except Stop:
@@ -1081,33 +1406,40 @@ class Portal:
 class Shared:
     """Lo que comparten los portales durante una corrida.
 
-    Por ejemplo, reagrupar duplicados sin hacerlo dos veces seguidas.
+    Por ejemplo, reagrupar duplicados sin hacerlo dos veces a la vez.
     """
 
-    def __init__(self):
-        """Arranca sin reagrupar."""
+    def __init__(self, mem=None):
+        """Arranca sin reagrupar (mem: ver rebuild.Memory)."""
         self.lock = asyncio.Lock()
-        self.last = 0.0
+        self.mem = mem if mem is not None else Memory()
 
-    async def recluster(self, log, min_gap=90):
-        """Reagrupa duplicados (si no se hizo hace poco)."""
+    async def recluster(self, log):
+        """Reagrupa duplicados con lo que se leyó hasta acá."""
+
+        def only_news(line):  # (los totales salen al final)
+            if "publicar" in line:
+                log(line)
+
         async with self.lock:
-            if time.monotonic() - self.last < min_gap:
-                return
             try:
-                await rebuild_bg(lambda *_: None)
+                await rebuild_bg(only_news, self.mem)
             except Exception as e:
                 log(f"  (no pude agrupar duplicados: {e})")
-            self.last = time.monotonic()
+
+    async def rebuild(self, log):
+        """Lo mismo, y dice cuántos son."""
+        async with self.lock:
+            return await rebuild_bg(log, self.mem)
 
 
-async def rebuild_bg(log):
+async def rebuild_bg(log, mem=None):
     """Recalcula las fichas sin frenar a los portales."""
 
     def work():
         con = dbm.connect()
         try:
-            return rebuild(con, log)
+            return rebuild(con, log, mem)
         finally:
             con.close()
 
@@ -1210,8 +1542,41 @@ async def ensure_geo(br, log):
             log(f"  No pude bajar los límites de {kind}: {e}")
 
 
-async def amain(args):
-    """Corrida completa: todos los portales en paralelo."""
+async def finish(con, run_id, log, prog, shared, stats, budget=240):
+    """Ordena lo que se leyó y cuenta las novedades (en stats)."""
+    prog.set(mensaje="Ordenando y uniendo avisos…")
+    try:
+        stats["resumen"] = await shared.rebuild(log)
+        # avisos sin coordenadas: por la dirección
+        if await asyncio.to_thread(locate_missing, log, prog, 3000, budget):
+            prog.set(mensaje="Ordenando y uniendo avisos…")
+            stats["resumen"] = await shared.rebuild(log)
+    except Exception as e:
+        log(f"ERROR al reconstruir: {e}")
+    try:  # departamentos, no avisos: el mismo puede estar en cuatro portales
+        nuevos, sumados, bajaron = await asyncio.to_thread(run_news, run_id)
+    except Exception as e:
+        log(f"  (no pude contar las novedades: {e})")
+        nuevos = sum(s.get("nuevos", 0) for k, s in stats.items() if k in SOURCES)
+        bajaron = sum(s.get("bajas_precio", 0) for k, s in stats.items() if k in SOURCES)
+        sumados = 0
+    stats["departamentos_nuevos"], stats["departamentos_bajaron"] = nuevos, bajaron
+    stats["departamentos_sumados"] = sumados
+    try:
+        stats["control"] = control.check(con, run_id, log)
+        con.commit()
+    except Exception as e:
+        log(f"  (no pude controlar los datos de cada portal: {e})")
+    return {"nuevos": nuevos, "bajas_precio": bajaron, "sumados": sumados}
+
+
+async def amain(args, on_news=None, mem=None):
+    """Corrida completa: todos los portales en paralelo.
+
+    on_news: publica lo que hay hasta ese momento. En la búsqueda
+    completa se llama apenas está lo nuevo; las fichas que no apuran
+    siguen bajando mientras tanto (la búsqueda termina después).
+    """
     log = Log()
     cfg = load_config()
     con = dbm.connect()
@@ -1234,21 +1599,32 @@ async def amain(args):
         f"=== Actualización #{run_id} · {', '.join(SOURCE_LABEL[s] for s in sources)} en paralelo "
         "==="
     )
-    status, stats, t0 = "ok", {}, time.monotonic()
+    status, t0 = "ok", time.monotonic()
+    stats = {"desde_cero": empty}
+
+    def minutes():
+        return round((time.monotonic() - t0) / 60, 1)
+
+    if again := dbm.retry_failed(con):
+        log(
+            f"  Se prueba de nuevo con {plural(again, 'ficha que daba', 'fichas que daban')} error"
+        )
     if "zonaprop" in sources:
         # los favoritos de las cuentas de Zonaprop (con otro Chrome)
         try:
             await cuenta.sync(con, run_id, cfg, log, prog)
         except Exception as e:
             log(f"Zonaprop: no pude leer los favoritos ({e.__class__.__name__}: {e})")
+    shared = Shared(mem)
     try:
         async with Browser(cfg, log) as br:
             prog.set(mensaje="Buscando avisos en los portales…")
-            shared = Shared()
             portals = [
                 Portal(s, br, con, cfg, log, prog, run_id, shared, full=args.completa)
                 for s in sources
             ]
+            dbm.meta_set(con, "ritmo_version", RATE_VERSION)
+            con.commit()
             quick = [p.label for p in portals if p.quick]
             if quick:
                 log(
@@ -1256,12 +1632,26 @@ async def amain(args):
                     "día es completa)"
                 )
             geo_task = asyncio.create_task(ensure_geo(br, log))
-
-            results = await asyncio.gather(
-                *(p.run(args.solo_listados, args.max_fichas) for p in portals)
-            )
+            ready = [asyncio.Event() for _ in portals]
+            jobs = [
+                asyncio.create_task(p.run(args.solo_listados, args.max_fichas, ev))
+                for p, ev in zip(portals, ready, strict=True)
+            ]
+            await asyncio.gather(*(ev.wait() for ev in ready))
             await geo_task
-            stats = {p.src: p.stats for p in portals}
+            if on_news and any(p.rest for p in portals) and not STOP.is_set():
+                stats.update({p.src: p.stats for p in portals})
+                try:
+                    news = await finish(con, run_id, log, prog, shared, stats, budget=45)
+                    dbm.finish_run(con, run_id, status, {**stats, "minutos": minutes()})
+                    prog.set(mensaje="Publicando lo nuevo…")
+                    await asyncio.to_thread(on_news)
+                    log(f"  Lo nuevo ya está publicado, a los {dec(minutes())} min")
+                    prog.set(lo_nuevo=dbm.now_iso(), mensaje="Renovando fichas viejas…", **news)
+                except Exception as e:  # (va todo junto al final)
+                    log(f"  No pude publicar lo nuevo antes: {e}")
+            results = await asyncio.gather(*jobs)
+            stats.update({p.src: p.stats for p in portals})
             if "detenida" in results:
                 status = "detenida"
             elif "parcial" in results:
@@ -1277,40 +1667,23 @@ async def amain(args):
         log("ERROR:", e)
         log(traceback.format_exc())
         prog.set(error=f"Error inesperado: {e}")
-    prog.set(mensaje="Ordenando y uniendo avisos…")
-    try:
-        stats["resumen"] = await rebuild_bg(log)
-        # avisos sin coordenadas: por la dirección
-        if await asyncio.to_thread(locate_missing, log, prog):
-            prog.set(mensaje="Ordenando y uniendo avisos…")
-            stats["resumen"] = await rebuild_bg(log)
-    except Exception as e:
-        log(f"ERROR al reconstruir: {e}")
-    try:  # departamentos, no avisos: el mismo puede estar en cuatro portales
-        nuevos, sumados, bajas_p = await asyncio.to_thread(run_news, run_id)
-    except Exception as e:
-        log(f"  (no pude contar las novedades: {e})")
-        nuevos = sum(s.get("nuevos", 0) for k, s in stats.items() if k in SOURCES)
-        bajas_p = sum(s.get("bajas_precio", 0) for k, s in stats.items() if k in SOURCES)
-        sumados = 0
-    stats["departamentos_nuevos"], stats["departamentos_bajaron"] = nuevos, bajas_p
-    stats["departamentos_sumados"], stats["desde_cero"] = sumados, empty
-    stats["minutos"] = round((time.monotonic() - t0) / 60, 1)
+    news = await finish(con, run_id, log, prog, shared, stats)
+    stats["minutos"] = minutes()
     if empty:
-        log(f"  Se bajó todo de nuevo: {plural(sumados, 'departamento', 'departamentos')}")
+        n = plural(news["sumados"], "departamento", "departamentos")
+        log(f"  Se bajó todo de nuevo: {n}")
     else:
-        extra = f", {miles(sumados)} de barrios buscados por primera vez" if sumados else ""
+        more = news["sumados"]
+        extra = f", {miles(more)} de barrios buscados por primera vez" if more else ""
         log(
-            f"  Departamentos: {plural(nuevos, 'nuevo', 'nuevos')}, "
-            f"{plural(bajas_p, 'bajó de precio', 'bajaron de precio')}{extra}"
+            f"  Departamentos: {plural(news['nuevos'], 'nuevo', 'nuevos')}, "
+            f"{plural(news['bajas_precio'], 'bajó de precio', 'bajaron de precio')}{extra}"
         )
     dbm.finish_run(con, run_id, status, stats)
     prog.set(
         state="terminado",
         status=status,
-        nuevos=nuevos,
-        bajas_precio=bajas_p,
-        sumados=sumados,
+        **news,
         desde_cero=empty,
         minutos=stats["minutos"],
         mensaje={
@@ -1325,7 +1698,7 @@ async def amain(args):
     return status
 
 
-def main(args):
+def main(args, on_news=None, mem=None):
     """Busca en los portales (python -m jacaranda buscar).
 
     Cancelar la corrida en GitHub manda una señal: la búsqueda se
@@ -1333,4 +1706,4 @@ def main(args):
     """
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: STOP.set())
-    return asyncio.run(amain(args))
+    return asyncio.run(amain(args, on_news, mem))

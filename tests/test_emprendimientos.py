@@ -124,12 +124,12 @@ class UnidadesTest(unittest.TestCase):
             con, 1, {"source": "zonaprop", "id": "1", "price": 90000}, seg="Palermo"
         )
         dbm.save_detail(con, DEV, {"ok": True, "title": "ficha vieja, sin unidades"})
-        todo, _ = dbm.details_plan(con, "zonaprop")
-        self.assertEqual({u for u, _ in todo}, {DEV, "zo:1"})
+        nuevas, *_ = dbm.details_plan(con, "zonaprop")
+        self.assertEqual({u for u, _ in nuevas}, {DEV, "zo:1"})
         dbm.save_detail(con, DEV, {"ok": True, "kind": "DEVELOPMENT"})
         dbm.save_units(con, 2, DEV, UNIDADES, 0, 115000)
-        todo, _ = dbm.details_plan(con, "zonaprop")
-        self.assertEqual([u for u, _ in todo], ["zo:1"])
+        nuevas, *_ = dbm.details_plan(con, "zonaprop")
+        self.assertEqual([u for u, _ in nuevas], ["zo:1"])
 
     def test_borrar_fuera_del_rango(self):
         """El emprendimiento no se borra por su precio "desde"."""

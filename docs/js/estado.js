@@ -30,9 +30,20 @@ function datosHTML({ fechas = {}, errores = {} }) {
   return `<dl class="est-datos">${DATOS.map(([k, t]) => `<div><dt>${t}</dt><dd>${fechas[k] ? dmy(fechas[k]) : 'todavía no se bajó'}${errores[k] ? ' <span class="stale">La última vez no se pudo actualizar: se reintenta solo.</span>' : ''}</dd></div>`).join('')}</dl>`;
 }
 
+// Si un portal dejó de traer un dato (lo revisa la búsqueda: ver control.py)
+const DATO = {
+  fotos: 'las fotos', punto: 'el punto en el mapa', descripcion: 'la descripción', precio: 'el precio', superficie: 'la superficie', ambientes: 'los ambientes',
+  direccion: 'la dirección', inmobiliaria: 'la inmobiliaria',
+};
+function controlHTML(control) {
+  const filas = (control || []).map(c => `<li><b>${esc(nombreDelPortal(c.portal))}:</b> ${esc(DATO[c.dato] || c.dato)} (${fmt(c.ahora)} % de ${fmt(c.fichas)} fichas${c.antes ? `; antes, ${fmt(c.antes)} %` : ''})</li>`).join('');
+  return filas && `<div class="run-help"><b>Hay datos que casi no están llegando.</b> Seguramente el portal cambió su página y hay que actualizar Jacarandá.<ul>${filas}</ul></div>`;
+}
+
 // Arriba: la búsqueda en curso o cómo quedó la última
 function dibujarAhora() {
-  const ultima = S.meta.last_ok, n = JSON.parse(ultima?.stats || '{}').resumen?.unicos;
+  const ultima = S.meta.last_ok, stats = JSON.parse(ultima?.stats || '{}'), n = stats.resumen?.unicos;
+  $('#estControl').innerHTML = controlHTML(stats.control);
   const sola = S.sched?.supported ? (S.sched.enabled ? `Busca sola todos los días a las ${esc(S.sched.hora)}.` : 'La búsqueda automática está apagada.') : '';
   $('#estTexto').innerHTML = `${n ? `${fmt(n)} departamentos, actualizados ` : 'Actualizado '}<b>${whenText(ultima?.finished || ultima?.started)}</b>. ${sola} <a href="/ajustes/#busqueda">Cambiar</a>`;
   const caja = $('#estAhora'), p = S.progress;
@@ -76,6 +87,7 @@ async function boot() {
   caja.removeAttribute('aria-live');
   caja.innerHTML = `<div class="estado">
       <div class="est-cab"><p class="est-txt" id="estTexto"></p><button class="primary" id="estBuscar">Buscar novedades</button></div>
+      <div id="estControl"></div>
       <section class="run suelto" id="estAhora" aria-live="polite" hidden></section>
       <section><h2>Búsquedas</h2><div class="cmp-wrap" id="estBusquedas"><p class="hint">Cargando…</p></div>
         <p class="hint">Si la PC de casa está apagada, lo pedido queda «Esperando a la PC» hasta 24 horas.</p></section>

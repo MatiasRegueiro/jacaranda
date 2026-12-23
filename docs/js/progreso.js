@@ -3,7 +3,7 @@
 
 const FASE = {
   esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Pide verificación',
-  listo: 'Listo', error: 'No se pudo', detenido: 'Detenido',
+  repaso: 'Renovando', listo: 'Listo', error: 'No se pudo', detenido: 'Detenido',
 };
 const TERMINADA = new Set(['listo', 'error', 'detenido']);
 const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
@@ -23,15 +23,24 @@ function cerrando(p) {
   return portales.length > 0 && portales.every(x => TERMINADA.has(x.fase));
 }
 
-// La búsqueda en curso: { clase, html }. acciones: los botones de la derecha.
+// "12 departamentos nuevos y 3 bajaron de precio" ('' si no hubo nada)
+function novedadesHTML(p) {
+  const plural = (n, uno, varios) => `<b>${fmt(n)}</b> ${n === 1 ? uno : varios}`;
+  return [p.nuevos && plural(p.nuevos, 'departamento nuevo', 'departamentos nuevos'), p.bajas_precio && `${plural(p.bajas_precio, 'bajó', 'bajaron')} de precio`].filter(Boolean).join(' y ');
+}
+
+// La búsqueda en curso: { clase, html }. acciones: los botones de la derecha. En la completa (la primera del día), lo
+// nuevo se publica apenas está (lo_nuevo) y después se renuevan fichas viejas.
 function avanceHTML(p, acciones = '') {
   const portales = Object.entries(p.portals || {});
   const etas = portales.map(([, x]) => x.eta).filter(e => e != null);
   const listando = portales.some(([, x]) => x.fase === 'listados' || x.fase === 'esperando');
   const falta = etas.length && !listando ? Math.max(...etas) : null;
   const ayuda = portales.find(([, x]) => x.fase === 'verificacion');
-  const titulo = cerrando(p) ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
-    : `Buscando novedades <span class="run-eta">${falta != null ? `termina aprox. a las ${horaCorta(new Date(Date.now() + falta * 1000))}` : 'calculando cuánto falta…'}</span>`;
+  const hora = falta != null ? `aprox. a las ${horaCorta(new Date(Date.now() + falta * 1000))}` : '';
+  const titulo = p.lo_nuevo ? `Lo nuevo ya está en la lista <span class="run-eta">sigue renovando fichas viejas${hora && !cerrando(p) ? `, hasta ${hora}` : ''}</span>`
+    : cerrando(p) ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
+    : `Buscando novedades <span class="run-eta">${hora ? `termina ${hora}` : 'calculando cuánto falta…'}</span>`;
   const filas = portales.map(([s, x]) => {
     const pct = x.fase === 'listo' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
     const resto = x.fase === 'fichas' && x.eta != null && x.hechas < x.total ? ` · faltan ${minsTxt(x.eta)}` : '';
@@ -46,19 +55,19 @@ function avanceHTML(p, acciones = '') {
     clase: ayuda ? 'help' : '',
     html: `<div class="run-head"><div class="run-title">${titulo}</div><div class="run-actions">${acciones}</div></div>
     ${ayuda ? `<div class="run-help"><b>${esc(nombreDelPortal(ayuda[0]))} pide una verificación anti-robots.</b> Si alguien está en la PC de casa, puede tildar la casilla en la ventana de Chrome que apareció; si no, ese portal queda para la próxima búsqueda.</div>` : ''}
+    ${p.lo_nuevo ? `<p class="run-sum">${novedadesHTML(p) || 'No hay departamentos nuevos desde la búsqueda anterior'}.</p>` : ''}
     <div class="run-rows">${filas}</div>
-    <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza cuando termina.</p>`,
+    <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza sola.</p>`,
   };
 }
 
 // La búsqueda que terminó: { clase, html }
 function resumenHTML(p, acciones = '') {
-  const plural = (n, uno, varios) => `<b>${fmt(n)}</b> ${n === 1 ? uno : varios}`;
-  const partes = [p.nuevos && plural(p.nuevos, 'departamento nuevo', 'departamentos nuevos'), p.bajas_precio && `${plural(p.bajas_precio, 'bajó', 'bajaron')} de precio`].filter(Boolean);
+  const novedades = novedadesHTML(p);
   // Después de "Borrar todo" (o la primera vez) no hay con qué comparar: se bajó todo y nada es nuevo
   let texto = p.desde_cero
     ? `Se bajaron todos los avisos${p.sumados ? `: <b>${fmt(p.sumados)}</b> departamentos` : ''}. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.`
-    : partes.length ? `${partes.join(' y ')}.` : 'No hay departamentos nuevos desde la búsqueda anterior.';
+    : novedades ? `${novedades}.` : 'No hay departamentos nuevos desde la búsqueda anterior.';
   if (!p.desde_cero && p.sumados) texto += ` Además se sumaron <b>${fmt(p.sumados)}</b> de barrios que se buscaron por primera vez (no se marcan como nuevos).`;
   const fallas = Object.entries(p.portals || {}).filter(([, x]) => x.fase === 'error').map(([s, x]) => `<b>${esc(nombreDelPortal(s))}:</b> ${esc(x.mensaje)}`);
   if (p.error) fallas.push(esc(p.error));

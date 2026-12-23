@@ -156,6 +156,16 @@ class ListaTest(unittest.TestCase):
         ]
         self.assertEqual(lista._item("zo:1", ["zo:1"], recs, {}, {}, None)["ex"], 95000)
 
+    def test_publicado_antes_de_lo_que_dice(self):
+        """Si ya se lo conocía, la fecha del portal es otra."""
+        con = base()
+        self.addCleanup(con.close)
+        con.execute(
+            "UPDATE listings SET first_seen='2026-10-05T10:00:00', "
+            "norm_json=json_set(norm_json, '$.published_at', '2026-12-20')"
+        )
+        self.assertEqual({x["pu"] for x in lista.build(con)[0]}, {"2026-10-05"})
+
 
 class FichaTest(unittest.TestCase):
     """El detalle de un departamento (se pide aparte)."""
@@ -178,19 +188,49 @@ class FichaTest(unittest.TestCase):
 class FichasParaBajarTest(unittest.TestCase):
     """Qué fichas se bajan primero."""
 
+    def plan(self, con, src, **kw):
+        """Los uids de cada parte del plan."""
+        return [[u for u, _ in part] for part in dbm.details_plan(con, src, **kw)]
+
     def test_orden(self):
-        """Únicas primero; con ficha en otro portal, hasta fill_max."""
+        """Únicas primero; con ficha en otro portal, si hay tiempo."""
         con = base()
         self.addCleanup(con.close)
+        ca = "ca:6aa315a33e6a16a1804ba38d"
         # Cabaprop no tiene ficha, pero su departamento sí (Argenprop)
-        plan, later = dbm.details_plan(con, "cabaprop")
-        self.assertEqual((plan, later), ([], ["ca:6aa315a33e6a16a1804ba38d"]))
-        plan, later = dbm.details_plan(con, "cabaprop", fill_max=1)
-        self.assertEqual(([u for u, _ in plan], later), (["ca:6aa315a33e6a16a1804ba38d"], []))
+        self.assertEqual(self.plan(con, "cabaprop"), [[], [], [ca], []])
+        # recién apareció: no espera
+        con.execute("UPDATE listings SET first_run=7 WHERE uid=?", (ca,))
+        self.assertEqual(self.plan(con, "cabaprop", run_id=7), [[], [ca], [], []])
         # sin el otro portal, es única: va primero
         con.execute("UPDATE listings SET cluster=uid")
-        plan, _ = dbm.details_plan(con, "cabaprop")
-        self.assertEqual(len(plan), 1)
+        self.assertEqual(self.plan(con, "cabaprop", run_id=7), [[ca], [], [], []])
+
+    def test_las_que_tienen_pocas_fotos(self):
+        """Se renuevan antes, si el departamento está solo ahí."""
+        con = base()
+        self.addCleanup(con.close)
+        ar = "ar:20436126"
+        con.execute("UPDATE listings SET detail_at=?", (dbm.now_iso(),))  # (recién bajadas)
+        nada = [[], [], [], []]
+        self.assertEqual(self.plan(con, "argenprop"), nada)  # (también está en Cabaprop)
+        con.execute("UPDATE listings SET cluster=uid")
+        self.assertEqual(self.plan(con, "argenprop"), [[], [], [ar], []])
+        dbm.save_detail(con, ar, {"ok": True, "gallery": [], "fotos_v": 2})
+        self.assertEqual(self.plan(con, "argenprop"), nada)
+
+    def test_se_vuelven_a_probar_las_que_fallaron(self):
+        """Tres errores seguidos y no se pide más, hasta otra semana."""
+        con = base()
+        self.addCleanup(con.close)
+        con.execute("UPDATE listings SET cluster=uid")
+        for _ in range(dbm.MAX_TRIES):
+            self.assertEqual(len(self.plan(con, "cabaprop")[0]), 1)
+            dbm.save_detail(con, "ca:6aa315a33e6a16a1804ba38d", {"error": "http 500"})
+        self.assertEqual(self.plan(con, "cabaprop")[0], [])
+        self.assertEqual(dbm.retry_failed(con), 1)
+        self.assertEqual(len(self.plan(con, "cabaprop")[0]), 1)
+        self.assertEqual(dbm.retry_failed(con), 0)  # (una vez por semana)
 
 
 class RangoDePreciosTest(unittest.TestCase):
@@ -231,7 +271,8 @@ class PublicarTest(unittest.TestCase):
             mock.patch.object(geo, "GEO_DIR", carpeta / "geo"),
             mock.patch.object(zonaprop, "connected", return_value=True),
         ):
-            out = publicar.publish(carpeta / "pub", lambda *_: None)
+            out = carpeta / "pub"
+            self.assertEqual(publicar.publish(out, lambda *_: None), ())
             lista_ = json.loads(gzip.decompress((out / "lista.json.gz").read_bytes()))
             self.assertEqual(len(lista_["items"]), 2)
             fichas = {}
@@ -246,19 +287,90 @@ class PublicarTest(unittest.TestCase):
             meta = json.loads((out / "meta.json").read_text())
             cuenta = meta["zonaprop"]["cuentas"]["Ana"]
             self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
-            # la primera vez no hay cambios; después, contra la anterior
-            self.assertFalse((out / "lista-cambios.json.gz").exists())
-            huellas = json.loads(gzip.decompress((out / "lista-huellas.json.gz").read_bytes()))
-            self.assertEqual(huellas["ver"], 1)
-            otra = publicar.publish(carpeta / "pub2", lambda *_: None, huellas, "a" * 40)
-            hubo = json.loads(gzip.decompress((otra / "lista-cambios.json.gz").read_bytes()))
-            self.assertEqual((hubo["ver"], hubo["n"], hubo["bases"]), (2, 2, {"a" * 40: 1}))
-            self.assertEqual((hubo["pone"], hubo["quita"]), ([], []))  # no cambió nada
+            # sin nada que cambie, los cambios van vacíos
+            self.assertEqual(lista_["ver"], 1)
+            sha = publicar.blob_sha((out / "lista.json.gz").read_bytes())
+            hubo = self.leer(out / "lista-cambios.json.gz")
+            self.assertEqual((hubo["ver"], hubo["n"], hubo["bases"]), (1, 2, {sha: 1}))
+            self.assertEqual((hubo["pone"], hubo["quita"], hubo["fichas"]), ([], [], []))
             # solo meta.json: lo mismo, sin lo demás
             solo = publicar.publish_meta(carpeta / "meta")
             self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])
             meta2 = json.loads((solo / "meta.json").read_text())
             self.assertEqual(meta2["zonaprop"], meta["zonaprop"])
+
+    @staticmethod
+    def leer(path):
+        """Un .json.gz."""
+        return json.loads(gzip.decompress(path.read_bytes()))
+
+    def test_solo_lo_que_cambio(self):
+        """Entre una publicación entera y otra, van los cambios."""
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        db = carpeta / "buscador.db"
+        con = base(sqlite3.connect(db))
+        self.addCleanup(con.close)
+        self.enterContext(mock.patch.object(dbm, "DB_PATH", db))
+        self.enterContext(mock.patch.object(geo, "GEO_DIR", carpeta / "geo"))
+        # (de dos departamentos, uno es la mitad)
+        self.enterContext(mock.patch.object(publicar.cambios, "MUCHO", 0.6))
+        shas, archivos, logs = {}, {}, []
+
+        def publica(nombre, whole=False):
+            """Publica sobre lo anterior, como estado.py."""
+            huellas = archivos.get("lista-huellas.json.gz")
+            actual = {
+                "huellas": publicar.cambios.leer_previo(huellas, shas.get("lista.json.gz")),
+                "base": archivos.get("base-huellas.json.gz"),
+                "shas": dict(shas),
+            }
+            out = carpeta / nombre
+            quedan = publicar.publish(out, logs.append, actual, whole)
+            for p in set(shas) - set(quedan):
+                del shas[p], archivos[p]
+            nuevos = {f.relative_to(out).as_posix(): f for f in out.rglob("*") if f.is_file()}
+            for p, f in nuevos.items():
+                shas[p] = publicar.blob_sha(f.read_bytes())
+                archivos[p] = self.leer(f) if p.endswith(".json.gz") else None
+            return nuevos
+
+        publica("1")
+        entera = shas["lista.json.gz"]
+        self.assertIn("fichas/", "".join(shas))
+        # nada nuevo: no se manda ninguna de las cosas pesadas
+        nuevos = publica("2")
+        self.assertFalse(set(nuevos) & {"lista.json.gz", "buscar.json.gz"})
+        self.assertFalse(any(p.startswith("fichas") for p in nuevos))
+        self.assertIn("lista.json.gz", shas)  # (queda la que estaba)
+        # bajó de precio y cambió la descripción de uno
+        r = con.execute("SELECT norm_json FROM listings WHERE uid='ar:20436126'").fetchone()
+        n = {**json.loads(r[0]), "price_usd": 60000, "description": "Con piscina"}
+        con.execute("UPDATE listings SET norm_json=? WHERE uid='ar:20436126'", (json.dumps(n),))
+        con.commit()
+        publica("3")
+        hubo = archivos["lista-cambios.json.gz"]
+        self.assertEqual((hubo["ver"], hubo["bases"]), (3, {entera: 1}))
+        self.assertEqual(
+            [(v, x["id"], x["p"]) for v, x in hubo["pone"]], [(3, "ar:20436126", 60000)]
+        )
+        self.assertEqual(hubo["fichas"], ["ar:20436126"])
+        grupo = publicar.ficha_bucket("ar:20436126")[-1]
+        ficha = archivos[f"fichas-cambios/{grupo}.json.gz"]["ar:20436126"]
+        self.assertIn("Con piscina", [a["description"] for a in ficha])
+        palabras = archivos["buscar-cambios.json.gz"]["palabras"]
+        self.assertIn("piscina", palabras["ar:20436126"])
+        self.assertIn("1 de 2 departamentos", "".join(logs))
+        # una vez por día, todo (la de ayer sirve, con los cambios)
+        publica("4", whole=True)
+        hubo = archivos["lista-cambios.json.gz"]
+        self.assertEqual(hubo["bases"], {entera: 1, shas["lista.json.gz"]: 4})
+        self.assertEqual((len(hubo["pone"]), hubo["fichas"]), (1, []))
+        self.assertFalse(any(p.startswith("fichas-cambios") for p in shas))
+        # y si cambió casi todo, también
+        with mock.patch.object(publicar.cambios, "MUCHO", 0.4):
+            con.execute("UPDATE listings SET norm_json=json_set(norm_json, '$.title', 'Otro')")
+            con.commit()
+            self.assertIn("lista.json.gz", publica("5"))
 
 
 class IconosTest(unittest.TestCase):

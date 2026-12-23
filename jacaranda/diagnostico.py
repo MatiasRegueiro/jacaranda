@@ -16,7 +16,7 @@ from importlib import metadata
 
 from . import db as dbm
 from . import zonaprop
-from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, load_config, miles
+from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, SOURCES, load_config, miles
 from .rebuild import NORM_VERSION
 
 
@@ -93,7 +93,7 @@ def report(con):
         f"Versiones: normalización {norm} (el programa usa {NORM_VERSION})"
         f" · datos {dbm.meta_get(con, 'data_version')}"
     )
-    fulls = {s: dbm.meta_get(con, f"completa_{s}") for s in ("zonaprop", "argenprop")}
+    fulls = {s: dbm.meta_get(con, f"completa_{s}") for s in SOURCES}
     add("Última búsqueda completa: " + ", ".join(f"{s} {v or 'nunca'}" for s, v in fulls.items()))
 
     add("Últimas búsquedas:")

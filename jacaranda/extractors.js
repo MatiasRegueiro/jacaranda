@@ -1,8 +1,8 @@
 // Extractores que corren DENTRO de la página de cada portal (mismo origen,
 // con las cookies del navegador). Devuelven datos ya ordenados para Python.
 (() => {
-  if (window.__BD && window.__BD.version === 12) return 'ok';
-  const BD = { version: 12 };
+  if (window.__BD && window.__BD.version === 13) return 'ok';
+  const BD = { version: 13 };
 
   const clean = s => (s == null ? null : String(s).replace(/\s+/g, ' ').trim() || null);
   const num = s => {
@@ -16,9 +16,12 @@
     const v = parseFloat(t);
     return isNaN(v) ? null : v;
   };
+  // (202 y 405: la protección de Amazon, que usa Argenprop, pide una verificación)
   const isChallenge = (status, html) =>
-    status === 403 || status === 429 || status === 503 ||
+    [202, 403, 405, 429, 503].includes(status) ||
     /<title>\s*(Just a moment|Un momento|Attention Required)|cf-browser-verification|challenge-platform\/h\/[a-z]\/orchestrate|cf_chl_opt/i.test(html || '');
+  // Un pedido que no salió bien: si el portal frenó ("challenge") o el código que contestó
+  const falla = (r, freno = isChallenge(r.status, r.text)) => ({ error: freno ? 'challenge' : 'http ' + r.status, status: r.status });
   const abs = u => { try { return new URL(u, location.origin).href; } catch (e) { return u; } };
 
   // Busca el final de un literal {...} o [...] respetando strings.
@@ -113,13 +116,13 @@
       banos: null, superficieCubierta: 1, idunidaddemedida: 1, metroscuadradomin: null, metroscuadradomax: null,
       tipoAnunciante: 'ALL', grupoTipoDeMultimedia: '', publicacion: null, sort: 'more_recent', etapaDeDesarrollo: '',
       auctions: null, polygonApplied: null, idInmobiliaria: null, excludePostingContacted: '', banks: '', places: '',
-      condominio: '', preTipoDeOperacion: '', pagina: page, city: o.cityIds, province: null, zone: null,
+      condominio: '', preTipoDeOperacion: '', pagina: page, city: o.cityIds || null, province: o.province || null, zone: null,
       valueZone: null, subZone: null, coordenates: null,
     };
     const r = await getText('/rplis-api/postings', {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body),
     });
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     let j; try { j = JSON.parse(r.text); } catch (e) { return { error: isChallenge(r.status, r.text) ? 'challenge' : 'json' }; }
     const pg = j.paging || {};
     return { total: pg.total, totalPages: pg.totalPages, page: pg.currentPage, items: (j.listPostings || []).map(zp.norm).filter(Boolean) };
@@ -224,7 +227,7 @@
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status === 404 || r.status === 410) return { error: 'gone', gone: true };
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     const html = r.text;
     const m = /\bavisoInfo\s*=\s*\{/.exec(html);
     if (!m) return { error: isChallenge(r.status, html) ? 'challenge' : 'noinfo', gone: /aviso (no est[aá] disponible|finalizado)|ya no est[aá] disponible/i.test(html) };
@@ -306,26 +309,40 @@
   };
 
   ap.list = async (o, page) => {
-    const url = o.basePath + '?orden-masnuevos' + (page > 1 ? '&pagina-' + page : '');
+    // (con ?orden-masnuevos contesta con una redirección a esta: dos pedidos por página)
+    const url = o.basePath + '/orden-masnuevos' + (page > 1 ? '?pagina-' + page : '');
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     // Un barrio que Argenprop no conoce da 404 o redirige a todo el país: no sirve
     const zone = o.basePath.split('/dolares')[0] + '/';
     if (r.status === 404 || (r.status === 200 && r.url && !new URL(r.url).pathname.startsWith(zone))) return { error: 'codigo' };
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     const doc = new DOMParser().parseFromString(r.text, 'text/html');
     const h1 = clean((doc.querySelector('h1') || {}).textContent) || '';
     const total = num((h1.match(/^[\d.]+/) || [])[0]);
-    const items = [...doc.querySelectorAll('.listing__item')].map(ap.parseCard).filter(Boolean);
+    // Con pocos resultados agrega "otros cerca": son de otros barrios, o fuera del rango de precios
+    const items = [...doc.querySelectorAll('.listing__item')].filter(x => !x.closest('.listing__items--suggested')).map(ap.parseCard).filter(Boolean);
     if (!items.length && isChallenge(r.status, r.text)) return { error: 'challenge' };
     return { total, totalPages: total ? Math.ceil(total / 20) : null, page, items };
   };
 
-  ap.detail = async url => {
+  // Las fotos de una carpeta (la del aviso) que nombra un texto, en orden y sin repetir
+  ap.fotos = (html, folder) => {
+    const out = [];
+    const re = new RegExp('static-content/' + folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/([0-9a-f-]{36})[^"\')\\s]*?\\.(jpe?g|png|webp)', 'gi');
+    for (const m of html.matchAll(re)) {
+      const u = 'https://www.argenprop.com/static-content/' + folder + '/' + m[1] + '.' + m[2].toLowerCase();
+      if (!out.includes(u)) out.push(u);
+    }
+    return out;
+  };
+
+  // slot: espera su turno (la galería es otro pedido)
+  ap.detail = async (url, slot) => {
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status === 404 || r.status === 410) return { error: 'gone', gone: true };
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     const h = r.text;
     const doc = new DOMParser().parseFromString(h, 'text/html');
     if (!doc.querySelector('.property-main-features, .property-features, #section-caracteristicas'))
@@ -351,13 +368,18 @@
     // Fotos del aviso: solo las de SU carpeta (la página también muestra avisos similares y el logo de la inmobiliaria)
     const ldImg = ld && ld.image ? String(Array.isArray(ld.image) ? ld.image[0] : ld.image) : '';
     const folder = (ldImg.match(/static-content\/([^/]+)\//) || [])[1];
-    const gallery = [];
-    if (folder && !/_a$/.test(folder)) {
-      const re = new RegExp('static-content/' + folder.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/([0-9a-f-]{36})[^"\')\\s]*?\\.(jpe?g|png|webp)', 'gi');
-      for (const m of h.matchAll(re)) {
-        const u = 'https://www.argenprop.com/static-content/' + folder + '/' + m[1] + '.' + m[2].toLowerCase();
-        if (!gallery.includes(u)) gallery.push(u);
-      }
+    let gallery = folder && !/_a$/.test(folder) ? ap.fotos(h, folder) : [];
+    // La página trae las primeras 5 y "Ver 16 fotos más": todas están en la galería, que se pide aparte
+    let todas = true;
+    const id = (url.match(/--(\d+)/) || [])[1];
+    if (gallery.length && id && /Ver\s+\d+\s+fotos?\s+m[aá]s/i.test(h)) {
+      todas = false;
+      try {
+        if (slot) await slot();
+        const g = await getText('/aviso/gallerypartial?idAviso=' + id + '&tipo=fotos');
+        const fotos = g.status === 200 ? ap.fotos(g.text, folder) : [];
+        if (fotos.length >= gallery.length) { gallery = fotos; todas = true; }
+      } catch (e) { /* quedan las de la página; se vuelve a pedir otro día */ }
     }
     const addrEl = doc.querySelector('.titlebar__address, h2.titlebar__address, .location-container p');
     return {
@@ -366,7 +388,7 @@
       description, title: titleEl ? clean(titleEl.textContent) : null,
       address: addrEl ? clean(addrEl.textContent) : (ld && ld.address ? clean(ld.address.streetAddress) : null),
       ld_region: ld && ld.address ? ld.address.addressRegion : null,
-      gallery: gallery.slice(0, 20),
+      gallery: gallery.slice(0, 20), fotos_v: todas ? 2 : 1,
     };
   };
 
@@ -400,13 +422,15 @@
   };
 
   cp.list = async (o, page) => {
-    const q = { operacion: 'venta', tipos: '1', barrios: o.barrioIds.slice().sort((a, b) => a - b).join(','), precioMax: String(o.priceMax), limit: '24' };
+    // Sin barrios trae toda la Ciudad, también los avisos que no dicen el barrio. Los parámetros, en orden alfabético
+    const q = { operacion: 'venta', tipos: '1', precioMax: String(o.priceMax), limit: '24' };
+    if (o.barrioIds) q.barrios = o.barrioIds.slice().sort((a, b) => a - b).join(',');
     if (o.priceMin) q.precioMin = String(o.priceMin);
     if (page > 1) q.pagina = String(page);
     const qs = new URLSearchParams(Object.entries(q).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
     let r;
     try { r = await getText('/api/busqueda/propiedades?' + qs, { headers: { Accept: 'application/json' } }); } catch (e) { return { error: 'fetch ' + e.message }; }
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     let j; try { j = JSON.parse(r.text); } catch (e) { return { error: 'json' }; }
     const total = j.allPropertiesLength;
     return { total, totalPages: total ? Math.ceil(total / 24) : null, page, items: (j.result || []).map(cp.norm).filter(Boolean) };
@@ -437,7 +461,7 @@
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status === 404 || r.status === 410) return { error: 'gone', gone: true };
-    if (r.status !== 200) return { error: isChallenge(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r);
     let t = '';
     for (const m of r.text.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) { try { t += JSON.parse(m[1]); } catch (e) {} }
     const at = t.indexOf('"extraGroups"');
@@ -477,12 +501,12 @@
   };
   ml.blocked = (status, html) => isChallenge(status, html) || /account-verification|suspicious-traffic|captcha/i.test((html || '').slice(0, 20000));
   ml.pic = id => (id ? `https://http2.mlstatic.com/D_NQ_NP_${id}-O.webp` : null);
-  // "palermo" es un barrio de la Ciudad; "bsas-gba-norte/san-isidro", un partido con su zona
-  ml.path = slug => `/departamentos/venta/${slug.includes('/') ? slug : 'capital-federal/' + slug}/`;
+  // "palermo" es un barrio de la Ciudad; "bsas-gba-norte/san-isidro", un partido con su zona; "", toda la Ciudad
+  ml.path = slug => `/departamentos/venta/${!slug ? 'capital-federal' : slug.includes('/') ? slug : 'capital-federal/' + slug}/`;
   ml.url = o => {
     const lo = o.priceMin || 0, hi = o.priceMax;
     return ml.path(o.slug) + (o.page > 1 ? `_Desde_${(o.page - 1) * ml.PAGE + 1}` : '') +
-      `_PriceRange_${lo}USD-${hi}USD_NoIndex_True`;
+      `_PriceRange_${lo}USD-${hi}USD${o.today ? '_PublishedToday_YES' : ''}_NoIndex_True`;
   };
 
   ml.card = (p, seo) => {
@@ -513,7 +537,7 @@
   ml.list = async (o, page) => {
     let r;
     try { r = await getText(ml.url(Object.assign({}, o, { page }))); } catch (e) { return { error: 'fetch ' + e.message }; }
-    if (r.status !== 200) return { error: ml.blocked(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r, ml.blocked(r.status, r.text));
     // Un barrio que Mercado Libre no conoce redirige a una búsqueda por palabra ("capital-federal-xxx"): no sirve
     if (r.url && !new URL(r.url).pathname.startsWith(ml.path(o.slug)) && !ml.blocked(r.status, r.text)) return { error: 'codigo' };
     const st = ((ml.ctx(r.text) || {}).appProps || {}).pageProps;
@@ -521,7 +545,7 @@
     // Sin resultados (por ejemplo, ningún departamento de ese barrio por debajo del tope) Mercado Libre muestra otra
     // página, sin la lista: es una búsqueda vacía, no un error.
     if (!s && /"event_data",\{[^}]*"total":0[,}]/.test(r.text) && r.text.includes('ui-search-rescue')) {
-      return { total: 0, totalPages: 0, page, items: [], skipped: 0 };
+      return { total: 0, totalPages: 0, page, items: [], skipped: 0, url: r.url };
     }
     if (!s) return { error: ml.blocked(r.status, r.text) ? 'challenge' : 'parse' };
     const seo = new Map(((s.seo && s.seo.schema && s.seo.schema.product_list) || []).map(x => [x.id, x]));
@@ -529,7 +553,7 @@
     const cards = (s.results || []).map(x => x.polycard).filter(Boolean);
     const items = cards.map(pc => ml.card(pc, seo.get((pc.metadata || {}).id))).filter(Boolean);
     // skipped: emprendimientos (un aviso con muchas unidades), cuentan como vistos para saber si se recorrió todo
-    return { total, totalPages: total ? Math.ceil(total / ml.PAGE) : null, page, items, skipped: cards.length - items.length };
+    return { total, totalPages: total ? Math.ceil(total / ml.PAGE) : null, page, items, skipped: cards.length - items.length, url: r.url };
   };
 
   // "Publicado hace 4 meses" -> fecha aproximada
@@ -542,7 +566,38 @@
     else if (m[1] === 'esta semana') days = 3;
     else if (m[1] === 'este mes') days = 15;
     else if (m[2]) days = (/^\d+$/.test(m[2]) ? +m[2] : 1) * { dia: 1, semana: 7, mes: 30, ano: 365 }[m[3]];
-    return new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    return new Date(Date.now() - days * 864e5 - 3 * 36e5).toISOString().slice(0, 10);  // (el día de Buenos Aires)
+  };
+
+  // Las fotos de la ficha: donde siempre estuvieron, en otro lugar de los datos de la galería o en el HTML
+  ml.PIC = /^\d+-ML[A-Z]\d+_\d{6}$/;
+  ml.gallery = (c, html) => {
+    const ids = [];
+    const suma = id => { if (typeof id === 'string' && ml.PIC.test(id) && !ids.includes(id)) ids.push(id); };
+    const busca = (o, dentro, n) => {
+      if (!o || typeof o !== 'object' || n > 10) return;
+      if (dentro) suma(o.id);
+      for (const [k, v] of Object.entries(o)) {
+        if (dentro && typeof v === 'string') suma(v);
+        else busca(v, dentro || /gallery/i.test(k), n + 1);
+      }
+    };
+    busca(c, false, 0);
+    if (!ids.length) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      for (const x of doc.querySelectorAll('[class*="ui-pdp-gallery"] img, img[class*="ui-pdp-gallery"]')) {
+        for (const a of ['data-zoom', 'data-src', 'src']) suma((String(x.getAttribute(a) || '').match(/D_[A-Z0-9_]*?(\d+-ML[A-Z]\d+_\d{6})/) || [])[1]);
+      }
+    }
+    return ids.map(ml.pic);
+  };
+  // Sin fotos: qué trae la página, para saber dónde buscarlas (queda en el registro de la búsqueda)
+  ml.pista = (c, html) => {
+    const forma = (o, n) => (Array.isArray(o) ? `[${o.length ? forma(o[0], n - 1) : ''}]` : o && typeof o === 'object'
+      ? (n > 0 ? `{${Object.entries(o).slice(0, 25).map(([k, v]) => k + (v && typeof v === 'object' ? ':' + forma(v, n - 1) : '')).join(' ')}}` : '{…}') : '');
+    const con = Object.keys(c).filter(k => /galler|pictur|photo|media|image/i.test(k));
+    return (`partes: ${Object.keys(c).join(' ')} | ${con.map(k => k + '=' + forma(c[k], 3)).join(' ')} | fotos en el HTML: ` +
+      new Set(html.match(/\d+-ML[A-Z]\d+_\d{6}/g) || []).size).slice(0, 1500);
   };
 
   ml.detail = async url => {
@@ -550,7 +605,7 @@
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status === 404 || r.status === 410) return { error: 'gone', gone: true };
-    if (r.status !== 200) return { error: ml.blocked(r.status, r.text) ? 'challenge' : 'http ' + r.status };
+    if (r.status !== 200) return falla(r, ml.blocked(r.status, r.text));
     const pp = ((ml.ctx(r.text) || {}).appProps || {}).pageProps || {};
     const c = (pp.initialState && pp.initialState.components) || null;
     if (!c) return { error: ml.blocked(r.status, r.text) ? 'challenge' : 'noinfo', gone: /publicación (pausada|finalizada)|ya no está disponible/i.test(r.text) };
@@ -566,42 +621,42 @@
     }
     const loc = ((c.location_and_points || {}).map_info || {}).location || {};
     const header = c.header || {};
+    const gallery = ml.gallery(c, r.text).slice(0, 20);
     return {
       ok: true, specs, features,
       description: (c.description && c.description.content) || null,
       lat: parseFloat(loc.latitude) || null, lng: parseFloat(loc.longitude) || null,
       address: clean(header.link_label && header.link_label.label && header.link_label.label.text),
       published_at: ml.when(header.subtitle),
-      gallery: ((c.gallery && c.gallery.pictures) || []).map(x => ml.pic(x.id)).filter(Boolean).slice(0, 20),
+      gallery, fotos_v: 2, ...(gallery.length ? {} : { pista: ml.pista(c, r.text) }),
     };
   };
 
-  // Turnos parejos: cada pedido arranca "gap" ms después del anterior (sin ráfagas), con un tope de pedidos simultáneos.
-  const spacer = gap => {
-    let next = 0;
-    return async () => {
-      const now = performance.now(), t = Math.max(now, next);
-      next = t + (gap || 0);
-      if (t > now) await new Promise(r => setTimeout(r, t - now));
-    };
+  // Turnos parejos: cada pedido arranca "gap" ms después del anterior (sin ráfagas, tampoco entre un lote y el que sigue),
+  // con un tope de pedidos simultáneos.
+  let next = 0;
+  const spacer = gap => async () => {
+    const now = performance.now(), t = Math.max(now, next);
+    next = t + (gap || 0);
+    if (t > now) await new Promise(r => setTimeout(r, t - now));
   };
 
   const pool = async (n, conc, gap, job) => {
     const out = new Array(n), slot = spacer(gap);
     let i = 0;
-    const worker = async () => { while (i < n) { const k = i++; await slot(); out[k] = await job(k); } };
+    const worker = async () => { while (i < n) { const k = i++; await slot(); out[k] = await job(k, slot); } };
     await Promise.all(Array.from({ length: Math.max(1, conc || 3) }, worker));
     return out;
   };
 
-  // Varias páginas de un listado.
-  BD.lists = (src, o, pages, conc, gap) => pool(pages.length, conc, gap, async k => {
-    try { return Object.assign({ page: pages[k] }, await BD[src].list(o, pages[k])); } catch (e) { return { page: pages[k], error: 'js ' + e.message }; }
+  // Páginas de listados, de una o de varias búsquedas: tasks = [[búsqueda (en opts), página], ...].
+  BD.pages = (src, opts, tasks, conc, gap) => pool(tasks.length, conc, gap, async k => {
+    try { return await BD[src].list(opts[tasks[k][0]], tasks[k][1]); } catch (e) { return { error: 'js ' + e.message }; }
   });
 
   // Varias fichas.
-  BD.details = (src, urls, conc, gap) => pool(urls.length, conc, gap, async k => {
-    try { return await BD[src].detail(urls[k]); } catch (e) { return { error: 'js ' + e.message }; }
+  BD.details = (src, urls, conc, gap) => pool(urls.length, conc, gap, async (k, slot) => {
+    try { return await BD[src].detail(urls[k], slot); } catch (e) { return { error: 'js ' + e.message }; }
   });
 
   window.__BD = BD;
