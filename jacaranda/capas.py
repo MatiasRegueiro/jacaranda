@@ -142,7 +142,7 @@ def _retrying(fn, *args, **kwargs):
         except HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or wait is None:
                 raise
-        except (URLError, TimeoutError, ConnectionError):
+        except URLError, TimeoutError, ConnectionError:
             if wait is None:
                 raise
         time.sleep(wait)
@@ -366,7 +366,7 @@ def rasterize(features_iter):
         props = f.get("properties") or {}
         try:
             level = int(float(props.get("dba_low")))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         level = max(1, min(level, 250))
         rgb = [int(v) for v in re.findall(r"\d+", str(props.get("color") or ""))[:3]]
@@ -587,7 +587,7 @@ def ensure(con, log=print):
         """Segundos desde una fecha de now_iso() (o inf)."""
         try:
             return (now() - datetime.fromisoformat(stamp[:19])).total_seconds()
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return math.inf
 
     def due(kind, files=()):

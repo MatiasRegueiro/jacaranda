@@ -21,6 +21,13 @@ from jacaranda.normalize import (
 )
 
 
+def juntar(avisos):
+    """Agrupa unos avisos: {uid: grupo}."""
+    recs = [dict(a) for a in avisos]
+    dedup.prepare(recs)
+    return dedup.Grouper(enumerate(recs)).groups()
+
+
 class FichaBucketTest(unittest.TestCase):
     """El archivo de fichas coincide con el de la página."""
 
@@ -282,16 +289,16 @@ class DuplicadosTest(unittest.TestCase):
         ml.update(antiguedad=10, orientacion="N", expensas_ars=200000, dormitorios=1, banos=1)
         zp = dict(self.BASE, uid="zo:2", source="zonaprop", address="Rojas al 100", lng=-58.44200)
         zp.update(price_usd=69000, antiguedad=40, orientacion="O", expensas_ars=160000)
-        self.assertEqual(len(set(dedup.cluster([ml, zp]).values())), 2)
+        self.assertEqual(len(set(juntar([ml, zp]).values())), 2)
 
     def test_repetido_en_el_mismo_portal(self):
         """El mismo aviso dos veces en un portal va junto."""
         base = dict(self.BASE, source="zonaprop", address="Quesada al 3200", publisher="Val-Jor")
         a, b = dict(base, uid="zo:1"), dict(base, uid="zo:2")
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        self.assertEqual(len(set(juntar([a, b]).values())), 1)
         # otra unidad del edificio: una con patio, otra con terraza
         a["features"], b["features"] = {"patio": 1}, {"terraza": 1}
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+        self.assertEqual(len(set(juntar([a, b]).values())), 2)
 
     def test_aviso_vuelto_a_publicar(self):
         """El mismo aviso dos veces en un portal (uno, sin ficha)."""
@@ -305,22 +312,22 @@ class DuplicadosTest(unittest.TestCase):
         poor.update(lat=-34.61683, lng=-58.42336, publisher="Le Brique Propiedades")
         poor["features"] = {"balcon": 1}
         zp = dict(poor, uid="zo:3", source="zonaprop", orientacion="NE", publisher="Le Brique")
-        self.assertEqual(len(set(dedup.cluster([full, poor, zp]).values())), 1)
+        self.assertEqual(len(set(juntar([full, poor, zp]).values())), 1)
         # sin calle en la dirección: el mismo punto y la misma unidad
         a = {"uid": "me:4", "source": "mercadolibre", "address": "2 Ambientes - UF 705 - Frente"}
         a.update(price_usd=110000, ambientes=2, sup_cubierta=44, lat=-34.62, lng=-58.44)
         a["publisher"] = "NEMOVI"
         b = dict(a, uid="me:5")
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        self.assertEqual(len(set(juntar([a, b]).values())), 1)
         b["address"] = "2 Ambientes - UF 706 - Frente"
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+        self.assertEqual(len(set(juntar([a, b]).values())), 2)
 
     def test_otro_piso(self):
         """La dirección dice otro piso: otra unidad."""
         base = dict(self.BASE, source="argenprop", publisher="R Crucitta")
         a = dict(base, uid="ar:1", address="Murguiondo 3800, Piso 2")
         b = dict(base, uid="ar:2", address="Murguiondo 3800, Piso 3")
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2)
+        self.assertEqual(len(set(juntar([a, b]).values())), 2)
 
     def test_calles_paralelas(self):
         """Dos parejas en calles paralelas no se juntan entre sí."""
@@ -337,7 +344,7 @@ class DuplicadosTest(unittest.TestCase):
         ap.update(sup_cubierta=37, sup_total=37, disposicion="Lateral", expensas_ars=65000)
         cp = {"uid": "ca:4", "source": "cabaprop", "address": "ENTRE RIOS 700", "price_usd": 68000}
         cp.update(ambientes=2, dormitorios=1, sup_cubierta=37, sup_total=37, expensas_ars=65000)
-        groups = dedup.cluster([zp, ml, ap, cp])
+        groups = juntar([zp, ml, ap, cp])
         self.assertEqual(groups["zo:1"], groups["me:2"])
         self.assertEqual(groups["ar:3"], groups["ca:4"])
         self.assertNotEqual(groups["zo:1"], groups["ar:3"])
@@ -346,7 +353,7 @@ class DuplicadosTest(unittest.TestCase):
         """Cerca y a un precio parecido hay muchos: no alcanza."""
 
         def grupos(a, b):
-            return len(set(dedup.cluster([dict(a), dict(b)]).values()))
+            return len(set(juntar([dict(a), dict(b)]).values()))
 
         zp = dict(self.BASE, uid="zo:1", source="zonaprop", address="Güemes al 3900")
         zp.update(price_usd=66000, sup_cubierta=26, publisher="Four")
@@ -376,16 +383,16 @@ class DuplicadosTest(unittest.TestCase):
         a.update(lat=-34.57185, lng=-58.4979, publisher="LEONIDES inmuebles")
         b = dict(a, uid="zo:2", source="zonaprop", address="Ceretti 3153", dormitorios=3)
         b.update(disposicion="Frente", orientacion="N", publisher="Leonidesinmuebles")
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        self.assertEqual(len(set(juntar([a, b]).values())), 1)
         # dos de diferencia, u otros ambientes: no
-        self.assertEqual(len(set(dedup.cluster([a, dict(b, dormitorios=4)]).values())), 2)
-        self.assertEqual(len(set(dedup.cluster([a, dict(b, ambientes=5)]).values())), 2)
+        self.assertEqual(len(set(juntar([a, dict(b, dormitorios=4)]).values())), 2)
+        self.assertEqual(len(set(juntar([a, dict(b, ambientes=5)]).values())), 2)
         # y si además se contradice en otro dato y el precio no es casi
         # el mismo, tampoco
         otro = dict(b, banos=1, price_usd=226000)
-        self.assertEqual(len(set(dedup.cluster([a, otro]).values())), 2)
+        self.assertEqual(len(set(juntar([a, otro]).values())), 2)
         # en el mismo portal hace falta que coincida todo
-        self.assertEqual(len(set(dedup.cluster([a, dict(b, source="argenprop")]).values())), 2)
+        self.assertEqual(len(set(juntar([a, dict(b, source="argenprop")]).values())), 2)
 
     def test_misma_unidad_por_dos_inmobiliarias(self):
         """Mismo portal, otro precio: los une una inmobiliaria."""
@@ -400,11 +407,11 @@ class DuplicadosTest(unittest.TestCase):
         # Century 21 en Argenprop, sin la altura
         c21 = dict(base, uid="ar:4", source="argenprop", price_usd=75000, publisher="C21 Alvarez")
         c21["address"] = "COMBATE DE LOS POZOS"
-        groups = dedup.cluster([sigma, zp, ml, c21])
+        groups = juntar([sigma, zp, ml, c21])
         self.assertEqual(len(set(groups.values())), 1)
         # si no son el mismo lugar, no
         lejos = dict(c21, lat=-34.62, lng=-58.40)
-        self.assertEqual(len(set(dedup.cluster([sigma, zp, ml, lejos]).values())), 2)
+        self.assertEqual(len(set(juntar([sigma, zp, ml, lejos]).values())), 2)
 
     def test_en_obra_y_terminado(self):
         """Un monoambiente a estrenar y otro que se entrega en 2029."""
@@ -421,11 +428,11 @@ class DuplicadosTest(unittest.TestCase):
         ml = {"uid": "me:3", "source": "mercadolibre", "lat": -34.5966, "lng": -58.4236}
         ml.update(coord_aprox=True, price_usd=74900, ambientes=1, sup_cubierta=25)
         ml["publisher"] = "GDS_SOLUCIONES_INMOBILIARIAS"
-        groups = dedup.cluster([zp, ap, ml])
+        groups = juntar([zp, ap, ml])
         self.assertEqual(groups["ar:2"], groups["me:3"])
         self.assertNotEqual(groups["zo:1"], groups["ar:2"])
         # sin lo de la obra, los juntaba
-        groups = dedup.cluster([zp, dict(ap, entrega_futura=False), ml])
+        groups = juntar([zp, dict(ap, entrega_futura=False), ml])
         self.assertEqual(len(set(groups.values())), 1)
 
     def test_mismo_con_datos_mal_cargados(self):
@@ -434,7 +441,7 @@ class DuplicadosTest(unittest.TestCase):
         a.update(antiguedad=30, orientacion="E", disposicion="Frente")
         b = dict(self.BASE, uid="zo:2", source="zonaprop", address="Pacheco 3038")
         b.update(antiguedad=15, orientacion="O", disposicion="Contrafrente")
-        self.assertEqual(len(set(dedup.cluster([a, b]).values())), 1)
+        self.assertEqual(len(set(juntar([a, b]).values())), 1)
 
     def test_misma_calle(self):
         """Nombres de pila compartidos y errores de tipeo."""
@@ -457,7 +464,7 @@ class DuplicadosTest(unittest.TestCase):
         cp.update(lat=-34.5711, lng=-58.4480, sup_cubierta=30, sup_total=35)
         zp = {"uid": "zo:2", "source": "zonaprop", "address": "Amenábar 1001", "price_usd": 101900}
         zp.update(lat=-34.570768, lng=-58.448878, ambientes=3)
-        self.assertEqual(len(set(dedup.cluster([cp, zp]).values())), 2)
+        self.assertEqual(len(set(juntar([cp, zp]).values())), 2)
 
     def test_misma_unidad_varias_inmobiliarias(self):
         """Tres inmobiliarias con la misma unidad en cuatro portales."""
@@ -480,11 +487,11 @@ class DuplicadosTest(unittest.TestCase):
             dict(base, uid=u, source=s, address=a, publisher=p, **extra)
             for u, s, a, p, extra in avisos
         ]
-        self.assertEqual(len(set(dedup.cluster(recs).values())), 1)
+        self.assertEqual(len(set(juntar(recs).values())), 1)
         # dos unidades de una inmobiliaria en un portal siguen aparte
         recs[3]["publisher"] = recs[1]["publisher"] = "Tovado"
         recs[3]["sup_cubierta"] = 33
-        self.assertGreater(len(set(dedup.cluster(recs).values())), 1)
+        self.assertGreater(len(set(juntar(recs).values())), 1)
 
     def test_el_mismo_texto(self):
         """El mismo aviso con un dato mal cargado en un portal."""
@@ -494,12 +501,12 @@ class DuplicadosTest(unittest.TestCase):
         ar = dict(base, uid="ar:1", source="argenprop", ambientes=1)
         zo = dict(base, uid="zo:2", source="zonaprop", ambientes=4)
         me = dict(base, uid="me:3", source="mercadolibre", ambientes=4)
-        self.assertEqual(len(set(dedup.cluster([ar, zo, me]).values())), 1)
+        self.assertEqual(len(set(juntar([ar, zo, me]).values())), 1)
         # sin texto en uno, alcanza con la misma inmobiliaria
         me["description"], me["publisher"], ar["publisher"] = "", "KINASH PROPIEDADES", "Kinash"
-        self.assertEqual(len(set(dedup.cluster([ar, me]).values())), 1)
+        self.assertEqual(len(set(juntar([ar, me]).values())), 1)
         me["publisher"] = "Otra Inmobiliaria del Barrio"
-        self.assertEqual(len(set(dedup.cluster([ar, me]).values())), 2)
+        self.assertEqual(len(set(juntar([ar, me]).values())), 2)
         # otro texto, otra superficie u otro piso: son dos
         for cambio in (
             {"description": "Monoambiente a estrenar en el corazón de Balvanera. " * 3},
@@ -507,7 +514,7 @@ class DuplicadosTest(unittest.TestCase):
             {"address": "San Luis 3100 piso 2"},
         ):
             a, b = dict(ar, address="San Luis 3100 piso 5"), dict(zo, **cambio)
-            self.assertEqual(len(set(dedup.cluster([a, b]).values())), 2, cambio)
+            self.assertEqual(len(set(juntar([a, b]).values())), 2, cambio)
 
     def test_piso_y_letra(self):
         """Melián 3200: 3° B, 4° B y el 3° B de otra inmobiliaria."""
@@ -517,7 +524,7 @@ class DuplicadosTest(unittest.TestCase):
         me = dict(base, uid="me:2", source="mercadolibre", unidad="4° B", price_usd=109500)
 
         def grupos(*recs):
-            return len(set(dedup.cluster([dict(r) for r in recs]).values()))
+            return len(set(juntar([dict(r) for r in recs]).values()))
 
         self.assertEqual(grupos(zo, me), 2)
         # el mismo, aunque Argenprop diga 1 ambiente y otra pida más
@@ -564,10 +571,10 @@ class DuplicadosTest(unittest.TestCase):
         zp.update(lat=-34.5957, lng=-58.4010, barrio="Recoleta", barrio_aviso="Recoleta")
         ap = dict(self.BASE, uid="ar:2", source="argenprop", address="Tomás Anchorena 1300")
         ap.update(lat=-34.5293, lng=-58.4891, barrio="Vicente López", barrio_aviso="Vicente López")
-        self.assertEqual(len(set(dedup.cluster([zp, ap]).values())), 2)
+        self.assertEqual(len(set(juntar([zp, ap]).values())), 2)
         # un punto mal puesto (no cae en el barrio que dice el aviso)
         ap["barrio_aviso"] = "Recoleta"
-        self.assertEqual(len(set(dedup.cluster([zp, ap]).values())), 1)
+        self.assertEqual(len(set(juntar([zp, ap]).values())), 1)
 
 
 class BarriosTest(unittest.TestCase):

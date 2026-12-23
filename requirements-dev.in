@@ -1,5 +1,5 @@
 # Herramientas para revisar el código (no van a la PC de la búsqueda). Para actualizarlas:
-#   uv pip compile requirements-dev.in --universal --generate-hashes -o requirements-dev.txt
+#   uv pip compile requirements-dev.in --universal --generate-hashes --python-version 3.14 -o requirements-dev.txt
 ruff==0.17.8
 bandit==1.9.4
 pip-audit==2.10.1

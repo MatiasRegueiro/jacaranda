@@ -261,7 +261,7 @@ async def make_key(con, cfg, log):
 def _hours_since(iso):
     try:
         return (now() - datetime.fromisoformat(iso)).total_seconds() / 3600
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return float("inf")
 
 

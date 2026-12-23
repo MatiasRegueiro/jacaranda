@@ -82,7 +82,7 @@ def grilla(features, tramos):
             a, b = r * W + c0, r * W + c1 + 1
             antes = grid[a:b]
             nuevo = bytes([alto]) * (b - a)
-            grid[a:b] = bytes(map(max, antes, nuevo)) if any(antes) else nuevo
+            grid[a:b] = bytes(map(max, antes, nuevo, strict=True)) if any(antes) else nuevo
     return grid, n
 
 

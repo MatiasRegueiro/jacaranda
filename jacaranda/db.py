@@ -3,14 +3,18 @@
 Avisos, historial de precios y corridas. Las marcas de cada perfil se
 copian acá desde el repositorio de datos al empezar cada corrida (las
 escribe la página).
+
+Lo que se baja de cada aviso (list_json y detail_json) y lo normalizado
+(norm_json) va comprimido: ver pack() y compress().
 """
 
 import json
 import sqlite3
+from compression import zstd
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from .common import DB_PATH, now, now_iso
+from .common import DB_PATH, miles, now, now_iso
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings(
@@ -38,7 +42,11 @@ CREATE TABLE IF NOT EXISTS listings(
   -- una unidad de un emprendimiento: el aviso del emprendimiento
   parent TEXT,
   -- el aviso dado de baja que se volvió a publicar con este número
-  prev TEXT
+  prev TEXT,
+  -- el aviso de un emprendimiento (junta varias unidades)
+  dev INTEGER DEFAULT 0,
+  -- qué tan completa es su ficha (ver detail_level)
+  det INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_listings_source ON listings(source, active);
 CREATE INDEX IF NOT EXISTS ix_listings_cluster ON listings(cluster);
@@ -86,6 +94,13 @@ CREATE TABLE IF NOT EXISTS meta(
   k TEXT PRIMARY KEY,
   v TEXT
 );
+-- con qué se comprime cada columna de cada portal (ver compress)
+CREATE TABLE IF NOT EXISTS dicts(
+  id INTEGER PRIMARY KEY,
+  col TEXT NOT NULL,
+  src TEXT NOT NULL,
+  data BLOB NOT NULL
+);
 -- m² promedio en dólares de los avisos de cada día, por barrio y segmento
 -- (seg: "2u" = 2 ambientes usados, "1e" = 1 ambiente a estrenar…)
 CREATE TABLE IF NOT EXISTS m2_hist(
@@ -109,6 +124,141 @@ MARKED = "SELECT uid FROM marks WHERE fav=1 OR COALESCE(note, '') <> ''"
 FAV_SEG = "favoritos-zonaprop"
 USD = ("USD", "U$S", "US$", "U$D")
 
+# -- comprimir ---------------------------------------------------------
+# De cada aviso se guarda lo que dijo el listado, su ficha y lo
+# normalizado: la descripción va tres veces. Comprimido ocupa la sexta
+# parte. Como cada texto es corto, se comprime con un "diccionario": lo
+# que se repite de un aviso al otro. Hay uno por columna y portal, en la
+# tabla dicts.
+PACKED = ("list_json", "detail_json", "norm_json")
+DICT_SIZE = 110_000
+DICT_SAMPLE = 3000  # con cuántos avisos se arma
+# con menos no vale la pena: queda como texto
+DICT_MIN = 1000
+LEVEL = 9
+_dicts = {}  # número → diccionario
+_best = {}  # (columna, portal) → el que se usa para comprimir
+
+
+def _load_dicts(con):
+    _dicts.clear()
+    _best.clear()
+    for num, col, src, data in con.execute("SELECT id, col, src, data FROM dicts ORDER BY rowid"):
+        _dicts[num] = _best[col, src] = zstd.ZstdDict(data)
+
+
+def pack(col, uid, data):
+    """Lo que se guarda en esa columna: el JSON (o su texto) comprimido.
+
+    Queda como texto si ese portal todavía no tiene diccionario (la
+    primera búsqueda).
+    """
+    text = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+    d = _best.get((col, uid[:2]))
+    return zstd.compress(text.encode(), LEVEL, zstd_dict=d.as_digested_dict) if d else text
+
+
+def unpack(value):
+    """El texto de una de esas columnas (o None)."""
+    if not isinstance(value, bytes):
+        return value
+    num = zstd.get_frame_info(value).dictionary_id
+    if num not in _dicts:  # se armó en otro proceso, después de abrir la base
+        con = sqlite3.connect(DB_PATH, timeout=30)
+        try:
+            _load_dicts(con)
+        finally:
+            con.close()
+    return zstd.decompress(value, zstd_dict=_dicts[num]).decode()
+
+
+def load(value):
+    """Lo que dice una de esas columnas (None si está vacía)."""
+    text = unpack(value)
+    return json.loads(text) if text else None
+
+
+def compress(con, log=print):
+    """Comprime lo que está como texto. Devuelve si había algo.
+
+    Pasa una sola vez por portal, cuando ya hay avisos suficientes para
+    armar el diccionario (o después de traer una copia de GitHub, que va
+    sin comprimir).
+    """
+    todo = [
+        (col, src)
+        for (src,) in con.execute("SELECT DISTINCT substr(uid, 1, 2) FROM listings").fetchall()
+        for col in PACKED
+        if (col, src) not in _best
+    ]
+    done = 0
+    for col, src in todo:
+        # (col sale de PACKED; los datos van aparte)
+        rows = con.execute(
+            f"SELECT uid, {col} FROM listings WHERE uid >= ? AND uid < ? "  # nosec B608
+            f"AND typeof({col}) = 'text'",
+            (src + ":", src + ";"),
+        ).fetchall()
+        if len(rows) < DICT_MIN:
+            continue
+        step = max(1, len(rows) // DICT_SAMPLE)
+        d = zstd.train_dict([r[1].encode() for r in rows[::step]], DICT_SIZE)
+        digest = d.as_digested_dict
+        with tx(con):
+            con.execute(
+                "INSERT INTO dicts(id, col, src, data) VALUES(?,?,?,?)",
+                (d.dict_id, col, src, d.dict_content),
+            )
+            con.executemany(
+                f"UPDATE listings SET {col}=? WHERE uid=?",  # nosec B608
+                ((zstd.compress(r[1].encode(), LEVEL, zstd_dict=digest), r[0]) for r in rows),
+            )
+        _dicts[d.dict_id] = _best[col, src] = d
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        done += len(rows)
+    if done:
+        log(f"  Base comprimida: {miles(done)} textos de avisos")
+    return bool(done)
+
+
+def copy_to(con, path):
+    """Copia la base a otro archivo, para guardarla en GitHub.
+
+    Sin comprimir: el archivo se comprime después entero, y ocupa menos
+    de la mitad. Sin lo que se puede calcular de nuevo (norm_json, salvo
+    en los dados de baja de los que no quedó otra cosa).
+    """
+    con.create_function("texto", 1, unpack, deterministic=True)
+    con.execute("ATTACH ? AS copia", (str(path),))
+    try:
+        with tx(con):
+            con.execute("BEGIN")
+            for name, sql in con.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type='table' "
+                "AND name NOT LIKE 'sqlite_%' AND name <> 'dicts'"
+            ).fetchall():
+                con.execute(sql.replace("CREATE TABLE ", "CREATE TABLE copia.", 1))
+                cols = [r[1] for r in con.execute(f"PRAGMA table_info({name})")]
+                values = {c: f"texto({c})" for c in PACKED}
+                values["norm_json"] = "CASE WHEN list_json IS NULL THEN texto(norm_json) END"
+                con.execute(
+                    f"INSERT INTO copia.{name}({', '.join(cols)}) "  # nosec B608
+                    f"SELECT {', '.join(values.get(c, c) for c in cols)} FROM main.{name}"
+                )
+            # al traerla hay que normalizar todo de nuevo
+            con.execute("DELETE FROM copia.meta WHERE k='norm_version'")
+    finally:
+        con.execute("DETACH copia")
+
+
+def detail_level(det):
+    """Qué tan completa es una ficha, para saber si bajarla de nuevo.
+
+    El formato de sus fotos (ver PHOTOS_FORMAT) o, en la de un
+    emprendimiento, 1 si ya trae sus unidades.
+    """
+    return int(det.get("fotos_v") or bool(det.get("kind")))
+
 
 def connect():
     """Abre la base (y la actualiza la primera vez)."""
@@ -129,9 +279,18 @@ def connect():
             ("seg", "TEXT"),
             ("parent", "TEXT"),
             ("prev", "TEXT"),
+            ("dev", "INTEGER DEFAULT 0"),
+            ("det", "INTEGER DEFAULT 0"),
         ):
             if col not in cols:
                 con.execute(f"ALTER TABLE listings ADD COLUMN {col} {kind}")
+        if "det" not in cols:  # (en esas bases, todo está sin comprimir)
+            con.execute(
+                "UPDATE listings SET "
+                "dev=COALESCE(json_extract(list_json, '$.kind') = 'DEVELOPMENT', 0), "
+                "det=COALESCE(json_extract(detail_json, '$.fotos_v'), "
+                "json_extract(detail_json, '$.kind') IS NOT NULL)"
+            )
         con.execute("CREATE INDEX IF NOT EXISTS ix_listings_seg ON listings(source, seg, active)")
         con.execute(
             "CREATE INDEX IF NOT EXISTS ix_listings_parent ON listings(parent) "
@@ -144,6 +303,7 @@ def connect():
             "ON listings(uid, source, active, dirty, cluster, first_seen, gone_at, prev)"
         )
         con.commit()
+        _load_dicts(con)
         _schema_ok = True
     return con
 
@@ -216,38 +376,40 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
         if days_since(row["gone_at"]) < RECHECK_GONE_DAYS:
             return None  # el listado lo muestra, pero su ficha dice que se finalizó
         con.execute("UPDATE listings SET detail_error=NULL WHERE uid=?", (uid,))
-    payload = json.dumps(item, ensure_ascii=False)
+    dev = int(item.get("kind") == "DEVELOPMENT")
     day = now_iso()  # fecha y hora: dos corridas el mismo día no se pisan
     result = None
     if row is None:
         con.execute(
             "INSERT INTO listings(uid, source, source_id, url, list_json, first_seen, last_seen, "
-            "first_run, last_run, active, seg, parent) VALUES(?,?,?,?,?,?,?,?,?,1,?,?)",
+            "first_run, last_run, active, seg, parent, dev) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?)",
             (
                 uid,
                 src,
                 sid,
                 item.get("url"),
-                payload,
+                pack("list_json", uid, item),
                 day,
                 day,
                 0 if baseline else run_id,
                 run_id,
                 seg,
                 item.get("parent"),
+                dev,
             ),
         )
         result = "base" if baseline else "nuevo"
     else:
-        changed = row["list_json"] != payload or not row["active"]
-        sql = (
-            "UPDATE listings SET url=?, list_json=?, last_seen=?, last_run=?, active=1, "
-            "gone_at=NULL, "
-            "seg=COALESCE(?, seg), parent=COALESCE(?, parent), dirty=dirty+? WHERE uid=?"
-        )
+        changed = load(row["list_json"]) != item or not row["active"]
+        if changed:
+            con.execute(
+                "UPDATE listings SET list_json=?, dev=?, dirty=dirty+1 WHERE uid=?",
+                (pack("list_json", uid, item), dev, uid),
+            )
         con.execute(
-            sql,
-            (item.get("url"), payload, day, run_id, seg, item.get("parent"), int(changed), uid),
+            "UPDATE listings SET url=?, last_seen=?, last_run=?, active=1, gone_at=NULL, "
+            "seg=COALESCE(?, seg), parent=COALESCE(?, parent) WHERE uid=?",
+            (item.get("url"), day, run_id, seg, item.get("parent"), uid),
         )
         if not row["active"] and row["detail_error"] == "baja":
             result = "revisar"
@@ -290,16 +452,14 @@ def details_plan(con, source, run_id=0, only_with_price=False, refresh_days=120)
       aparte).
 
     Los emprendimientos van con las nuevas mientras no se hayan leído
-    sus unidades.
+    sus unidades. only_with_price: sin los "consultar precio".
     """
     # las bajadas antes de esta fecha ya son viejas
     old_from = (now() - timedelta(days=refresh_days)).isoformat(timespec="seconds")
     photos = PHOTOS_FORMAT.get(source, 0)
     rows = con.execute(
         """SELECT l.uid, l.url, l.first_run, l.detail_at, l.detail_at IS NOT NULL AS has,
-                  json_extract(l.list_json, '$.kind') = 'DEVELOPMENT' AS dev,
-                  json_extract(l.detail_json, '$.kind') IS NOT NULL AS read,
-                  COALESCE(json_extract(l.detail_json, '$.fotos_v'), 0) < ? AS few,
+                  l.dev, l.det > 0 AS read, l.det < ? AS few,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
                          AND o.source <> l.source AND o.active = 1) AS dup,
                   EXISTS(SELECT 1 FROM listings o WHERE o.cluster = l.cluster
@@ -310,10 +470,8 @@ def details_plan(con, source, run_id=0, only_with_price=False, refresh_days=120)
                          AND o.detail_at >= ?) AS fresh
            FROM listings l
            WHERE l.source=? AND l.active=1 AND l.detail_tries < ? AND l.parent IS NULL
-             AND (? = 0
-                  OR COALESCE(CAST(json_extract(l.list_json, '$.price') AS REAL), 0) >= 1000)
            ORDER BY l.first_seen DESC""",
-        (photos, old_from, source, MAX_TRIES, 1 if only_with_price else 0),
+        (photos, old_from, source, MAX_TRIES),
     ).fetchall()
 
     def unread(r):
@@ -331,18 +489,31 @@ def details_plan(con, source, run_id=0, only_with_price=False, refresh_days=120)
     fill = [r for r in have if alone(r)] + fill
     old = [r for r in have if not alone(r) and r["detail_at"] < old_from and not r["fresh"]]
     old.sort(key=lambda r: not r["dev"])
-    return tuple([(r["uid"], r["url"]) for r in part] for part in (new, just, fill, old))
+
+    def priced(r):
+        item = con.execute("SELECT list_json FROM listings WHERE uid=?", (r["uid"],)).fetchone()
+        return list_price(load(item[0]) or {}) is not None
+
+    return tuple(
+        [(r["uid"], r["url"]) for r in part if not only_with_price or priced(r)]
+        for part in (new, just, fill, old)
+    )
+
+
+def list_price(item):
+    """El precio que dice el listado, o None ("consultar", o 1)."""
+    try:
+        price = float(item.get("price") or 0)
+    except TypeError, ValueError:
+        return None
+    return price if price >= 1000 else None
 
 
 def price_usd(item, dolar=None):
     """El precio en dólares (los pesos, al dólar dado), o None."""
-    try:
-        price = float(item.get("price") or 0)
-    except (TypeError, ValueError):
+    price, cur = list_price(item), str(item.get("currency") or "").upper().strip()
+    if price is None:
         return None
-    cur = str(item.get("currency") or "").upper().strip()
-    if price < 1000:
-        return None  # "consultar"
     if cur in USD:
         return price
     return price / dolar if dolar and cur in ("$", "ARS") else None
@@ -467,16 +638,13 @@ def drop_stale_details(con, uids):
             part,
         ).fetchall()
         for uid, raw in rows:
-            try:
-                old = json.loads(raw)
-            except ValueError:
-                old = {}
-            keep = {k: old[k] for k in _KEEP_LOCATION if isinstance(old, dict) and old.get(k)}
+            old = load(raw)
+            keep = {k: old[k] for k in _KEEP_LOCATION if old.get(k)}
             if keep == old:
                 continue  # ya era solo la ubicación
             con.execute(
-                "UPDATE listings SET detail_json=?, dirty=dirty+1 WHERE uid=?",
-                (json.dumps(keep, ensure_ascii=False) if keep else None, uid),
+                "UPDATE listings SET detail_json=?, det=0, dirty=dirty+1 WHERE uid=?",
+                (pack("detail_json", uid, keep) if keep else None, uid),
             )
 
 
@@ -503,19 +671,20 @@ def save_detail(con, uid, det):
     más vieja (si no, el aviso rejuvenece cada vez que se lo lee).
     """
     if det and det.get("ok"):
+        row = con.execute("SELECT detail_json FROM listings WHERE uid=?", (uid,)).fetchone()
+        old = load(row[0]) if row else None
         if uid.startswith("me:") and det.get("published_at"):
-            row = con.execute(
-                "SELECT json_extract(detail_json, '$.published_at') FROM listings WHERE uid=?",
-                (uid,),
-            ).fetchone()
-            if row and row[0] and row[0] < det["published_at"]:
-                det = {**det, "published_at": row[0]}
-        text = json.dumps(det, ensure_ascii=False)
-        # (si dice lo mismo que la anterior, no hay nada que recalcular)
+            before = (old or {}).get("published_at")
+            if before and before < det["published_at"]:
+                det = {**det, "published_at": before}
+        if old != det:  # (si dice lo mismo, no hay nada que recalcular)
+            con.execute(
+                "UPDATE listings SET detail_json=?, det=?, dirty=dirty+1 WHERE uid=?",
+                (pack("detail_json", uid, det), detail_level(det), uid),
+            )
         con.execute(
-            "UPDATE listings SET dirty=dirty+(detail_json IS NOT ?), detail_json=?, detail_at=?, "
-            "detail_error=NULL, detail_tries=0 WHERE uid=?",
-            (text, text, now_iso(), uid),
+            "UPDATE listings SET detail_at=?, detail_error=NULL, detail_tries=0 WHERE uid=?",
+            (now_iso(), uid),
         )
     elif det and det.get("gone"):
         # un emprendimiento que se finalizó: también sus unidades
@@ -595,8 +764,8 @@ def list_price_usd(list_json):
     el anticipo). Los avisos en pesos o sin precio dan None.
     """
     try:
-        return price_usd(json.loads(list_json or "{}"))
-    except (TypeError, ValueError, AttributeError):
+        return price_usd(load(list_json) or {})
+    except TypeError, ValueError, AttributeError:
         return None
 
 
@@ -614,10 +783,7 @@ def clear_by_price(con, low=0, high=None, sources=()):
     # cada unidad se mira aparte
     gone = [
         r["uid"]
-        for r in con.execute(
-            "SELECT uid, list_json FROM listings "
-            "WHERE COALESCE(json_extract(list_json, '$.kind'), '') <> 'DEVELOPMENT'"
-        )
+        for r in con.execute("SELECT uid, list_json FROM listings WHERE dev=0")
         if r["uid"] not in keep
         and (p := list_price_usd(r["list_json"])) is not None
         and (p < (low or 0) or (high and p > high))
@@ -642,3 +808,10 @@ def compact(con):
     """Achica la base después de borrar mucho (y vacía el -wal)."""
     con.execute("VACUUM")
     con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+
+def compact_if_loose(con):
+    """Achica la base si quedó mucho lugar sin usar (un cuarto)."""
+    free = con.execute("PRAGMA freelist_count").fetchone()[0]
+    if free > con.execute("PRAGMA page_count").fetchone()[0] / 4:
+        compact(con)

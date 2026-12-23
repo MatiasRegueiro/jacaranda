@@ -17,7 +17,7 @@ import re
 import time
 import zipfile
 
-# Python 3.12 trae expat >= 2.6: no sigue entidades externas y frena las
+# Python trae expat >= 2.6: no sigue entidades externas y frena las
 # "bombas" de entidades, así que leer el Excel oficial es seguro.
 from xml.etree import ElementTree  # nosec B405
 
@@ -159,7 +159,7 @@ def parse_series(raw):
         for c, _, _ in cols:
             try:
                 vals.append(round(float(cells.get(c))))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 vals.append(None)  # "///": pocos avisos para dar un valor
         if any(v is not None for v in vals):
             barrios[key] = vals

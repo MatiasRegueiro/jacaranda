@@ -7,15 +7,16 @@ El cliente (gh.py), el progreso que se publica mientras busca
 import base64
 import io
 import json
-import sqlite3
 import tarfile
 import tempfile
 import unittest
 import urllib.error
+from compression import zstd
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
+from jacaranda import db as dbm
 from jacaranda import estado, gh, progreso
 
 
@@ -177,14 +178,18 @@ class CopiasTest(unittest.TestCase):
         (self.data / "geo").mkdir(parents=True)
         (self.data / "geo" / "barrios.geojson").write_text("{}")
         self.db = self.data / "buscador.db"
-        con = sqlite3.connect(self.db)
-        con.execute("CREATE TABLE t(x)")
-        con.execute("INSERT INTO t VALUES (42)")
+        for where, name, value in (
+            (estado, "DATA", self.data),
+            (estado, "DB_PATH", self.db),
+            (dbm, "DB_PATH", self.db),
+            (dbm, "_schema_ok", False),
+        ):
+            self.enterContext(mock.patch.object(where, name, value))
+        con = dbm.connect()
+        dbm.meta_set(con, "norm_version", 1)
+        dbm.meta_set(con, "x", 42)
         con.commit()
         con.close()
-        for name, value in (("DATA", self.data), ("DB_PATH", self.db)):
-            p = mock.patch.object(estado, name, value)
-            self.enterContext(p)
 
     def test_guarda_y_deja_las_tres_mas_nuevas(self):
         """Sube la base y geo; borra las copias viejas."""
@@ -197,7 +202,7 @@ class CopiasTest(unittest.TestCase):
         class Fake(GitHubFalso):
             @staticmethod
             def upload_asset(_release_id, name, path):
-                with tarfile.open(path, "r:gz") as tar:
+                with zstd.open(path) as z, tarfile.open(fileobj=z, mode="r|") as tar:
                     subidas.append((name, sorted(tar.getnames())))
                 viejas.append({"id": 9, "name": name, "created_at": "2026-12-20T09:00:00Z"})
 
@@ -208,6 +213,7 @@ class CopiasTest(unittest.TestCase):
             return {"id": 1, "assets": list(viejas)}
 
         self.assertTrue(estado.guardar(Fake(responder), log=lambda *_: None))
+        self.assertTrue(subidas[0][0].endswith(".tar.zst"))
         self.assertEqual(subidas[0][1], ["buscador.db", "geo", "geo/barrios.geojson"])
         self.assertEqual(borradas, ["/releases/assets/1"])
         # si la última es reciente, no hace otra
@@ -223,7 +229,7 @@ class CopiasTest(unittest.TestCase):
                 self.assertEqual(estado._pedida(datetime(2026, 12, 20, 9, tzinfo=UTC)), hace)
 
     def test_trae_la_ultima_si_no_hay_base(self):
-        """Baja y abre la copia más nueva (solo si falta la base)."""
+        """Baja y abre la copia más nueva, también las .gz de antes."""
         with tempfile.TemporaryDirectory() as tmp:
             pack = Path(tmp) / "copia.tar.gz"
             with tarfile.open(pack, "w:gz") as tar:
@@ -239,9 +245,36 @@ class CopiasTest(unittest.TestCase):
             self.assertFalse(estado.traer(fake, log=lambda *_: None))  # ya hay base
             self.db.unlink()
             self.assertTrue(estado.traer(fake, log=lambda *_: None))
-            con = sqlite3.connect(self.db)
-            self.assertEqual(con.execute("SELECT x FROM t").fetchone(), (42,))
+            self.assertEqual(self.valor("x"), 42)
+
+    def valor(self, k):
+        """Un valor de la tabla meta."""
+        con = dbm.connect()
+        try:
+            return dbm.meta_get(con, k)
+        finally:
             con.close()
+
+    def test_ida_y_vuelta(self):
+        """Lo que se guardó, traído en una compu nueva."""
+        subida = {}
+
+        class Fake(GitHubFalso):
+            @staticmethod
+            def upload_asset(_release_id, name, path):
+                subida.update(id=1, name=name, size=1, created_at="2026-12-20T09:00:00Z")
+                subida["datos"] = Path(path).read_bytes()
+
+            @staticmethod
+            def download_asset(_asset_id, dest):
+                Path(dest).write_bytes(subida["datos"])
+
+        fake = Fake(lambda *_: {"id": 1, "assets": [subida] if subida else []})
+        self.assertTrue(estado.guardar(fake, log=lambda *_: None))
+        self.db.unlink()
+        self.assertTrue(estado.traer(fake, log=lambda *_: None))
+        self.assertEqual(self.valor("x"), 42)
+        self.assertIsNone(self.valor("norm_version"))  # (se normaliza todo de nuevo)
 
 
 if __name__ == "__main__":

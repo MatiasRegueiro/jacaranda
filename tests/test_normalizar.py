@@ -438,7 +438,7 @@ class PreciosTest(unittest.TestCase):
         self.assertEqual(leer(expensas=85000, expensas_currency="$")["expensas_ars"], 85000)
         self.assertIsNone(leer(expensas=100, expensas_currency="USD")["expensas_ars"])
         n = leer(sup_total=40, sup_cubierta=50)
-        self.assertEqual((n["sup_total"], n["sup_cubierta"], n["usd_m2"]), (50, 40, 2250))
+        self.assertEqual((n["sup_total"], n["sup_cubierta"]), (50, 40))
         self.assertIsNone(leer(sup_total=3)["sup_total"])
         # 10 m² justos es un dato de relleno, no la superficie cubierta
         n = leer(sup_total=10, sup_cubierta=36)

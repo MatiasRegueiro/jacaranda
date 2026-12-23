@@ -777,10 +777,7 @@ def _from_zonaprop(lst, det):
             }
         )
     r.update(
-        {
-            k: src.get(k)
-            for k in ("title", "address", "lat", "lng", "publisher", "published_at", "modified_at")
-        }
+        {k: src.get(k) for k in ("title", "address", "lat", "lng", "publisher", "published_at")}
     )
     r["description"] = src.get("description")
     r["price"], r["currency"] = lst.get("price"), lst.get("currency")
@@ -2191,11 +2188,4 @@ def normalize(source, lst, det, dolar=None):
     _set_layout(r, title_f, desc_f)
     r["unidad"] = detect_unidad(title_f, desc_f, r.get("address"))
     _set_features(r, texts, title_f, desc_f)
-
-    # precio por m² (si es solo el anticipo, el m² no dice nada)
-    sup = r.get("sup_cubierta") or r.get("sup_total")
-    sin_total = r.get("anticipo_usd") and r["price_usd"] == r["anticipo_usd"]
-    r["usd_m2"] = (
-        round(r["price_usd"] / sup) if r.get("price_usd") and sup and not sin_total else None
-    )
     return r

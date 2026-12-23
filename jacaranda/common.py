@@ -89,7 +89,7 @@ def read_json(path, default=None):
     """Lee un JSON; si no está o está dañado, devuelve default."""
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return default
 
 
@@ -245,7 +245,7 @@ def to_float(v):
     """Un número escrito con punto o con coma decimal, o None."""
     try:
         return float(str(v).replace(",", "."))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 

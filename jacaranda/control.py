@@ -7,8 +7,6 @@ bajaron, cuántas traen cada dato; si son muchas menos que las de
 siempre, queda en el registro y en la página de Estado.
 """
 
-import json
-
 from . import db as dbm
 from .common import SOURCE_LABEL
 
@@ -47,7 +45,7 @@ def check(con, run_id, log=print):
         "AND norm_json IS NOT NULL AND detail_at>=?",
         (started,),
     ):
-        src, n = r["source"], json.loads(r["norm_json"])
+        src, n = r["source"], dbm.load(r["norm_json"])
         totals[src] = totals.get(src, 0) + 1
         for k, (_, has) in FIELDS.items():
             found[src, k] = found.get((src, k), 0) + bool(has(n))

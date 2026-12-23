@@ -90,7 +90,7 @@
     const flags = (p.flagsFeatures || []).filter(Boolean).map(f => f.label).filter(Boolean);
     const out = Object.assign({
       source: 'zonaprop', id: String(p.postingId), url: abs(p.url), kind: p.postingType || 'PROPERTY',
-      title: clean(p.title), generated_title: clean(p.generatedTitle),
+      title: clean(p.title),
       description: p.descriptionNormalized || null,
       price: price.amount != null ? price.amount : null, currency: price.currency || null,
       expensas: p.expenses && p.expenses.amount ? p.expenses.amount : null,
@@ -101,7 +101,7 @@
       features: feats, flags,
       photos: ((p.visiblePictures && p.visiblePictures.pictures) || []).slice(0, 12).map(x => x.url730x532 || x.url360x266).filter(Boolean),
       publisher: p.publisher ? p.publisher.name : null,
-      reserved: !!p.reserved, modified_at: p.modified_date || null,
+      reserved: !!p.reserved,
     }, zp.mainFields(zp.featureMap(p)));
     return out;
   };
@@ -169,14 +169,14 @@
     const out = {
       source: 'zonaprop', id: String(p.id), url: 'https://www.zonaprop.com.ar/propiedades/-' + p.id + '.html',
       kind: p.posting_type || 'PROPERTY', online: p.online !== false,
-      title: clean(unent(p.title)), generated_title: null, description: unent(plainText(p.description)),
+      title: clean(unent(p.title)), description: unent(plainText(p.description)),
       price: price.value != null ? price.value : null, currency: price.currency || null,
       expensas: exp.value || num(fs.CFT6) || null, expensas_currency: exp.value ? (exp.currency || null) : (num(fs.CFT6) ? 'ARS' : null),
       address: clean(loc.address), loc_chain: [loc.location_level1, loc.location_level2].map(clean).filter(Boolean),
       lat: null, lng: null, features: feats, flags: [],
       photos: (p.pictures || []).map(x => x && (x['720x532'] || x['360x266'])).filter(Boolean).slice(0, 12),
       publisher: (p.publisher && clean(p.publisher.name)) || null,
-      reserved: false, modified_at: null,
+      reserved: false,
       published_at: p.created_date ? String(p.created_date).slice(0, 10) : null,
       added_at: c.date ? String(c.date).slice(0, 10) : null,
       antiguedad_raw: fs.CFT5 != null ? String(fs.CFT5) : null, disposicion: null, orientacion: null, luminosidad: null,
@@ -302,7 +302,6 @@
       price, currency,
       expensas: expTxt ? num(expTxt) : null, expensas_currency: expTxt && /USD/i.test(expTxt) ? 'USD' : 'ARS',
       address: txt('.card__address'),
-      ap_barrio_id: a.getAttribute('idbarrio'), ap_subbarrio_id: a.getAttribute('idsubbarrio'),
       card_features: mains, photos: [...new Set(photos)].slice(0, 8),
       publisher: txt('.card__agent-name'),
     }, f);
@@ -469,17 +468,14 @@
     const seg = t.slice(Math.max(0, at - 8000), at + 8000);
     const undef = v => (v === '$undefined' ? undefined : v);
     const loc = cp.val(t, 'location') || {};
-    const bld = cp.val(seg, 'building') || {};
-    Object.keys(bld).forEach(k => { bld[k] = undef(bld[k]); });
     return {
       ok: true,
       antiquity: undef(cp.val(seg, 'antiquity')), toilettes: undef(cp.val(seg, 'toilettes')),
-      extras: undef(cp.val(seg, 'extras')) || [], ambienceList: undef(cp.val(seg, 'ambienceList')) || [],
+      extras: undef(cp.val(seg, 'extras')) || [],
       extraGroups: undef(cp.val(seg, 'extraGroups')) || [],
       aptCredito: undef(cp.val(seg, 'aptCredito')), aptProfesional: undef(cp.val(seg, 'aptProfesional')),
       aptMascota: undef(cp.val(seg, 'aptMascota')), accessible: undef(cp.val(seg, 'accessible')),
-      surfaces: undef(cp.val(seg, 'surfaces')) || null, building: bld,
-      statusLabel: undef(cp.val(seg, 'statusLabel')),
+      surfaces: undef(cp.val(seg, 'surfaces')) || null,
       lat: typeof loc.lat === 'number' ? loc.lat : null, lng: typeof loc.lng === 'number' ? loc.lng : null,
     };
   };

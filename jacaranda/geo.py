@@ -13,6 +13,7 @@ import unicodedata
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
+from . import db as dbm
 from .common import DATA, read_url
 from .geom import in_polys, polygons, rnd
 
@@ -334,7 +335,7 @@ def _usig(q, n=5):
             out.append(
                 (d.get("direccion", q).replace(", CABA", ""), float(c.get("y")), float(c.get("x")))
             )
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
     LAST_ERROR.pop("usig", None)
     return out
@@ -536,7 +537,7 @@ def fill_geocache(con, log=print, limit=3000, workers=4, budget=None, progress=N
     for cl, uid, nj in con.execute(
         "SELECT cluster, uid, norm_json FROM listings WHERE active=1 AND norm_json IS NOT NULL"
     ):
-        n = json.loads(nj)
+        n = dbm.load(nj)
         q = addr_query(n.get("address"), n.get("barrio_aviso"))
         if n.get("coord_check"):  # un punto a confirmar con la dirección
             pending.append((None, q))

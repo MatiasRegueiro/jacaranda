@@ -26,7 +26,6 @@ entorno: JACARANDA_COMPLETA=true y JACARANDA_BORRAR=fichas|todo|precio.
 
 import argparse
 import itertools
-import json
 import os
 import re
 import sys
@@ -43,6 +42,7 @@ from . import (
     programa,
     progreso,
     publicar,
+    retirados,
     scrape,
     zonaprop,
 )
@@ -135,6 +135,10 @@ def cmd_buscar(args):
             log(f"Borrando lo bajado ({'todo' if args.borrar == 'todo' else 'las fichas'})…")
             dbm.clear_downloads(con, everything=args.borrar == "todo")
         cm.tidy(everything=args.borrar == "todo", log=log)
+        if perfiles.all_read():  # (si no, podría borrar un favorito)
+            retirados.clean(con, log)
+        dbm.compress(con, log)
+        dbm.compact_if_loose(con)
         if needs_rebuild(con) and con.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
             geo.ensure(log)
             rebuild(con, log, mem)
@@ -240,7 +244,7 @@ def cmd_comparar(args):
             if not row or not row["norm_json"]:
                 print(f"{text}: no está en la base (o falta normalizarlo).")
                 return 1
-            n = json.loads(row["norm_json"])
+            n = dbm.load(row["norm_json"])
             n["uid"], n["source"] = row["uid"], row["source"]
             grupo = [
                 r[0]

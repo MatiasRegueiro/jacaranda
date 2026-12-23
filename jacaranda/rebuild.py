@@ -306,7 +306,7 @@ def _load(con, mem, uids):
     for part in [None] if uids is None else _parts(uids):
         where = f" AND uid IN ({','.join('?' * len(part))})" if part else ""
         for r in con.execute(sql + where, part or ()):  # nosec B608
-            n = json.loads(r["norm_json"])
+            n = dbm.load(r["norm_json"])
             n["uid"], n["source"] = r["uid"], r["source"]
             mem.recs[r["uid"]], mem.pos[r["uid"]] = _light(n), r["rowid"]
 
@@ -325,24 +325,30 @@ def _normalize(con, mem, uids, rate, idx, log):
     fresh, done = {}, []
     for part in _parts(uids):
         for r in con.execute(
-            "SELECT rowid, uid, source, list_json, detail_json, norm_json, dirty FROM listings "
-            f"WHERE uid IN ({','.join('?' * len(part))})",  # nosec B608
+            "SELECT rowid, uid, source, list_json, detail_json, norm_json, dirty, dev "
+            f"FROM listings WHERE uid IN ({','.join('?' * len(part))})",  # nosec B608
             part,
         ):
             uid = r["uid"]
             done.append((uid, r["dirty"]))
+            if r["dev"]:
+                mem.skip.add(uid)
+                continue
+            if r["list_json"] is None and r["norm_json"]:
+                # dado de baja hace días: queda lo mínimo para
+                # reconocerlo (ver retirados.py)
+                n = dbm.load(r["norm_json"])
+                n["uid"], n["source"] = uid, r["source"]
+                mem.recs[uid], mem.pos[uid] = _light(n), r["rowid"]
+                continue
             try:
-                lst = json.loads(r["list_json"]) if r["list_json"] else {}
-                if lst.get("kind") == "DEVELOPMENT":
-                    mem.skip.add(uid)
-                    continue
-                det = json.loads(r["detail_json"]) if r["detail_json"] else None
+                lst, det = dbm.load(r["list_json"]) or {}, dbm.load(r["detail_json"])
                 n = normalize(r["source"], lst, det, rate)
             except Exception as e:  # un aviso raro no debe frenar todo
                 log(f"  ! no pude normalizar {uid}: {e}")
                 if not r["norm_json"]:
                     continue
-                n = json.loads(r["norm_json"])
+                n = dbm.load(r["norm_json"])
             n["uid"], n["source"] = uid, r["source"]
             place_point(n, idx)
             fresh[uid] = n
@@ -407,7 +413,8 @@ def _relist(con, mem, rows):
         if new.startswith("ca:"):
             copied += [new] * con.execute(
                 "UPDATE listings SET detail_json=o.detail_json, detail_at=o.detail_at, "
-                "dirty=dirty+1 FROM (SELECT detail_json, detail_at FROM listings WHERE uid=?) o "
+                "det=o.det, dirty=dirty+1 "
+                "FROM (SELECT detail_json, detail_at, det FROM listings WHERE uid=?) o "
                 "WHERE listings.uid=? AND listings.detail_at IS NULL AND o.detail_at IS NOT NULL",
                 (old, new),
             ).rowcount
@@ -454,12 +461,7 @@ def rebuild(con, log=print, mem=None):
         # El aviso de un emprendimiento no es un departamento (junta
         # datos de todas sus unidades): no va a la lista ni se junta con
         # otros avisos. Sus unidades son avisos aparte.
-        mem.skip = {
-            r[0]
-            for r in con.execute(
-                "SELECT uid FROM listings WHERE json_extract(list_json, '$.kind') = 'DEVELOPMENT'"
-            )
-        }
+        mem.skip = {r[0] for r in con.execute("SELECT uid FROM listings WHERE dev=1")}
         if not full:
             _load(con, mem, None)
     rows = con.execute(LIGHT).fetchall()
@@ -563,21 +565,19 @@ def _texts(con, fresh, uid):
     """El título y la descripción de un aviso."""
     if uid in fresh:
         return fresh[uid].get("title"), fresh[uid].get("description")
-    return con.execute(
-        "SELECT json_extract(norm_json, '$.title'), json_extract(norm_json, '$.description') "
-        "FROM listings WHERE uid=?",
-        (uid,),
-    ).fetchone()
+    n = dbm.load(con.execute("SELECT norm_json FROM listings WHERE uid=?", (uid,)).fetchone()[0])
+    return n.get("title"), n.get("description")
 
 
 def _changed(con, mem, fresh, touched):
-    """Las fichas que hay que guardar: [(json, uid)]."""
+    """Las fichas que hay que guardar: [(norm_json, uid)]."""
     out = []
     for part in _parts(touched):
-        for uid, before in con.execute(
+        for uid, raw in con.execute(
             f"SELECT uid, norm_json FROM listings WHERE uid IN ({','.join('?' * len(part))})",  # nosec B608
             part,
         ):
+            before = dbm.unpack(raw)
             n = fresh.get(uid) or json.loads(before)
             place = mem.recs[uid]
             for k in PLACE:
@@ -588,7 +588,7 @@ def _changed(con, mem, fresh, touched):
                 n.pop(k, None)
             after = json.dumps(n, ensure_ascii=False)
             if after != before:
-                out.append((after, uid))
+                out.append((dbm.pack("norm_json", uid, after), uid))
     return out
 
 

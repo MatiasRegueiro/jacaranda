@@ -13,15 +13,16 @@ Todo con la API de GitHub: anda igual en Windows y en Linux, sin git.
 
 import gzip
 import json
-import sqlite3
 import tarfile
 import tempfile
 import time
 from base64 import b64decode, b64encode
+from compression import zstd
 from datetime import datetime
 from pathlib import Path
 
 from . import cambios, candado, publicar
+from . import db as dbm
 from .common import DATA, DB_PATH, now, settings
 from .gh import GitHubError
 
@@ -29,6 +30,13 @@ TAG = "estado"
 PREFIX = "estado-"
 KEEP = 3
 BRANCH = "publicado"
+# Cómo se comprime la copia: buscando lo que se repite en 128 MB (la
+# descripción de un aviso está también en su ficha y en otros portales)
+ZSTD = {
+    zstd.CompressionParameter.compression_level: 9,
+    zstd.CompressionParameter.window_log: 27,
+    zstd.CompressionParameter.enable_long_distance_matching: 1,
+}
 # GitHub limita los pedidos que crean contenido (unos 80 por minuto)
 BLOB_PAUSE = 0.8
 # lo más que se espera a que otra tarea de la PC termine de publicar
@@ -75,7 +83,9 @@ def traer(gh, log=print):
     with tempfile.TemporaryDirectory() as tmp:
         f = Path(tmp) / last["name"]
         gh.download_asset(last["id"], f)
-        with tarfile.open(f, "r:gz") as tar:
+        # (las de antes de diciembre de 2026 son .gz)
+        opener = zstd.open if f.suffix == ".zst" else gzip.open
+        with opener(f, "rb") as z, tarfile.open(fileobj=z, mode="r|") as tar:
             tar.extractall(DATA, filter="data")  # nada fuera de la carpeta
     return True
 
@@ -84,7 +94,7 @@ def _pedida(last):
     """Si desde Ajustes se pidió una copia después de la última."""
     try:
         return datetime.fromisoformat(str(settings().get("copia"))) > last
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return False
 
 
@@ -104,19 +114,18 @@ def guardar(gh, log=print, every_days=0):
         if days < every_days and not _pedida(last):
             log(f"Copia de la base: hay una de hace {days:.0f} días, no hace falta otra.")
             return False
-    name = f"{PREFIX}{now():%Y%m%d-%H%M}.tar.gz"
+    name = f"{PREFIX}{now():%Y%m%d-%H%M}.tar.zst"
     with tempfile.TemporaryDirectory() as tmp:
         snap = Path(tmp) / "buscador.db"
-        src = sqlite3.connect(DB_PATH)
-        dst = sqlite3.connect(snap)
-        with dst:
-            src.backup(dst)  # copia coherente aunque la base esté abierta
-        src.close()
-        dst.close()
+        con = dbm.connect()
+        try:
+            dbm.copy_to(con, snap)
+        finally:
+            con.close()
         pack = Path(tmp) / name
         with (
-            gzip.open(pack, "wb", compresslevel=3) as gz,
-            tarfile.open(fileobj=gz, mode="w") as tar,
+            zstd.open(pack, "wb", options=ZSTD) as z,
+            tarfile.open(fileobj=z, mode="w|") as tar,
         ):
             tar.add(snap, arcname="buscador.db")
             if (DATA / "geo").is_dir():

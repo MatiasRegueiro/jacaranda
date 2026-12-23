@@ -5,7 +5,7 @@
 # herramientas del runner. uv también instala los paquetes (mucho más rápido
 # que pip), con la lista exacta y sus huellas (requirements.txt). Si la
 # versión cambia, arma el entorno de nuevo; si algo falla, sigue con el que
-# había (el programa anda también con 3.12, la mínima, con la que también se
+# había (el programa anda también con 3.14, la mínima, con la que también se
 # prueba en GitHub).
 param([string]$Codigo = 'codigo')
 # (los programas como uv escriben avisos en stderr: no son errores; se mira el

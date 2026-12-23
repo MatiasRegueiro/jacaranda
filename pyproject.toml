@@ -7,13 +7,13 @@
 name = "jacaranda"
 version = "23.0.0"
 description = "Buscador de departamentos en venta en la Ciudad de Buenos Aires y zona norte"
-requires-python = ">=3.12"
+requires-python = ">=3.14"
 dependencies = ["patchright==1.64.4"]
 
 # Largo de línea: 99 para el código (PEP 8 lo permite si se acuerda) y 72 para comentarios y docstrings.
 [tool.ruff]
 line-length = 99
-target-version = "py312"
+target-version = "py314"
 
 [tool.ruff.format]
 quote-style = "double"

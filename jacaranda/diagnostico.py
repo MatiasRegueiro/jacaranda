@@ -37,7 +37,7 @@ def _mb(path):
 def _duration(started, finished):
     try:
         secs = (datetime.fromisoformat(finished) - datetime.fromisoformat(started)).total_seconds()
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return "—"
     return f"{secs / 60:.0f} min"
 

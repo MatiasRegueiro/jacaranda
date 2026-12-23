@@ -239,13 +239,17 @@ def _orient_gap(x, y):
 # -- 1. ¿pueden ser el mismo? ------------------------------------------
 
 
+# lo que se compara del texto de un aviso
+TEXT_CHARS = 600
+
+
 def text_key(description):
     """El principio de la descripción, sin signos ni espacios.
 
     Cada portal cambia los renglones y las tildes. None si es corta:
     "Muy luminoso" lo dice cualquiera.
     """
-    text = fold((description or "")[:600]).replace("²", "2")
+    text = fold((description or "")[:TEXT_CHARS]).replace("²", "2")
     key = re.sub(r"[^a-z0-9]+", "", text)[:300]
     return key if len(key) >= 80 else None
 
@@ -619,12 +623,6 @@ def prepare(records):
             r["_tk"] = text_key(r.get("description"))
 
 
-def _cleanup(records):
-    for r in records:
-        for k in ("_ak", "_uk", "_tk"):
-            r.pop(k, None)
-
-
 class Grouper:
     """Los avisos y qué pares se parecen, para agruparlos.
 
@@ -802,18 +800,6 @@ class Grouper:
         return out
 
 
-def cluster(records):
-    """Agrupa los avisos que son el mismo departamento.
-
-    records: lista de dicts con uid, source y campos normalizados.
-    Devuelve {uid: cluster_id}.
-    """
-    prepare(records)
-    out = Grouper(enumerate(records)).groups()
-    _cleanup(records)
-    return out
-
-
 def attach(extra, grouper, clusters):
     """Suma a su grupo los avisos dados de baja que tienen una marca.
 
@@ -943,5 +929,4 @@ def explain(a, b):
             "que coincida)"
         )
     lines.append("=> " + verdict)
-    _cleanup([a, b])
     return lines

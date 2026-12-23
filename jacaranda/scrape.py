@@ -25,7 +25,6 @@ según cuándo fue la última completa). Para probar: --solo-listados,
 """
 
 import asyncio
-import json
 import signal
 import threading
 import time
@@ -1502,7 +1501,7 @@ def run_news(run_id):
                 "WHERE active=1 AND (cluster=? OR uid=?)",
                 (cid, cid),
             ).fetchall()
-            recs = [(r, json.loads(r["norm_json"] or "{}")) for r in rows]
+            recs = [(r, dbm.load(r["norm_json"]) or {}) for r in rows]
             if not recs:
                 continue
             pub = min((n["published_at"] for _, n in recs if n.get("published_at")), default=None)

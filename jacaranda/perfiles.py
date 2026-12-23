@@ -54,6 +54,15 @@ def load_all(repo=None):
     return res
 
 
+def all_read(repo=None):
+    """Si hay perfiles y se pudieron leer todos.
+
+    Si falta alguno, no se sabe qué avisos marcó esa persona.
+    """
+    files = list(folder(repo).glob("*.json"))
+    return bool(files) and len(load_all(repo)) == len(files)
+
+
 def marks_by_profile(repo=None):
     """{nombre: marcas} de todos los perfiles."""
     return {name: clean_marks(p.get("marcas")) for name, p in load_all(repo).items()}

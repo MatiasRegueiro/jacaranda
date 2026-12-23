@@ -33,7 +33,12 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   no dejan buscar desde los servidores de GitHub (se probó: solo anda
   Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y
   arranca sola cuando se prende. Una vez por semana se guarda una copia de la
-  base en GitHub (Releases → «estado»).
+  base en GitHub (Releases → «estado»), sin lo que se puede calcular de nuevo:
+  después de traerla, la primera búsqueda tarda unos minutos más.
+- **La base no crece sin fin** (`jacaranda/db.py` y `retirados.py`): lo que se
+  baja de cada aviso va comprimido, y los que ya no están publicados quedan con
+  lo mínimo a los 7 días y se borran a los 45 (hasta ahí, si la inmobiliaria lo
+  vuelve a cargar, se lo reconoce). Los que alguien marcó no se borran nunca.
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
 - **Direcciones**: `/` es la portada (entrar y las herramientas; si ya
@@ -289,7 +294,7 @@ El flujo `revisar.yml` corre todo eso en cada cambio y una vez por semana
 una vez por mes si hay versiones nuevas de las acciones de GitHub y de las
 herramientas de la página. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
+la base, emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
 búsqueda —entera, con portales de mentira, en `tests/test_corrida.py`—, cómo se
 leen los textos de los avisos, dólar, UVA, series de precios y seguridad) y
 usan datos reales recortados: avisos con otro nombre de inmobiliaria

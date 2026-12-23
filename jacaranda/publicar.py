@@ -101,7 +101,7 @@ def listing_details(con, ids):
         cids = {c for c in (r["cluster"], r["uid"]) if c in want}
         if not cids:
             continue
-        n = json.loads(r["norm_json"] or "{}")
+        n = dbm.load(r["norm_json"]) or {}
         rec = {
             "uid": r["uid"],
             "source": r["source"],

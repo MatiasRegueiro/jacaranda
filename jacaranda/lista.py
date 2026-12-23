@@ -5,7 +5,6 @@ distintos portales van juntos, con los datos de todos combinados. La
 publica publicar.py.
 """
 
-import json
 import re
 from collections import Counter, defaultdict
 from datetime import date
@@ -158,7 +157,7 @@ def build(con, env=None):
                 continue
             live = members
             gone = max(r["gone_at"] or "" for r in members)[:10] or "?"
-        recs = [(r, json.loads(r["norm_json"])) for r in live]
+        recs = [(r, dbm.load(r["norm_json"])) for r in live]
         recs.sort(key=lambda x: (-completeness(x[1]), SRC_ORDER.get(x[0]["source"], 9)))
         # todos los avisos del grupo, también los dados de baja: las
         # marcas (favorito, nota) están en cualquiera

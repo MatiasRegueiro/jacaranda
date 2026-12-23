@@ -140,7 +140,7 @@ def build_estaciones(subte, premetro, metrobus, trenes):
     for row in _rows(metrobus):
         try:
             lng, lat = float(row["X"]), float(row["Y"])
-        except (KeyError, TypeError, ValueError):
+        except KeyError, TypeError, ValueError:
             continue
         key = (_corredor(row.get("CALLE")), nice(row.get("NOMBRE PAR")))
         if key[1] and key not in seen:
