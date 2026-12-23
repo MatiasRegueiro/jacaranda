@@ -909,7 +909,7 @@ body.has-compare .results { padding-bottom: 110px; }
   /* la barra de capas, en un renglón que se desliza */
   .mapa-barra { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -10px; padding-right: 10px; }
   .list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); } /* (en una tablet, de a dos) */
-  .card { grid-template-columns: 1fr; }
+  .card { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .ref th, .ref td { padding-inline: 6px; }
   .calc-t tfoot tr.grand :is(th, td) { font-size: 17px; }
   .gloss div { grid-template-columns: 1fr; gap: 2px; }
