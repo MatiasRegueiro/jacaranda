@@ -1,8 +1,8 @@
 // Extractores que corren DENTRO de la página de cada portal (mismo origen,
 // con las cookies del navegador). Devuelven datos ya ordenados para Python.
 (() => {
-  if (window.__BD && window.__BD.version === 13) return 'ok';
-  const BD = { version: 13 };
+  if (window.__BD && window.__BD.version === 14) return 'ok';
+  const BD = { version: 14 };
 
   const clean = s => (s == null ? null : String(s).replace(/\s+/g, ' ').trim() || null);
   const num = s => {
@@ -16,9 +16,10 @@
     const v = parseFloat(t);
     return isNaN(v) ? null : v;
   };
-  // (202 y 405: la protección de Amazon, que usa Argenprop, pide una verificación)
+  // (202 y 405: la protección de Amazon, que usa Argenprop, pide una verificación; DESVIO: ver getText)
+  const DESVIO = 'redirección';
   const isChallenge = (status, html) =>
-    [202, 403, 405, 429, 503].includes(status) ||
+    [202, 403, 405, 429, 503, DESVIO].includes(status) ||
     /<title>\s*(Just a moment|Un momento|Attention Required)|cf-browser-verification|challenge-platform\/h\/[a-z]\/orchestrate|cf_chl_opt/i.test(html || '');
   // Un pedido que no salió bien: si el portal frenó ("challenge") o el código que contestó
   const falla = (r, freno = isChallenge(r.status, r.text)) => ({ error: freno ? 'challenge' : 'http ' + r.status, status: r.status });
@@ -49,9 +50,24 @@
       const r = await fetch(url, Object.assign({ credentials: 'include', signal: ctl.signal }, opts || {}));
       const t = await r.text();
       return { status: r.status, text: t, url: r.url };
+    } catch (e) {
+      if (ctl.signal.aborted || !await desviado(url)) throw e;
+      return { status: DESVIO, text: '', url };
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  // Un pedido que falla no siempre es falta de internet: si el portal manda a otro sitio (Mercado Libre, a su página de
+  // verificación), el navegador no deja seguirlo y da el mismo error. Se distingue pidiendo que no lo siga; una vez por
+  // minuto, para no insistir.
+  let prueba = { desde: -Infinity };
+  function desviado(url) {
+    if (performance.now() - prueba.desde > 60000) {
+      const res = fetch(url, { credentials: 'include', redirect: 'manual' }).then(r => r.type === 'opaqueredirect', () => false);
+      prueba = { desde: performance.now(), res };
+    }
+    return prueba.res;
   }
 
   // =====================================================================
@@ -496,6 +512,8 @@
     try { return JSON.parse(html.slice(j, end + 1)); } catch (e) { return null; }
   };
   ml.blocked = (status, html) => isChallenge(status, html) || /account-verification|suspicious-traffic|captcha/i.test((html || '').slice(0, 20000));
+  // La pestaña quedó en la página de verificación (está en www; los avisos, en inmuebles. y departamento.)
+  ml.afuera = () => location.host.startsWith('www.');
   ml.pic = id => (id ? `https://http2.mlstatic.com/D_NQ_NP_${id}-O.webp` : null);
   // "palermo" es un barrio de la Ciudad; "bsas-gba-norte/san-isidro", un partido con su zona; "", toda la Ciudad
   ml.path = slug => `/departamentos/venta/${!slug ? 'capital-federal' : slug.includes('/') ? slug : 'capital-federal/' + slug}/`;
@@ -531,6 +549,7 @@
   };
 
   ml.list = async (o, page) => {
+    if (ml.afuera()) return falla({ status: DESVIO });
     let r;
     try { r = await getText(ml.url(Object.assign({}, o, { page }))); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status !== 200) return falla(r, ml.blocked(r.status, r.text));
@@ -597,6 +616,7 @@
   };
 
   ml.detail = async url => {
+    if (ml.afuera()) return falla({ status: DESVIO });
     if (new URL(url, location.href).host !== location.host) return { error: 'host' };
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }

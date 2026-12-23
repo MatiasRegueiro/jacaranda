@@ -21,7 +21,8 @@ function extractores(html) {
 }
 
 // Como le llega a Python (pasado a JSON)
-const ficha = async (html, url) => JSON.parse(JSON.stringify(await extractores(html).zp.detail(url)));
+const plano = (x) => JSON.parse(JSON.stringify(x));
+const ficha = async (html, url) => plano(await extractores(html).zp.detail(url));
 
 test("un emprendimiento de Zonaprop trae sus unidades, cada una con sus datos", async () => {
   const html = `<html><script>const usersViews = 408;\nconst avisoInfo = ${EMPRENDIMIENTO};\nconst dataLayerInfo = {};</script></html>`;
@@ -54,6 +55,36 @@ test("un aviso común no tiene unidades", async () => {
   assert.equal(d.ok, true);
   assert.equal(d.units, undefined);
   assert.equal(d.description, "Lindo\ndepto");
+});
+
+test("Mercado Libre: si manda a su verificación no es que falte internet", async () => {
+  // el navegador no deja seguir una redirección a otro sitio: da el mismo error que sin conexión
+  const enMercadoLibre = (host, manual) => {
+    const pedidos = [];
+    const ctx = {
+      location: { origin: `https://${host}`, href: `https://${host}/MLA-1-x-_JM`, host },
+      fetch: async (url, opts = {}) => {
+        pedidos.push(opts.redirect ?? "follow");
+        if (opts.redirect === "manual" && manual) return { type: manual, status: 0 };
+        throw new TypeError("Failed to fetch");
+      },
+      AbortController, URL, setTimeout, clearTimeout, performance, atob, Promise,
+    };
+    ctx.window = ctx;
+    vm.runInNewContext(readFileSync(new URL("../jacaranda/extractors.js", AQUI), "utf8"), ctx);
+    const fichas = async (n) => plano(await ctx.window.__BD.details("ml", Array(n).fill(ctx.location.href), 2, 0));
+    return { fichas, lista: async () => plano(await ctx.window.__BD.ml.list({}, 1)), pedidos };
+  };
+  const frenado = { error: "challenge", status: "redirección" };
+  const desviado = enMercadoLibre("departamento.mercadolibre.com.ar", "opaqueredirect");
+  assert.deepEqual(await desviado.fichas(3), [frenado, frenado, frenado]);
+  assert.equal(desviado.pedidos.filter((p) => p === "manual").length, 1); // (se pregunta una sola vez)
+  assert.deepEqual(await enMercadoLibre("departamento.mercadolibre.com.ar", "basic").fichas(1), [{ error: "fetch Failed to fetch" }]);
+  assert.deepEqual(await enMercadoLibre("departamento.mercadolibre.com.ar").fichas(1), [{ error: "fetch Failed to fetch" }]);
+  // la pestaña quedó en la página de verificación: no se pide nada
+  const afuera = enMercadoLibre("www.mercadolibre.com.ar");
+  assert.deepEqual([await afuera.fichas(1), await afuera.lista()], [[frenado], frenado]);
+  assert.deepEqual(afuera.pedidos, []);
 });
 
 // tests/datos/favoritos.json: cómo responde Zonaprop la lista de favoritos de una cuenta (datos inventados)

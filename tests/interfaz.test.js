@@ -713,3 +713,17 @@ test("el token: aviso dos semanas antes de que venza, y después", () => {
   assert.match(textoVencimiento("2027-03-01", "2027-02-28", { adminNombre: "Matías" }), /mañana.*Avisale a Matías/);
   assert.match(textoVencimiento("2027-03-01", "2027-03-05"), /venció el 01\/03\/2027/);
 });
+
+test("qué trajo una búsqueda", () => {
+  const f = cargar(["loQueTrajo", "novedadesHTML", "fmt", "NUM"], { Intl });
+  const dice = (p) => f.loQueTrajo(p).replaceAll(/<\/?b>/g, "");
+  assert.equal(dice({ nuevos: 0, bajas_precio: 0 }), "No hay departamentos nuevos desde la búsqueda anterior.");
+  assert.equal(dice({ nuevos: 12, bajas_precio: 1 }), "12 departamentos nuevos y 1 bajó de precio.");
+  // después de borrar todo no hay con qué comparar
+  assert.equal(dice({ desde_cero: true, nuevos: 0, sumados: 31328 }),
+    "Se bajó todo de nuevo: 31.328 departamentos. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.");
+  // con un barrio agregado a la búsqueda
+  assert.equal(dice({ nuevos: 0, sumados: 850 }),
+    "En los barrios de siempre no hay departamentos nuevos. De los barrios que se buscaron por primera vez se sumaron 850 departamentos, que no se marcan como nuevos.");
+  assert.equal(dice({ nuevos: 1, sumados: 1 }), "1 departamento nuevo. De los barrios que se buscaron por primera vez se sumó 1 departamento, que no se marca como nuevo.");
+});

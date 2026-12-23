@@ -55,20 +55,23 @@ function avanceHTML(p, acciones = '') {
     clase: ayuda ? 'help' : '',
     html: `<div class="run-head"><div class="run-title">${titulo}</div><div class="run-actions">${acciones}</div></div>
     ${ayuda ? `<div class="run-help"><b>${esc(nombreDelPortal(ayuda[0]))} pide una verificación anti-robots.</b> Si alguien está en la PC de casa, puede tildar la casilla en la ventana de Chrome que apareció; si no, ese portal queda para la próxima búsqueda.</div>` : ''}
-    ${p.lo_nuevo ? `<p class="run-sum">${novedadesHTML(p) || 'No hay departamentos nuevos desde la búsqueda anterior'}.</p>` : ''}
+    ${p.lo_nuevo ? `<p class="run-sum">${loQueTrajo(p)}</p>` : ''}
     <div class="run-rows">${filas}</div>
     <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza sola.</p>`,
   };
 }
 
+// Qué trajo la búsqueda. Después de "Borrar todo" (o la primera vez) no hay con qué comparar: se bajó todo y nada es
+// nuevo. Lo mismo pasa con los barrios que se buscan por primera vez.
+function loQueTrajo(p) {
+  const novedades = novedadesHTML(p), sumados = p.sumados && `<b>${fmt(p.sumados)}</b> ${p.sumados === 1 ? 'departamento' : 'departamentos'}`;
+  if (p.desde_cero) return `Se bajó todo de nuevo${sumados ? `: ${sumados}` : ''}. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.`;
+  if (!sumados) return `${novedades || 'No hay departamentos nuevos desde la búsqueda anterior'}.`;
+  return `${novedades || 'En los barrios de siempre no hay departamentos nuevos'}. De los barrios que se buscaron por primera vez se ${p.sumados === 1 ? 'sumó' : 'sumaron'} ${sumados}, que no se ${p.sumados === 1 ? 'marca como nuevo' : 'marcan como nuevos'}.`;
+}
+
 // La búsqueda que terminó: { clase, html }
 function resumenHTML(p, acciones = '') {
-  const novedades = novedadesHTML(p);
-  // Después de "Borrar todo" (o la primera vez) no hay con qué comparar: se bajó todo y nada es nuevo
-  let texto = p.desde_cero
-    ? `Se bajaron todos los avisos${p.sumados ? `: <b>${fmt(p.sumados)}</b> departamentos` : ''}. Desde la próxima búsqueda, los que aparezcan se marcan como nuevos.`
-    : novedades ? `${novedades}.` : 'No hay departamentos nuevos desde la búsqueda anterior.';
-  if (!p.desde_cero && p.sumados) texto += ` Además se sumaron <b>${fmt(p.sumados)}</b> de barrios que se buscaron por primera vez (no se marcan como nuevos).`;
   const fallas = Object.entries(p.portals || {}).filter(([, x]) => x.fase === 'error').map(([s, x]) => `<b>${esc(nombreDelPortal(s))}:</b> ${esc(x.mensaje)}`);
   if (p.error) fallas.push(esc(p.error));
   const ok = p.status === 'ok';
@@ -78,6 +81,6 @@ function resumenHTML(p, acciones = '') {
         <div class="run-title">${ok ? 'Listo' : esc(p.mensaje || 'Terminó')}${p.minutos ? ` <span class="run-eta">en ${dec(p.minutos)} min</span>` : ''}</div>
         <div class="run-actions">${acciones}</div>
       </div>
-      <p class="run-sum">${[texto, ...fallas].join('<br>')}</p>`,
+      <p class="run-sum">${[loQueTrajo(p), ...fallas].join('<br>')}</p>`,
   };
 }

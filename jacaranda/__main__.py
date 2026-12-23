@@ -28,6 +28,7 @@ import argparse
 import itertools
 import os
 import re
+import sqlite3
 import sys
 
 from . import (
@@ -137,8 +138,6 @@ def cmd_buscar(args):
         cm.tidy(everything=args.borrar == "todo", log=log)
         if perfiles.all_read():  # (si no, podría borrar un favorito)
             retirados.clean(con, log)
-        dbm.compress(con, log)
-        dbm.compact_if_loose(con)
         if needs_rebuild(con) and con.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
             geo.ensure(log)
             rebuild(con, log, mem)
@@ -167,7 +166,25 @@ def cmd_buscar(args):
                 if final:
                     pub(final)
                 pub.flush()
+        if status != "detenida":  # (GitHub corta el proceso enseguida)
+            _shrink(log)
     return 0 if status in ("ok", "parcial", "detenida") else 1
+
+
+def _shrink(log):
+    """Achica la base, ya con todo publicado.
+
+    Después de "borrar todo" lo que se bajó quedó sin comprimir: recién
+    ahora hay avisos para armar los diccionarios (ver db.compress).
+    """
+    con = dbm.connect()
+    try:
+        dbm.compress(con, log)
+        dbm.compact_if_loose(con)
+    except sqlite3.Error as e:  # (otro programa la está usando)
+        log(f"  No pude achicar la base; queda para la próxima: {e}")
+    finally:
+        con.close()
 
 
 def cmd_estado(args):

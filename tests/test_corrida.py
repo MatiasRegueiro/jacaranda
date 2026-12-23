@@ -59,6 +59,7 @@ class Portales:
         self.terminados = set()  # sus fichas dicen que se finalizaron
         self.errores = []  # lo que contestan los próximos listados
         self.pedidos = []  # (portal, qué, cuántos)
+        self.contesta = None  # cuántas fichas, antes de cortarse
 
     def listado(self, src, o, pagina):
         """Una página de un listado, ordenado por más nuevos."""
@@ -90,6 +91,10 @@ class Portales:
 
     def ficha(self, url):
         """La ficha de un aviso."""
+        if self.contesta is not None:
+            if not self.contesta:
+                return {"error": "fetch Failed to fetch"}
+            self.contesta -= 1
         if url.rsplit("/", 1)[1] in self.terminados:
             return {"error": "gone", "gone": True}
         return {"ok": True, "description": "Luminoso, con balcón.", "features": []}
@@ -271,10 +276,14 @@ class CorridaTest(unittest.TestCase):
         self.assertEqual(fin, "ok", registro)
         self.assertIn("rechazó 1 de 2 pedidos (código 403); pruebo de nuevo", registro)
         self.assertNotIn("frenó las consultas", registro)
-        # siempre frenado: se corta y no se da de baja nada
+        # siempre frenado: se corta y no se da de baja nada (y el ritmo
+        # baja una vez, no en cada pausa)
         self.portales.errores = ["challenge"] * 100
+        techo = "SELECT MIN(CAST(v AS REAL)) FROM meta WHERE k='techo_zonaprop'"
+        antes = self.consulta(techo)[0][0]
         fin, registro = self.buscar(completa=True)
         self.assertEqual(fin, "parcial", registro)
+        self.assertGreater(self.consulta(techo)[0][0], antes * 0.6)
         self.assertIn("sigue frenando las consultas", registro)
         self.assertEqual(len(self.activos()), 5)
 
@@ -284,13 +293,28 @@ class CorridaTest(unittest.TestCase):
         self.portales.errores = ["fetch Failed to fetch"] * 9
         fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
-        self.assertIn("no contesta (¿se cortó internet?)", registro)
+        self.assertIn("no contesta (fetch Failed to fetch); sigo probando", registro)
         self.assertEqual(len(self.activos()), 40)
         self.portales.errores = ["fetch Failed to fetch"] * 200
         fin, registro = self.buscar(completa=True)
         self.assertEqual(fin, "parcial", registro)
-        self.assertIn("No hay conexión con", registro)
+        self.assertIn("dejó de contestar; lo que falta queda para la próxima", registro)
         self.assertEqual(len(self.activos()), 40)
+
+    def test_se_corta_bajando_fichas(self):
+        """Dice cuántas faltan, y siguen en la próxima."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
+        self.portales.contesta = 10
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        dice = "Zonaprop dejó de contestar; 30 fichas quedan para la próxima búsqueda"
+        self.assertIn(dice, registro)
+        datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+        self.assertEqual(datos["portals"]["zonaprop"]["mensaje"], dice)
+        self.portales.contesta = None
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.assertEqual(self.consulta("SELECT COUNT(detail_at) FROM listings"), [(40,)])
 
     def test_lo_ultimo_de_toda_la_ciudad(self):
         """La rápida no va barrio por barrio."""
@@ -435,7 +459,7 @@ class CorridaTest(unittest.TestCase):
         datos = json.loads(self.progreso.read_text(encoding="utf-8"))
         self.assertEqual(datos["status"], "detenida")
 
-    def comando(self, borrar="", publica=None):
+    def comando(self, borrar="", publica=None, marcas=None):
         """El comando entero (python -m jacaranda buscar).
 
         Devuelve cómo salió y lo que fue pasando, en orden: cada estado
@@ -447,7 +471,7 @@ class CorridaTest(unittest.TestCase):
         with (
             mock.patch.object(comandos.gh, "from_env", return_value=mock.Mock()),
             mock.patch.object(comandos.progreso, "Publisher", return_value=aviso_a_la_pagina),
-            mock.patch.object(comandos.perfiles, "marks_by_profile", return_value={}),
+            mock.patch.object(comandos.perfiles, "marks_by_profile", return_value=marcas or {}),
             mock.patch.object(comandos, "update_dolar", return_value={}),
             mock.patch.object(comandos.indices, "update", **nada),
             mock.patch.object(comandos.historia, "ensure", **nada),
@@ -492,6 +516,34 @@ class CorridaTest(unittest.TestCase):
         self.assertEqual(self.consulta("SELECT uid FROM listings"), [("zo:2",)])
         self.comando(borrar="todo")
         self.assertEqual(self.consulta("SELECT uid FROM listings"), [])
+
+    def test_borrar_todo_con_un_favorito(self):
+        """El favorito queda, pero no hay con qué comparar lo demás."""
+        av = self.portales.avisos
+        av["zonaprop", "Palermo"] = [aviso(1), aviso(2), aviso(3, kind="DEVELOPMENT")]
+        self.comando()
+        self.assertTrue(self.ultimo["desde_cero"])
+        self.assertEqual(self.ultimo["sumados"], 2)  # (el emprendimiento no es uno más)
+        av["zonaprop", "Palermo"].insert(0, aviso(4))
+        self.hora += timedelta(hours=1)
+        self.comando()
+        self.assertFalse(self.ultimo["desde_cero"])
+        self.assertEqual((self.ultimo["nuevos"], self.ultimo["sumados"]), (1, 0))
+        self.hora += timedelta(hours=1)
+        self.comando(borrar="todo", marcas={"matias": {"zo:1": {"fav": 1}}})
+        self.assertTrue(self.ultimo["desde_cero"])
+        self.assertEqual((self.ultimo["nuevos"], self.ultimo["sumados"]), (0, 3))
+
+    def test_al_final_se_comprime(self):
+        """También la primera vez, que al empezar no hay nada."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 301)]
+        tipos = "SELECT DISTINCT typeof(list_json) FROM listings"
+        with (
+            mock.patch.object(dbm, "DICT_MIN", 200),
+            mock.patch.object(dbm, "DICT_SIZE", 4000),
+        ):
+            self.comando()
+            self.assertEqual(self.consulta(tipos), [("blob",)])
 
 
 if __name__ == "__main__":

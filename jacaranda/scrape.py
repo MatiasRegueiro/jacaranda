@@ -381,7 +381,9 @@ class Portal:
         self.start_url = START[src]
         self.blocks = 0
         self.suspect = False  # el último lote vino rechazado
-        self.offline = 0  # lotes seguidos sin conexión
+        self.offline = 0  # lotes seguidos sin respuesta
+        self.served = True  # si contestó algo desde la última pausa
+        self.left = 0  # fichas que faltan
         self.clue = None  # por qué una ficha vino sin fotos (Mercado Libre)
         self.calm_since = time.monotonic()  # último freno (o inicio)
         self.stats = {
@@ -506,17 +508,15 @@ class Portal:
         if lost > n / 2:
             self.offline += 1
             if self.offline > 8:
-                raise BrowserError(
-                    f"No hay conexión con {self.label}; lo que falta queda para la próxima"
-                )
+                raise BrowserError(f"{self.label} dejó de contestar; {self.pending()}")
             if self.offline == 2:
-                self.log(f"  {self.label}: no contesta (¿se cortó internet?); sigo probando")
+                self.log(f"  {self.label}: no contesta ({bad[-1]['error']}); sigo probando")
             await sleep_stoppable(min(60, 4 * 2**self.offline))
             return True
         self.offline = 0
         refused = [r for r in bad if r.get("error") == "challenge"]
         if len(refused) <= n / 3:
-            self.suspect = False
+            self.suspect, self.served = False, True
             return False
         codes = ", ".join(sorted({str(r["status"]) for r in refused if r.get("status")}))
         if not self.suspect:
@@ -533,17 +533,27 @@ class Portal:
         await self.blocked(codes)
         return True
 
+    def pending(self):
+        """Lo que queda sin hacer si el portal se corta."""
+        if not self.left:
+            return "lo que falta queda para la próxima"
+        return f"{plural(self.left, 'ficha queda', 'fichas quedan')} para la próxima búsqueda"
+
     async def blocked(self, codes=""):
-        """Espera y baja el ritmo si el portal frenó."""
+        """Espera y baja el ritmo si el portal frenó.
+
+        Si desde la pausa anterior no contestó nada, el ritmo no tuvo
+        que ver: se espera otra vez, sin bajarlo de nuevo.
+        """
         self.blocks += 1
         self.calm_since = time.monotonic()
         if self.blocks > 4:
-            raise BrowserError(
-                f"{self.label} sigue frenando las consultas; lo que falta queda para la próxima"
-            )
-        self.ceiling = max(MIN_RATE, round(self.rate * 0.9, 2))
-        self.rate = max(MIN_RATE, round(self.rate * 0.7, 2))
-        self.remember_rate()
+            raise BrowserError(f"{self.label} sigue frenando las consultas; {self.pending()}")
+        if self.served:
+            self.ceiling = max(MIN_RATE, round(self.rate * 0.9, 2))
+            self.rate = max(MIN_RATE, round(self.rate * 0.7, 2))
+            self.remember_rate()
+        self.served = False
         mins = max(1, round(self.cool / 60))
         self.log(
             f"  {self.label} frenó las consultas"
@@ -1224,9 +1234,11 @@ class Portal:
         done = ok = gone = finished = 0
         t0 = time.monotonic()
         i = 0
+        units = self.stats["unidades"]
         again = Counter()
         while i < len(todo) and not (deadline and time.monotonic() >= deadline):
             check_stop()
+            self.left = len(todo) - i
             size = max(self.conc * 2, int(self.rate * 8))
             block = todo[i : i + size]
             # otro portal la bajó mientras tanto
@@ -1298,10 +1310,10 @@ class Portal:
                 finished, "aviso ya no está publicado", "avisos ya no están publicados"
             )
             self.log(f"  {self.label}: {no_more} (dados de baja)")
-        if self.stats["unidades"]:
-            units = plural(self.stats["unidades"], "unidad", "unidades")
+        if self.stats["unidades"] > units:
+            more = plural(self.stats["unidades"] - units, "unidad", "unidades")
             self.log(
-                f"  {self.label}: {units} de emprendimientos que no se conocían "
+                f"  {self.label}: {more} de emprendimientos que no se conocían "
                 "(cada una es un aviso)"
             )
         self.stats["bajas"] += finished
@@ -1483,7 +1495,7 @@ def run_news(run_id):
         nuevos = 0
         sumados = con.execute(
             "SELECT COUNT(DISTINCT COALESCE(cluster, uid)) FROM listings l WHERE active=1 "
-            "AND first_run=0 AND first_seen>=? AND NOT EXISTS(SELECT 1 FROM listings o "
+            "AND dev=0 AND first_run=0 AND first_seen>=? AND NOT EXISTS(SELECT 1 FROM listings o "
             "WHERE o.cluster=l.cluster AND o.first_seen<?)",
             (since, since),
         ).fetchone()[0]
@@ -1559,6 +1571,8 @@ async def finish(con, run_id, log, prog, shared, stats, budget=240):
         nuevos = sum(s.get("nuevos", 0) for k, s in stats.items() if k in SOURCES)
         bajaron = sum(s.get("bajas_precio", 0) for k, s in stats.items() if k in SOURCES)
         sumados = 0
+    if stats["desde_cero"]:  # todo se bajó recién, también lo marcado
+        sumados = stats.get("resumen", {}).get("unicos", sumados)
     stats["departamentos_nuevos"], stats["departamentos_bajaron"] = nuevos, bajaron
     stats["departamentos_sumados"] = sumados
     try:
@@ -1584,11 +1598,12 @@ async def amain(args, on_news=None, mem=None):
         for s in SOURCES
         if cfg.get("portales", {}).get(s, True) and (not args.portal or s == args.portal)
     ]
-    # sin avisos guardados (la primera búsqueda o después de borrar
-    # todo): se baja todo y nada se marca como nuevo
-    empty = con.execute("SELECT 1 FROM listings LIMIT 1").fetchone() is None
+    # ningún portal se recorrió entero (la primera búsqueda o después
+    # de borrar todo, que deja los favoritos): nada se marca como nuevo
+    empty = not con.execute("SELECT 1 FROM meta WHERE k LIKE 'baseline_%' LIMIT 1").fetchone()
     run_id = dbm.start_run(con)
     prog = Progress(run_id, sources)
+    prog.set(desde_cero=empty)
     if dolar_due(con):  # para pasar a dólares los precios publicados en pesos
         try:
             save_dolar(con, await asyncio.to_thread(fetch_dolar), log)
@@ -1683,7 +1698,6 @@ async def amain(args, on_news=None, mem=None):
         state="terminado",
         status=status,
         **news,
-        desde_cero=empty,
         minutos=stats["minutos"],
         mensaje={
             "ok": "Actualización terminada",
