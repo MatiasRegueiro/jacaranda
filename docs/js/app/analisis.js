@@ -41,67 +41,66 @@ function oddData(x, ref) {
   return q;
 }
 
-// Parecidos: mismo barrio, ambientes y antigüedad; si no alcanzan, mismo barrio y ambientes; si no, el barrio.
-const simKeys = x => { const a = ambGroup(x), g = antGroup(x); return [a != null && g ? `${x.b}|${a}|${g}` : null, a != null ? `${x.b}|${a}` : null, x.b]; };
+// Parecidos: mismo barrio, ambientes y antigüedad; si no alcanzan, mismo barrio y ambientes; si no, el barrio. Cada grupo
+// guarda los USD/m² de todos los suyos (para detectar los que están fuera de escala) y los de los que no tienen
+// datos raros (los "sanos", para la comparación que se muestra).
+const grupo = (am = null, ag = null) => ({ am, ag, dentro: new Map(), todos: [], sanos: [], med: {} });
+const subgrupo = (g, k, am, ag) => g.dentro.get(k) || (g.dentro.set(k, grupo(am, ag)), g.dentro.get(k));
+
+// Los grupos de un departamento, del más parecido al del barrio (null, si no dice los ambientes o la antigüedad)
+function gruposDe(x, barrios) {
+  if (!x.b) return [];
+  const a = ambGroup(x), g = antGroup(x), delBarrio = subgrupo(barrios, x.b), porAmb = a == null ? null : subgrupo(delBarrio, a, a);
+  return [porAmb && g ? subgrupo(porAmb, g, a, g) : null, porAmb, delBarrio];
+}
+
+// El USD/m² del medio (se calcula una sola vez)
+const medio = (g, cuales) => (g.med[cuales] ??= median(g[cuales]));
 
 // Valor del medio de USD/m² entre los parecidos, o null si hay pocos (para contar si alcanzan no se cuenta a sí mismo;
 // el medio sí lo incluye: con 8 o más casi no cambia y así se calcula una sola vez por grupo).
-function similar(x, groups, meds, inside) {
-  const ks = x._sk || simKeys(x);
-  for (let lvl = 0; lvl < ks.length; lvl++) {
-    const arr = ks[lvl] && groups.get(ks[lvl]);
-    const n = arr ? arr.length - (inside ? 1 : 0) : 0;
-    if (n < MIN_PARECIDOS) continue;
-    let med = meds.get(ks[lvl]);
-    if (med == null) meds.set(ks[lvl], med = median(arr));
-    return { med: Math.round(med), n, lvl, k: ks[lvl], am: ambGroup(x), ag: antGroup(x) };
+function similar(x, cuales, inside) {
+  for (let lvl = 0; lvl < x._sk.length; lvl++) {
+    const g = x._sk[lvl], n = g ? g[cuales].length - (inside ? 1 : 0) : 0;
+    if (n >= MIN_PARECIDOS) return { med: Math.round(medio(g, cuales)), n, lvl, g };
   }
   return null;
 }
 
 function analyze() {
-  const push = (m, k, v) => { const a = m.get(k); if (a) a.push(v); else m.set(k, [v]); };
-  const grouped = ok => {
-    const g = new Map();
-    for (const x of S.items) if (ok(x)) for (const k of x._sk) if (k) push(g, k, x.m2);
-    return g;
-  };
-  for (const x of S.items) x._sk = simKeys(x);  // grupos de "parecidos" (barrio, ambientes, antigüedad)
+  const barrios = grupo();
+  const anotar = (x, cuales) => { for (const g of x._sk) if (g) g[cuales].push(x.m2); };
   // 0) pozos con un precio por m² de menos de la mitad del barrio: casi seguro publican solo el anticipo sin decirlo
   //    (x._ant: lo común en el barrio). No cuentan para comparar.
-  const byBarrio = new Map();
-  for (const x of S.items) if (x.m2 && x.b && !x.alq && !x.aq) push(byBarrio, x.b, x.m2);
-  const barrioMed = new Map([...byBarrio].map(([b, a]) => [b, a.length >= MIN_PARECIDOS ? Math.round(median(a)) : null]));
   for (const x of S.items) {
-    const med = x.m2 && x.b ? barrioMed.get(x.b) : null;
-    x._ant = med && (enObra(x) || pozoDudoso(x)) && !x.aq && x.m2 < med * 0.45 ? med : 0;
+    x._sk = gruposDe(x, barrios);
+    if (x.m2 && x.b && !x.alq && !x.aq) (x._sk[2].publicados ||= []).push(x.m2);
   }
+  for (const g of barrios.dentro.values()) g.comun = g.publicados?.length >= MIN_PARECIDOS ? Math.round(medio(g, 'publicados')) : 0;
   // 1) con todos los avisos con precio por m², para detectar valores fuera de escala
-  const base = comparable;
-  const all = grouped(base), allMeds = new Map();
-  for (const x of S.items) x._q = oddData(x, x.m2 && x.b ? similar(x, all, allMeds, base(x)) : null);
-  S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo || x.tp || x.dl);
-  // 2) sin los que tienen datos raros, para la comparación que se muestra
-  const usable = x => base(x) && !x._q.length;
-  const clean = grouped(usable), meds = new Map();
-  S.simGroups = clean;  // para la escala de precio de la ficha (simStats) y "Ver los parecidos"
-  S.simSorted = new Map();
   for (const x of S.items) {
-    const c = x.m2 && x.b && !x._q.length ? similar(x, clean, meds, usable(x)) : null;
+    const med = (x.b && x._sk[2].comun) || 0;
+    x._ant = med && x.m2 && x.m2 < med * 0.45 && !x.aq && (enObra(x) || pozoDudoso(x)) ? med : 0;
+    if (comparable(x)) anotar(x, 'todos');
+  }
+  // 2) sin los que tienen datos raros, para la comparación que se muestra
+  for (const x of S.items) {
+    x._q = oddData(x, x.m2 && x.b ? similar(x, 'todos', comparable(x)) : null);
+    if (!x._q.length && comparable(x)) anotar(x, 'sanos');
+  }
+  for (const x of S.items) {
+    const c = x.m2 && x.b && !x._q.length ? similar(x, 'sanos', comparable(x)) : null;
     x._c = c && Object.assign(c, { d: Math.round((x.m2 / c.med - 1) * 100) });
   }
+  S.envReady = S.items.some(x => x.rd || x.rh || x.sa || x.bo || x.tp || x.dl);
 }
 
 // Los que cuentan para comparar precios: con precio por m² y barrio, sin anticipos ni "alquiler" en el título
 const comparable = x => !!(x.m2 && x.b && !x.alq && !x.aq && !x._ant);
 
 // El precio por m² de los parecidos de un grupo: los cortes del 10, 25, 50, 75 y 90 % (de menor a mayor)
-function simStats(k) {
-  let a = S.simSorted?.get(k);
-  if (!a) {
-    a = [...(S.simGroups?.get(k) || [])].sort((p, q) => p - q);
-    S.simSorted?.set(k, a);
-  }
+function simStats(g) {
+  const a = (g.enOrden ||= g.sanos.toSorted((p, q) => p - q));
   if (!a.length) return null;
   const at = f => a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))];
   return { n: a.length, p10: at(0.1), p25: at(0.25), p50: at(0.5), p75: at(0.75), p90: at(0.9) };
@@ -109,7 +108,7 @@ function simStats(k) {
 
 // La escala de la ficha: dónde cae el precio por m² entre el de los parecidos (la franja es la mitad del medio)
 function priceScaleHTML(x) {
-  const st = x._c && x.m2 ? simStats(x._c.k) : null;
+  const st = x._c && x.m2 ? simStats(x._c.g) : null;
   if (!st) return '';
   const lo = Math.min(st.p10, x.m2) * 0.97, hi = Math.max(st.p90, x.m2) * 1.03;
   const pos = v => `${Math.round(((v - lo) / (hi - lo)) * 1000) / 10}%`;
@@ -126,8 +125,8 @@ function priceScaleHTML(x) {
 // Los parecidos con los que se compara un departamento (los mismos que usa la escala)
 function similarItems(x) {
   if (!x._c) return [];
-  const lvl = x._c.lvl, k = x._c.k;
-  return S.items.filter(y => y._sk?.[lvl] === k && comparable(y) && !y._q.length);
+  const { lvl, g } = x._c;
+  return S.items.filter(y => y._sk[lvl] === g && comparable(y) && !y._q.length);
 }
 
 // "Ver los parecidos": la lista muestra solo esos (sin los filtros), de más barato a más caro por m²
@@ -141,7 +140,7 @@ function showSimilar(id) {
 }
 
 // "monoambientes de hasta 20 años": con qué se compara (más años o ambientes distintos, si no alcanzan)
-const grupoDe = c => (c.lvl === 2 ? 'departamentos' : `${c.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.am]}`}${c.lvl === 0 ? ` ${ANT_TXT[c.ag]}` : ''}`);
+const grupoDe = c => (c.lvl === 2 ? 'departamentos' : `${c.g.am === 1 ? 'monoambientes' : `departamentos ${AMB_TXT[c.g.am]}`}${c.lvl === 0 ? ` ${ANT_TXT[c.g.ag]}` : ''}`);
 const isDeal = x => !!(x._c && x._c.d <= DEAL);
 const dealLabel = x => `${Math.abs(x._c.d)} % más barato que parecidos`;
 function dealText(x) {

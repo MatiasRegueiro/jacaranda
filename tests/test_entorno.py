@@ -627,6 +627,20 @@ class PuntoTest(unittest.TestCase):
         self.assertEqual(entorno.at(*self.AQUI, caba=False), {})
         self.assertEqual(entorno.errors, 0)
 
+    def test_no_se_calcula_dos_veces(self):
+        """Lo de cada punto se guarda mientras no cambien las capas."""
+        entorno = self.guardar()
+        dice = entorno.at(*self.AQUI)
+        entorno.at(-34.68, -58.50)
+        entorno.save()
+        with mock.patch.object(capas.Layers, "_noise", side_effect=AssertionError):
+            otro = capas.Layers()
+            self.assertEqual(otro.at(*self.AQUI), dice)
+            self.assertEqual(otro.at(-34.68, -58.50), {})
+        # cambió una capa: se calcula de nuevo
+        self.capas["boliches"] = []
+        self.assertNotIn("bo", self.guardar().at(*self.AQUI))
+
     def test_riesgo_hidrico(self):
         """El archivo oficial viene en las coordenadas de la Ciudad."""
         anillo = [[100000, 100000], [100500, 100000], [100500, 100500], [100000, 100500]]

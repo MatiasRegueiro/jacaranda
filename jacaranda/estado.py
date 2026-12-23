@@ -21,7 +21,7 @@ from compression import zstd
 from datetime import datetime
 from pathlib import Path
 
-from . import cambios, candado, publicar
+from . import cambios, candado, capas, publicar
 from . import db as dbm
 from .common import DATA, DB_PATH, now, settings
 from .gh import GitHubError
@@ -129,7 +129,12 @@ def guardar(gh, log=print, every_days=0):
         ):
             tar.add(snap, arcname="buscador.db")
             if (DATA / "geo").is_dir():
-                tar.add(DATA / "geo", arcname="geo")
+                # (menos lo que se calcula de nuevo)
+                tar.add(
+                    DATA / "geo",
+                    arcname="geo",
+                    filter=lambda f: None if f.name.endswith(capas.CACHE_FILE) else f,
+                )
         size = pack.stat().st_size / 1e6
         log(f"Subiendo una copia de la base ({size:.0f} MB)…")
         gh.upload_asset(release["id"], name, pack)

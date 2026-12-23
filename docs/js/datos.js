@@ -13,6 +13,7 @@
 // aparte (lista-cambios, buscar-cambios y fichas-cambios: ver cambios.py).
 
 import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=fcf144c397";
+import { Indice, pedido } from "./indice.js?v=83813b132c";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=11f93ca3c8";
@@ -82,12 +83,8 @@ export function ultimaHora(hora, ahora = Date.now()) {
 // Margen para que la PC la lance sola antes que la página
 const MARGEN_PROGRAMA = 30 * 60_000;
 
-const PALABRA = /[a-z0-9]+(?:[.,]\d+)*/g;  // (la misma que en publicar.py)
-
-/** Los que dicen todas las palabras de un texto, y ninguna de las que van con "-". */
-export function queDicen(palabras, texto) {
-  const incluir = [], excluir = [];
-  for (const t of texto.split(/\s+/)) (t.startsWith("-") ? excluir : incluir).push(...(t.match(PALABRA) ?? []));
+/** De { id: "sus palabras" }, los que dicen todas las de `incluir` y ninguna de `excluir`. */
+export function queDicen(palabras, { incluir, excluir }) {
   const dice = (p, t) => p.startsWith(t) || p.includes(` ${t}`);
   return Object.keys(palabras).filter((id) => incluir.every((t) => dice(palabras[id], t)) && !excluir.some((t) => dice(palabras[id], t)));
 }
@@ -102,7 +99,7 @@ export class Datos {
   #anotada = false; // se está usando la versión anotada en esta compu, todavía sin revisar
   #fichas = new Map(); // archivo de fichas → { id: ficha }
   #conCambios = null; // los departamentos con la ficha en fichas-cambios
-  #palabras = null; // { id: palabras } para buscar
+  #paraBuscar = null; // [el índice, { id: palabras } de los que cambiaron]
   #colectivos = null; // las paradas de colectivo, cuando se piden
   #imagenes = new Map(); // sha → dirección (blob:) de una capa del mapa
   #perfiles = new Map(); // nombre → { clave, sha, datos }
@@ -164,7 +161,7 @@ export class Datos {
         this.#commit = commit;
         this.#fichas.clear();
         this.#conCambios = null;
-        this.#palabras = null;
+        this.#paraBuscar = null;
         guardarPreferencia(`publicado:${this.#repo}`, { commit, archivos: this.#archivos });
         this.#gh.limpiarCache([...Object.values(this.#archivos), listaVieja].filter(Boolean)).catch(() => {});
       }
@@ -194,6 +191,7 @@ export class Datos {
       this.#revisado = 0;
       return this.#archivo(ruta, { gz, opcional });
     }
+    if (ruta.endsWith(".bin.gz")) return bytesDeGzip(bytes);
     return gz ? deGzip(bytes) : JSON.parse(new TextDecoder().decode(bytes));
   }
 
@@ -277,12 +275,20 @@ export class Datos {
    * una: "balc" encuentra "balcón" (y "sum" no encuentra "consumo").
    */
   async buscar(texto, fold) {
-    const partes = () => Promise.all([this.#archivo("buscar.json.gz"), this.#archivo("buscar-cambios.json.gz", { opcional: true })]);
-    this.#palabras ||= partes().then(([todas, nuevas]) => ({ ...todas.palabras, ...nuevas?.palabras })).catch((error) => {
-      this.#palabras = null;
+    this.#paraBuscar ||= Promise.all([this.#indice(), this.#archivo("buscar-cambios.json.gz", { opcional: true })]).catch((error) => {
+      this.#paraBuscar = null;
       throw error;
     });
-    return queDicen(await this.#palabras, fold(texto));
+    const [indice, cambios] = await this.#paraBuscar;
+    const que = pedido(fold(texto)), nuevas = cambios?.palabras ?? {};
+    return [...indice.buscar(que).filter((id) => !(id in nuevas)), ...queDicen(nuevas, que)];
+  }
+
+  async #indice() {
+    if ((await this.#publicados())?.["buscar.bin.gz"]) return new Indice(await this.#archivo("buscar.bin.gz"));
+    // lo publicado por la versión anterior del buscador
+    const { palabras } = await this.#archivo("buscar.json.gz");
+    return { buscar: (que) => queDicen(palabras, que) };
   }
 
   evolucion() {
@@ -309,9 +315,7 @@ export class Datos {
 
   /** La altura de los edificios de un cuadrado de la Ciudad ("5_7"), un byte por celda (ver alturas.py). */
   async alturas(celda) {
-    const sha = (await this.#publicados())?.[`alturas/${celda}.bin.gz`];
-    if (!sha) throw new NoEncontrado(`Faltan las alturas de ${celda}.`);
-    return bytesDeGzip(await this.#gh.blob(this.#repo, sha));
+    return this.#archivo(`alturas/${celda}.bin.gz`);
   }
 
   /** Imagen de una capa (ruido o delitos), como dirección para el mapa (blob:). */

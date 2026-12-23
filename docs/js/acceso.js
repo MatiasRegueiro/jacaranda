@@ -202,7 +202,7 @@ async function configurar({ token, tokenVence, repoSitio, repoDatos, usuarios },
   }
 
   avisar("Preparando los perfiles…");
-  const { Datos } = await import("./datos.js?v=e5b3ee2c16");
+  const { Datos } = await import("./datos.js?v=e32f2b8348");
   const perfiles = new Datos({ github, repoDatos });
   for (const [i, u] of usuarios.entries()) {
     try {

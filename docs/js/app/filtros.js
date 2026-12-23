@@ -131,10 +131,16 @@ function startRename(row) {
 }
 
 // La lista llega compacta (ver lista.py): sin datos vacíos, las características por número y
-// sin "u" ni "fs" cuando se deducen. Se completa una sola vez al cargar.
+// sin "u" ni "fs" cuando se deducen. Se completa una sola vez al cargar. Todos quedan con los mismos campos, en el mismo
+// orden (los que faltan, en undefined): así el navegador recorre los 30.000 en la mitad de tiempo.
+const CAMPOS = ['id', 'u', 's', 't', 'p', 'pc', 'ex', 'b', 'zo', 'cm', 'a', 'un', 'la', 'lo', 'am', 'do', 'ba', 'to', 'co', 'sc', 'st', 'an', 'di', 'or', 'su',
+  'eo', 'po', 'ob', 'f', 'ph', 'pu', 'ft', 'nw', 'm2', 'aq', 'mo', 'ars', 'ev', 'alq', 'ot', 'dr', 'pp', 'ca', 'gn', 'tp', 'es', 'pv', 'ja', 'dl', 'rh', 'sa',
+  'rd', 'rn', 'ar', 'bo', 'fs', '_sk', '_ant', '_q', '_c', '_d'];
+const SIN_DATOS = Object.fromEntries(CAMPOS.map(k => [k, undefined]));
 function expandItems(items) {
   const keys = S.meta.features.map(f => f.key);
-  for (const x of items) {
+  return items.map(dado => {
+    const x = Object.assign({ ...SIN_DATOS }, dado);
     x.u ||= [x.id];
     x.fs = x.ft.slice(0, 10);
     const ph = x.ph || [];  // fotos: si el primero termina en "/", es la parte común de las demás
@@ -142,8 +148,8 @@ function expandItems(items) {
     const f = x.f;
     x.f = {};
     if (f) for (const i in f) x.f[keys[i] ?? i] = f[i];
-  }
-  return items;
+    return x;
+  });
 }
 
 async function loadData(keepScroll = false) {
@@ -170,15 +176,13 @@ async function loadData(keepScroll = false) {
 }
 
 function computeCounts() {
-  const c = {};
-  for (const k of Object.keys(DIMS)) c[k] = {};
-  c.f = {};
-  const dims = Object.entries(DIMS), desc = S.state.useDesc;
+  const c = { f: {} }, desc = S.state.useDesc;
+  const dims = Object.entries(DIMS).map(([k, d]) => [(c[k] = {}), d]);
   const inc = (o, v) => { if (v != null) o[v] = (o[v] || 0) + 1; };
   for (const x of S.items) {
-    for (const [k, d] of dims) {
+    for (const [cuenta, d] of dims) {
       const v = d.get(x);
-      if (Array.isArray(v)) for (const vv of v) inc(c[k], vv); else inc(c[k], v);
+      if (Array.isArray(v)) for (const vv of v) inc(cuenta, vv); else inc(cuenta, v);
     }
     for (const k in x.f) { const v = x.f[k]; if (v === 1 || (v === 2 && desc)) inc(c.f, k); }
   }
@@ -758,38 +762,41 @@ function refresh(keepScroll = false) {
   actualizarDireccion();  // los filtros, en la dirección (rutas.js)
 }
 
-// Orden de la lista. Se calcula la clave de cada aviso una sola vez y se compara con < y > (con funciones y
-// localeCompare dentro del sort tardaba 4 a 6 veces más con 30.000 avisos). Con un segundo orden, los que
+// Orden de la lista. Se calculan las claves de cada aviso una sola vez, en columnas de números, y se ordenan los lugares
+// (comparando fechas como texto y listas de claves tardaba 4 veces más con 30.000 avisos). Con un segundo orden, los que
 // empatan en el primero (por ejemplo, los que tienen 4 de 5 deseables) se ordenan por el segundo; los que
 // siguen empatados, por los más nuevos y los más baratos.
-const SORT_KEYS = {  // [valor, descendente]
-  score: (x, e) => [[e && e.max ? e.score / e.max : 0, true]],
-  new: x => [[x.pu || x.fs, true], [x.fs, true]],
-  price_asc: x => [[totalPrice(x) ?? 1e12, false]],
-  price_desc: x => [[totalPrice(x) ?? -1, true]],
-  m2_asc: x => [[x.m2 ?? 1e12, false]],
+const dia = f => (f ? +(f.slice(0, 4) + f.slice(5, 7) + f.slice(8, 10)) : 0);  // "2026-12-23" → 20261223
+const SORT_KEYS = {  // [valor (un número), descendente]
+  score: [[(x, e) => (e && e.max ? e.score / e.max : 0), true]],
+  new: [[x => dia(x.pu || x.fs), true], [x => dia(x.fs), true]],
+  price_asc: [[x => totalPrice(x) ?? 1e12, false]],
+  price_desc: [[x => totalPrice(x) ?? -1, true]],
+  m2_asc: [[x => x.m2 ?? 1e12, false]],
   // si falta una superficie se usa la otra (la total incluye la cubierta)
-  supt_desc: x => [[x.st || x.sc || -1, true]],
-  supc_desc: x => [[x.sc || x.st || -1, true]],
-  drop: x => [[x.dr ?? -1, true]],
-  deal: x => [[x._c?.d ?? 1e6, false]],
-  near: x => [[x._d ?? 1e12, false]],
+  supt_desc: [[x => x.st || x.sc || -1, true]],
+  supc_desc: [[x => x.sc || x.st || -1, true]],
+  drop: [[x => x.dr ?? -1, true]],
+  deal: [[x => x._c?.d ?? 1e6, false]],
+  near: [[x => x._d ?? 1e12, false]],
 };
-const SORT_TIE = x => [[x.pu || x.fs, true], [totalPrice(x) ?? 1e12, false]];
+const SORT_TIE = [[x => dia(x.pu || x.fs), true], [x => totalPrice(x) ?? 1e12, false]];
 const sortMode = k => (k === 'near' && !S.state.near ? null : SORT_KEYS[k] ? k : null);
 function sortItems(arr) {
-  const mode = sortMode(S.state.sort) || 'score', then = sortMode(S.state.sort2);
-  const ev = S.evals;
-  const keyOf = (x, e) => [...SORT_KEYS[mode](x, e), ...(then && then !== mode ? SORT_KEYS[then](x, e) : []), ...SORT_TIE(x)];
-  const rows = arr.map(x => ({ x, k: keyOf(x, ev.get(x.id)) }));
-  rows.sort((a, b) => {
-    for (let i = 0; i < a.k.length; i++) {
-      const [va, desc] = a.k[i], vb = b.k[i][0];
-      if (va !== vb) return (va < vb) === desc ? 1 : -1;
-    }
-    return 0;
+  const mode = sortMode(S.state.sort) || 'score', then = sortMode(S.state.sort2), n = arr.length;
+  const evals = mode === 'score' || then === 'score' ? arr.map(x => S.evals.get(x.id)) : [];
+  const claves = [];
+  for (const [valor, desc] of [...SORT_KEYS[mode], ...(then && then !== mode ? SORT_KEYS[then] : []), ...SORT_TIE]) {
+    const c = new Float64Array(n);
+    for (let i = 0; i < n; i++) c[i] = desc ? -valor(arr[i], evals[i]) : valor(arr[i], evals[i]);
+    if (c.some(v => v !== c[0])) claves.push(c);  // (si es igual en todos, no ordena nada)
+  }
+  const orden = Uint32Array.from(arr, (_, i) => i).sort((a, b) => {
+    for (const c of claves) if (c[a] !== c[b]) return c[a] - c[b];
+    return a - b;
   });
-  for (let i = 0; i < rows.length; i++) arr[i] = rows[i].x;
+  const antes = arr.slice();
+  for (let i = 0; i < n; i++) arr[i] = antes[orden[i]];
 }
 
 // Los filtros puestos, arriba de la lista. Con muchos, uno por grupo del panel ("Ubicación: Palermo, Belgrano y 14

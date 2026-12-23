@@ -128,16 +128,19 @@ def price_drop(hist):
     return (pct, h[-1][0], prev) if pct > 0.004 else None
 
 
-def build(con, env=None):
+def build(con, env=None, ficha=None):
     """Arma la lista.
 
     Devuelve (elementos, textos para buscar por palabra: {id: texto sin
-    normalizar}).
+    normalizar}). ficha: qué hacer con los avisos de cada departamento,
+    (id, [(fila, normalizado, historial de precios), ...]): leer y
+    descomprimir la base lleva segundos, y así se hace una sola vez.
     """
     rows = con.execute(
         "SELECT uid, source, url, norm_json, first_seen, first_run, cluster, active, gone_at FROM "
         "listings "
-        "WHERE (active=1 OR uid IN (SELECT uid FROM marks)) AND norm_json IS NOT NULL"
+        "WHERE (active=1 OR uid IN (SELECT uid FROM marks)) AND norm_json IS NOT NULL "
+        "ORDER BY rowid"
     ).fetchall()
     favs = {r[0] for r in con.execute("SELECT uid FROM marks WHERE fav=1")}
     hist = defaultdict(list)
@@ -157,7 +160,10 @@ def build(con, env=None):
                 continue
             live = members
             gone = max(r["gone_at"] or "" for r in members)[:10] or "?"
-        recs = [(r, dbm.load(r["norm_json"])) for r in live]
+        norm = {r["uid"]: dbm.load(r["norm_json"]) for r in members}
+        if ficha:
+            ficha(cid, [(r, norm[r["uid"]], hist.get(r["uid"], ())) for r in members])
+        recs = [(r, norm[r["uid"]]) for r in live]
         recs.sort(key=lambda x: (-completeness(x[1]), SRC_ORDER.get(x[0]["source"], 9)))
         # todos los avisos del grupo, también los dados de baja: las
         # marcas (favorito, nota) están en cualquiera

@@ -574,26 +574,73 @@ test("fuera de tus filtros: cada filtro que no cumple, con su valor", () => {
 // ---------------------------------------------------------------------------
 
 test("la escala de precio: los cortes de los parecidos y dónde cae este", () => {
-  const S = { simGroups: new Map([["Palermo|2", [2000, 2100, 2200, 2300, 2400, 2500, 2600, 2700, 2800, 3000]]]), simSorted: new Map() };
-  const f = cargar(["simStats", "priceScaleHTML", "DEAL", "esc", "fmt", "NUM"], { S, Intl });
-  const st = f.simStats("Palermo|2");
+  const g = { sanos: [2100, 2000, 2200, 2300, 2400, 2500, 2600, 2700, 3000, 2800] };
+  const f = cargar(["simStats", "priceScaleHTML", "DEAL", "esc", "fmt", "NUM"], { Intl });
+  const st = f.simStats(g);
   assert.deepEqual(plano(st), { n: 10, p10: 2100, p25: 2200, p50: 2500, p75: 2700, p90: 2800 });
-  assert.equal(f.simStats("Nada|1"), null);
-  const x = { m2: 1900, _c: { k: "Palermo|2", n: 9, d: -24 } };
+  assert.equal(f.simStats({ sanos: [] }), null);
+  const x = { m2: 1900, _c: { g, n: 9, d: -24 } };
   const html = f.priceScaleHTML(x);
   assert.match(html, /class="pscale barato"/);
   assert.match(html, /aria-label="Precio por m² comparado con 9 parecidos: la mitad pide entre USD 2\.200 y USD 2\.700; este pide USD 1\.900, 24 % menos que el del medio\."/);
   assert.match(html, /class="ps-dot" style="left:5.5%"/);  // el más barato de todos, cerca de la punta
   assert.equal(f.priceScaleHTML({ m2: 2000 }), "");  // sin parecidos, sin escala
-  assert.match(f.priceScaleHTML({ m2: 2500, _c: { k: "Palermo|2", n: 9, d: 0 } }), /pscale habitual.*igual que el del medio/s);
+  assert.match(f.priceScaleHTML({ m2: 2500, _c: { g, n: 9, d: 0 } }), /pscale habitual.*igual que el del medio/s);
 });
 
 test("los parecidos: mismo grupo, comparables y sin datos para revisar", () => {
-  const y = (id, k, extra = {}) => ({ id, m2: 2000, b: "Palermo", _sk: ["x", k, "Palermo"], _q: [], ...extra });
-  const items = [y("a", "Palermo|2"), y("b", "Palermo|2"), y("c", "Palermo|3"), y("d", "Palermo|2", { _q: ["raro"] }), y("e", "Palermo|2", { aq: [1, "e"] })];
+  const de2 = {}, de3 = {}, palermo = {};
+  const y = (id, g, extra = {}) => ({ id, m2: 2000, b: "Palermo", _sk: [null, g, palermo], _q: [], ...extra });
+  const items = [y("a", de2), y("b", de2), y("c", de3), y("d", de2, { _q: ["raro"] }), y("e", de2, { aq: [1, "e"] })];
   const f = cargar(["similarItems", "comparable"], { S: { items } });
-  assert.deepEqual(f.similarItems({ _c: { lvl: 1, k: "Palermo|2" } }).map((x) => x.id), ["a", "b"]);
+  assert.deepEqual(f.similarItems({ _c: { lvl: 1, g: de2 } }).map((x) => x.id), ["a", "b"]);
   assert.deepEqual(plano(f.similarItems({})), []);
+});
+
+test("con quiénes se compara el precio de cada uno", () => {
+  // en Palermo, 10 de dos ambientes usados y 3 a estrenar; en Boedo, 2
+  const y = (id, b, an, m2, mas = {}) => ({ id, b, am: 2, an, m2, p: m2 * 40, sc: 40, t: "", ...mas });
+  const items = [
+    ...Array.from({ length: 10 }, (_, i) => y(`u${i}`, "Palermo", 30, 2000 + i * 10)),
+    ...Array.from({ length: 3 }, (_, i) => y(`n${i}`, "Palermo", 0, 3000)),
+    y("caro", "Palermo", 30, 9000), y("anticipo", "Palermo", 0, 800, { eo: "En pozo" }), y("pocos", "Boedo", 30, 2000), y("sin", "Boedo", 30, 2000), y("nada", undefined, 30, 2000),
+  ];
+  const S = { items };
+  const f = cargar(["analyze", "grupo", "subgrupo", "gruposDe", "medio", "similar", "comparable", "oddData", "ambGroup", "antGroup", "grupoDe", "AMB_TXT", "ANT_TXT",
+    "MIN_PARECIDOS", "median", "enObra", "pozoDudoso", "fmt", "NUM"], { S, Intl });
+  f.analyze();
+  const de = (id) => items.find((x) => x.id === id);
+  // un usado, con los otros 9 de su grupo: el caro no cuenta (es un dato raro)
+  assert.deepEqual([de("u0")._c.n, de("u0")._c.med, de("u0")._c.d, f.grupoDe(de("u0")._c)], [9, 2045, -2, "departamentos de 2 ambientes de 21 a 50 años"]);
+  assert.match(de("caro")._q[0], /más del doble/);
+  assert.equal(de("caro")._c, null);
+  // de a estrenar hay pocos: con todos los de dos ambientes
+  assert.deepEqual([de("n0")._c.n, f.grupoDe(de("n0")._c)], [12, "departamentos de 2 ambientes"]);
+  assert.equal(de("anticipo")._ant, 2060);
+  assert.match(de("anticipo")._q[0], /parece ser solo el anticipo/);
+  assert.deepEqual([de("pocos")._c, de("nada")._c], [null, null]);
+});
+
+test("el orden de la lista: por dos claves, y los empatados por fecha y precio", () => {
+  const items = [
+    { id: "a", p: 90000, m2: 2000, pu: "2026-12-01", fs: "2026-12-02" }, { id: "b", p: 80000, m2: 2000, fs: "2026-12-20" },
+    { id: "c", p: 70000, m2: 1500, pu: "2026-12-20", fs: "2026-12-21" }, { id: "d", pu: "2026-11-30", fs: "2026-12-21" },
+    { id: "e", p: 10000, aq: [10000, ""], pu: "2026-12-10", fs: "2026-12-21" },
+  ];
+  const S = { state: { sort: "score", sort2: "" }, evals: new Map([["d", { score: 1, max: 2 }]]) };
+  const f = cargar(["sortItems", "SORT_KEYS", "SORT_TIE", "sortMode", "dia", "totalPrice"], { S });
+  const orden = (sort, sort2 = "") => {
+    Object.assign(S.state, { sort, sort2 });
+    const arr = items.slice();
+    f.sortItems(arr);
+    return arr.map((x) => x.id).join("");
+  };
+  assert.equal(orden("score"), "dcbea");  // el que cumple más; después, los más nuevos y, el mismo día, el más barato
+  assert.equal(orden("price_asc"), "cbaed");  // sin precio total (o solo el anticipo), al final
+  assert.equal(orden("m2_asc", "price_asc"), "cbaed");
+  assert.equal(orden("m2_asc", "new"), "cbaed");
+  assert.equal(orden("new"), "cbead");
+  assert.equal(orden("near"), "dcbea");  // sin un lugar elegido, el de siempre
 });
 
 test("etiquetas sobre la foto: a estrenar primero y hasta dos", () => {

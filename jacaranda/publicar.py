@@ -6,7 +6,7 @@ los lee con el token de GitHub de cada persona:
 - meta.json: datos generales (barrios, características, dólar…).
 - lista.json.gz: un renglón por departamento y las estaciones, plazas y
   escuelas a las que apuntan (lo que hay cerca de cada uno).
-- buscar.json.gz: las palabras de cada departamento, para buscar.
+- buscar.bin.gz: qué departamentos dicen cada palabra (ver palabras.py).
 - fichas/XX.json.gz: el detalle de cada departamento, repartido en
   64 archivos según su número (ver ficha_bucket).
 - lista-cambios.json.gz, buscar-cambios.json.gz y fichas-cambios/X: lo
@@ -23,11 +23,10 @@ los lee con el token de GitHub de cada persona:
 import gzip
 import hashlib
 import json
-import re
 import shutil
 from pathlib import Path
 
-from . import cambios, capas, geo, historia, lista, zonaprop
+from . import cambios, capas, geo, historia, lista, palabras, zonaprop
 from . import db as dbm
 from .common import (
     FULL_EVERY_DAYS,
@@ -38,13 +37,13 @@ from .common import (
     miles,
     now_iso,
 )
-from .normalize import FEATURES, fold
+from .normalize import FEATURES
 
 BUCKETS = 64
 # Lo que se publica entero una vez por día
-BASE = ("lista.json.gz", "buscar.json.gz", "base-huellas.json.gz", "fichas/")
+BASE = ("lista.json.gz", "buscar.bin.gz", "base-huellas.json.gz", "fichas/")
 # Subir si cambia la forma de las fichas o de las palabras
-FORMATO = 1
+FORMATO = 2
 
 
 def ficha_bucket(cid):
@@ -69,58 +68,27 @@ def _write(path, data, gz=False):
     path.write_bytes(gzip.compress(body, 6, mtime=0) if gz else body)
 
 
-_PALABRA = re.compile(r"[a-z0-9]+(?:[.,]\d+)*")
+def ad_details(r, n, hist):
+    """Lo que muestra la ficha de un aviso.
 
-
-def search_words(text):
-    """Palabras distintas de un texto, sin mayúsculas, tildes ni signos.
-
-    La página busca las que empiezan con lo que se escribe («balc»
-    encuentra «balcón», y «sum» no encuentra «consumo»), así que alcanza
-    con cada palabra una vez.
+    r: su fila; n: lo normalizado; hist: [(día, precio, moneda), ...].
     """
-    return " ".join(sorted(set(_PALABRA.findall(fold(text)))))
-
-
-def listing_details(con, ids):
-    """Los avisos de cada departamento, con su historial de precios.
-
-    {departamento: [aviso, ...]}. Solo lo que muestra la ficha de la
-    página (de lo normalizado, las características: el resto ya está en
-    la lista). Lee la base de una pasada (no un pedido por cada uno).
-    """
-    want = set(ids)
-    groups, hist = {}, {}
-    for uid, day, price, currency in con.execute(
-        "SELECT uid, day, price, currency FROM prices ORDER BY uid, day"
-    ):
-        hist.setdefault(uid, []).append({"day": day, "price": price, "currency": currency})
-    for r in con.execute(
-        "SELECT uid, cluster, source, url, active, norm_json FROM listings ORDER BY rowid"
-    ):
-        cids = {c for c in (r["cluster"], r["uid"]) if c in want}
-        if not cids:
-            continue
-        n = dbm.load(r["norm_json"]) or {}
-        rec = {
-            "uid": r["uid"],
-            "source": r["source"],
-            "label": SOURCE_LABEL.get(r["source"]),
-            "url": r["url"],
-            "active": r["active"],
-            "description": n.get("description"),
-            "raw_features": n.get("raw_features"),
-            "photos": n.get("photos"),
-            "publisher": n.get("publisher"),
-            "published_at": n.get("published_at"),
-            "price": n.get("price"),
-            "currency": n.get("currency"),
-            "history": hist.get(r["uid"], []),
-            "features": n.get("features") or {},
-        }
-        for c in cids:
-            groups.setdefault(c, []).append(rec)
-    return {c: groups.get(c, []) for c in ids}
+    return {
+        "uid": r["uid"],
+        "source": r["source"],
+        "label": SOURCE_LABEL.get(r["source"]),
+        "url": r["url"],
+        "active": r["active"],
+        "description": n.get("description"),
+        "raw_features": n.get("raw_features"),
+        "photos": n.get("photos"),
+        "publisher": n.get("publisher"),
+        "published_at": n.get("published_at"),
+        "price": n.get("price"),
+        "currency": n.get("currency"),
+        "history": [{"day": d, "price": p, "currency": c} for d, p, c in hist],
+        "features": n.get("features") or {},
+    }
 
 
 def meta(con, cfg):
@@ -203,7 +171,7 @@ def _base_ok(actual):
         and base.get("formato") == FORMATO
         and shas.get("lista.json.gz") in huellas["bases"].values()
         and base.get("lista") == shas.get("lista.json.gz")
-        and "buscar.json.gz" in shas
+        and "buscar.bin.gz" in shas
         and sum(p.startswith("fichas/") for p in shas) == base.get("grupos")
     )
 
@@ -225,14 +193,19 @@ def publish(out, log=print, actual=None, whole=True):
     con = dbm.connect()
     try:
         env = capas.Layers()
-        items, texts = lista.build(con, env)
+        fichas = {}
+
+        def ficha(cid, ads):
+            fichas[cid] = _json([ad_details(*ad) for ad in ads])
+
+        items, texts = lista.build(con, env, ficha)
+        env.save()
         if env.errors:
             log(f"  ({env.errors} departamentos sin datos de lo que hay cerca: falló la cuenta)")
         version = dbm.meta_get(con, "data_version")
         entorno = env.tables()
         prefijos = cambios.tabla_de_prefijos(items)
         indice = {c: i for i, c in enumerate(prefijos)}
-        fichas = {c: _json(d) for c, d in listing_details(con, [x["id"] for x in items]).items()}
         huellas = cambios.calcular(items, entorno, actual["huellas"])
         base = {
             "formato": FORMATO,
@@ -264,8 +237,7 @@ def publish(out, log=print, actual=None, whole=True):
             )
             sha = blob_sha((out / "lista.json.gz").read_bytes())
             huellas["bases"][str(huellas["ver"])] = sha
-            words = {c: search_words(t) for c, t in texts.items()}
-            _write(out / "buscar.json.gz", {"version": version, "palabras": words}, gz=True)
+            (out / "buscar.bin.gz").write_bytes(gzip.compress(palabras.index(texts), 6, mtime=0))
             groups = {}
             for c, t in fichas.items():
                 groups.setdefault(ficha_bucket(c), {})[c] = t
@@ -280,7 +252,7 @@ def publish(out, log=print, actual=None, whole=True):
                 changed.setdefault(ficha_bucket(c)[-1], {})[c] = fichas[c]
             for name, parts in changed.items():
                 _write_parts(out / "fichas-cambios" / f"{name}.json.gz", parts)
-            words = {c: search_words(texts[c]) for c in nuevas["b"]}
+            words = {c: " ".join(sorted(palabras.words(texts[c]))) for c in nuevas["b"]}
             _write(out / "buscar-cambios.json.gz", {"palabras": words}, gz=True)
         hubo = cambios.armar(items, entorno, huellas, cambios.elegir_bases(huellas, sha))
         hubo["pone"] = [[v, cambios.compactar(x, indice)] for v, x in hubo["pone"]]

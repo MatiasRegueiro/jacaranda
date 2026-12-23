@@ -1,7 +1,9 @@
 // Pruebas de la página (node --test tests/).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { combinarMarcas, grupoDeFicha, leerPrograma, queDicen, ultimaHora } from "../docs/js/datos.js";
+import { Indice, pedido } from "../docs/js/indice.js";
 import { claveDeArchivo } from "../docs/js/texto.js";
 
 test("el archivo de fichas coincide con publicar.py", () => {
@@ -11,11 +13,27 @@ test("el archivo de fichas coincide con publicar.py", () => {
 
 test("se busca por cómo empieza cada palabra", () => {
   const palabras = { a: "airbnb balcon c consumo led philips 1174", b: "melian 3200 ph sum balcones", c: "" };
-  assert.deepEqual(queDicen(palabras, "balc"), ["a", "b"]);
-  assert.deepEqual(queDicen(palabras, "sum"), ["b"]);  // no "consumo"
-  assert.deepEqual(queDicen(palabras, "c/balcon -sum"), ["a"]);
-  assert.deepEqual(queDicen(palabras, "melian 3200"), ["b"]);
-  assert.deepEqual(queDicen(palabras, "-ph -"), ["c"]);
+  const buscar = (texto) => queDicen(palabras, pedido(texto));
+  assert.deepEqual(buscar("balc"), ["a", "b"]);
+  assert.deepEqual(buscar("sum"), ["b"]);  // no "consumo"
+  assert.deepEqual(buscar("c/balcon -sum"), ["a"]);
+  assert.deepEqual(buscar("melian 3200"), ["b"]);
+  assert.deepEqual(buscar("-ph -"), ["c"]);
+});
+
+test("el índice para buscar (el de tests/datos lo arma palabras.py)", () => {
+  const indice = new Indice(new Uint8Array(readFileSync(new URL("datos/buscar.bin", import.meta.url))));
+  const buscar = (texto) => indice.buscar(pedido(texto));
+  assert.deepEqual(buscar("balc"), ["zo:1", "zo:300"]);
+  assert.deepEqual(buscar("balcones"), ["zo:300"]);
+  assert.deepEqual(buscar("sum"), ["zo:300"]);  // no "consumo"
+  assert.deepEqual(buscar("c/balcon -sum"), ["zo:1"]);
+  assert.deepEqual(buscar("aviso").length, 300);
+  assert.deepEqual(buscar("aviso -balcon").length, 298);
+  assert.deepEqual(buscar("45.000"), ["zo:1"]);
+  assert.deepEqual(buscar("zzz"), []);
+  assert.deepEqual(buscar("balcon zzz"), []);
+  assert.deepEqual(buscar("numero299"), ["zo:299"]);
 });
 
 test("la clave de un perfil es como slugify en Python", () => {

@@ -1,6 +1,6 @@
 """Lo que cambió desde la última vez que se publicó todo.
 
-Lo publicado pesa unos 60 MB (la lista, 7; las palabras para buscar, 9;
+Lo publicado pesa unos 55 MB (la lista, 7; las palabras para buscar, 4;
 las fichas, 40) y en cada búsqueda cambia un poco: los nuevos, los que
 bajaron de precio, los que se dieron de baja. Una vez por día se
 publica todo (la base); las demás, solo lo que cambió desde la base, en

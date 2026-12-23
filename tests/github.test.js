@@ -291,7 +291,7 @@ test("el estado de la búsqueda: en cola, preparándose, avanzando o con error",
 // ---------------------------------------------------------------------------
 const { gzipSync, gunzipSync } = await import("node:zlib");
 const gunzip = (b) => gunzipSync(b).toString("utf8");
-const gz = (x) => new Uint8Array(gzipSync(JSON.stringify(x)));
+const gz = (x) => new Uint8Array(gzipSync(x instanceof Uint8Array ? x : JSON.stringify(x)));
 const sha = (c) => c.repeat(40);
 const PREF = ["https://www.zonaprop.com.ar/propiedades/clasificado/", "https://imgar.zonapropcdn.com/avisos/"];
 const corto = (n, p = 100) => ({ id: `zo:${n}`, p, s: [["zonaprop", `0/d-${n}.html`, p, "USD"]], ph: [`1/${n}/`, "1.jpg", "2.jpg"] });
@@ -388,7 +388,7 @@ test("las fichas y las palabras que cambiaron salen de los archivos de cambios",
       [`fichas/${g1}.json.gz`]: [sha("a"), { "zo:1": ["la de siempre"], "zo:3": ["vieja"] }],
       [`fichas/${g3}.json.gz`]: [sha("b"), { "zo:3": ["vieja"] }],
       [`fichas-cambios/${g3[1]}.json.gz`]: [sha("e"), { "zo:3": ["nueva"] }],
-      "buscar.json.gz": [sha("8"), { palabras: { "zo:1": "balcon", "zo:3": "patio" } }],
+      "buscar.bin.gz": [sha("8"), readFileSync(new URL("datos/buscar.bin", import.meta.url))],
       "buscar-cambios.json.gz": [sha("9"), { palabras: { "zo:3": "balcon", "zo:4": "balcon" } }],
     },
   });
@@ -396,7 +396,13 @@ test("las fichas y las palabras que cambiaron salen de los archivos de cambios",
   assert.ok(!bajados.includes(sha("b"))); // no hace falta la entera
   assert.deepEqual(await d.ficha("zo:1"), ["la de siempre"]);
   assert.deepEqual(await d.ficha("zo:99"), []);
-  assert.deepEqual((await d.buscar("balcon", (x) => x)).toSorted(), ["zo:1", "zo:3", "zo:4"]);
+  assert.deepEqual((await d.buscar("balcon", (x) => x)).toSorted(), ["zo:1", "zo:3", "zo:300", "zo:4"]);
+  assert.deepEqual(await d.buscar("numero3 -balcon -aviso", (x) => x), []); // "zo:3" ya no dice lo que decía
+});
+
+test("si lo publicado es de la versión anterior del buscador, también se busca", async () => {
+  const { d } = publicado({ archivos: { ...ARCHIVOS, "buscar.json.gz": [sha("8"), { palabras: { "zo:1": "balcon", "zo:3": "patio" } }] } });
+  assert.deepEqual(await d.buscar("balc", (x) => x), ["zo:1"]);
 });
 
 test("la copia de la base: de cuándo es y pedir otra", async () => {

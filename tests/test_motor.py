@@ -5,9 +5,10 @@ import sqlite3
 import typing
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 from jacaranda import db as dbm
-from jacaranda import dedup, lista, perfiles, programa, publicar
+from jacaranda import dedup, lista, palabras, perfiles, programa, publicar
 from jacaranda.lista import short_address
 from jacaranda.normalize import (
     anticipo_plan,
@@ -43,7 +44,15 @@ class PalabrasTest(unittest.TestCase):
 
     def test_sin_tildes_ni_repetidas(self):
         """Cada palabra una vez, en minúsculas y sin tildes."""
-        self.assertEqual(publicar.search_words("Balcón BALCON terraza"), "balcon terraza")
+        self.assertEqual(palabras.words("Balcón BALCON terraza"), {"balcon", "terraza"})
+
+    def test_el_que_lee_la_pagina(self):
+        """tests/datos/buscar.bin: lo prueba también datos.test.js."""
+        textos = {f"zo:{n}": f"Aviso numero{n}" for n in range(1, 301)}
+        textos["zo:1"] += " Balcón c/consumo $ 45.000"
+        textos["zo:300"] += " SUM, balcones"
+        archivo = Path(__file__).parent / "datos" / "buscar.bin"
+        self.assertEqual(palabras.index(textos), archivo.read_bytes())
 
 
 class MarcasTest(unittest.TestCase):

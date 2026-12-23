@@ -20,6 +20,7 @@ capas en el mapa.
 """
 
 import csv
+import hashlib
 import io
 import json
 import math
@@ -34,7 +35,7 @@ from itertools import pairwise
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-from . import alturas, cerca, geo
+from . import alturas, cerca, geo, geom
 from .common import now, now_iso, open_url, read_json, to_float, write_file, write_json
 from .geom import (
     KX,
@@ -103,6 +104,9 @@ RETRY_AFTER_HOURS = 3  # si una capa falla, no se reintenta antes
 RETRY_LATER = {"alturas": 24 * 7}  # las muy pesadas esperan más
 NOISE = ("ruido_diurno", "ruido_nocturno")
 VECTOR_FILE = "capas.json"
+# Lo que hay alrededor de cada punto, para no calcularlo en cada
+# publicación (ver Layers.save)
+CACHE_FILE = "entorno.json"
 
 # Grilla del mapa de ruido: celdas de ~20 m sobre toda la Ciudad (fila 0
 # = norte)
@@ -796,8 +800,27 @@ class Layers:
                             int(min(ay, by) // self.cell) - 1, int(max(ay, by) // self.cell) + 2
                         ):
                             self.segs.setdefault((cx, cy), []).append((a["n"], ax, ay, bx, by))
-        self.cache = {}
-        self.errors = 0
+        # lo calculado para cada punto; lo de otras veces sirve si no
+        # cambiaron las capas ni las cuentas
+        self.cache, self.errors = {}, 0
+        self.key = self._key()
+        saved = read_json(ruta(CACHE_FILE)) or {}
+        self.saved = saved.get("puntos", {}) if saved.get("clave") == self.key else {}
+
+    @staticmethod
+    def _key():
+        h = hashlib.blake2b(digest_size=16)
+        for name in (VECTOR_FILE, "delitos.bin", *(k + ".bin" for k in NOISE)):
+            p = ruta(name)
+            h.update(p.read_bytes() if p.exists() else b"-")
+        for module in (__file__, cerca.__file__, geom.__file__):
+            h.update(Path(module).read_bytes())
+        return h.hexdigest()
+
+    def save(self):
+        """Guarda lo calculado, para la próxima publicación."""
+        if not self.errors and self.cache.keys() - self.saved.keys():
+            write_json(ruta(CACHE_FILE), {"clave": self.key, "puntos": self.cache})
 
     def __bool__(self):
         """Dice si hay alguna capa cargada."""
@@ -850,9 +873,10 @@ class Layers:
         Fuera de la Ciudad (caba=False), solo lo que cubre también el
         Gran Buenos Aires: el tren y las escuelas.
         """
-        key = (round(lat, 5), round(lng, 5), caba)
-        hit = self.cache.get(key)
+        key = f"{lat:.5f},{lng:.5f},{caba:d}"
+        hit = self.cache.get(key, self.saved.get(key))
         if hit is not None:
+            self.cache[key] = hit
             return hit
         out = {}
         if self.near:

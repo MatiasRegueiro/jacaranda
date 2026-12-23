@@ -80,7 +80,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
   una característica nueva en `normalize.py` necesita el suyo.
 - **Se publica por partes**: la lista, las palabras para buscar y las fichas
-  (unos 60 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
+  (unos 55 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
   que cambió desde entonces (`jacaranda/cambios.py`). La página aplica esos
   cambios sobre lo que tiene guardado en vez de bajar todo.
 - **Cómo busca** (`jacaranda/scrape.py`): la primera búsqueda del día es

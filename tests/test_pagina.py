@@ -17,7 +17,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import common, geo, lista, publicar, zonaprop
+from jacaranda import common, geo, lista, palabras, publicar, zonaprop
 from jacaranda import db as dbm
 from jacaranda.__main__ import main
 from jacaranda.normalize import FEATURES, normalize
@@ -141,8 +141,8 @@ class ListaTest(unittest.TestCase):
         texto = self.textos["ar:20436126"]
         self.assertIn("PROPIEDADES DEL SUR", texto)
         self.assertIn("LATERAL", texto)
-        palabras = publicar.search_words("Balcón c/parrilla, SUM (45.000 m²). Balcón.")
-        self.assertEqual(palabras, "45.000 balcon c m parrilla sum")
+        dice = palabras.words("Balcón c/parrilla, SUM (45.000 m²). Balcón.")
+        self.assertEqual(dice, {"45.000", "balcon", "c", "m", "parrilla", "sum"})
 
     def test_expensas_que_dicen_mas_portales(self):
         """Las expensas de la mayoría, no las de un aviso mal hecho."""
@@ -174,9 +174,10 @@ class FichaTest(unittest.TestCase):
         """Los avisos del grupo, cada uno con su historial."""
         con = base()
         self.addCleanup(con.close)
+        fichas = {}
+        lista.build(con, ficha=fichas.__setitem__)
         res = {
-            d["uid"]: d
-            for d in publicar.listing_details(con, ["me:MLA1847954027"])["me:MLA1847954027"]
+            d["uid"]: d for d in (publicar.ad_details(*ad) for ad in fichas["me:MLA1847954027"])
         }
         self.assertEqual(set(res), {"zo:59428722", "me:MLA1847954027"})
         zo = res["zo:59428722"]
@@ -282,8 +283,8 @@ class PublicarTest(unittest.TestCase):
             for cid in fichas:  # cada una en el archivo que calcula la página
                 f = out / "fichas" / f"{publicar.ficha_bucket(cid)}.json.gz"
                 self.assertIn(cid, json.loads(gzip.decompress(f.read_bytes())))
-            palabras = json.loads(gzip.decompress((out / "buscar.json.gz").read_bytes()))
-            self.assertIn("balvanera", palabras["palabras"]["me:MLA1847954027"])
+            indice = gzip.decompress((out / "buscar.bin.gz").read_bytes())
+            self.assertIn(b" balvanera ", indice)
             meta = json.loads((out / "meta.json").read_text())
             cuenta = meta["zonaprop"]["cuentas"]["Ana"]
             self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
@@ -339,7 +340,7 @@ class PublicarTest(unittest.TestCase):
         self.assertIn("fichas/", "".join(shas))
         # nada nuevo: no se manda ninguna de las cosas pesadas
         nuevos = publica("2")
-        self.assertFalse(set(nuevos) & {"lista.json.gz", "buscar.json.gz"})
+        self.assertFalse(set(nuevos) & {"lista.json.gz", "buscar.bin.gz"})
         self.assertFalse(any(p.startswith("fichas") for p in nuevos))
         self.assertIn("lista.json.gz", shas)  # (queda la que estaba)
         # bajó de precio y cambió la descripción de uno
@@ -357,8 +358,8 @@ class PublicarTest(unittest.TestCase):
         grupo = publicar.ficha_bucket("ar:20436126")[-1]
         ficha = archivos[f"fichas-cambios/{grupo}.json.gz"]["ar:20436126"]
         self.assertIn("Con piscina", [a["description"] for a in ficha])
-        palabras = archivos["buscar-cambios.json.gz"]["palabras"]
-        self.assertIn("piscina", palabras["ar:20436126"])
+        dice = archivos["buscar-cambios.json.gz"]["palabras"]
+        self.assertIn("piscina", dice["ar:20436126"])
         self.assertIn("1 de 2 departamentos", "".join(logs))
         # una vez por día, todo (la de ayer sirve, con los cambios)
         publica("4", whole=True)

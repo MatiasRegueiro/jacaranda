@@ -286,10 +286,11 @@ def connect():
                 con.execute(f"ALTER TABLE listings ADD COLUMN {col} {kind}")
         if "det" not in cols:  # (en esas bases, todo está sin comprimir)
             con.execute(
-                "UPDATE listings SET "
-                "dev=COALESCE(json_extract(list_json, '$.kind') = 'DEVELOPMENT', 0), "
-                "det=COALESCE(json_extract(detail_json, '$.fotos_v'), "
-                "json_extract(detail_json, '$.kind') IS NOT NULL)"
+                "UPDATE listings SET dev=j.dev, det=j.det FROM (SELECT uid, "
+                "COALESCE(json_extract(list_json, '$.kind') = 'DEVELOPMENT', 0) AS dev, "
+                "COALESCE(json_extract(detail_json, '$.fotos_v'), "
+                "json_extract(detail_json, '$.kind') IS NOT NULL) AS det FROM listings) j "
+                "WHERE listings.uid=j.uid AND (j.dev OR j.det)"
             )
         con.execute("CREATE INDEX IF NOT EXISTS ix_listings_seg ON listings(source, seg, active)")
         con.execute(

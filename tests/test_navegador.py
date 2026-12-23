@@ -36,7 +36,7 @@ from unittest import mock
 
 from test_pagina import base
 
-from jacaranda import alturas, capas, geo, publicar, scrape
+from jacaranda import alturas, capas, geo, palabras, publicar, scrape
 from jacaranda import db as dbm
 
 # el de la búsqueda (patchright) o, con JACARANDA_NAVEGADOR=playwright,
@@ -133,7 +133,7 @@ def publicado(carpeta):
     for f in (out / "fichas").glob("*.json.gz"):
         fichas.update(leer_gz(f))
         f.unlink()
-    palabras = leer_gz(out / "buscar.json.gz")
+    textos = {}
     items = []
     for n in range(COPIAS):
         for x in lista["items"]:
@@ -146,10 +146,10 @@ def publicado(carpeta):
                 y["lo"] += (n // 9 % 9 - 4) * 0.004
             items.append(y)
             fichas[y["id"]] = fichas.get(x["id"])
-            palabras["palabras"][y["id"]] = palabras["palabras"].get(x["id"], "")
+            textos[y["id"]] = " ".join(a["description"] or "" for a in fichas[x["id"]])
     lista["items"] = items
     escribir_gz(out / "lista.json.gz", lista)
-    escribir_gz(out / "buscar.json.gz", palabras)
+    (out / "buscar.bin.gz").write_bytes(gzip.compress(palabras.index(textos), mtime=0))
     grupos = {}
     for cid, f in fichas.items():
         grupos.setdefault(publicar.ficha_bucket(cid), {})[cid] = f
