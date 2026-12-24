@@ -1250,7 +1250,8 @@ class NavegadorTest(unittest.TestCase):
         self.assertTrue(pdf.startswith(b"%PDF-1.7") and pdf.endswith(b"%%EOF\n"))
         self.assertEqual(len(re.findall(rb"/Type /Page ", pdf)), 3)
         self.assertEqual(len(re.findall(rb"/Subtype /Widget", pdf)), 9)
-        self.assertEqual(len(re.findall(rb"/Filter /DCTDecode", pdf)), 2)
+        # las fotos de dos y el mapa de los tres
+        self.assertEqual(len(re.findall(rb"/Filter /DCTDecode", pdf)), 2 + 3)
         self.assertIn("Visitar el sábado".encode("utf-16-be").hex().upper().encode(), pdf)
         esperar(pg, "$('#toast').textContent.includes('A uno le faltan fotos')", 5)
         self.assertEqual(errores, [])

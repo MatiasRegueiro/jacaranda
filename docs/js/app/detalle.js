@@ -85,10 +85,13 @@ function guardarNota(caja) {
   setMark(x, 'note', caja.value).then(() => toast('Nota guardada', 1400)).catch(() => toast('No se pudo guardar la nota'));
 }
 
-// Para Google Maps: el punto exacto o, si se ubicó por la dirección, la dirección (Google la ubica mejor)
-const gmapsQuery = x => (x.ca && x.a && /\d/.test(x.a)
-  ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`)
-  : `${Number(x.la)},${Number(x.lo)}`);
+// En Google Maps: el punto exacto o, si el aviso no lo trae, la dirección (Google la ubica mejor); null si no hay ninguno
+function gmapsUrl(x) {
+  const porDireccion = (x.ca || !hasSpot(x)) && x.a && /\d/.test(x.a);
+  if (!porDireccion && !hasSpot(x)) return null;
+  const que = porDireccion ? encodeURIComponent(`${x.a}, ${isPartido(x.b) ? `${x.zo || x.b}, Buenos Aires` : 'CABA'}`) : `${Number(x.la)},${Number(x.lo)}`;
+  return `https://www.google.com/maps/search/?api=1&query=${que}`;
+}
 
 // ----------------------------------------------------------------------------
 // Las partes de la ficha

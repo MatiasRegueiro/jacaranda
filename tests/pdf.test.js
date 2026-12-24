@@ -69,7 +69,7 @@ test("el texto: las letras del castellano, el ancho y los renglones", () => {
 });
 
 test("cada dato del PDF tiene su ícono", () => {
-  const { EXPORT_GROUPS } = cargar(["EXPORT_GROUPS", "exportPay", "exportRail", "exportAntig", "exportOutdoor", "exportWasher", "exportHeat", "exportWater", "exportKitchen", "exportStatus"]);
+  const { EXPORT_GROUPS } = cargar(["EXPORT_GROUPS", "exportPay", "exportRail", "exportAntig", "exportOutdoor", "exportWasher", "exportAir", "TONOS", "tonoPrecio", "tonoRuido", "exportHeat", "exportWater", "exportKitchen", "exportStatus"]);
   const { FP } = cargar(["FP"]);
   const enLaHoja = FP.columnas.flat().map(([, clave]) => clave);
   // (todos los grupos del Excel, menos el de la dirección, que va arriba)
@@ -80,35 +80,36 @@ test("cada dato del PDF tiene su ícono", () => {
 });
 
 // Dos favoritos en su PDF (las funciones de app/*.js, simplificadas)
-function armar(xs, fotos = {}, marcas = {}) {
-  const columna = (h, ico, vals, mas = {}) => ({ h, ico, vals, ...mas });
+function armar(xs, fotos = {}, marcas = {}, mapas = {}) {
+  const columna = (h, ico, vals, mas = {}) => ({ h, ico, vals, tonos: xs.map((x) => x.tono || null), ...mas });
   const grupos = [
     { name: "FINANCIERO", cols: [columna("Precio (USD)", "precio", xs.map((x) => x.p), { pdf: "Precio", fmt: "usd" })] },
     { name: "EQUIPAMIENTO", cols: [columna("Amenities", "pileta", xs.map((x) => x.am ?? null))] },
     { name: "MIS NOTAS", cols: [columna("Portales", "afuera", xs.map(() => "Zonaprop, Argenprop")), { h: "Mi nota", vals: xs.map(() => null) }] },
   ];
-  const f = cargar([...PDF, "FP", "FOTOS_PDF", "GRILLAS", "fotosEnLaHoja", "datoEnLaHoja", "datosEnLaHoja", "borrador", "hojaDeFavorito", "favoritesPdf"], {
+  const f = cargar([...PDF, "FP", "FOTOS_PDF", "GRILLAS", "fotosEnLaHoja", "mapaEnLaHoja", "datoEnLaHoja", "datosEnLaHoja", "borrador", "hojaDeFavorito", "favoritesPdf"], {
     ...NAVEGADOR, ICONOS, S: { profile: "Matías" }, exportTable: () => grupos, exportText: (v, k) => (k === "usd" ? `USD ${v}` : String(v)), exportStatus: (x) => x.estado || "Disponible",
     direccion: (x) => x.a, placeName: () => "Palermo", totalPrice: (x) => x.p, fmt: String, srcNames: (x) => x.s.map((s) => s[0]),
-    listingUrl: (u) => (/^https:/.test(u) ? u : "#"), markFor: (x) => marcas[x.id] || {}, dmy: () => "24/12/2026", todayISO: () => "", urlDe: (_, { id }) => `/depto/?id=${id}`,
+    listingUrl: (u) => (/^https:/.test(u) ? u : "#"), markFor: (x) => marcas[x.id] || {}, dmy: () => "24/12/2026", todayISO: () => "", gmapsUrl: (x) => (x.a ? "https://www.google.com/maps" : null), urlDe: (_, { id }) => `/depto/?id=${id}`,
   });
-  return f.favoritesPdf(xs, FUENTES, fotos).then(leerPdf);
+  return f.favoritesPdf(xs, FUENTES, fotos, mapas).then(leerPdf);
 }
 
 test("el PDF: una hoja por favorito, con sus fotos, sus enlaces y su nota para escribir", async () => {
   const jpg = (n) => ({ jpg: Uint8Array.from([255, 216, 255, n]), w: 600, h: 450 });
   const xs = [
     { id: "zo:1", a: "Thames 1174 (PB)", p: 85000, s: [["Zonaprop", "https://www.zonaprop.com.ar/-1.html"], ["Argenprop", "https://www.argenprop.com/a--2"]] },
-    { id: "ar:2", a: "", p: null, estado: "Reservado", am: "Pileta", s: [["Argenprop", "ftp://x"]] },
+    { id: "ar:2", a: "", tono: "C2281D", p: null, estado: "Reservado", am: "Pileta", s: [["Argenprop", "ftp://x"]] },
   ];
   const nota = "Llamar el sábado (tarde)\nHumedad ✓";
-  const objetos = Object.values(await armar(xs, { "zo:1": [1, 2, 3, 4, 5, 6, 7].map(jpg) }, { "zo:1": { note: nota, visited: 1 } }));
+  const objetos = Object.values(await armar(xs, { "zo:1": [1, 2, 3, 4, 5, 6, 7].map(jpg) }, { "zo:1": { note: nota, visited: 1 } }, { "zo:1": jpg(9) }));
   const de = (re) => objetos.filter((o) => re.test(o.dic));
   assert.equal(de(/\/Type \/Page /).length, 2);
-  assert.equal(de(/\/Subtype \/Image/).length, 6);  // seis, aunque haya más
-  // los enlaces: las fotos, cada portal y la ficha; lo que no es una página web, no
+  assert.equal(de(/\/Subtype \/Image/).length, 7);  // seis, aunque haya más, y el mapa
+  // los enlaces: la dirección, las fotos, cada portal, el mapa y la ficha; lo que no es una página web, no
   const urls = de(/\/Subtype \/Link/).map((o) => o.dic.match(/\/URI \(([^)]*)\)/)[1]);
-  assert.deepEqual(urls, ["https://www.zonaprop.com.ar/-1.html", "https://www.argenprop.com/a--2", "https://www.zonaprop.com.ar/-1.html",
+  const maps = "https://www.google.com/maps";
+  assert.deepEqual(urls, [maps, maps, "https://www.zonaprop.com.ar/-1.html", "https://www.argenprop.com/a--2", "https://www.zonaprop.com.ar/-1.html", maps,
     "https://jacaranda.dev.ar/depto/?id=zo:1", "https://jacaranda.dev.ar/depto/?id=ar:2"]);
   // los casilleros: la nota (con lo que decía) y las dos tildes, en cada hoja
   const campos = Object.fromEntries(de(/\/Subtype \/Widget/).map((o) => [deUnicode(o.dic.match(/\/T <([0-9A-F]+)>/)[1]), o.dic]));
@@ -122,6 +123,12 @@ test("el PDF: una hoja por favorito, con sus fotos, sus enlaces y su nota para e
   assert.match(hojas[0], /\(Thames 1174 \\\(PB\\\)\) Tj/);
   assert.match(hojas[0], /\(1 de 2\) Tj/);
   assert.match(hojas[1], /\(Sin direcci\xf3n\) Tj[\s\S]*\(Reservado\) Tj[\s\S]*\(Las fotos est\xe1n en el aviso\) Tj[\s\S]*\(Pileta\) Tj/);
+  // con mapa, su crédito, y las notas se angostan; el color de un dato
+  assert.match(hojas[0], /\(\xa9 OpenStreetMap\) Tj/);
+  assert.doesNotMatch(hojas[1], /OpenStreetMap/);
+  assert.match(hojas[1], /0\.761 0\.157 0\.114 rg [\d.]+ [\d.]+ Td \(Pileta\) Tj/);
+  const ancho = (k) => { const [x1, , x2] = campos[k].match(/\/Rect \[([^\]]+)\]/)[1].split(" "); return x2 - x1; };
+  assert.ok(ancho("Nota 1") < ancho("Nota 2") - 150);
   // el índice del costado
   assert.deepEqual(de(/\/Dest/).map((o) => deUnicode(o.dic.match(/\/Title <([0-9A-F]+)>/)[1])), ["1. Thames 1174 (PB) · USD 85000", "2. Sin dirección"]);
 });

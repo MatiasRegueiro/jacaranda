@@ -21,7 +21,7 @@ from .common import now, now_iso
 from .dedup import RELIST_DAYS, UNIT_FEATURES, Grouper, attach, prepare, relisted
 from .normalize import DOLAR_DEFAULT, fold, normalize
 
-NORM_VERSION = 31  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 32  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):

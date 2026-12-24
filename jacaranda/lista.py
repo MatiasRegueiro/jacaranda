@@ -100,7 +100,8 @@ def merge_features(recs):
 
     Alcanza con que un portal lo diga (cada portal carga cosas
     distintas). Si un portal dice que sí y otro que no, queda "dudoso"
-    (3) y no cuenta como que lo tiene.
+    (3) y no cuenta como que lo tiene. Con el aire no alcanza con un
+    casillero tildado si otro aviso aclara que es la preinstalación.
     """
     feats = {}
     for _, n in recs:
@@ -112,6 +113,10 @@ def merge_features(recs):
                 feats[k] = 3
             elif v == 1 or (v == -1 and cur == 2):
                 feats[k] = v
+    if feats.get("aire_pre") and not any(
+        nz.dice_equipo(fold(n.get("description"))) for _, n in recs
+    ):
+        feats.pop("aire", None)
     return feats
 
 

@@ -82,7 +82,7 @@ function estiloCalles(c, sobreFoto) {
 }
 
 // base: "Calles", "Satélite" o "Esri" (las calles de Esri, si OpenFreeMap no responde)
-function estiloMapa(base) {
+function estiloMapa(base, oscuro = isDark()) {
   const foto = svc => ({ type: 'raster', tiles: [ESRI(svc)], tileSize: 256, maxzoom: 18, attribution: 'Fotos © Esri' });
   if (base === 'Esri') return { version: 8, sources: { esri: { ...foto('World_Street_Map'), attribution: 'Mapa © Esri' } }, layers: [{ id: 'esri', type: 'raster', source: 'esri', paint: isDark() ? { 'raster-brightness-max': 0.65, 'raster-saturation': -0.5 } : {} }] };
   const satelite = base === 'Satélite';
@@ -90,7 +90,7 @@ function estiloMapa(base) {
     version: 8,
     glyphs: `${TESELAS}/fonts/{fontstack}/{range}.pbf`,
     sources: { calles: { type: 'vector', url: `${TESELAS}/planet`, attribution: CREDITO_OSM }, ...(satelite ? { foto: foto('World_Imagery') } : {}) },
-    layers: estiloCalles(COLORES_CALLES[isDark() ? 'oscuro' : 'claro'], satelite),
+    layers: estiloCalles(COLORES_CALLES[oscuro ? 'oscuro' : 'claro'], satelite),
   };
 }
 

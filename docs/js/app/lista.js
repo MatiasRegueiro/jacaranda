@@ -332,7 +332,7 @@ function compareHTML() {
     ['Inundación', null, x => (!hasSpot(x) ? null : isFlood(x) ? `<span class="no" title="${esc(floodText(x))}">Zona inundable</span>` : 'No')],
     ['Boliches a 300 m', x => (!hasSpot(x) ? null : x.bo ? x.bo[0] : 0), x => (!hasSpot(x) ? null : x.bo && x.bo[0] ? `${x.bo[0]} (a ${fmt(x.bo[1])} m)` : 'Ninguno'), true],
   ];
-  const featRows = ['apto_credito', 'balcon', 'terraza', 'patio', 'luminoso', 'lavadero', 'lavarropas', 'aire', 'calefaccion', 'pileta', 'sum', 'gimnasio', 'mascotas', 'apto_profesional']
+  const featRows = ['apto_credito', 'balcon', 'terraza', 'patio', 'luminoso', 'lavadero', 'lavarropas', 'aire', 'aire_pre', 'calefaccion', 'pileta', 'sum', 'gimnasio', 'mascotas', 'apto_profesional']
     .filter(k => S.meta.features.some(f => f.key === k) && xs.some(x => x.f[k] != null));
   return `<h2 class="m-title">Comparar</h2>
     <p class="m-lead">En verde, el mejor valor de cada fila.</p>

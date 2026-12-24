@@ -105,6 +105,21 @@ class TextosTest(unittest.TestCase):
             self.assertNotIn(k, n["features"], k)
         self.assertEqual(n["features"]["quincho"], 2)
 
+    def test_aire_o_preinstalacion(self):
+        """El casillero del portal dice aire; la descripción aclara."""
+        aire = ["Servicios » Aire acondicionado"]
+        for descripcion, equipo, pre in [
+            ("Luminoso 2 ambientes.", 1, None),
+            ("Preinstalación de aire acondicionado en living y dormitorio.", None, 2),
+            ("Pre-instalación A/C. Pisos de porcelanato.", None, 2),
+            ("Conexiones para aire acondicionado tipo split.", None, 2),
+            ("Preinstalación de aire frío/calor.", None, 2),
+            ("Split en el living y preinstalación de aire acondicionado en el dormitorio.", 1, 2),
+            ("Preparado para disfrutar del aire libre.", 1, None),
+        ]:
+            f = leer(description=descripcion, features=aire)["features"]
+            self.assertEqual((f.get("aire"), f.get("aire_pre")), (equipo, pre), descripcion)
+
     def test_menciones(self):
         """Una mención negada, opcional o del barrio no cuenta."""
         casos = {
@@ -121,6 +136,11 @@ class TextosTest(unittest.TestCase):
                 "Preinstalación de aire acondicionado en todos los ambientes.": None,
                 "Preparado para instalación de split.": None,
                 "Preinstalación para split en el living. Aire acondicionado en el dormitorio.": 2,
+                "Preinstalación y equipos split frío/calor en estar y dormitorio.": 2,
+                "Aire acondicionado frío/calor. Preinstalación para lavarropas.": 2,
+                "Aire acondicionado: preinstalación.": None,
+                "Opcionales: provisión e instalación de equipo de aire acondicionado.": None,
+                "No se encuentran incluidos en el precio los equipos de aire acondicionado.": None,
                 "No tiene aire acondicionado.": -1,
                 "No se incluyen en el precio: muebles, aires acondicionados ni estufas.": None,
             },

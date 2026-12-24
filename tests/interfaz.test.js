@@ -344,7 +344,7 @@ function leerZip(bytes, crc32) {
 
 const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook", "wrapLines",
   "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
-  "exportAntig", "EXPORT_FMT", "exportFmt", "exportText", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
+  "exportAntig", "EXPORT_FMT", "exportFmt", "exportText", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportAir", "TONOS", "tonoPrecio", "tonoRuido", "exportHeat", "exportWater",
   "exportKitchen", "exportStatus"];
 
 // Dos favoritos con lo que usa la planilla (las funciones de app/*.js, simplificadas)
@@ -362,6 +362,7 @@ function planilla() {
     listingUrl: (u) => (/^https:\/\//.test(u || "") ? u : "#"), totalPrice: (x) => x.p, enObra: () => false, ORIENT: { NO: "Noroeste" },
     cocheras: () => null, nearRail: () => null, station: () => null, lineName: () => "", fmtDist: (m) => `${m} m`,
     dayDb: () => null, noiseBand: () => "", hasSpot: () => false, isPartido: () => false, isFlood: () => false,
+    gmapsUrl: (x) => (x.a ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(x.a)}` : null),
     dmy: () => "20/12/2026", todayISO: () => "2026-12-20",
   };
   return { xs, f: cargar(EXPORTAR, globales) };
@@ -402,9 +403,9 @@ test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezad
   assert.match(hoja, /<c r="C4" s="\d+" t="inlineStr"><is><t xml:space="preserve">—<\/t>/);
   assert.match(hoja, /Ya no está publicado/);
   assert.match(hoja, /Llamar el sábado/);
-  // solo el aviso con un enlace web lleva enlace
-  assert.match(hoja, /<hyperlink ref="A3" r:id="rId1"\/>/);
-  assert.doesNotMatch(hoja, /ref="A4" r:id/);
+  // solo el aviso con un enlace web lleva enlace; la dirección va a Google Maps
+  assert.deepEqual([...hoja.matchAll(/<hyperlink ref="(\w+)"/g)].map((m) => m[1]), ["A3", "B3", "B4"]);
+  assert.match(zip["xl/worksheets/_rels/sheet1.xml.rels"], /Id="rId3"[^>]*query=Conde%202700%20%26%20%3COtra%3E"/);
   assert.match(zip["xl/worksheets/_rels/sheet1.xml.rels"], /Target="https:\/\/www\.zonaprop\.com\.ar\/propiedades\/-1\.html" TargetMode="External"/);
   assert.match(zip["xl/styles.xml"], /formatCode="&quot;USD &quot;#,##0"/);
   assert.match(zip["xl/worksheets/sheet2.xml"], /Favoritos de Matías/);
@@ -438,6 +439,39 @@ test("los números de la planilla van como números, sin restos de la cuenta, y 
   const texto = [[119000, "usd"], [250000, "ars"], [41.87, "m2"], [45, "m2"], [600, "dist"], [-3, "vs"], [5, "vs"], [0, "vs"], [0, "anios"], [1, "anios"], [5, "anios"], ["En pozo", "anios"], [2]];
   assert.deepEqual(plano(texto.map(([v, k]) => f.exportText(v, k))), ["USD 119.000", "$ 250.000", "41,87", "45", "600 m", "3 % más barato", "5 % más caro",
     "Igual que parecidos", "A estrenar", "1 año", "5 años", "En pozo", "2"]);
+});
+
+test("los colores: el precio contra los parecidos, el ruido y la inundación", () => {
+  const { xs, f } = planilla();
+  const tonos = Object.fromEntries(Object.entries(f.TONOS).map(([k, c]) => [c, k]));
+  const de = (h, x, extra = {}) => {
+    const g = cargar(EXPORTAR, { S: { state: { useDesc: true } }, markFor: () => ({}), dayDb: (y) => y.rd, isFlood: (y) => y.rh, hasSpot: () => true, isPartido: () => false, noiseBand: String, fmt: String,
+      srcNames: () => [], totalPrice: () => null, direccion: () => "", gmapsUrl: () => null, listingUrl: () => "#", nearRail: () => null, enObra: () => false, cocheras: () => null, placeName: () => "", featLabel: String, ...extra });
+    const col = g.exportTable([{ s: [], f: {}, ...x }]).flatMap((k) => k.cols).find((c) => c.h === h);
+    return tonos[col?.tonos[0]] || null;
+  };
+  assert.deepEqual([-5, 5, 0].map((d) => de("USD por m²", { m2: 2500, _c: { d } })), ["bien", "mal", null]);
+  assert.equal(de("USD por m²", { m2: 2500 }), null);  // sin parecidos no se sabe
+  assert.deepEqual([60, 65, 70, 75, 80].map((rd) => de("Ruido de día", { rd })), ["bien", "bien", "medio", "mal", "mal"]);
+  assert.deepEqual([1, 0].map((rh) => de("Inundación", { rh })), ["mal", "bien"]);
+  assert.deepEqual([{ ev: "Reservado" }, {}].map((x) => de("Estado", x)), ["mal", null]);
+  // en la planilla, con ese color de letra
+  const zip = leerZip(f.favoritesXlsx(xs), cargar(["CRC_TABLE", "crc32"]).crc32);
+  assert.ok(zip["xl/styles.xml"].includes(`<b/><sz val="11"/><color rgb="FF${f.TONOS.bien}"/>`));
+});
+
+test("el aire: el equipo instalado o solo la preinstalación", () => {
+  const { exportAir } = cargar(["yesF", "yesNo", "exportAir"], { S: { state: { useDesc: true } } });
+  assert.deepEqual([{ aire: 1 }, { aire: 2, aire_pre: 2 }, { aire_pre: 2 }, { aire: -1 }, {}].map((f) => exportAir({ f })), ["Sí", "Sí, y preinstalación", "Preinstalación", "No", null]);
+});
+
+test("Google Maps: el punto, o la dirección si el aviso no lo trae", () => {
+  const { gmapsUrl } = cargar(["gmapsUrl"], { hasSpot: (x) => x.la != null, isPartido: (b) => b === "Vicente López" });
+  const que = (x) => gmapsUrl(x) && decodeURIComponent(gmapsUrl(x).split("query=")[1]);
+  assert.equal(que({ la: -34.6, lo: -58.4, a: "Thames 1174" }), "-34.6,-58.4");
+  assert.equal(que({ la: -34.6, lo: -58.4, ca: 1, a: "Thames 1174" }), "Thames 1174, CABA");
+  assert.equal(que({ a: "Borges 2700", b: "Vicente López", zo: "Olivos" }), "Borges 2700, Olivos, Buenos Aires");
+  assert.equal(que({ a: "Palermo" }), null);
 });
 
 test("la planilla: todo centrado, y cada columna tan ancha como su texto", () => {

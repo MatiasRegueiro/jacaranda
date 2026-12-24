@@ -88,7 +88,7 @@ const precio = (a, b) => ((a ?? b) < 10000 || (b ?? a) > 2e7 ? null : { txt: pre
 
 // Otras formas de decir cada característica (además de su nombre)
 const OTRAS_PALABRAS = {
-  apto_credito: ['credito hipotecario', 'credito'], cochera: ['garage', 'garaje', 'estacionamiento'], mascotas: ['mascotas', 'perros?', 'gatos?'], aire: ['aire', 'split'], pileta: ['piscina'],
+  apto_credito: ['credito hipotecario', 'credito'], cochera: ['garage', 'garaje', 'estacionamiento'], mascotas: ['mascotas', 'perros?', 'gatos?'], aire: ['aire', 'split'], aire_pre: ['pre ?-?instalacion(?: (?:de|para))?(?: aire(?: acondicionado)?| split)?'], pileta: ['piscina'],
   luminoso: ['luminos[oa]s?', 'mucha luz', 'buena luz'], gimnasio: ['gym'], seguridad: ['vigilancia', 'seguridad'], amoblado: ['amueblad[oa]', 'muebles'], encargado: ['portero'], suite: ['en suite', 'suite'],
   dependencia: ['dependencia'], lavarropas: ['lavarropas'], cancha: ['cancha'], cowork: ['coworking'], reciclado: ['reciclad[oa]', 'renovad[oa]'], cocina_separada: ['cocina independiente'], calefaccion: ['calefaccion'],
   spa: ['sauna', 'spa', 'hidromasaje'], vista_abierta: ['buena vista'], bicicletero: ['bicis'], solo_anafe: ['anafe'],

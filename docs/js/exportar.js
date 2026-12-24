@@ -25,12 +25,20 @@ const exportWasher = x => {
   const out = [yesF(x.f.lavarropas) && 'Conexión', yesF(x.f.lavadero) && 'Lavadero', yesF(x.f.laundry) && 'Laundry'].filter(Boolean);
   return out.join(', ') || (x.f.lavarropas === -1 ? 'No' : null);
 };
+// El equipo instalado, o solo los caños («preinstalación»)
+const exportAir = x => (yesF(x.f.aire) ? (yesF(x.f.aire_pre) ? 'Sí, y preinstalación' : 'Sí') : yesF(x.f.aire_pre) ? 'Preinstalación' : yesNo(x.f.aire));
 const exportHeat = x => (yesF(x.f.losa_radiante) ? 'Losa radiante' : yesNo(x.f.calefaccion));
 const exportWater = x => [yesF(x.f.termotanque) && 'Termotanque', yesF(x.f.calefon) && 'Calefón',
   yesF(x.f.agua_caliente_central) && 'Central'].filter(Boolean).join(', ') || null;
 const exportKitchen = x => [yesF(x.f.cocina_separada) && 'Separada', yesF(x.f.horno) ? 'con horno' : yesF(x.f.solo_anafe) && 'solo anafe',
   yesF(x.f.gas) && 'gas natural'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) || null;
 const exportStatus = x => (x.gn ? 'Ya no está publicado' : x.ev || 'Disponible');
+
+// Los colores de algunos datos: a favor, intermedio y en contra. El precio, contra los parecidos (mismo barrio, ambientes y
+// antigüedad); el ruido, como en los filtros: tranquila es menos de 70 dBA y muy ruidosa, 75 o más.
+const TONOS = { bien: '1D7A46', medio: '9A5B00', mal: 'C2281D' };
+const tonoPrecio = x => (x._c?.d < 0 ? 'bien' : x._c?.d > 0 ? 'mal' : null);
+const tonoRuido = x => (!dayDb(x) ? null : dayDb(x) < 70 ? 'bien' : dayDb(x) < 75 ? 'medio' : 'mal');
 
 // Los números van como números (en el Excel se ordenan y se suman), con el formato de cada uno: en el Excel, el código
 // de formato; en el PDF, el texto
@@ -49,27 +57,27 @@ const exportText = (v, f) => (typeof v === 'number' ? EXPORT_FMT[exportFmt(v, f)
 
 // [grupo, color, columnas]. Cada columna: h (título), w (ancho), v (valor), y opcionales: fmt (el formato del número),
 // link, b (en negrita), max (el ancho hasta el que se agranda si el texto es largo; si no, 40), keep (va aunque no tenga
-// datos), escribir (es para completar: vacía queda en blanco y no con «—»). Todo va centrado; lo que no entra en el
+// datos), escribir (es para completar: vacía queda en blanco y no con «—»), tono (su color: ver TONOS). Todo va centrado; lo que no entra en el
 // ancho máximo sigue en otra línea. Para el PDF: ico (su ícono), pdf (el título, si es otro) y un (la unidad).
 const EXPORT_GROUPS = [
   ['IDENTIFICACIÓN', '6366F1', [
-    { h: 'Aviso', w: 9, v: () => '🔗 Ver', link: x => listingUrl(x.s[0]?.[1]), keep: true },
-    { h: 'Dirección', w: 26, max: 52, v: x => direccion(x) || null, keep: true },
+    { h: 'Aviso', w: 9, v: x => (listingUrl(x.s[0]?.[1]) === '#' ? null : '🔗 Ver'), link: x => listingUrl(x.s[0]?.[1]), keep: true },
+    { h: 'Dirección', w: 26, max: 52, v: x => direccion(x) || null, link: x => gmapsUrl(x), keep: true },
   ]],
   ['FINANCIERO', '059669', [
     { h: 'Precio (USD)', pdf: 'Precio', ico: 'precio', w: 14, v: x => totalPrice(x), fmt: 'usd', b: true, keep: true },
     { h: 'Expensas ($)', pdf: 'Expensas', ico: 'expensas', w: 13, v: x => x.ex, fmt: 'ars' },
-    { h: 'USD por m²', ico: 'cuenta', w: 11, v: x => x.m2, fmt: 'num' },
-    { h: 'Vs. parecidos', ico: 'balanza', w: 18, v: x => x._c?.d, fmt: 'vs' },
-    { h: 'Bajó de precio', ico: 'baja', w: 24, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null) },
+    { h: 'USD por m²', ico: 'cuenta', w: 11, v: x => x.m2, fmt: 'num', tono: tonoPrecio },
+    { h: 'Vs. parecidos', ico: 'balanza', w: 18, v: x => x._c?.d, fmt: 'vs', tono: tonoPrecio },
+    { h: 'Bajó de precio', ico: 'baja', w: 24, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null), tono: () => 'bien' },
     { h: 'Forma de pago', ico: 'financiacion', w: 26, v: exportPay },
   ]],
   ['UBICACIÓN', 'DC2626', [
     { h: 'Barrio', ico: 'lugar', w: 22, v: x => placeName(x) },
     { h: 'Subte o tren', ico: 'bus', w: 20, v: exportRail },
     { h: 'Plaza o parque', ico: 'arbol', w: 13, v: x => (x.pv ? x.pv[1] : null), fmt: 'dist' },
-    { h: 'Ruido de día', ico: 'parlante', w: 13, v: x => (dayDb(x) ? noiseBand(dayDb(x)) : null) },
-    { h: 'Inundación', ico: 'gota', w: 15, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No') },
+    { h: 'Ruido de día', ico: 'parlante', w: 13, v: x => (dayDb(x) ? noiseBand(dayDb(x)) : null), tono: tonoRuido },
+    { h: 'Inundación', ico: 'gota', w: 15, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No'), tono: x => (isFlood(x) ? 'mal' : 'bien') },
   ]],
   ['SUPERFICIE', 'D97706', [
     { h: 'Cubierta (m²)', pdf: 'Cubierta', un: ' m²', ico: 'cubierta', w: 11, v: x => x.sc, fmt: 'm2' },
@@ -89,14 +97,14 @@ const EXPORT_GROUPS = [
   ['EQUIPAMIENTO', '7C3AED', [
     { h: 'Balcón o terraza', ico: 'balcon', w: 18, v: exportOutdoor },
     { h: 'Lavarropas', ico: 'lavarropas', w: 18, v: exportWasher },
-    { h: 'Aire acondicionado', ico: 'aire', w: 15, v: x => yesNo(x.f.aire) },
+    { h: 'Aire acondicionado', pdf: 'Aire acond.', ico: 'aire', w: 15, v: exportAir },
     { h: 'Calefacción', ico: 'calefaccion', w: 14, v: exportHeat },
     { h: 'Agua caliente', ico: 'termotanque', w: 22, v: exportWater },
     { h: 'Cocina', ico: 'horno', w: 22, v: exportKitchen },
     { h: 'Amenities', ico: 'pileta', w: 20, max: 56, v: x => featNames(x, AMENITIES).join(', ') || null },
   ]],
   ['MIS NOTAS', '475569', [
-    { h: 'Estado', ico: 'tilde', w: 15, v: exportStatus },
+    { h: 'Estado', ico: 'tilde', w: 15, v: exportStatus, tono: x => (exportStatus(x) === 'Disponible' ? null : 'mal') },
     { h: 'Portales', ico: 'afuera', w: 20, max: 52, v: x => srcNames(x).join(', ') },
     { h: 'Visitado', w: 10, v: x => (markFor(x).visited ? 'Sí' : null), escribir: true },
     { h: 'Contactado', w: 12, v: x => (markFor(x).contacted ? 'Sí' : null), escribir: true },
@@ -111,11 +119,11 @@ function exportItems() {
   return xs.sort((a, b) => (totalPrice(a) ?? Infinity) - (totalPrice(b) ?? Infinity));
 }
 
-// Los grupos con las columnas que tienen algún dato (y sus valores, ya calculados)
+// Los grupos con las columnas que tienen algún dato (y sus valores y colores, ya calculados)
 function exportTable(xs) {
   const groups = [];
   for (const [name, color, cols] of EXPORT_GROUPS) {
-    const kept = cols.map(c => ({ ...c, vals: xs.map(x => { const v = c.v(x); return v === '' || v == null ? null : v; }) }))
+    const kept = cols.map(c => ({ ...c, vals: xs.map(x => { const v = c.v(x); return v === '' || v == null ? null : v; }), tonos: xs.map(x => TONOS[c.tono?.(x)] || null) }))
       .filter(c => c.keep || c.escribir || c.vals.some(v => v != null));
     if (kept.length) groups.push({ name, color, cols: kept });
   }
@@ -306,7 +314,7 @@ function favoritesXlsx(xs) {
   const st = xlsxStyles(), groups = exportTable(xs);
   // cada columna, tan ancha como su texto más largo (entre su ancho y su máximo)
   const fit = c => Math.min(c.max || 40, Math.max(c.w, ...c.vals.filter(v => v != null).map(v => Math.ceil([...exportText(v, c.fmt)].length / 1.1) + 2)));
-  for (const g of groups) g.cols = g.cols.map(c => ({ ...c, w: c.link ? c.w : fit(c) }));
+  for (const g of groups) g.cols = g.cols.map(c => ({ ...c, w: fit(c) }));
   const cols = groups.flatMap(g => g.cols.map((c, i) => ({ ...c, color: g.color, first: i === 0 && g !== groups[0] })));
   const headFont = { b: true, sz: 10, color: 'FFFFFF', name: 'Arial' };
   const band = [], heads = [], merges = [];
@@ -326,15 +334,13 @@ function favoritesXlsx(xs) {
     const zebra = r % 2 ? 'F8FAFC' : null;
     let lines = 1;
     const row = cols.map(c => {
-      const v = c.vals[r];
-      if (c.link) {
-        const url = c.link(x);
-        if (url && url !== '#') return { v, link: url, s: st.style(cell(c, zebra, { font: { color: '2563EB', u: true } })) };
-      }
+      const v = c.vals[r], url = v != null && c.link?.(x);
       if (v == null && c.escribir) return { v: null, s: st.style(cell(c, zebra)) };
-      if (v == null || c.link) return { v: '—', s: st.style(cell(c, zebra, { font: { color: '9CA3AF' } })) };
+      if (v == null) return { v: '—', s: st.style(cell(c, zebra, { font: { color: '9CA3AF' } })) };
       if (typeof v === 'string') lines = Math.max(lines, wrapLines(v, c.w));
-      return { v, s: st.style(cell(c, zebra, { font: c.b ? { b: true } : {}, fmt: exportFmt(v, c.fmt) })) };
+      if (url) return { v, link: url, s: st.style(cell(c, zebra, { font: { color: '2563EB', u: true } })) };
+      const color = c.tonos[r];
+      return { v, s: st.style(cell(c, zebra, { font: { ...(c.b || color ? { b: true } : {}), ...(color ? { color } : {}) }, fmt: exportFmt(v, c.fmt) })) };
     });
     heights[r + 2] = Math.max(24, 15 * lines + 9);
     return row;
@@ -364,6 +370,7 @@ function referencesSheet(st, n) {
   const text = st.style({ border: true, h: 'left', wrap: true });
   const ROWS = [
     ['Aviso', 'El enlace al aviso. Si el departamento está en varios portales, va al primero; los demás están en «Portales».'],
+    ['Dirección', 'Lleva a Google Maps.'],
     ['Precio (USD)', 'El precio publicado. Si el aviso publica solo un anticipo y dice las cuotas, el total estimado («Forma de pago» dice lo publicado).'],
     ['Vs. parecidos', 'El precio por m² comparado con otros parecidos: mismo barrio, mismos ambientes y antigüedad parecida (el valor del medio).'],
     ['Bajó de precio', 'La última baja de precio, y el precio de antes.'],
@@ -372,6 +379,8 @@ function referencesSheet(st, n) {
     ['Inundación', 'Zonas de riesgo hídrico o calles que se anegan, según datos de la Ciudad.'],
     ['Descubierta (m²)', 'La superficie total menos la cubierta: balcón, terraza o patio.'],
     ['Equipamiento', 'Lo que dicen el aviso o su descripción.'],
+    ['Aire acondicionado', '«Sí» es un equipo instalado. «Preinstalación» son solo los caños y la conexión: el equipo se compra aparte.'],
+    ['Colores', 'Verde, a favor; rojo, en contra. El precio por m², contra los parecidos. El ruido: verde, menos de 70 dBA; naranja, de 70 a 75; rojo, 75 o más.'],
     ['Visitado, Contactado y Mi nota', 'Lo que marcaste y anotaste en Jacarandá. Lo que escribas en la planilla queda solo en la planilla.'],
     ['—', 'El aviso no lo dice.'],
   ];

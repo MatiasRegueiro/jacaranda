@@ -141,6 +141,18 @@ class ListaTest(unittest.TestCase):
             recs = [(None, {"features": {"balcon": v}}) for v in dichas]
             self.assertEqual(lista.merge_features(recs), {"balcon": queda}, dichas)
 
+    def test_aire_de_varios_avisos(self):
+        """Un casillero tildado no le gana a otro aviso que aclara."""
+        tildado = (None, {"features": {"aire": 1}, "description": "Muy luminoso."})
+        aclara = (None, {"features": {"aire_pre": 2}, "description": "Preinstalación de split."})
+        tiene = (None, {"features": {"aire": 2}, "description": "Aire acondicionado en living."})
+        for recs, queda in (
+            ([tildado, aclara], {"aire_pre": 2}),
+            ([tildado, aclara, tiene], {"aire": 1, "aire_pre": 2}),
+            ([tildado], {"aire": 1}),
+        ):
+            self.assertEqual(lista.merge_features(recs), queda)
+
     def test_punto_del_portal(self):
         """El punto de un portal, no uno ubicado por la dirección."""
         it = self.items["ar:20436126"]

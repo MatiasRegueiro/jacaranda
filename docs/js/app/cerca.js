@@ -153,7 +153,7 @@ function zonaHTML(x) {
       <div>
         <div class="d-map" id="dMap" role="region" aria-label="Mapa de la zona"></div>
         <div class="d-enlaces"><button type="button" class="link" data-onmap>Ver en el mapa grande</button>
-          <a class="link" href="https://www.google.com/maps/search/?api=1&amp;query=${gmapsQuery(x)}" target="_blank" rel="noopener noreferrer">Google Maps</a></div>
+          <a class="link" href="${esc(gmapsUrl(x))}" target="_blank" rel="noopener noreferrer">Google Maps</a></div>
         <details class="more-b"><summary>${isPartido(x.b) ? 'Capas del mapa' : 'Capas del mapa, sol y sombra'}</summary>
           <div class="mapa-barra" id="fichaBar" role="toolbar" aria-label="Capas del mapa"></div>
           <p class="capa-lejos" id="fichaLejos" role="status" hidden></p>

@@ -388,6 +388,10 @@ FEATURES = [
     ),
     ("cable", "TV por cable", "Servicios", [r"cable"], [], []),
     ("telefono", "Teléfono", "Servicios", [r"telefono", r"linea telefonica"], [], []),
+    # Los portales tienen un solo casillero para el aire, y muchos lo
+    # tildan con la preinstalación: sale de la descripción (ver
+    # _set_aire). Va al final: en lo publicado cada una va por su número
+    ("aire_pre", "Preinstalación de aire", "Servicios", [], [], []),
 ]
 
 
@@ -403,6 +407,7 @@ _COMPILED = [
     (k, _any_of(lp), _any_of(dp), _any_of([rf"\b{p}" if p[0] != "\\" else p for p in np]))
     for k, _, _, lp, dp, np in FEATURES
 ]
+_TEXTO_AIRE = next(dp for k, _, dp, _ in _COMPILED if k == "aire")
 
 
 CABAPROP_BARRIOS = {
@@ -1109,9 +1114,30 @@ _PREINST = re.compile(
     r"la instalacion|colocacion|futura instalacion))\b[^.;:\n]{0,48}$"
     r"|\b(?:conexion|toma|espacio|lugar|base|caneria)(?:e?s)? (?:p/|para|de)[^.;:,\n]{0,28}$"
 )
-_SIN_EQUIPO = re.compile(
-    r"[^.;\n]{0,40}?(?:no se prov|no inclu|no forma|sin equipo|sin (?:la )?prov)"
+# ...salvo que venga con el equipo ("preinstalación y equipos split")
+_CON_EQUIPO = re.compile(r"(?:\by|\be|\+|/) (?:\w+ )?equipos?\b[^.;:\n]*$")
+# Cuando lo aclara después: "aire acondicionado (preinstalación)"
+_PRE_DESPUES = re.compile(
+    r"(?: tipo)?(?: splits?)?(?: (?:frio ?[/-]? ?calor|inverter))?[^\w.]{0,4}(?:(?:con|solo|la) )*"
+    r"pre ?-? ?instal\w*\b(?! (?:para|de|p/) ?(?:el |la )?"
+    r"(?:lava|laund|termo|cocina|anafe|cable|tv))"
 )
+_EQUIPO_AIRE = (
+    r"(?:aires? ?acond\w*|acond\w* de aire|\b(?:multi ?-?)?splits?\b|\ba/?a\b|\ba/c\b|\baacc\b)"
+)
+_PRE_AIRE = re.compile(
+    rf"\bpre ?-? ?instal\w*[^.;:\n]{{0,60}}?(?:{_EQUIPO_AIRE}|\baires?\b(?! libre)|\bclimatiz)"
+    r"|\b(?:instalacion(?:es)? (?:completa |electrica )?(?:p/|para)|prepara(?:d\w+|cion) para|"
+    r"previsi\w+ (?:p/|para|de)|previst\w+ para|(?:conexion|canerias?)(?:es)? (?:p/|para))\b"
+    rf"[^.;:\n]{{0,40}}?{_EQUIPO_AIRE}"
+    rf"|{_EQUIPO_AIRE}{_PRE_DESPUES.pattern}"
+)
+_SIN_EQUIPO = re.compile(
+    r"[^.;\n]{0,40}?(?:no se prov|no inclu|no forma|sin equipo|sin (?:la )?prov"
+    r"|a (?:exclusivo )?cargo de)"
+)
+# El equipo, aparte: "opcionales: provisión de aire acondicionado"
+_OPCIONAL_AIRE = re.compile(r"\bopcional(?:es)?\b(?!\))[^.\n]{0,60}$")
 _CERCA_DE = re.compile(
     r"\b(?:cerca|cercan\w+|proxim\w+|rodead\w+|barrio|zona|clubes?|vista (?:a|al)|"
     r"a (?:\w+ )?(?:metros|mts|pasos|cuadras?))\b[^.;\n]{0,60}$"
@@ -1128,7 +1154,19 @@ _OFRECE = frozenset(
     {"financiacion", "amoblado", "apto_credito", "apto_profesional", "mascotas", "lavarropas"}
 )
 # Listas de lo que se llevan ("no se incluyen: muebles, aires…")
-_NO_INCLUYE = re.compile(r"\bno (?:se )?inclu\w+[^.\n]{0,100}$")
+_NO_INCLUYE = re.compile(r"\bno (?:se )?(?:encuentran? |estan? )?inclu\w+[^.\n]{0,100}$")
+
+
+def _sin_aire(antes, despues):
+    """Si esa mención del aire no es la de un equipo que ya está."""
+    pre = _PREINST.search(antes)
+    return bool(
+        (pre and not _CON_EQUIPO.search(antes[pre.start() :]))
+        or _PRE_DESPUES.match(despues)
+        or _NO_INCLUYE.search(antes)
+        or _OPCIONAL_AIRE.search(antes)
+        or _SIN_EQUIPO.match(despues)
+    )
 
 
 def _dice(key, rx, text):
@@ -1163,9 +1201,7 @@ def _dice(key, rx, text):
             continue
         if key not in _OFRECE and _QUIZAS.search(tramo):
             continue
-        if key == "aire" and (
-            _PREINST.search(antes) or _NO_INCLUYE.search(antes) or _SIN_EQUIPO.match(despues)
-        ):
+        if key == "aire" and _sin_aire(antes, despues):
             continue
         if key in ("horno", "toilette", "vestidor", "escritorio") and _LUGAR_PARA.search(tramo):
             continue
@@ -1198,7 +1234,25 @@ def detect_features(texts, desc_f, title_f):
             feats[key] = -1
         elif dpat and (v := _dice(key, dpat, joined_desc)):
             feats[key] = v
+    _set_aire(feats, joined_desc)
     return feats
+
+
+def dice_equipo(text):
+    """Si el texto (sin acentos) habla de un aire ya instalado."""
+    return _dice("aire", _TEXTO_AIRE, text) == 2
+
+
+def _set_aire(feats, text):
+    """Separa el equipo instalado de la preinstalación (los caños).
+
+    El casillero del portal no alcanza: si la descripción solo habla de
+    la preinstalación, no hay equipo.
+    """
+    if _PRE_AIRE.search(text):
+        feats["aire_pre"] = 2
+        if not dice_equipo(text):
+            feats.pop("aire", None)
 
 
 # Lo que hay en el edificio, no lo que es este ("unidades de 1 y 2
