@@ -47,7 +47,7 @@ jobs:
   instalador:
     # Lo que se baja de Ajustes para instalar el buscador en una PC nueva
     # (instalar/): que Windows lo entienda, y que el runner de GitHub se baje
-    # y sea el original. No instala nada.
+    # y sea el original. No instala nada. Y el programa, en Windows.
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
@@ -70,6 +70,13 @@ jobs:
       # Chrome, sin que se vea nada en la pantalla (tests/test_ventana.py)
       - name: Preparar Python
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalar\python.ps1 -Codigo .
+      # Las mismas pruebas que en Linux: la búsqueda corre en Windows, y ahí
+      # cambian los archivos en uso, los candados y las contraseñas guardadas
+      - name: Pruebas del programa en Windows
+        shell: powershell
+        env:
+          PYTHONUTF8: "1"
+        run: '& "$env:RUNNER_TOOL_CACHE\jacaranda\Scripts\python.exe" -m unittest discover -s tests'
       - name: Que no se vea la ventana de Chrome
         shell: powershell
         env:
