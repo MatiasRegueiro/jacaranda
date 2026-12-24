@@ -16,11 +16,12 @@ import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=fcf144c397
 import { Indice, pedido } from "./indice.js?v=83813b132c";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=11f93ca3c8";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=23e206c161";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
 const FLUJO_ZONAPROP = "zonaprop.yml";
+const FLUJO_BUSCAR = ".github/workflows/buscar.yml"; // dice qué versión del programa corre en la PC
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
 const SIN_SUBIR = "sin-subir:"; // preferencia (por perfil): los cambios que quedaron sin subir al salir de la página
@@ -640,9 +641,29 @@ export class Datos {
     return this.#gh.lanzar(this.#repo, { accion: "guardar", perfil, cuenta }, FLUJO_ZONAPROP);
   }
 
-  /** Las últimas corridas de un flujo (buscar.yml o zonaprop.yml), para la página de estado. */
-  historial(flujo, cantidad = 10) {
-    return this.#gh.corridas(this.#repo, cantidad, flujo);
+  /** Una página de todo lo que corrió en la PC, para la página de Estado (lo más nuevo primero). */
+  corridas(pagina = 1) {
+    return this.#gh.todas(this.#repo, pagina);
+  }
+
+  /** Los pasos de una corrida: cuánto tardó cada uno y cuál falló. */
+  pasos(id) {
+    return this.#gh.pasos(this.#repo, id);
+  }
+
+  /**
+   * Lo que anotó la PC de cada corrida y su último diagnóstico: { eventos, diagnostico } (ver jacaranda/eventos.py).
+   * GitHub solo sabe si el programa terminó sin errores; si un portal quedó incompleto, lo dice esto.
+   */
+  async registro() {
+    const r = await this.#archivo("eventos.json.gz", { opcional: true });
+    return { eventos: r?.eventos ?? [], diagnostico: r?.diagnostico ?? null };
+  }
+
+  /** Los cambios de ajustes y del programa de la PC: [{ tipo, sha, fecha, texto, url }]. */
+  async cambios() {
+    const leer = async (tipo, ruta) => (await this.#gh.cambios(this.#repo, ruta)).map((x) => ({ ...x, tipo }));
+    return (await Promise.all([leer("ajustes", AJUSTES), leer("programa", FLUJO_BUSCAR)])).flat();
   }
 
   /**

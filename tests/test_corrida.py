@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import __main__ as comandos
-from jacaranda import candado, common, geo, historia, scrape
+from jacaranda import candado, common, eventos, geo, historia, scrape
 from jacaranda import db as dbm
 
 BARRIOS = [
@@ -60,6 +60,8 @@ class Portales:
         self.errores = []  # lo que contestan los próximos listados
         self.pedidos = []  # (portal, qué, cuántos)
         self.contesta = None  # cuántas fichas, antes de cortarse
+        self.desviados = set()  # sus fichas llevan a otro sitio
+        self.rotas = set()  # sus fichas vienen sin datos
 
     def listado(self, src, o, pagina):
         """Una página de un listado, ordenado por más nuevos."""
@@ -95,7 +97,12 @@ class Portales:
             if not self.contesta:
                 return {"error": "fetch Failed to fetch"}
             self.contesta -= 1
-        if url.rsplit("/", 1)[1] in self.terminados:
+        cual = url.rsplit("/", 1)[1]
+        if cual in self.desviados:
+            return {"error": "challenge", "status": scrape.REDIRECT}
+        if cual in self.rotas:
+            return {"error": "noinfo"}
+        if cual in self.terminados:
             return {"error": "gone", "gone": True}
         return {"ok": True, "description": "Luminoso, con balcón.", "features": []}
 
@@ -191,6 +198,11 @@ class CorridaTest(unittest.TestCase):
         self.progreso = carpeta / "progreso.json"
         self.addCleanup(scrape.STOP.clear)
 
+    def solo(self, src):
+        """Busca nada más que en ese portal."""
+        portales = {s: s == src for s in common.SOURCES}
+        self.enterContext(mock.patch.dict(CFG, portales=portales))
+
     def buscar(self, horas=1, completa=False, **mas):
         """Una corrida, tantas horas después de la anterior.
 
@@ -263,6 +275,7 @@ class CorridaTest(unittest.TestCase):
         """Baja el ritmo y lo recuerda; si sigue, queda para después."""
         av = self.portales.avisos
         av["cabaprop", "Palermo"] = [aviso(i) for i in range(1, 6)]
+        av["zonaprop", "Palermo"] = [aviso(6)]
         self.portales.errores = ["challenge"] * 8
         fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
@@ -285,10 +298,11 @@ class CorridaTest(unittest.TestCase):
         self.assertEqual(fin, "parcial", registro)
         self.assertGreater(self.consulta(techo)[0][0], antes * 0.6)
         self.assertIn("sigue frenando las consultas", registro)
-        self.assertEqual(len(self.activos()), 5)
+        self.assertEqual(len(self.activos()), 6)
 
     def test_se_corta_internet(self):
         """Espera y sigue donde estaba; si no vuelve, queda a medias."""
+        self.solo("zonaprop")
         self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
         self.portales.errores = ["fetch Failed to fetch"] * 9
         fin, registro = self.buscar()
@@ -303,6 +317,7 @@ class CorridaTest(unittest.TestCase):
 
     def test_se_corta_bajando_fichas(self):
         """Dice cuántas faltan, y siguen en la próxima."""
+        self.solo("zonaprop")
         self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
         self.portales.contesta = 10
         fin, registro = self.buscar()
@@ -315,6 +330,192 @@ class CorridaTest(unittest.TestCase):
         fin, registro = self.buscar()
         self.assertEqual(fin, "ok", registro)
         self.assertEqual(self.consulta("SELECT COUNT(detail_at) FROM listings"), [(40,)])
+
+    def test_unos_avisos_que_llevan_a_otro_sitio(self):
+        """No son el portal frenando: no se espera por ellos."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
+        self.portales.desviados = {"3", "7", "20", "33"}
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.assertNotIn("frenó", registro)
+        self.assertIn("4 fichas sin leer (4 redirección): https://portal.test/", registro)
+        # si las demás tampoco andan, sí es el portal
+        self.portales.desviados = {str(i) for i in range(1, 80)}
+        self.portales.avisos["zonaprop", "Palermo"][:0] = [aviso(i) for i in range(41, 80)]
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        self.assertIn("sigue frenando las consultas", registro)
+
+    def test_muchas_fichas_que_fallan(self):
+        """Dos o tres pasan siempre; una de cada tres, no."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 61)]
+        self.portales.rotas = {"1", "2", "3"}
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.portales.rotas = {str(i) for i in range(61, 81)}
+        self.portales.avisos["zonaprop", "Palermo"][:0] = [aviso(i) for i in range(61, 121)]
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        self.assertIn("fallaron 20 fichas (20 noinfo)", registro)
+        datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+        portal = datos["portals"]["zonaprop"]
+        self.assertEqual(portal["fase"], "incompleto")
+        self.assertIn("Quedó incompleto: fallaron 20 de 63 fichas", portal["mensaje"])
+
+    def test_un_portal_que_no_trae_nada(self):
+        """Que un portal conteste vacío también es un problema."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1)]
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        self.assertIn("quedó incompleto: no trajo ningún aviso", registro)
+
+    def test_la_rapida_sigue_mientras_aparezcan(self):
+        """Más nuevos que los de las primeras páginas: no se pierden."""
+        self.solo("zonaprop")
+        av = self.portales.avisos
+        av["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 901)]
+        self.assertEqual(self.buscar()[0], "ok")
+        av["zonaprop", "Palermo"][:0] = [aviso(i) for i in range(901, 1201)]  # 10 páginas
+        av["zonaprop", "Palermo"][300] = aviso(1, 95000)  # (subió: no es de los nuevos)
+        self.portales.pedidos.clear()
+        fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("rápida", registro)
+        self.assertEqual(len(self.activos()), 1200, registro)
+        self.assertIn("(300 nuevos, 1 cambio de precio, 0 dados de baja)", registro)
+        leidas = max(n for _, que, n in self.portales.pedidos if que == "listado")
+        self.assertGreaterEqual(leidas, 10)
+        self.assertLess(leidas, 40)  # (y no hasta el final)
+
+    def test_avisos_que_el_listado_saltea(self):
+        """Lo que no se muestra (terrenos, publicidad) no falta."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 21)]
+        listado = self.portales.listado
+
+        def con_salteados(*a):
+            r = listado(*a)
+            return {**r, "total": r["total"] + 10 * bool(r["items"]), "skipped": 10}
+
+        with mock.patch.object(self.portales, "listado", side_effect=con_salteados):
+            fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        # si no los contara, faltarían
+        self.hora += timedelta(days=1)
+        faltan = lambda *a: {**listado(*a), "total": 60}  # noqa: E731
+        with mock.patch.object(self.portales, "listado", side_effect=faltan):
+            fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        self.assertIn("faltan avisos (20 de", registro)
+
+    def test_lo_que_no_apura_tiene_un_tope_de_tiempo(self):
+        """Lo que no llega a bajarse queda para otra búsqueda."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
+        self.buscar()
+        with mock.patch.object(scrape, "REST_SECONDS", -1):
+            fin, registro = self.buscar(horas=24 * 8)  # (hay que renovar las 40)
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("40 fichas quedan para otra búsqueda", registro)
+
+    def test_si_no_se_pueden_contar_las_novedades(self):
+        """Se suman las de cada portal, sin las que no son portales."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1), aviso(2)]
+        self.buscar()
+        self.portales.avisos["zonaprop", "Palermo"][:0] = [aviso(3)]
+        self.portales.avisos["zonaprop", "Palermo"][1] = aviso(1, 80000)
+        with mock.patch.object(scrape, "run_news", side_effect=OSError("sin disco")):
+            fin, registro = self.buscar()
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("no pude contar las novedades: sin disco", registro)
+        self.assertIn("Departamentos: 1 nuevo, 1 bajó de precio", registro)
+
+    def test_los_que_faltaron_se_abren_para_ver_si_siguen(self):
+        """Siguen publicados o se dan de baja; su ficha no cambia."""
+        self.solo("zonaprop")
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 101)]
+        self.buscar()
+        fichas = "SELECT uid, detail_at FROM listings WHERE uid IN ('zo:7', 'zo:8') ORDER BY uid"
+        antes = self.consulta(fichas)
+        # al otro día faltan dos (el portal dice que hay 100 igual)
+        listado, faltan = self.portales.listado, {"7", "8"}
+
+        def sin_dos(*a):
+            r = listado(*a)
+            return {**r, "items": [x for x in r["items"] if x["id"] not in faltan]}
+
+        self.portales.terminados = {"8"}
+        with mock.patch.object(self.portales, "listado", side_effect=sin_dos):
+            fin, registro = self.buscar(horas=24)
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("2 avisos que no aparecieron en el listado", registro)
+        self.assertIn("zo:7", self.activos())
+        self.assertNotIn("zo:8", self.activos())
+        self.assertEqual(self.consulta(fichas)[0], antes[0])  # (solo se miró)
+
+    def test_el_ritmo_de_los_pedidos(self):
+        """Nunca más rápido de lo que aguanta el portal."""
+        reloj = [100.0]
+        esperas = []
+
+        async def esperar(s):
+            esperas.append(round(s, 2))
+            reloj[0] += s
+
+        async def tarda(s):
+            reloj[0] += s
+            return "listo"
+
+        p = scrape.Portal.__new__(scrape.Portal)
+        p.rate, p.ceiling, p.calm_since = 2.0, 4.0, 100.0
+        with (
+            mock.patch.object(scrape.time, "monotonic", side_effect=lambda: reloj[0]),
+            mock.patch.object(scrape.asyncio, "sleep", side_effect=esperar),
+        ):
+            # 10 pedidos a 2 por segundo son 5 s: si tardó 1, faltan 4
+            self.assertEqual(asyncio.run(p.paced(10, tarda(1))), "listo")
+            asyncio.run(p.paced(10, tarda(6)))  # (ya tardó más)
+            self.assertEqual((esperas, p.rate), ([4.0], 2.0))
+            # tres minutos sin frenos: un 10 % más rápido (hay un techo)
+            reloj[0] += 180
+            asyncio.run(p.paced(1, tarda(1)))
+            self.assertEqual(p.rate, 2.2)
+            for _ in range(20):
+                reloj[0] += 200
+                asyncio.run(p.paced(1, tarda(1)))
+        self.assertEqual(p.rate, 4.0)
+
+    def test_cuanto_falta(self):
+        """Con lo que de verdad hubo que bajar hasta ahora."""
+        p = scrape.Portal.__new__(scrape.Portal)
+        p.src, p.prog = "zonaprop", mock.Mock()
+
+        def falta(i, total, done, tope=None):
+            with mock.patch.object(scrape.time, "monotonic", return_value=1100.0):
+                p.show_details("fichas", "Fichas", i, total, done, i - done, 1000.0, tope)
+            return p.prog.portal.call_args.kwargs
+
+        # en 100 s bajó 50 de los primeros 100: quedan 300, la mitad
+        visto = falta(100, 400, 50)
+        self.assertEqual((visto["eta"], visto["ritmo"], visto["hechas"]), (300, 0.5, 100))
+        self.assertEqual(visto["mensaje"], "Fichas: 100 de 400 (50 ya estaban en otro portal)")
+        self.assertEqual(falta(100, 400, 50, tope=1160.0)["eta"], 60)  # (tope de tiempo)
+        self.assertEqual(falta(100, 400, 50, tope=1090.0)["eta"], 0)
+        self.assertIsNone(falta(0, 400, 0)["eta"])
+
+    def test_que_portales_quedaron_incompletos(self):
+        """Con su nombre, en el resumen."""
+        dice = lambda **fases: scrape.unfinished({s: {"fase": f} for s, f in fases.items()})  # noqa: E731
+        self.assertEqual(
+            dice(zonaprop="listo", mercadolibre="error"), "Mercado Libre quedó incompleto"
+        )
+        self.assertEqual(
+            dice(zonaprop="incompleto", argenprop="error", cabaprop="listo"),
+            "Zonaprop y Argenprop quedaron incompletos",
+        )
 
     def test_lo_ultimo_de_toda_la_ciudad(self):
         """La rápida no va barrio por barrio."""
@@ -389,6 +590,7 @@ class CorridaTest(unittest.TestCase):
 
     def test_vuelto_a_publicar(self):
         """El mismo aviso con otro número no es nuevo (y si bajó…)."""
+        self.solo("cabaprop")
         texto = {
             "description": "Departamento al frente con balcón corrido, muy luminoso, a metros "
             "del subte y de la avenida, en un edificio con ascensor. " * 2,
@@ -414,6 +616,7 @@ class CorridaTest(unittest.TestCase):
 
     def test_errores_y_codigos_que_no_van(self):
         """Un listado que no se puede leer no da de baja sus avisos."""
+        self.solo("cabaprop")
         av = self.portales.avisos
         av["cabaprop", "Palermo"] = [aviso(i) for i in range(1, 6)]
         av["cabaprop", "Balvanera"] = [aviso(i) for i in range(11, 14)]
@@ -421,15 +624,18 @@ class CorridaTest(unittest.TestCase):
         del av["cabaprop", "Palermo"][0]
         del av["cabaprop", "Balvanera"][0]
         self.portales.errores = ["codigo"]
-        with mock.patch.dict(CFG, portales={s: s == "cabaprop" for s in common.SOURCES}):
-            fin, registro = self.buscar(completa=True)
-        self.assertEqual(fin, "ok", registro)
+        fin, registro = self.buscar(completa=True)
+        self.assertEqual(fin, "parcial", registro)  # (lo dice, con el barrio)
+        datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+        self.assertEqual(datos["mensaje"], "Terminó, pero Cabaprop quedó incompleto")
+        self.assertIn("Quedó incompleto: Palermo", datos["portals"]["cabaprop"]["mensaje"])
         self.assertIn("no reconoce “Palermo”", registro)
         self.assertIn("ca:1", self.activos())  # (no se leyó: sigue)
         self.assertNotIn("ca:11", self.activos())  # (este sí)
 
     def test_rangos_de_precio_cuando_hay_demasiados(self):
         """Un barrio con más avisos de los que deja ver se parte."""
+        self.solo("zonaprop")
         self.portales.avisos["zonaprop", "Palermo"] = [
             aviso(i, 20000 + 1000 * i) for i in range(1, 91)
         ]
@@ -441,6 +647,7 @@ class CorridaTest(unittest.TestCase):
 
     def test_el_aviso_que_su_ficha_da_por_finalizado(self):
         """Se da de baja aunque el listado todavía lo muestre."""
+        self.solo("zonaprop")
         self.portales.avisos["zonaprop", "Palermo"] = [aviso(1), aviso(2)]
         self.portales.terminados = {"2"}
         fin, registro = self.buscar()
@@ -486,7 +693,8 @@ class CorridaTest(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
         ):
             sale = comandos.main(["buscar", "--borrar", borrar] if borrar else ["buscar"])
-        self.ultimo = aviso_a_la_pagina.call_args.args[0]
+        if aviso_a_la_pagina.call_args:
+            self.ultimo = aviso_a_la_pagina.call_args.args[0]
         return sale, paso
 
     def test_avisa_que_termino_cuando_los_datos_ya_estan(self):
@@ -505,6 +713,95 @@ class CorridaTest(unittest.TestCase):
         sale, paso = self.comando(publica=OSError("sin internet"))
         self.assertEqual((sale, paso[-1]), (0, "terminado"))
         self.assertIn("No se pudieron publicar", self.ultimo["error"])
+
+    def test_cada_busqueda_deja_su_evento(self):
+        """Con el resultado de verdad: es lo que muestra Estado."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1), aviso(2)]
+        self.portales.avisos["cabaprop", "Palermo"] = [aviso(3)]
+        publicado = []
+
+        def publicar(*_, **__):
+            publicado[:] = self.eventos()
+
+        with mock.patch.dict(eventos.os.environ, GITHUB_RUN_ID="77", RUNNER_NAME="LA-PC"):
+            self.comando(publica=publicar)
+            # (ya está completo cuando se publica, salvo la hora final)
+            (uno,) = publicado
+            self.assertEqual((uno["corrida"], uno["tipo"], uno["pc"]), ("77", "buscar", "LA-PC"))
+            self.assertEqual((uno["resultado"], uno["sumados"], uno["completa"]), ("ok", 3, True))
+            self.assertEqual(uno["portales"]["zonaprop"]["fase"], "listo")
+            self.assertNotIn("avisos", uno)
+            self.assertTrue(self.eventos()[0]["fin"].endswith("-03:00"))
+            # un portal deja de contestar por la mitad
+            self.portales.avisos["cabaprop", "Palermo"].insert(0, aviso(4))
+            self.portales.contesta = 0
+            self.hora += timedelta(hours=1)
+            self.assertEqual(self.comando(publica=publicar)[0], 0)  # (para GitHub, bien)
+            self.assertEqual(publicado[0]["resultado"], "parcial")
+            self.assertEqual(publicado[0]["portales"]["cabaprop"]["fase"], "error")
+            self.assertIn("dejó de contestar", " ".join(publicado[0]["avisos"]))
+            # y si no se pudo publicar, queda para la próxima
+            self.portales.contesta = None
+            self.comando(publica=OSError("sin internet"))
+            self.assertTrue(self.eventos()[0]["sin_publicar"])
+            self.assertIn("sin internet", self.eventos()[0]["avisos"][-1])
+
+    def test_si_falla_algo_despues_de_buscar(self):
+        """Cada cosa por separado: lo demás sigue y se publica."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1)]
+        self.portales.avisos["cabaprop", "Palermo"] = [aviso(2)]
+        falla = OSError("sin internet")
+        real = comandos._after
+
+        def con_todo_roto(log, mem):
+            with (
+                mock.patch.object(comandos, "update_dolar", side_effect=falla),
+                mock.patch.object(comandos.geo, "Index", side_effect=falla),
+                mock.patch.object(comandos.indices, "update", side_effect=falla),
+                mock.patch.object(comandos.historia, "ensure", side_effect=falla),
+                mock.patch.object(comandos.capas, "ensure", side_effect=falla),
+            ):
+                real(log, mem)
+
+        with mock.patch.object(comandos, "_after", side_effect=con_todo_roto):
+            sale, paso = self.comando()
+        self.assertEqual((sale, paso[-2:]), (0, ["datos True", "terminado"]))
+        ultimo = self.eventos()[0]
+        self.assertEqual(ultimo["resultado"], "ok")
+        self.assertEqual(len(ultimo["avisos"]), 5, ultimo["avisos"])
+
+    def test_si_no_se_pueden_ordenar_los_avisos(self):
+        """Se leyó todo, pero la lista quedó como estaba: se dice."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1)]
+        self.portales.avisos["cabaprop", "Palermo"] = [aviso(2)]
+        with mock.patch.object(scrape, "rebuild_bg", side_effect=ValueError("agrupar")):
+            fin, registro = self.buscar()
+        self.assertEqual(fin, "parcial", registro)
+        datos = json.loads(self.progreso.read_text(encoding="utf-8"))
+        self.assertEqual(datos["mensaje"], "Terminó, pero no se pudieron ordenar los avisos")
+        self.assertIn("ValueError: agrupar", datos["error"])
+
+    def test_una_busqueda_que_se_cae(self):
+        """Queda anotada con el error, también en el registro."""
+        self.portales.avisos["zonaprop", "Palermo"] = [aviso(1)]
+        self.comando()
+        roto = mock.patch.object(comandos, "needs_rebuild", side_effect=KeyError("columna"))
+        with roto:
+            sale, _ = self.comando()
+        self.assertEqual(sale, 1)
+        ultimo = self.eventos()[0]
+        self.assertEqual((ultimo["resultado"], ultimo["error"]), ("error", "KeyError: 'columna'"))
+        self.assertTrue(ultimo["registro"])
+        log = next(self.progreso.parent.glob("*-actualizacion.log")).read_text("utf-8")
+        self.assertIn("KeyError: 'columna'", log)
+
+    def eventos(self):
+        """Los que vería la página, del más nuevo al más viejo."""
+        con = dbm.connect()
+        try:
+            return eventos.for_page(con)
+        finally:
+            con.close()
 
     def test_borrar_antes_de_buscar(self):
         """Todo de nuevo, o solo lo que quedó fuera del rango."""
@@ -533,6 +830,10 @@ class CorridaTest(unittest.TestCase):
         self.comando(borrar="todo", marcas={"matias": {"zo:1": {"fav": 1}}})
         self.assertTrue(self.ultimo["desde_cero"])
         self.assertEqual((self.ultimo["nuevos"], self.ultimo["sumados"]), (0, 3))
+        # uno con una nota tampoco se borra, aunque ya no se publique
+        av.clear()
+        self.comando(borrar="todo", marcas={"matias": {"zo:2": {"note": "llamar"}}})
+        self.assertEqual(self.consulta("SELECT uid FROM listings"), [("zo:2",)])
 
     def test_al_final_se_comprime(self):
         """También la primera vez, que al empezar no hay nada."""

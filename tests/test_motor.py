@@ -136,6 +136,21 @@ class NormalizarTest(unittest.TestCase):
         cuotas = fold("--VALOR DE ANTICIPO PUBLICADO + 84 CUOTAS FIJAS EN DOLARES--")
         self.assertEqual(detect_anticipo(95000, cuotas)[0], 0)
 
+    def test_que_monto_es_el_anticipo(self):
+        """El que está pegado a la palabra (y no el saldo)."""
+        casos = [
+            ("Anticipo de USD 30.000 y saldo en cuotas", 30000, (0, False)),
+            ("Anticipo 30%: USD 30.000 a la firma", 30000, (100000, True)),
+            ("Se toma USD 30.000 de anticipo", 30000, (0, False)),
+            ("USD 30.000 como adelanto, resto a convenir", 30000, (0, False)),
+            # el precio publicado es el saldo o el total, no el anticipo
+            ("Anticipo a convenir y saldo de USD 30.000", 30000, None),
+            ("Anticipo USD 10.000. Total USD 30.000", 30000, None),
+            ("Anticipo USD 10.000", 30000, None),
+        ]
+        for texto, precio, espera in casos:
+            self.assertEqual(detect_anticipo(precio, fold(texto)), espera, texto)
+
     def test_entrega_futura(self):
         """Todavía no está terminado: lo dice la descripción."""
         aviso = {"source": "argenprop", "id": "1", "price": 74900, "currency": "USD"}
@@ -463,9 +478,35 @@ class DuplicadosTest(unittest.TestCase):
             ("Pasaje Carlos Cardel 3100", "Carlos Gardel al 3100", True),
             ("Lavalle 1500", "Lavalleja 1500", False),
             ("Avda. Santa Fe al 2500", "Santa Fe 2500", True),
+            ("Honduras 900", "Hnoduras 900", True),  # (dos letras cambiadas de lugar)
+            ("Honduras 900", "Hibduras 900", False),
+            ("San Martín 900", "Pellegrini 900", False),
         ]
         for a, b, same in casos:
             self.assertEqual(dedup.same_street(k(a), k(b)), same, (a, b))
+
+    def test_en_que_direccion_mira(self):
+        """Pasos en la rosa de los vientos (dan la vuelta)."""
+        for a, b, pasos in (("N", "NO", 1), ("N", "S", 4), ("NE", "O", 3), ("Interno", "N", 4)):
+            self.assertEqual(dedup._orient_gap(a, b), pasos, (a, b))
+            self.assertEqual(dedup._orient_gap(b, a), pasos, (b, a))
+        self.assertEqual(dedup._orient_gap("Interno", "Interno"), 0)
+
+    def test_dos_barrios_lejanos(self):
+        """La misma dirección en dos lugares (Anchorena 1300)."""
+        a = dict(self.BASE, uid="zo:1", source="zonaprop", address="Anchorena 1300")
+        a.update(barrio="Recoleta", barrio_aviso="Recoleta")
+        b = dict(a, uid="ar:2", source="argenprop", lat=-34.5000, lng=-58.4800)
+        b.update(barrio="Vicente López", barrio_aviso="Vicente López")
+        self.assertEqual(len(set(juntar([a, b]).values())), 2)
+        # un punto mal puesto (no cae en el barrio que dice) no alcanza
+        corrido = {**b, "barrio_aviso": "Recoleta"}
+        dedup.prepare([a, b, corrido])
+        self.assertEqual(dedup.contradiction(a, b), "en dos barrios lejanos")
+        self.assertNotEqual(dedup.contradiction(a, corrido), "en dos barrios lejanos")
+        # sin el punto no se sabe
+        self.assertIsNone(dedup.dist_m(a, {**b, "lat": None}))
+        self.assertAlmostEqual(dedup.dist_m(a, {**a, "lat": a["lat"] + 0.001}), 111, delta=1)
 
     def test_edificios_vecinos(self):
         """Otra calle y solo el precio parecido: dos edificios."""

@@ -497,7 +497,7 @@ class DiagnosticoTest(unittest.TestCase):
         self.assertIn("Matías: 1 · 1 · 0", texto)
         self.assertIn("Zonaprop (Matías): ok · 3 favoritos", texto)
         self.assertIn("Zonaprop: 1 sumados a la búsqueda · clave de la PC: no", texto)
-        self.assertTrue(texto.startswith("Python 3."))
+        self.assertRegex(texto, r"^Programa .* · Python 3\.")
 
 
 class PaginaFalsa:
@@ -600,6 +600,120 @@ class EntrarSolaTest(Carpetas):
         secretos.delete(zonaprop.KEY_NAME)
         res = asyncio.run(zonaprop.store({}, print, "Camila", "cifrado"))
         self.assertIn("no tiene su clave", res["error"])
+
+
+class PedidosTest(Carpetas):
+    """Lo que se pide desde la página (python -m jacaranda zonaprop)."""
+
+    def pedir(self, accion, perfil="Matías", clave=True, **hace):
+        """Corre un pedido; hace: qué devuelve cada paso."""
+        self.con = getattr(self, "con", None) or base(self)
+        self.logs = []
+        pasos = {k: mock.AsyncMock(side_effect=[v]) for k, v in hace.items()}
+        pasos.setdefault("read", mock.AsyncMock(side_effect=AssertionError("no toca leer")))
+        with (
+            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(self.con)),
+            mock.patch.object(zonaprop, "Log", return_value=self.logs.append),
+            mock.patch.object(zonaprop, "load_config", return_value={}),
+            mock.patch.object(zonaprop, "has_key", return_value=clave),
+            mock.patch.multiple(zonaprop, **pasos),
+            mock.patch.dict("os.environ", {"JACARANDA_PERFIL": "", "JACARANDA_CUENTA": ""}),
+        ):
+            return zonaprop.run(accion, perfil)
+
+    def cuenta(self, perfil="Matías"):
+        """Lo guardado de esa cuenta."""
+        return zonaprop._cuentas(self.con)[perfil]
+
+    def test_entrar_a_mano(self):
+        """En la ventana de Chrome, si no se cierra ni se demora."""
+        self.assertEqual(self.pedir("entrar", login=LEIDOS), 0)
+        self.assertEqual(self.cuenta()["estado"], "ok")
+        self.assertIn("Zonaprop (Matías): 3 favoritos en la cuenta", self.logs)
+        self.assertEqual(self.pedir("entrar", login={"status": "cerrada"}), 1)
+        self.assertIn("Se cerró la ventana", self.logs[0])
+        self.assertEqual(self.pedir("entrar", login={"status": "sin-sesion"}), 1)
+        self.assertIn("a tiempo", self.logs[0])
+        self.assertEqual(self.pedir("entrar", login=OSError("sin Chrome")), 1)
+        self.assertIn("OSError: sin Chrome", self.cuenta()["error"])
+        # (la última lista buena queda)
+        self.assertEqual(len(self.cuenta()["favoritos"]), 3)
+
+    def test_falta_algo(self):
+        """Sin perfil o sin lo cifrado no se hace nada."""
+        for accion in ("entrar", "guardar", "salir"):
+            self.assertEqual(self.pedir(accion, perfil=""), 2)
+        self.assertEqual(self.pedir("guardar"), 2)
+        self.assertIn("No llegaron el email", self.logs[0])
+
+    def test_guardar_y_que_no_la_acepte(self):
+        """La primera vez no queda conectada, y se dice por qué."""
+        no = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Datos mal"}}
+        with mock.patch.dict("os.environ", {"JACARANDA_CUENTA": "x"}):
+            self.con = base(self)
+            with (
+                mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(self.con)),
+                mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
+                mock.patch.object(zonaprop, "load_config", return_value={}),
+                mock.patch.object(zonaprop, "has_key", return_value=True),
+                mock.patch.object(zonaprop, "store", new=mock.AsyncMock(return_value=no)),
+            ):
+                self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
+                self.assertEqual(self.cuenta()["estado"], "desconectada")
+                self.assertEqual(self.cuenta()["intento"]["error"], "Datos mal")
+                # ya conectada: sigue igual, con el intento anotado
+                self.chrome("Matías")
+                zonaprop.save(self.con, "Matías", LEIDOS)
+                self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
+        self.assertEqual(self.cuenta()["estado"], "ok")
+        self.assertEqual(self.cuenta()["intento"]["resultado"], "rechazada")
+
+    def test_salir_y_la_clave(self):
+        """Desconectar borra; la clave se prepara una vez."""
+        self.pedir("entrar", login=LEIDOS)
+        self.assertEqual(self.pedir("salir"), 0)
+        self.assertEqual(self.cuenta()["estado"], "desconectada")
+        self.assertEqual(self.pedir("clave"), 0)
+        self.assertEqual(self.pedir("clave", clave=False, make_key={"kty": "RSA"}), 0)
+        self.assertEqual(self.pedir("clave", clave=False, make_key=OSError("Chrome")), 1)
+        self.assertIn("No pude preparar la clave de la PC (OSError: Chrome)", self.logs)
+
+    def test_lo_que_queda_en_el_registro(self):
+        """Cada cuenta, con lo que pasó (nunca la contraseña)."""
+        fecha = "2026-12-24T09:00:00"
+        rechazada = {"resultado": "rechazada", "fecha": fecha, "error": "Datos mal"}
+        casos = [
+            ({"estado": "ok", "favoritos": [1]}, "1 favorito en la cuenta"),
+            ({"estado": "sin-sesion", "auto": rechazada}, "no aceptó el email y la contraseña"),
+            (
+                {"estado": "sin-sesion", "auto": {**rechazada, "fecha": "2026-12-01"}},
+                "no hay sesi",
+            ),
+            ({"estado": "error", "error": "Timeout"}, "no pude leer los favoritos (Timeout)"),
+        ]
+        for data, dice in casos:
+            logs = []
+            zonaprop._report(logs.append, "Ana", {"fecha": fecha, **data})
+            self.assertIn(dice, logs[0])
+
+    def test_en_la_busqueda_un_error_no_la_frena(self):
+        """Se anota en la cuenta y sigue con la otra."""
+        con = base(self)
+        for perfil in ("Camila", "Matías"):
+            zonaprop.save(con, perfil, LEIDOS)
+            self.chrome(perfil)
+        logs, avance = [], mock.Mock()
+        with (
+            mock.patch.object(zonaprop, "make_key", side_effect=OSError("Chrome")),
+            mock.patch.object(zonaprop, "read", side_effect=[TimeoutError("lento"), LEIDOS]),
+            mock.patch.object(zonaprop, "has_key", return_value=False),
+        ):
+            asyncio.run(zonaprop.sync(con, 2, {}, logs.append, avance))
+        texto = " ".join(logs)
+        self.assertIn("no pude preparar la clave de la PC (OSError: Chrome)", texto)
+        self.assertIn("no pude leer los favoritos (TimeoutError: lento)", texto)
+        self.assertIn("3 favoritos en la cuenta", texto)
+        self.assertEqual(avance.set.call_count, 2)
 
 
 class PaginaLivianaTest(Carpetas):

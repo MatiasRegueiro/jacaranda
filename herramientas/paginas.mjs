@@ -43,7 +43,7 @@ export const PAGINAS = [
   { ruta: "depto", vista: "depto", titulo: "Departamento", ...BUSCADOR },
   { ruta: "favoritos", vista: "favoritos", titulo: "Favoritos", ...BUSCADOR },
   { ruta: "ajustes", pagina: "ajustes", titulo: "Ajustes", descripcion: LEMA, ...PRIVADA, scripts: ["base", "progreso", "zonaprop", "ajustes"] },
-  { ruta: "estado", pagina: "estado", titulo: "Estado de la búsqueda", descripcion: LEMA, ...PRIVADA, scripts: ["base", "progreso", "estado"] },
+  { ruta: "estado", pagina: "estado", titulo: "Estado de la búsqueda", descripcion: LEMA, ...PRIVADA, scripts: ["base", "progreso", "corridas", "estado"] },
   {
     ruta: "creditos-hipotecarios", pagina: "credito", titulo: "Crédito hipotecario UVA",
     descripcion: "Cuánto te presta cada banco para comprar un departamento, cuánto pagarías por mes y cuánto ahorro necesitás.",

@@ -61,6 +61,24 @@ class PortalesTest(unittest.TestCase):
         self.assertEqual((n["barrio"], n["zona"]), ("Balvanera", "Congreso"))
         self.assertEqual((n["price_usd"], n["ambientes"], n["sup_cubierta"]), (69900, 2, 39))
 
+    def test_fotos(self):
+        """Las de la ficha primero y las del listado después.
+
+        En los cuatro portales, sin repetir: si falta alguna, la
+        página muestra menos fotos y nada más lo dice.
+        """
+        for uid, cuantas in (
+            ("zo:59428722", 2),
+            ("ar:20436126", 5),
+            ("ca:6aa315a33e6a16a1804ba38d", 2),
+            ("me:MLA1847954027", 1),
+        ):
+            self.assertEqual(len(leer(uid)["photos"]), cuantas, uid)
+        a = AVISOS["zo:59428722"]
+        lista, ficha = {**a["list"], "photos": ["b", "a", None]}, {**a["detail"]}
+        ficha["photos"] = ficha["gallery"] = ["c", "a"]
+        self.assertEqual(normalize("zonaprop", lista, ficha, DOLAR)["photos"], ["c", "a", "b"])
+
     def test_precio_en_pesos(self):
         """Un precio en pesos se pasa a dólares con el dólar del día."""
         n = leer("ar:20436126", price=98_600_000, currency="ARS")

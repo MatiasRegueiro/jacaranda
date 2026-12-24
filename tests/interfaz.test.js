@@ -727,3 +727,28 @@ test("qué trajo una búsqueda", () => {
     "En los barrios de siempre no hay departamentos nuevos. De los barrios que se buscaron por primera vez se sumaron 850 departamentos, que no se marcan como nuevos.");
   assert.equal(dice({ nuevos: 1, sumados: 1 }), "1 departamento nuevo. De los barrios que se buscaron por primera vez se sumó 1 departamento, que no se marca como nuevo.");
 });
+
+test("cómo va una búsqueda: cada portal, cuánto falta y cuándo termina", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T12:00:00Z") });
+  const f = cargar(["avanceHTML", "resumenHTML", "cerrando", "TERMINADA", "NO_ENTERO", "FASE", "minsTxt", "horaCorta", "nombreDelPortal", "loQueTrajo", "novedadesHTML", "fmt", "NUM"],
+    { Intl, Date, S: { meta: { sources: { zonaprop: "Zonaprop", mercadolibre: "Mercado Libre" } } }, esc: String, dec: String });
+  const zp = { fase: "fichas", hechas: 50, total: 200, eta: 600, mensaje: "Fichas: 50 de 200" }, ml = { fase: "fichas", hechas: 10, total: 40, eta: 60 };
+  const avance = (portals, mas = {}) => f.avanceHTML({ portals, ...mas }).html;
+  const hora = f.horaCorta(new Date(Date.now() + 600000));
+  let html = avance({ zonaprop: zp, mercadolibre: ml });
+  assert.ok(html.includes(`termina aprox. a las ${hora}`), html); // (el que más tarda)
+  assert.match(html, /width:25\.0%[\s\S]*Fichas: 50 de 200 · faltan ~10 min/);
+  // mientras alguno lee los listados no se sabe
+  for (const fase of ["listados", "esperando"]) assert.match(avance({ zonaprop: zp, mercadolibre: { fase } }), /calculando cuánto falta/);
+  // los que terminaron, llenos; todos, ordenando
+  html = avance({ zonaprop: { ...zp, fase: "listo", eta: 0 }, mercadolibre: { fase: "incompleto", mensaje: "Quedó incompleto: Palermo" } }, { mensaje: "Ordenando…" });
+  assert.equal(html.match(/width:100\.0%/g).length, 2);
+  assert.match(html, /Terminando <span class="run-eta">Ordenando…/);
+  assert.match(avance({ zonaprop: zp }, { lo_nuevo: "x", nuevos: 3 }), /Lo nuevo ya está en la lista[\s\S]*<b>3<\/b> departamentos nuevos/);
+  assert.match(avance({}, { mensaje: "Esperando a la PC" }), /Esperando a la PC/);
+  // al terminar: qué portal quedó por la mitad, y por qué
+  const fin = f.resumenHTML({ status: "parcial", mensaje: "Terminó, pero Mercado Libre quedó incompleto", nuevos: 1, portals: { zonaprop: { fase: "listo" }, mercadolibre: { fase: "incompleto", mensaje: "faltan avisos" } } });
+  assert.equal(fin.clase, "done warn");
+  assert.match(fin.html, /<b>Mercado Libre:<\/b> faltan avisos/);
+  assert.equal(f.resumenHTML({ status: "ok", portals: {} }).clase, "done");
+});

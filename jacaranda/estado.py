@@ -232,6 +232,8 @@ def _publish(gh, log, only_meta, whole):
         gh.call("POST", "/git/refs", {"ref": f"refs/heads/{BRANCH}", "sha": commit})
     mb = f"{size / 1e6:.1f}".replace(".", ",")
     secs = round(time.monotonic() - t0)
-    what = "meta.json" if only_meta else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
+    what = (
+        "meta.json y eventos" if only_meta else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
+    )
     log(f"Publicado para la página ({what}) en {secs} s.")
     return True

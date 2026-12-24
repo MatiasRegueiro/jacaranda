@@ -115,6 +115,32 @@ class ListaTest(unittest.TestCase):
         )
         self.assertNotIn("ba", self.items["ar:20436126"])  # nadie dice los baños
 
+    def test_fotos_de_la_tarjeta(self):
+        """Con el principio que comparten una sola vez."""
+        for it in self.items.values():
+            self.assertGreaterEqual(len(it["ph"]), 1, it["id"])
+        carpeta = "https://fotos.ejemplo.com/avisos/720x532/"
+        self.assertEqual(
+            lista.pack_photos([carpeta + "1.jpg", carpeta + "2.jpg?isFirstImage=true"]),
+            [carpeta, "1.jpg", "2.jpg"],
+        )
+        self.assertEqual(lista.pack_photos([carpeta + "1.jpg"]), [carpeta + "1.jpg"])
+        self.assertIsNone(lista.pack_photos([]))
+
+    def test_caracteristicas_de_todos_los_portales(self):
+        """1: tiene; 2: lo menciona; -1: dice que no; 3: dudoso."""
+        for dichas, queda in (
+            ((1, 2), 1),
+            ((2, 1), 1),
+            ((2, -1), -1),
+            ((-1, 2), -1),
+            ((1, -1), 3),
+            ((1, -1, 1), 3),
+            ((2, 2), 2),
+        ):
+            recs = [(None, {"features": {"balcon": v}}) for v in dichas]
+            self.assertEqual(lista.merge_features(recs), {"balcon": queda}, dichas)
+
     def test_punto_del_portal(self):
         """El punto de un portal, no uno ubicado por la dirección."""
         it = self.items["ar:20436126"]
@@ -286,6 +312,12 @@ class PublicarTest(unittest.TestCase):
             indice = gzip.decompress((out / "buscar.bin.gz").read_bytes())
             self.assertIn(b" balvanera ", indice)
             meta = json.loads((out / "meta.json").read_text())
+            self.assertEqual(meta["partidos"], ["Vicente López", "San Isidro"])
+            # los 48 de la Ciudad, cada uno en una sola lista
+            ciudad = meta["barrios"] + meta["barrios_resto"]
+            self.assertEqual(len(ciudad), len(set(ciudad)))
+            self.assertLessEqual(set(geo.COMUNA_DE), set(ciudad))
+            self.assertFalse(set(meta["partidos"]) & set(ciudad))
             cuenta = meta["zonaprop"]["cuentas"]["Ana"]
             self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
             # sin nada que cambie, los cambios van vacíos
@@ -296,7 +328,9 @@ class PublicarTest(unittest.TestCase):
             self.assertEqual((hubo["pone"], hubo["quita"], hubo["fichas"]), ([], [], []))
             # solo meta.json: lo mismo, sin lo demás
             solo = publicar.publish_meta(carpeta / "meta")
-            self.assertEqual([f.name for f in solo.iterdir()], ["meta.json"])
+            self.assertEqual(
+                sorted(f.name for f in solo.iterdir()), ["eventos.json.gz", "meta.json"]
+            )
             meta2 = json.loads((solo / "meta.json").read_text())
             self.assertEqual(meta2["zonaprop"], meta["zonaprop"])
 

@@ -19,8 +19,8 @@ import {
   validarToken,
   validarVencimiento,
 } from "./cifrado.js?v=fcf144c397";
-import { GitHub } from "./github.js?v=11f93ca3c8";
-import { guardarAcceso, leerAcceso } from "./sesion.js?v=d440764c0d";
+import { GitHub } from "./github.js?v=23e206c161";
+import { guardarAcceso, leerAcceso } from "./sesion.js?v=3d03b32e3d";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 
 // Los avisos y las preguntas de la página (comun.js)

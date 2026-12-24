@@ -30,7 +30,7 @@ import threading
 import time
 import unittest
 import zipfile
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -219,6 +219,7 @@ class GitHubFalso:
         self.acceso = acceso_json
         self.guardado = {}
         self.pedidos = []
+        self.corridas, self.pasos, self.cambios = [], [], []
 
     def responder(self, route):
         """Contesta un pedido de la página."""
@@ -264,7 +265,14 @@ class GitHubFalso:
                 return js([])
             return js({"message": "Not Found"}, 404)
         if path.endswith("/runs"):
-            return js({"workflow_runs": []})
+            flujo = path.split("/")[-2] if "/workflows/" in path else ""
+            pagina = int((re.search(r"[?&]page=(\d+)", req.url) or [0, 1])[1])
+            suyas = [c for c in self.corridas if c["path"].endswith(flujo)]
+            return js({"workflow_runs": suyas[(pagina - 1) * 40 : pagina * 40]})
+        if path.endswith("/jobs"):
+            return js({"jobs": [{"steps": self.pasos}]})
+        if path.endswith("/commits"):
+            return js(self.cambios if "ajustes" in req.url else [])
         if path.endswith("/dispatches"):
             return route.fulfill(status=204, headers=cors)
         return js({"message": f"sin respuesta de prueba para {path}"}, 404)
@@ -634,6 +642,7 @@ class NavegadorTest(unittest.TestCase):
     def setUp(self):
         """Cada prueba empieza sin nada guardado."""
         self.gh.guardado, self.gh.pedidos, self.gh.acceso = {}, [], self.acceso
+        self.gh.corridas, self.gh.pasos, self.gh.cambios = [], [], []
 
     def contexto(self, **opciones):
         """Un navegador nuevo, con GitHub de mentira y sin internet."""
@@ -931,8 +940,7 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10)
         # Estado
         pg.goto(f"{base}/estado/")
-        pg.wait_for_selector("#estBusquedas .hint")
-        self.assertIn("Todavía no hay ninguna", pg.inner_text("#estBusquedas"))
+        esperar(pg, "$('#evTabla').textContent.includes('Todavía no hay ninguno')")
         self.assertRegex(
             pg.inner_text("#estTexto"), r"^31\.369 departamentos, actualizados hoy \d\d:\d\d\. "
         )
@@ -1167,6 +1175,150 @@ class NavegadorTest(unittest.TestCase):
         ev(pg, "window.print = () => { window.impreso = document.body.innerText; }")
         pg.click("[data-export=pdf]")
         esperar(pg, "window.impreso?.includes('Visitar el sábado')", 10)
+        self.assertEqual(errores, [])
+
+    def registro(self, eventos, diagnostico=None):
+        """Lo que publicó la PC de cada corrida, para esta prueba."""
+        datos = {"eventos": eventos, "diagnostico": diagnostico}
+        cuerpo = gzip.compress(json.dumps(datos).encode())
+        sha = blob_sha(cuerpo)
+        self.gh.blobs[sha] = cuerpo
+        archivo = next(x for x in self.gh.arbol if x["path"] == "eventos.json.gz")
+        self.addCleanup(archivo.update, sha=archivo["sha"])
+        archivo["sha"] = sha
+
+    def corrida(self, i, flujo, hace, tarda=0.5, **mas):
+        """Una corrida de GitHub que empezó hace tantos minutos."""
+        hora = lambda m: (datetime.now(UTC) - timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+        return {
+            "id": i,
+            "path": f".github/workflows/{flujo}.yml",
+            "status": "completed",
+            "conclusion": "success",
+            "event": "workflow_dispatch",
+            "triggering_actor": {"login": "matias"},
+            "created_at": hora(hace),
+            "run_started_at": hora(hace),
+            "updated_at": hora(hace - tarda),
+            "html_url": f"https://github.com/x/{i}",
+            "display_title": "Buscar novedades",
+            **mas,
+        }
+
+    def eventos_de_prueba(self):
+        """Un día de corridas, con una búsqueda incompleta."""
+        sola = {"triggering_actor": {"login": "github-actions[bot]"}}
+        leer = {"display_title": "Zonaprop: leer los favoritos"}
+        self.gh.corridas = [
+            self.corrida(9, "zonaprop", 20, **sola, **leer),
+            self.corrida(
+                8, "programa", 20.4, event="schedule", display_title="Búsqueda automática"
+            ),
+            self.corrida(7, "buscar", 90, 56, display_title="Bajar todo de nuevo"),
+            self.corrida(6, "zonaprop", 100, conclusion="failure", **leer),
+            *[self.corrida(100 + i, "programa", 200 + i, event="schedule") for i in range(60)],
+        ]
+        self.gh.pasos = [
+            {
+                "name": "Buscar",
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2026-12-23T18:00:00Z",
+                "completed_at": "2026-12-23T18:55:00Z",
+            }
+        ]
+        self.gh.cambios = [
+            {
+                "sha": "d" * 40,
+                "commit": {
+                    "message": "Rango de precios",
+                    "committer": {"date": self.corrida(0, "x", 95)["created_at"]},
+                },
+                "html_url": "https://github.com/x/c",
+            }
+        ]
+        portales = {
+            "zonaprop": {"fase": "listo", "mensaje": "Listo: 27.531 avisos"},
+            "mercadolibre": {"fase": "error", "mensaje": "Mercado Libre dejó de contestar"},
+        }
+        self.registro(
+            [
+                {
+                    "corrida": "7",
+                    "tipo": "buscar",
+                    "inicio": self.corrida(0, "x", 89)["created_at"],
+                    "fin": self.corrida(0, "x", 35)["created_at"],
+                    "resultado": "parcial",
+                    "portales": portales,
+                    "sumados": 32008,
+                    "desde_cero": True,
+                    "avisos": ["15:25:50 Mercado Libre: No hay conexión con Mercado Libre"],
+                    "version": "909885d",
+                }
+            ],
+            {"fecha": "2026-12-23T16:11:38", "lineas": ["Base: 190 MB"]},
+        )
+
+    def test_eventos(self):
+        """Todo lo que corrió, con su resultado de verdad."""
+        self.eventos_de_prueba()
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 900})
+        pg.goto(self.url + "estado/")
+        pg.wait_for_selector("#evTabla table")
+        filas = pg.locator("#evTabla tbody tr").all_inner_texts()
+        self.assertEqual(len(filas), 41)  # (la primera página y un cambio)
+        self.assertIn("Zonaprop: leer los favoritos", filas[0])
+        self.assertIn("Control automático", filas[1])
+        self.assertIn("Pidió leer los favoritos", filas[1])
+        self.assertIn("Bajar todo de nuevo", filas[2])
+        self.assertIn("Quedó incompleta", filas[2])
+        self.assertIn("Mercado Libre", filas[2])
+        self.assertIn("Rango de precios", filas[3])
+        self.assertIn("Falló", filas[4])
+        self.assertIn("Incompleto en la última búsqueda", pg.inner_text("#estPortales"))
+        # el detalle, con los pasos de GitHub; se cierra con lo mismo
+        pg.click("[data-ver=c7]")
+        esperar(pg, "$('.ev-det')?.textContent.includes('Buscar: 55 min')")
+        detalle = pg.inner_text(".ev-det")
+        for dice in (
+            "Mercado Libre dejó de contestar",
+            "No hay conexión",
+            "909885d",
+            "una persona",
+        ):
+            self.assertIn(dice, detalle)
+        self.assertEqual(ev(pg, "document.activeElement.dataset.ver"), "c7")
+        pg.click("[data-ver=c7]")
+        pg.wait_for_selector(".ev-det", state="detached")
+        # los que tuvieron problemas, y los más viejos
+        pg.click("#eventos .chip:has-text('Con problemas')")
+        self.assertEqual(pg.locator("#evTabla tbody tr").count(), 2)
+        pg.click("#eventos .chip:has-text('Todo')")
+        pg.click("#evMas")
+        pg.wait_for_selector("#evMas", state="detached")
+        self.assertEqual(pg.locator("#evTabla tbody tr").count(), 65)
+        # el diagnóstico de Ajustes lleva lo de la PC y los errores
+        ev(pg, "keepError('se rompió <algo>', 'x.js:1')")
+        pg.goto(self.url + "ajustes/#diag")
+        pg.wait_for_selector("#diagCopy")
+        esperar(pg, "!!AJ.registro")
+        texto = json.loads(ev(pg, "diagText()"))
+        self.assertEqual(texto["pc"]["diagnostico"]["lineas"], ["Base: 190 MB"])
+        self.assertEqual(texto["pc"]["corridas"][0]["resultado"], "parcial")
+        self.assertEqual(texto["errores"][-1]["msg"], "se rompió <algo>")
+        pg.click("#diag summary")
+        self.assertIn("se rompió <algo>", pg.inner_text("#diag"))
+        self.assertEqual(errores, [])
+
+    def test_eventos_en_el_celular(self):
+        """La tabla no ensancha la página."""
+        self.eventos_de_prueba()
+        pg, errores = self.abrir(viewport={"width": 390, "height": 844}, has_touch=True)
+        pg.goto(self.url + "estado/")
+        pg.wait_for_selector("#evTabla table")
+        pg.click("[data-ver=c7]")
+        esperar(pg, "$('.ev-det')?.textContent.includes('Buscar: 55 min')")
+        self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)
         self.assertEqual(errores, [])
 
     def test_ajustes_y_cuenta(self):

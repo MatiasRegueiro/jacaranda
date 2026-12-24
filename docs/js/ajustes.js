@@ -2,7 +2,8 @@
 // La página de Ajustes (/ajustes/): qué busca y cuándo, los favoritos de Zonaprop, tu cuenta (js/cuenta.js), la
 // apariencia y el diagnóstico. No arma la lista ni el mapa: la lista se lee después, para las cuentas que la necesitan.
 
-const AJ = { lista: false };  // lista: ya se leyó la lista de departamentos
+// lista: ya se leyó la lista de departamentos; registro: lo que anotó la PC de cada corrida (para el diagnóstico)
+const AJ = { lista: false, registro: null };
 
 const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['pc', 'La PC que busca'], ['diag', 'Si algo no anda']];
 
@@ -84,8 +85,13 @@ async function pedirCopia(btn) {
 }
 
 const diagHTML = () => `<h2>Si algo no anda</h2>
-    <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo y los últimos errores. No tiene contraseñas ni el token. Cómo salieron las últimas búsquedas está en <a href="/estado/">Estado de la búsqueda</a>.</p>
-    <div class="row-btns"><button class="ghost" id="diagCopy">Copiar el diagnóstico</button></div>`;
+    <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo, los últimos errores, cómo salieron las últimas corridas y el diagnóstico de la PC que busca. No tiene contraseñas ni el token. Cada búsqueda, con su resultado, está en <a href="/estado/#eventos">Estado de la búsqueda</a>.</p>
+    <div class="row-btns"><button class="ghost" id="diagCopy">Copiar el diagnóstico</button></div>
+    ${erroresHTML(leerErrores())}`;
+
+// Los últimos errores de la página en este navegador, a la vista
+const erroresHTML = errores => (errores.length ? `<details class="more-b"><summary>${errores.length === 1 ? 'El último error' : `Los últimos ${errores.length} errores`} de la página en este navegador</summary>
+      <ul class="legend-list">${errores.toReversed().map(e => `<li>${esc(whenText(`${e.at}Z`))}, en ${esc(e.en)}: ${esc(e.msg)}${e.where ? ` <span class="src">(${esc(e.where)})</span>` : ''}</li>`).join('')}</ul></details>` : '<p class="hint">La página no tuvo errores en este navegador.</p>');
 
 function ajustesHTML() {
   const html = { busqueda: busquedaHTML(), zonaprop: zpHTML(), vistos: vistosHTML(), cuenta: '', apariencia: aparienciaHTML(), pc: pcHTML(), diag: diagHTML() };
@@ -106,20 +112,8 @@ function diagText() {
     zonaprop: z ? { estado: z.estado, leidos: z.leidos || null, favoritos: z.favoritos?.length || 0, guardada: !!z.guardada, auto: z.auto || null, intento: z.intento || null, aplicados: S.zp?.aplicados?.length ?? null, error: z.error || null, claveDeLaPC: !!S.meta.zonaprop?.clave } : null,
     corrida: r ? { estado: r.estado, resultado: r.resultado, nombre: r.nombre, url: r.url || null } : null,
     errores: leerErrores(),
+    pc: AJ.registro && { diagnostico: AJ.registro.diagnostico, corridas: AJ.registro.eventos.slice(0, 15).map(({ registro, ...e }) => (e.resultado === 'error' ? { ...e, registro } : e)) },
   }, null, 1);
-}
-
-async function copiarDiagnostico(btn) {
-  const texto = diagText();
-  try {
-    await navigator.clipboard.writeText(texto);
-    toast('Listo: el diagnóstico quedó copiado. Pegalo en un mensaje.', 5000);
-  } catch (e) {
-    // sin permiso para copiar: se muestra para copiarlo a mano
-    const caja = $('.diag-text') || btn.closest('section').appendChild(Object.assign(document.createElement('textarea'), { className: 'diag-text', readOnly: true }));
-    caja.value = texto;
-    caja.select();
-  }
 }
 
 // El rango de precios de la búsqueda (el mínimo es opcional)
@@ -173,7 +167,7 @@ function wireAjustes(caja) {
     else if (b.dataset.borrar) { if (await preguntarBorrado(b.dataset.borrar)) buscarAhora(b, { completa: b.dataset.borrar !== 'precio', borrar: b.dataset.borrar }); }
     else if (b.id === 'fullSearch') buscarAhora(b);
     else if (b.id === 'pedirCopia') pedirCopia(b);
-    else if (b.id === 'diagCopy') copiarDiagnostico(b);
+    else if (b.id === 'diagCopy') copiarTexto(diagText(), b, 'Listo: el diagnóstico quedó copiado. Pegalo en un mensaje.');
     else if (b.id === 'clearSeen' && await preguntar('¿Marcar todos los departamentos que abriste como no vistos?', { si: 'Marcarlos' })) {
       S.seen.clear();
       store(`vistos:${S.profile}`, '[]');
@@ -250,6 +244,7 @@ async function boot() {
   ZP.alTerminar = async () => { S.meta = await J().meta(); renderZp(); };
   zpPoll();
   J().estado().then(st => { S.running = st.running; S.progress = st.progress; }).catch(() => {});
+  J().registro().then(r => { AJ.registro = r; }).catch(() => {});  // (sin eso, el diagnóstico va sin lo de la PC)
   verCopia().catch(() => {});  // (sin eso, solo no dice de cuándo es)
   leerLista().catch(() => {});  // (sin la lista, esas dos cuentas no se muestran)
 }

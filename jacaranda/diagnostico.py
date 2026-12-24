@@ -3,20 +3,35 @@
     python -m jacaranda diagnostico
 
 Cuántos avisos hay por portal (activos, dados de baja, sin ficha, con
-error), las últimas búsquedas, las marcas de cada perfil, los favoritos
-de Zonaprop, las versiones (normalización, datos) y el tamaño de la base
-y de los perfiles del navegador. Solo lee: no cambia nada. Corre al
-final de cada búsqueda (queda en el registro de GitHub Actions).
+error y por qué), las últimas corridas, las marcas de cada perfil, los
+favoritos de Zonaprop, las versiones (programa, normalización, datos),
+el tamaño de la base y de los perfiles del navegador y el lugar en el
+disco. Solo lee: no cambia nada. Corre al final de cada búsqueda: queda
+en el registro de GitHub Actions y se publica con los eventos, así está
+en lo que copia Ajustes → Si algo no anda.
 """
 
 import json
+import os
 import platform
+import shutil
 from datetime import datetime
 from importlib import metadata
 
 from . import db as dbm
-from . import zonaprop
-from .common import BROWSER_PROFILE, DB_PATH, LOGS, SOURCE_LABEL, SOURCES, load_config, miles
+from . import eventos, zonaprop
+from .common import (
+    BROWSER_PROFILE,
+    DATA,
+    DB_PATH,
+    LOGS,
+    SOURCE_LABEL,
+    SOURCES,
+    dec,
+    load_config,
+    miles,
+    now_iso,
+)
 from .rebuild import NORM_VERSION
 
 
@@ -53,9 +68,17 @@ def report(con):
     """Las líneas del resumen."""
     out = []
     add = out.append
-    add(f"Python {platform.python_version()} · patchright {_version('patchright')}")
+    add(
+        f"Programa {eventos.version() or 'sin versión'} · Python {platform.python_version()} · "
+        f"patchright {_version('patchright')} · {os.environ.get('RUNNER_NAME') or 'sin runner'}"
+    )
+    add(f"Lugar en el disco: {miles(shutil.disk_usage(DATA).free / 1e9)} GB libres")
     wal = DB_PATH.with_name(DB_PATH.name + "-wal")
-    add(f"Base: {DB_PATH} ({_mb(DB_PATH):.0f} MB, WAL {_mb(wal):.0f} MB)")
+    sana = con.execute("PRAGMA quick_check(1)").fetchone()[0]
+    add(
+        f"Base: {DB_PATH} ({_mb(DB_PATH):.0f} MB, WAL {_mb(wal):.0f} MB) · "
+        + ("sana" if sana == "ok" else f"¡Ojo! está dañada: {sana}")
+    )
     cfg = load_config()
     low, high = cfg.get("precio_min_usd"), cfg.get("precio_max_usd")
     add(
@@ -73,6 +96,18 @@ def report(con):
     ):
         label = SOURCE_LABEL.get(r[0], r[0])
         add(f"  {label}: {miles(r[1])} · {miles(r[2])} · {miles(r[3])} · {miles(r[4])}")
+    errors = con.execute(
+        "SELECT source, detail_error, COUNT(*) FROM listings WHERE active=1 "
+        "AND detail_error IS NOT NULL AND detail_error <> 'baja' "
+        "GROUP BY source, detail_error ORDER BY 3 DESC LIMIT 8"
+    ).fetchall()
+    for source, error, n in errors:
+        add(f"  Error de ficha en {SOURCE_LABEL.get(source, source)}: {error} ({miles(n)})")
+    rates = [(s, dbm.meta_get(con, f"ritmo_{s}")) for s in SOURCES]
+    add(
+        "Pedidos por segundo que aguanta: "
+        + ", ".join(f"{SOURCE_LABEL[s]} {dec(v) if v else '—'}" for s, v in rates)
+    )
     units = con.execute("SELECT COUNT(*), SUM(active) FROM listings WHERE parent IS NOT NULL")
     n_units, live_units = units.fetchone()
     favs = con.execute(
@@ -147,6 +182,18 @@ def report(con):
         f"registros: {len(logs)}" + (f" (el último, {logs[-1].name})" if logs else "")
     )
     return out
+
+
+def save(log=print):
+    """Lo guarda en la base, para publicarlo con los eventos."""
+    con = dbm.connect()
+    try:
+        dbm.meta_set(con, "diagnostico", {"fecha": now_iso(), "lineas": report(con)})
+        con.commit()
+    except Exception as e:  # (sin él, la búsqueda sigue igual)
+        log(f"  (no pude armar el diagnóstico: {e})")
+    finally:
+        con.close()
 
 
 def run(log=print):

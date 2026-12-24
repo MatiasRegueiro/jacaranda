@@ -255,7 +255,7 @@ html:not([data-con-sesion]) .con-sesion, html[data-con-sesion] .sin-sesion { dis
 .run-row.f-pausa .run-fase, .run-row.f-pausa .run-msg { color: var(--taxi-text); }
 .run-row.f-pausa .run-bar i { background: var(--taxi); }
 .run-row.f-verificacion { background: var(--taxi-soft); border-radius: 8px; padding: 4px 6px; }
-.run-row.f-error .run-fase, .run-row.f-error .run-msg { color: var(--ladrillo); }
+.run-row:is(.f-error, .f-incompleto) :is(.run-fase, .run-msg) { color: var(--ladrillo); }
 .run-help { margin-top: 10px; background: var(--taxi-soft); border-left: 4px solid var(--taxi); padding: 8px 12px; border-radius: 6px; font-size: 14px; }
 .run-note { margin: 8px 0 0; font-size: 13px; color: var(--ink-3); }
 .run.done { background: var(--tipa-soft); }
@@ -1191,6 +1191,29 @@ body.wiz-open .modal-bg { z-index: 65; }
 .est-txt { margin: 0; font-size: 17px; }
 .run.suelto { position: static; border: 1px solid var(--line); border-radius: 14px; box-shadow: none; }
 .estado-t td { white-space: nowrap; }
+.estado-t small { display: block; font-size: 13px; color: var(--ink-3); white-space: normal; max-width: 44ch; }
+.estado-t .ev-det td { white-space: normal; padding: 0 0 14px; background: var(--soft); }
+.ev-caja { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px 0; max-width: calc(100vw - 48px); }
+.ev-caja h3 { font: 600 14px var(--sans); margin: 0 0 4px; }
+.ev-caja p, .ev-caja ul, .ev-caja ol { margin: 0; }
+.ev-caja ul, .ev-caja ol { padding-left: 20px; }
+.ev-caja .no { color: var(--ladrillo); }
+.ev-caja pre { margin: 0; padding: 8px 10px; max-height: 260px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: 13px/1.45 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#eventos .radios { margin: 0 0 10px; }
+/* en el celular, cada evento en dos renglones: qué y cómo salió; cuándo, cuánto tardó y el detalle */
+@media (max-width: 640px) {
+  .estado-t, .estado-t tbody { display: block; }
+  .estado-t thead { display: none; }
+  .estado-t tr { display: grid; grid-template: "que que res" "cuando tardo ver" / auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .estado-t td { padding: 0; border: 0; white-space: normal; font-size: 13px; color: var(--ink-2); }
+  .estado-t td:nth-child(2) { grid-area: que; font-size: 15px; color: var(--ink); }
+  .estado-t td:nth-child(4) { grid-area: res; text-align: right; }
+  .estado-t td:nth-child(5) { grid-area: ver; text-align: right; }
+  .estado-t .ev-det { display: block; padding: 0; }
+  .estado-t .ev-det td { padding: 0 0 12px; font-size: 14px; color: var(--ink); }
+  .ev-caja { padding: 12px 12px 0; max-width: none; }
+}
+#evTabla:has(#evMas) { padding-bottom: 6px; }
 .est-datos { columns: 2 380px; column-gap: 40px; margin: 0 0 12px; font-size: 14px; }
 .est-datos div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); break-inside: avoid; }
 .est-datos dt { font-weight: 600; }
@@ -1198,6 +1221,7 @@ body.wiz-open .modal-bg { z-index: 65; }
 .corrida { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--soft); color: var(--ink-2); }
 .corrida.ok { background: var(--tipa-soft); color: var(--tipa); }
 .corrida.mal { background: var(--ladrillo-soft); color: var(--ladrillo); }
+.corrida.aviso { background: var(--warn-bg); color: var(--warn-ink); }
 .corrida.curso { background: var(--jaca-soft); color: var(--jaca-ink); }
 
 /* ---------- Portada (/) ---------- */

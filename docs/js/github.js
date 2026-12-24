@@ -320,16 +320,23 @@ export class GitHub {
       "GET",
       `/repos/${validarRepo(repo)}/actions/workflows/${validarFlujo(flujo)}/runs?per_page=${Number(cantidad) || 1}`,
     );
-    return (datos?.workflow_runs ?? []).map((x) => ({
-      id: Number(x.id),
-      estado: String(x.status ?? ""), // queued, in_progress, completed…
-      resultado: x.conclusion ? String(x.conclusion) : null, // success, failure, cancelled…
-      evento: String(x.event ?? ""),
-      creada: String(x.created_at ?? ""),
-      inicio: String(x.run_started_at ?? x.created_at ?? ""),
-      fin: x.status === "completed" ? String(x.updated_at ?? "") : null,
+    return (datos?.workflow_runs ?? []).map(corrida);
+  }
+
+  /** Una página de todas las corridas, de cualquier flujo (la más nueva primero). */
+  async todas(repo, pagina = 1, cantidad = 40) {
+    const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/actions/runs?per_page=${Number(cantidad) || 1}&page=${Number(pagina) || 1}`);
+    return (datos?.workflow_runs ?? []).map(corrida);
+  }
+
+  /** Los últimos cambios de un archivo: [{ sha, fecha, texto, url }]. */
+  async cambios(repo, ruta, cantidad = 20) {
+    const { datos } = await this.#pedir("GET", `/repos/${validarRepo(repo)}/commits?path=${encodeURIComponent(ruta)}&per_page=${Number(cantidad) || 1}`);
+    return (Array.isArray(datos) ? datos : []).map((x) => ({
+      sha: String(x.sha ?? ""),
+      fecha: String(x.commit?.committer?.date ?? ""),
+      texto: String(x.commit?.message ?? "").split("\n")[0].slice(0, 160),
       url: String(x.html_url ?? ""),
-      nombre: String(x.display_title ?? x.name ?? ""),
     }));
   }
 
@@ -342,6 +349,7 @@ export class GitHub {
       estado: String(x.status ?? ""), // queued, in_progress, completed
       resultado: x.conclusion ? String(x.conclusion) : null,
       inicio: x.started_at ? String(x.started_at) : null,
+      fin: x.completed_at ? String(x.completed_at) : null,
     }));
   }
 
@@ -350,6 +358,21 @@ export class GitHub {
     await this.#pedir("POST", `/repos/${validarRepo(repo)}/actions/runs/${Number(id)}/cancel`);
   }
 }
+
+// Una corrida de GitHub Actions, con lo que usa la página
+const corrida = (x) => ({
+  id: Number(x.id),
+  flujo: String(x.path ?? "").split("@")[0].split("/").pop(), // buscar.yml, programa.yml, zonaprop.yml
+  estado: String(x.status ?? ""), // queued, in_progress, completed…
+  resultado: x.conclusion ? String(x.conclusion) : null, // success, failure, cancelled…
+  evento: String(x.event ?? ""),
+  sola: x.event === "schedule" || x.triggering_actor?.login === "github-actions[bot]", // no la pidió una persona
+  creada: String(x.created_at ?? ""),
+  inicio: String(x.run_started_at ?? x.created_at ?? ""),
+  fin: x.status === "completed" ? String(x.updated_at ?? "") : null,
+  url: String(x.html_url ?? ""),
+  nombre: String(x.display_title ?? x.name ?? ""),
+});
 
 async function abrirCache() {
   try {

@@ -8,8 +8,11 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
+from test_ubicacion import indice
+
+from jacaranda import common, geo, perfiles, retirados
 from jacaranda import db as dbm
-from jacaranda import geo, perfiles, retirados
+from jacaranda import rebuild as rebuild_mod
 from jacaranda.rebuild import Memory, rebuild
 
 PALABRAS = (
@@ -262,6 +265,119 @@ class RetiradosTest(BaseTest):
         self.assertEqual(self.fila("ar:3")["prev"], "ar:1")
         rebuild(self.con, lambda *_: None)
         self.assertEqual(self.fila("ar:1")["cluster"], self.fila("ar:3")["cluster"])
+
+
+def aviso_zp(i, address, barrio="Palermo", **mas):
+    """Uno de Zonaprop, que dice el barrio."""
+    lugar = [barrio, "Capital Federal", "Argentina"]
+    return aviso(i, "zonaprop", address=address, loc_chain=lugar, **mas)
+
+
+class UbicarTest(BaseTest):
+    """Ordenar los avisos con los límites de los barrios."""
+
+    def setUp(self):
+        """Con Palermo, Recoleta y Flores (cuadrados inventados)."""
+        super().setUp()
+        self.enterContext(mock.patch.object(geo, "Index", return_value=indice()))
+
+    def ordenar(self, mem=None):
+        """Los ordena y devuelve cómo quedó cada uno."""
+        self.registro = []
+        rebuild(self.con, self.registro.append, mem)
+        filas = self.con.execute("SELECT uid, norm_json FROM listings WHERE norm_json IS NOT NULL")
+        return {r["uid"]: dbm.load(r["norm_json"]) for r in filas}
+
+    def ubicada(self, direccion, barrio, lat, lng):
+        """Una dirección que ya se buscó en el mapa."""
+        self.con.execute(
+            "INSERT INTO geocache(q, lat, lng) VALUES(?,?,?)",
+            (geo.addr_query(direccion, barrio), lat, lng),
+        )
+        self.con.commit()
+
+    def test_por_la_direccion(self):
+        """Los que no traen el punto, cuando se ubica su dirección."""
+        dice = "Hermoso departamento en Palermo, sobre la calle Gorriti."
+        self.guardar(
+            aviso_zp(1, "Gorriti 4000"),
+            aviso_zp(2, "Thames 1500", "Flores", description=dice),
+            aviso_zp(3, "Uriarte 1700", "Flores"),
+        )
+        mem = Memory()
+        self.assertIsNone(self.ordenar(mem)["zo:1"]["lat"])
+        # se ubican las tres, en Palermo
+        for calle, barrio in (("Gorriti 4000", "Palermo"), ("Thames 1500", "Flores")):
+            self.ubicada(calle, barrio, -34.58, -58.43)
+        self.ubicada("Uriarte 1700", "Flores", -34.58, -58.43)
+        # (con lo que quedó de la vez anterior: no se leen de nuevo)
+        # (en esta misma búsqueda o en la próxima)
+        self.assertEqual(self.ordenar(Memory())["zo:2"]["barrio"], "Palermo")
+        self.con.execute("DELETE FROM geocache")
+        n = self.ordenar(mem)
+        self.assertIn("normalizadas: 0 de 3", self.registro[-1])
+        lugar = lambda u: (n[u]["lat"], n[u]["barrio"], bool(n[u].get("coord_aprox")))  # noqa: E731
+        self.assertEqual(lugar("zo:1"), (-34.58, "Palermo", True))
+        # dice Flores, pero el texto nombra el barrio donde cae
+        self.assertEqual(lugar("zo:2"), (-34.58, "Palermo", True))
+        # el otro no nombra ninguno: la dirección es de otro lado
+        self.assertEqual(lugar("zo:3"), (None, "Flores", False))
+
+    def test_el_mismo_punto_para_muchas_calles(self):
+        """Es el centro del barrio: no se usa."""
+        calles = ("Gorriti 4000", "Honduras 4100", "Thames 1500", "Malabia 1600")
+        lugar = {"lat": -34.58, "lng": -58.43}
+        self.guardar(*(aviso_zp(i, c, **lugar) for i, c in enumerate(calles, 1)))
+        self.guardar(aviso_zp(9, "Uriarte 1700", **{**lugar, "lat": -34.581}))
+        n = self.ordenar()
+        self.assertEqual({u: x["lat"] for u, x in n.items() if x["lat"]}, {"zo:9": -34.581})
+        self.assertEqual(n["zo:1"]["coord_mala"], "comodin")
+
+    def test_un_aviso_raro_no_frena_a_los_demas(self):
+        """Queda como estaba (o afuera, si es nuevo) y se avisa."""
+        self.guardar(
+            aviso_zp(1, "Gorriti 4000", title="Uno"), aviso_zp(2, "Gorriti 4000", title="Dos")
+        )
+        self.ordenar()
+        self.guardar(
+            aviso_zp(1, "Gorriti 4000", title="Uno de nuevo"),
+            aviso_zp(2, "Gorriti 4000", title="Roto"),
+            aviso_zp(3, "Gorriti 4000", title="Roto"),
+        )
+        bien = rebuild_mod.normalize
+
+        def normalizar(src, lst, *resto):
+            if lst.get("title") == "Roto":
+                raise KeyError("precio")
+            return bien(src, lst, *resto)
+
+        with mock.patch.object(rebuild_mod, "normalize", side_effect=normalizar):
+            n = self.ordenar()
+        self.assertEqual(
+            {u: x["title"] for u, x in n.items()}, {"zo:1": "Uno de nuevo", "zo:2": "Dos"}
+        )
+        self.assertIn("  ! no pude normalizar zo:2: 'precio'", self.registro)
+        self.assertTrue(common.ISSUE.search(self.registro[0]))  # (se ve en Estado)
+
+
+class MarcasTest(BaseTest):
+    """Las marcas de los perfiles, que protegen a sus avisos."""
+
+    def test_se_copian_enteras(self):
+        """Las de todos; las que se sacaron no quedan."""
+        marcas = {
+            "Ana": {"zo:1": {"fav": 1}, "zo:2": {"note": "llamar el lunes"}},
+            "Leo": {"zo:1": {"discard": 1, "updated": "2026-12-20"}},
+        }
+        dbm.sync_marks(self.con, marcas)
+        leer = "SELECT profile, uid, fav, discard, note FROM marks ORDER BY profile, uid"
+        self.assertEqual(
+            [tuple(r) for r in self.con.execute(leer)],
+            [("Ana", "zo:1", 1, 0, None), ("Ana", "zo:2", 0, 0, "llamar el lunes"),
+             ("Leo", "zo:1", 0, 1, None)],
+        )  # fmt: skip
+        dbm.sync_marks(self.con, {"Ana": {"zo:2": {"note": "llamar el lunes"}}})
+        self.assertEqual([tuple(r)[:2] for r in self.con.execute(leer)], [("Ana", "zo:2")])
 
 
 class PerfilesLeidosTest(unittest.TestCase):

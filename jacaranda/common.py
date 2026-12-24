@@ -15,8 +15,10 @@ import time
 import unicodedata
 import urllib.parse
 import urllib.request
+from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import ClassVar
 
 PKG = Path(__file__).resolve().parent
 ROOT = PKG.parent
@@ -254,6 +256,11 @@ def miles(n):
     return f"{n or 0:,.0f}".replace(",", ".")
 
 
+def dec(v):
+    """'4,5': un decimal, con coma."""
+    return f"{v:.1f}".replace(".", ",")
+
+
 # Hora de Buenos Aires (sin horario de verano desde 2009): así las
 # fechas son las mismas corra donde corra la búsqueda.
 BUENOS_AIRES = timezone(timedelta(hours=-3), "ART")
@@ -274,11 +281,34 @@ def today():
     return now().strftime("%Y-%m-%d")
 
 
+# Los renglones del registro que cuentan algo que salió mal
+ISSUE = re.compile(
+    r"(?<!daba )(?<!daban )\berror\b|\bno pude\b|¡ojo!|no contesta|dejó de contestar|"
+    r"sigue frenando|anti-robots|no hay conexión|no aceptó|no hay sesión|no se guardaron|"
+    r"quedó incompleto|sin fotos\.|fallaron",
+    re.IGNORECASE,
+)
+
+
+def _short(msg, most=900):
+    """Un mensaje largo (un error de Python): la punta y el final."""
+    lines = msg.strip().splitlines()
+    if len(lines) > 8:
+        lines = [lines[0], "…", *lines[-6:]]
+    return "\n".join(lines)[:most]
+
+
 class Log:
     """Registro de una corrida, en pantalla y en archivo.
 
-    Escribe en pantalla y en data/logs/AAAA-MM-DD-<nombre>.log
+    Escribe en pantalla y en data/logs/AAAA-MM-DD-<nombre>.log. Lo
+    último que se escribió y lo que salió mal quedan además a mano, para
+    la página de Estado (ver eventos.py).
     """
+
+    recent: ClassVar = deque(maxlen=20)
+    issues: ClassVar = []
+    MAX_ISSUES = 40
 
     def __init__(self, name="actualizacion"):
         """Abre el registro con ese nombre."""
@@ -287,8 +317,12 @@ class Log:
     def __call__(self, *parts):
         """Escribe una línea con la hora."""
         msg = " ".join(str(p) for p in parts)
-        line = f"[{now().strftime('%H:%M:%S')}] {msg}"
+        hour = now().strftime("%H:%M:%S")
+        line = f"[{hour}] {msg}"
         print(line, flush=True)
+        self.recent.append(f"{hour} {_short(msg)}")
+        if ISSUE.search(msg) and len(self.issues) < self.MAX_ISSUES:
+            self.issues.append(self.recent[-1])
         try:
             with self.path.open("a", encoding="utf-8") as f:
                 f.write(line + "\n")
@@ -346,7 +380,9 @@ class Progress:
     def portal(self, src, **kw):
         """Actualiza el bloque de un portal."""
         self.d["portals"][src].update(kw)
-        self.flush(kw.get("fase") in ("verificacion", "pausa", "listo", "error", "detenido"))
+        self.flush(
+            kw.get("fase") in ("verificacion", "pausa", "listo", "incompleto", "error", "detenido")
+        )
 
     def set(self, **kw):
         """Actualiza datos generales de la corrida."""

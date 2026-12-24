@@ -30,11 +30,13 @@ import os
 import re
 import sqlite3
 import sys
+import traceback
 
 from . import (
     capas,
     diagnostico,
     estado,
+    eventos,
     geo,
     gh,
     historia,
@@ -53,6 +55,9 @@ from .dedup import explain
 from .dolar import update_dolar
 from .rebuild import Memory, needs_rebuild, rebuild
 
+# El registro en el que escribe cada comando (los demás, en el de la
+# búsqueda)
+LOG_NAME = {"programa": "programa", "zonaprop": "zonaprop", "diagnostico": "diagnostico"}
 # Qué borrar antes de buscar (lo elige la página)
 BORRAR = ("fichas", "todo", "precio")
 
@@ -111,6 +116,17 @@ def cmd_buscar(args):
         estado.publish(client, log)
 
     def hook(d):
+        if d.get("state") == "terminado":  # cómo salió, para Estado
+            keep = ("nuevos", "bajas_precio", "sumados", "desde_cero", "minutos", "error")
+            eventos.note(
+                d.get("status"),
+                portales={
+                    s: {k: x.get(k) for k in ("fase", "mensaje")}
+                    for s, x in d.get("portals", {}).items()
+                },
+                completa=bool(args.completa or full),
+                **{k: d[k] for k in keep if d.get(k)},
+            )
         # al detenerla se avisa enseguida (quizá no llega a publicar)
         if d.get("state") == "terminado" and d.get("status") != "detenida":
             final.clear()
@@ -151,6 +167,8 @@ def cmd_buscar(args):
             if status != "detenida":
                 _after(log, mem)
             mem = None  # (ya no hace falta, y publicar también ocupa)
+            diagnostico.save(log)
+            eventos.note()  # (con lo que salió mal hasta acá)
             if client:
                 # una vez por día, al final de la completa, se sube
                 # todo; las demás veces, lo que cambió desde entonces
@@ -161,6 +179,7 @@ def cmd_buscar(args):
                 final["error"] = (
                     "No se pudieron publicar los datos nuevos; van con la próxima búsqueda."
                 )
+                eventos.note(sin_publicar=True)
         finally:
             if pub:
                 if final:
@@ -214,11 +233,14 @@ def cmd_programa(_args):
     if not client:
         log("Falta GITHUB_TOKEN y GITHUB_REPOSITORY (corre dentro de GitHub Actions).")
         return 2
-    if not programa.run(client, cm.settings(), log):
-        try:
-            programa.zonaprop(client, log)
-        except Exception as e:  # (no frena la búsqueda automática)
-            log(f"No pude pedir los favoritos de Zonaprop: {e}")
+    if programa.run(client, cm.settings(), log):
+        eventos.note("busqueda")
+        return 0
+    try:
+        eventos.note("zonaprop" if programa.zonaprop(client, log) else "nada")
+    except Exception as e:  # (no frena la búsqueda automática)
+        log(f"No pude pedir los favoritos de Zonaprop: {e}")
+        eventos.note("error")
     return 0
 
 
@@ -294,6 +316,20 @@ def cmd_zonaprop(args):
     return zonaprop.run(args.accion, args.perfil)
 
 
+def _run(args):
+    """Corre un comando; si se cae, lo anota (y devuelve 1).
+
+    El error va también al archivo del registro: lo de la pantalla solo
+    queda en GitHub.
+    """
+    try:
+        return args.fn(args)
+    except Exception as e:
+        cm.Log(LOG_NAME.get(args.cmd, "actualizacion"))(f"ERROR\n{traceback.format_exc()}")
+        eventos.note("error", error=f"{e.__class__.__name__}: {e}"[:300])
+        return 1
+
+
 def main(argv=None):
     """Punto de entrada."""
     ap = argparse.ArgumentParser(prog="python -m jacaranda")
@@ -343,7 +379,12 @@ def main(argv=None):
         fn=cmd_diagnostico
     )
     args = ap.parse_args(argv)
-    return args.fn(args)
+    if args.cmd not in eventos.KINDS:
+        return _run(args)
+    with eventos.record(args.cmd) as event:
+        code = _run(args)
+        event.result = event.result or ("error" if code else "ok")
+    return code
 
 
 if __name__ == "__main__":

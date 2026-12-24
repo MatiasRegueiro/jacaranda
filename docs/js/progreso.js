@@ -3,9 +3,10 @@
 
 const FASE = {
   esperando: 'En espera', listados: 'Leyendo avisos', fichas: 'Bajando fichas', pausa: 'En pausa', verificacion: 'Pide verificación',
-  repaso: 'Renovando', listo: 'Listo', error: 'No se pudo', detenido: 'Detenido',
+  repaso: 'Renovando', listo: 'Listo', incompleto: 'Incompleto', error: 'No se pudo', detenido: 'Detenido',
 };
-const TERMINADA = new Set(['listo', 'error', 'detenido']);
+const TERMINADA = new Set(['listo', 'incompleto', 'error', 'detenido']);
+const NO_ENTERO = new Set(['incompleto', 'error']);  // el portal no se leyó entero
 const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
 const horaCorta = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const nombreDelPortal = s => S.meta?.sources?.[s] || s;
@@ -41,7 +42,7 @@ function avanceHTML(p, acciones = '') {
     : cerrando(p) ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
     : `Buscando novedades <span class="run-eta">${hora ? `termina ${hora}` : 'calculando cuánto falta…'}</span>`;
   const filas = portales.map(([s, x]) => {
-    const pct = x.fase === 'listo' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
+    const pct = x.fase === 'listo' || x.fase === 'incompleto' ? 100 : x.total ? Math.min(100, (x.hechas / x.total) * 100) : 0;
     const resto = x.fase === 'fichas' && x.eta != null && x.hechas < x.total ? ` · faltan ${minsTxt(x.eta)}` : '';
     return `<div class="run-row f-${esc(x.fase)}">
         <span class="run-name">${esc(nombreDelPortal(s))}</span>
@@ -70,7 +71,7 @@ function loQueTrajo(p) {
 
 // La búsqueda que terminó: { clase, html }
 function resumenHTML(p, acciones = '') {
-  const fallas = Object.entries(p.portals || {}).filter(([, x]) => x.fase === 'error').map(([s, x]) => `<b>${esc(nombreDelPortal(s))}:</b> ${esc(x.mensaje)}`);
+  const fallas = Object.entries(p.portals || {}).filter(([, x]) => NO_ENTERO.has(x.fase)).map(([s, x]) => `<b>${esc(nombreDelPortal(s))}:</b> ${esc(x.mensaje)}`);
   if (p.error) fallas.push(esc(p.error));
   const ok = p.status === 'ok';
   return {

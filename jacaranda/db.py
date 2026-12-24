@@ -70,6 +70,15 @@ CREATE TABLE IF NOT EXISTS runs(
   status TEXT,
   stats TEXT
 );
+CREATE TABLE IF NOT EXISTS events(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run TEXT,
+  kind TEXT,
+  started TEXT,
+  finished TEXT,
+  result TEXT,
+  data TEXT
+);
 CREATE TABLE IF NOT EXISTS source_runs(
   run INTEGER,
   source TEXT,
@@ -271,7 +280,15 @@ def connect():
     # del tamaño más grande que tuvo, a veces cientos de MB)
     con.execute(f"PRAGMA journal_size_limit={WAL_LIMIT}")
     if not _schema_ok:  # una vez por proceso alcanza
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         con.executescript(SCHEMA)
+        if "runs" in tables and "events" not in tables:
+            # las búsquedas de antes de que se anotaran los eventos
+            con.execute(
+                "INSERT INTO events(kind, started, finished, result) "
+                "SELECT 'buscar', started, finished, status FROM runs"
+            )
+            con.commit()
         cols = {r[1] for r in con.execute("PRAGMA table_info(listings)")}
         # bases de versiones anteriores
         for col, kind in (

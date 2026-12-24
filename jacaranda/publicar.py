@@ -18,6 +18,8 @@ los lee con el token de GitHub de cada persona:
 - capas.json y capas/*.png: riesgo hídrico, ruido, boliches y delitos.
 - jacarandas.json.gz: los jacarandás de la Ciudad (para el mapa).
 - geo/*.json: límites de barrios, comunas y partidos.
+- eventos.json.gz: lo que hizo la PC en cada corrida (ver eventos.py) y
+  su diagnóstico, para la página de Estado.
 """
 
 import gzip
@@ -26,7 +28,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import cambios, capas, geo, historia, lista, palabras, zonaprop
+from . import cambios, capas, eventos, geo, historia, lista, palabras, zonaprop
 from . import db as dbm
 from .common import (
     FULL_EVERY_DAYS,
@@ -134,13 +136,20 @@ def meta(con, cfg):
     }
 
 
+def _write_events(out, con):
+    """Lo que hizo la PC en cada corrida y su diagnóstico (Estado)."""
+    data = {"eventos": eventos.for_page(con), "diagnostico": dbm.meta_get(con, "diagnostico")}
+    _write(out / "eventos.json.gz", data, gz=True)
+
+
 def publish_meta(out):
-    """Solo meta.json (cambia al leer los favoritos de Zonaprop)."""
+    """Solo meta.json y los eventos (al leer los favoritos)."""
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     con = dbm.connect()
     try:
         _write(out / "meta.json", meta(con, load_config()))
+        _write_events(out, con)
     finally:
         con.close()
     return out
@@ -277,6 +286,7 @@ def publish(out, log=print, actual=None, whole=True):
             gz=True,
         )
         _write(out / "meta.json", meta(con, cfg))
+        _write_events(out, con)
     finally:
         con.close()
     _write(out / "capas.json", capas.for_page())

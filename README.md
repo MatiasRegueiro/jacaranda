@@ -49,8 +49,8 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   `prefiero` y `sin`), así una búsqueda se
   guarda o se manda con un link. Cada ficha tiene la suya (`/depto/?id=…`),
   igual que `/favoritos/`: son la misma página que `/buscar/`, y Atrás las
-  cierra. `/ajustes/` y `/estado/` (las últimas búsquedas y lecturas de
-  Zonaprop, con su resultado) son páginas aparte; al volver al buscador, la
+  cierra. `/ajustes/` y `/estado/` (todo lo que corrió en la PC, con
+  su resultado) son páginas aparte; al volver al buscador, la
   lista sigue donde estaba. El menú, igual en todas, lleva a cada una. Los
   links viejos o parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo
   (`docs/404.html`).
@@ -198,9 +198,11 @@ token. Las demás solo pueden cambiar su contraseña.
 
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 1) y lo carga en **Ajustes → Token de GitHub**.
-- **La búsqueda terminó con un error**: en `jacaranda-datos` → **Actions** se
-  ve el detalle de cada búsqueda. Si un portal pide confirmar que no sos un
-  robot, queda para la próxima (la ventana de Chrome no se muestra nunca).
+- **La búsqueda falló o quedó incompleta**: en **Estado de la búsqueda →
+  Eventos**, **Detalle** dice qué portal y por qué (ver
+  [Para encontrar un error](#para-encontrar-un-error)). Si un portal pide
+  confirmar que no sos un robot, queda para la próxima (la ventana de Chrome no
+  se muestra nunca).
 - **La búsqueda queda «esperando a la PC»**: la PC está apagada o el runner no
   arrancó. En `jacaranda-datos` → **Settings → Actions → Runners** se ve si
   está conectado. Para arrancarlo a mano: **Win + R**, pegá
@@ -320,12 +322,27 @@ muestra los datos de cada uno, con quién está agrupado y, para cada par, qué
 coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 «portales distintos: pueden ser el mismo (puntaje 4.7)»…).
 
-Para ver cómo está la base (avisos por portal, fichas que faltan, últimas
-búsquedas, marcas, favoritos de Zonaprop, versiones, tamaños):
-`python -m jacaranda diagnostico`. Corre también al final de cada búsqueda, así
-que queda en el registro de GitHub Actions. En la página, **Ajustes → Si algo
-no anda → Copiar el diagnóstico** copia las versiones de la página y de los
-datos y los últimos errores (sin contraseñas ni el token).
+### Para encontrar un error
+
+1. **Estado de la búsqueda → Eventos** (`/estado/`): todo lo que corrió en la PC
+   (búsquedas, controles automáticos, tareas de Zonaprop) y los cambios de
+   ajustes o del programa, con el filtro «Con problemas». **Detalle** muestra
+   cómo quedó cada portal, lo que salió mal según el registro, los pasos y la
+   versión del programa; **Copiar el detalle** lo deja listo para mandar. El
+   resultado lo anota la PC (`jacaranda/eventos.py`): GitHub da por buena
+   cualquier búsqueda que no se haya caído, aunque un portal haya quedado por
+   la mitad. Arriba, **Cómo viene cada portal** dice desde cuándo falla.
+2. **Ajustes → Si algo no anda → Copiar el diagnóstico**: las versiones de la
+   página y de los datos, los últimos errores de la página en ese navegador, las
+   últimas corridas y el diagnóstico de la PC (sin contraseñas ni el token).
+3. El **diagnóstico de la PC** (`python -m jacaranda diagnostico`) dice si la base
+   está sana, los avisos por portal, qué errores dan las fichas, el ritmo que
+   aguanta cada portal, las últimas búsquedas, las marcas, las cuentas de
+   Zonaprop, las versiones, los tamaños y el lugar en el disco. Corre al final de
+   cada búsqueda y se publica con los eventos.
+4. El **registro entero** está en GitHub («Ver en GitHub») y en la PC, en
+   `%LOCALAPPDATA%\Jacaranda\datos\logs` (90 días, un archivo por día y por
+   comando).
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`

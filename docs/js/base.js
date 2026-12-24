@@ -16,7 +16,21 @@ async function attempt(task) {
   try {
     return { ...(await task()), ok: true };
   } catch (e) {
+    keepError(e?.message || 'sin conexión', 'pedido');  // (queda en el diagnóstico de Ajustes)
     return { ok: false, error: e?.message || 'No hay conexión con GitHub' };
+  }
+}
+
+// Copia un texto largo; si el navegador no deja, lo muestra debajo del botón para copiarlo a mano
+async function copiarTexto(texto, btn, aviso) {
+  try {
+    await navigator.clipboard.writeText(texto);
+    toast(aviso, 5000);
+  } catch (e) {
+    const caja = $('.diag-text', btn.parentElement) || Object.assign(document.createElement('textarea'), { className: 'diag-text', readOnly: true });
+    btn.after(caja);
+    caja.value = texto;
+    caja.select();
   }
 }
 

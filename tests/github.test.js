@@ -77,6 +77,12 @@ test("los errores de GitHub, en palabras", async () => {
     [{ estado: 503 }, ErrorDeGitHub, /tuvo un problema/],
     [new TypeError("Failed to fetch"), ErrorDeGitHub, /No hay conexión/],
   ];
+  casos.push(
+    [{ estado: 409 }, ErrorDeConflicto, /cambió mientras se guardaba/],
+    [{ estado: 422, datos: { message: "sha wasn't supplied" } }, ErrorDeConflicto, /cambió/],
+    [{ estado: 422, datos: { message: "Invalid request" } }, ErrorDeGitHub, /un error \(422\): Invalid request/],
+    [{ estado: 502 }, ErrorDeGitHub, /tuvo un problema/],
+  );
   for (const [respuesta, clase, texto] of casos) {
     const { gh } = falso(() => respuesta);
     await assert.rejects(gh.leer(REPO, "datos/ajustes.json"), (e) => e instanceof clase && texto.test(e.message), JSON.stringify(respuesta));
@@ -88,15 +94,27 @@ test("los errores de GitHub, en palabras", async () => {
 });
 
 test("lanzar un flujo y ver cómo va", async () => {
-  const run = { id: 7, status: "completed", conclusion: "failure", event: "workflow_dispatch", created_at: "2026-12-20T10:00:00Z", display_title: "Zonaprop: leer los favoritos (Matías)", html_url: "https://github.com/x" };
+  const run = { id: 7, status: "completed", conclusion: "failure", event: "workflow_dispatch", path: ".github/workflows/zonaprop.yml", created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:02:00Z", display_title: "Zonaprop: leer los favoritos (Matías)", html_url: "https://github.com/x" };
   const { gh, pedidos } = falso((url) => (url.endsWith("/dispatches") ? { datos: { workflow_run_id: 7 } } : url.includes("/jobs")
-    ? { datos: { jobs: [{ steps: [{ name: "Zonaprop", status: "completed", conclusion: "failure", started_at: "2026-12-20T10:01:00Z" }] }] } }
+    ? { datos: { jobs: [{ steps: [{ name: "Zonaprop", status: "completed", conclusion: "failure", started_at: "2026-12-20T10:01:00Z", completed_at: "2026-12-20T10:01:30Z" }] }] } }
     : { datos: { workflow_runs: [run] } }));
   assert.equal(await gh.lanzar(REPO, { accion: "leer" }, "zonaprop.yml"), 7);
   assert.deepEqual(pedidos[0].cuerpo, { ref: "main", inputs: { accion: "leer" }, return_run_details: true });
   const [c] = await gh.corridas(REPO, 1, "zonaprop.yml");
-  assert.deepEqual({ ...c }, { id: 7, estado: "completed", resultado: "failure", evento: "workflow_dispatch", creada: run.created_at, inicio: run.created_at, fin: "", url: run.html_url, nombre: run.display_title });
-  assert.deepEqual((await gh.pasos(REPO, 7)).map((p) => p.resultado), ["failure"]);
+  assert.deepEqual({ ...c }, { id: 7, flujo: "zonaprop.yml", estado: "completed", resultado: "failure", evento: "workflow_dispatch", sola: false, creada: run.created_at, inicio: run.created_at, fin: run.updated_at, url: run.html_url, nombre: run.display_title });
+  assert.deepEqual(await gh.pasos(REPO, 7), [{ nombre: "Zonaprop", estado: "completed", resultado: "failure", inicio: "2026-12-20T10:01:00Z", fin: "2026-12-20T10:01:30Z" }]);
+});
+
+test("todas las corridas, de a una página, y los cambios de un archivo", async () => {
+  const run = { id: 8, status: "in_progress", conclusion: null, event: "schedule", path: ".github/workflows/programa.yml", created_at: "2026-12-20T10:00:00Z", run_started_at: "2026-12-20T10:00:05Z", updated_at: "2026-12-20T10:00:09Z" };
+  const cambio = { sha: "a".repeat(40), commit: { message: "Rango de precios\n\nMás texto", committer: { date: "2026-12-13T18:34:05Z" } }, html_url: "https://github.com/x/commit/a" };
+  const { gh, pedidos } = falso((url) => ({ datos: url.includes("/commits") ? [cambio] : { workflow_runs: [run, { ...run, event: "workflow_dispatch", triggering_actor: { login: "github-actions[bot]" } }, { ...run, event: "workflow_dispatch", triggering_actor: { login: "ana" } }] } }));
+  const lista = await gh.todas(REPO, 2);
+  assert.ok(pedidos[0].url.endsWith("/actions/runs?per_page=40&page=2"), pedidos[0].url);
+  assert.deepEqual(lista.map((c) => c.sola), [true, true, false]);
+  assert.deepEqual([lista[0].flujo, lista[0].inicio, lista[0].fin], ["programa.yml", run.run_started_at, null]); // (en curso: sin hora final)
+  assert.deepEqual(await gh.cambios(REPO, "datos/ajustes.json"), [{ sha: cambio.sha, fecha: "2026-12-13T18:34:05Z", texto: "Rango de precios", url: cambio.html_url }]);
+  assert.ok(pedidos[1].url.includes("/commits?path=datos%2Fajustes.json&"), pedidos[1].url);
 });
 
 // ---------------------------------------------------------------------------
@@ -208,6 +226,35 @@ test("lo que se marca justo antes de irse a otra página no se pierde", async (t
   assert.equal(ultima.perfil.marcas["zo:2"].note, "ver");
   await ultima.d.guardarPendientes();
   assert.equal(guardado.size, 0);
+});
+
+test("si otra compu guardó el mismo perfil, se suman las marcas y se reintenta (hasta 4 veces)", async (t) => {
+  t.mock.method(globalThis, "addEventListener", () => {});
+  t.mock.method(globalThis, "setTimeout", (f) => { queueMicrotask(f); return 0; }); // (sin esperas)
+  const avisos = [], subidos = [];
+  globalThis.dispatchEvent = (e) => avisos.push(e.detail.message);
+  let choques = 2;
+  const deLaOtra = { nombre: "Ana", marcas: { "zo:5": { fav: 1, updated: "2026-01-01T00:00:00" } } };
+  const github = {
+    leer: async () => ({ contenido: structuredClone(deLaOtra), sha: `s${choques}` }),
+    guardar: async (repo, ruta, contenido, sha) => {
+      if (choques-- > 0) throw new ErrorDeConflicto("cambió");
+      subidos.push({ contenido, sha });
+      return "nuevo";
+    },
+  };
+  const d = new Datos({ github, repoDatos: REPO });
+  await d.cargarPerfil("ana", "Ana");
+  d.marcar("Ana", "zo:1", { fav: 1 });
+  await d.guardarPendientes();
+  assert.equal(subidos.length, 1);
+  assert.deepEqual(Object.keys(subidos[0].contenido.marcas).sort(), ["zo:1", "zo:5"]);
+  assert.equal(subidos[0].sha, "s0"); // (el de la última vez que se leyó)
+  // si choca siempre, no queda dando vueltas: se avisa
+  choques = Infinity;
+  d.marcar("Ana", "zo:2", { fav: 1 });
+  await d.guardarPendientes();
+  assert.match(avisos.at(-1), /cambió varias veces seguidas/);
 });
 
 // ---------------------------------------------------------------------------

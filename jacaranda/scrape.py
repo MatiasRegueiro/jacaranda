@@ -46,6 +46,7 @@ from .common import (
     SOURCES,
     Log,
     Progress,
+    dec,
     load_config,
     miles,
     slugify,
@@ -95,6 +96,11 @@ DEFAULTS = {
     "mercadolibre": {"ritmo": 5.0, "ritmo_max": 6.0, "simultaneos": 8, "espera_si_frena_seg": 120},
 }
 MIN_RATE = 0.8
+# Lo que contesta extractors.js si el pedido lleva a otro sitio (DESVIO)
+REDIRECT = "redirección"
+# Si fallan más que esta parte de las fichas (y no son dos o tres), el
+# portal cuenta como incompleto
+FAILED_PART, FAILED_MIN = 0.2, 10
 # Subir cuando cambia qué cuenta como un pedido: se olvida lo aprendido
 RATE_VERSION = 2
 # Pedidos por ficha (en Argenprop, las fotos van aparte)
@@ -135,11 +141,6 @@ class BrowserError(Exception):
 
 
 SKIPPED = ("emprendimiento salteado", "emprendimientos salteados")
-
-
-def dec(v):
-    """'4,5': un decimal, con coma."""
-    return f"{v:.1f}".replace(".", ",")
 
 
 def plural(n, one, many):
@@ -371,6 +372,8 @@ class Portal:
         self.served = True  # si contestó algo desde la última pausa
         self.left = 0  # fichas que faltan
         self.clue = None  # por qué una ficha vino sin fotos (Mercado Libre)
+        self.good = None  # la última ficha que contestó bien
+        self.missed = ""  # lo que no se pudo leer, si algo faltó
         self.calm_since = time.monotonic()  # último freno (o inicio)
         self.stats = {
             "avisos": 0,
@@ -382,6 +385,7 @@ class Portal:
             "completo": False,
             "fichas": 0,
             "fichas_ok": 0,
+            "fichas_mal": 0,
             "unidades": 0,  # de emprendimientos, leídas en su ficha
         }
 
@@ -493,7 +497,7 @@ class Portal:
             return True
         self.offline = 0
         refused = [r for r in bad if r.get("error") == "challenge"]
-        if len(refused) <= n / 3:
+        if len(refused) <= n / 3 or await self.only_those(refused):
             self.suspect, self.served = False, True
             return False
         codes = ", ".join(sorted({str(r["status"]) for r in refused if r.get("status")}))
@@ -510,6 +514,30 @@ class Portal:
         self.suspect = False
         await self.blocked(codes)
         return True
+
+    async def only_those(self, refused):
+        """Si lo que falla son esos avisos y no el portal.
+
+        Algunos avisos de Mercado Libre llevan a otro sitio: contestan
+        lo mismo que cuando el portal frena y manda a verificar. Como se
+        reintentan al final, quedaban solos y parecía que no contestaba
+        nada: diez minutos de esperas y la búsqueda incompleta. Se
+        prueba con una ficha que recién anduvo: si anda, son ellos.
+        """
+        if not self.good or any(r.get("status") != REDIRECT for r in refused):
+            return False
+        res = await self.details([self.good])
+        return bool(res and res[0].get("ok"))
+
+    async def details(self, urls):
+        """Pide esas fichas al portal: lo que contestó cada una."""
+        res = await self.call(
+            "return await window.__BD.details(a.s, a.u, a.c, a.g);",
+            {"s": self.code, "u": urls, "c": self.conc, "g": self.gap()},
+        )
+        res = res if isinstance(res, list) else []
+        res = [r if isinstance(r, dict) else {"error": "page"} for r in res]
+        return res + [{"error": "page"}] * (len(urls) - len(res))
 
     def pending(self):
         """Lo que queda sin hacer si el portal se corta."""
@@ -983,13 +1011,17 @@ class Portal:
                     dbm.meta_set(self.con, f"baseline_{self.src}", self.run_id)
                 dbm.meta_set(self.con, f"completa_{self.src}", dbm.now_iso())
         self.stats.update(avisos=len(seen), total=totals, bajas=bajas, completo=complete)
-        tail = (
-            " — búsqueda rápida: solo lo nuevo"
-            if self.quick and not incomplete
-            else ""
-            if complete
-            else f" — quedó incompleto: {', '.join(incomplete[:6]) or 'faltan avisos'}"
-        )
+        tail = " — búsqueda rápida: solo lo nuevo" if self.quick else ""
+        # (los que el portal no reconoce no cuentan para «complete»:
+        # todas las búsquedas serían completas)
+        names = incomplete + [x.name for x in read if x.total is None]
+        if names or not (self.quick or complete):
+            self.missed = ", ".join(names[:6]) + ("…" if len(names) > 6 else "") or (
+                f"faltan avisos ({miles(len(seen))} de {miles(totals)})"
+                if seen
+                else "no trajo ningún aviso"
+            )
+            tail = f" — quedó incompleto: {self.missed}"
         if skipped:
             tail = f" ({plural(skipped, *SKIPPED)})" + tail
         if incomplete and not seen:
@@ -1214,6 +1246,7 @@ class Portal:
         i = 0
         units = self.stats["unidades"]
         again = Counter()
+        failed = []  # (dirección, por qué) de las que no se pudieron leer
         while i < len(todo) and not (deadline and time.monotonic() >= deadline):
             check_stop()
             self.left = len(todo) - i
@@ -1227,22 +1260,10 @@ class Portal:
                     dbm.drop_stale_details(self.con, list(covered))
             chunk = [c for c in block if c[0] not in covered]
             if chunk:
-                res = await self.paced(
-                    len(chunk),
-                    self.call(
-                        "return await window.__BD.details(a.s, a.u, a.c, a.g);",
-                        {
-                            "s": self.code,
-                            "u": [u for _, u in chunk],
-                            "c": self.conc,
-                            "g": self.gap(),
-                        },
-                    ),
+                res = await self.paced(len(chunk), self.details([u for _, u in chunk]))
+                self.good = next(
+                    (u for (_, u), r in zip(chunk, res, strict=True) if r.get("ok")), self.good
                 )
-                if not isinstance(res, list):
-                    res = []
-                res = [r if isinstance(r, dict) else {"error": "page"} for r in res]
-                res += [{"error": "page"}] * (len(chunk) - len(res))
                 # los que no llegaron a contestar se piden otra vez: ya,
                 # si fallaron muchos; si no, al final (hasta 2 veces)
                 late = [
@@ -1262,9 +1283,11 @@ class Portal:
                             todo.append(c)
                 lost = {c[0] for c, _ in late if not block or again[c[0]] <= 2}
                 with dbm.tx(self.con):
-                    for (uid, _), det in zip(chunk, res, strict=True):
+                    for (uid, url), det in zip(chunk, res, strict=True):
                         if uid in lost:
                             continue
+                        if not det.get("ok") and not det.get("gone"):
+                            failed.append((url, str(det.get("status") or det.get("error"))[:40]))
                         n_ok, n_gone = self.save(uid, det, uid in check and uid not in planned)
                         ok, finished = ok + n_ok, finished + n_gone
             if not block:
@@ -1283,6 +1306,16 @@ class Portal:
         if i < len(todo):
             left = plural(len(todo) - i, "ficha queda", "fichas quedan")
             self.log(f"  {self.label}: {left} para otra búsqueda")
+        if failed:
+            why = ", ".join(f"{miles(n)} {k}" for k, n in Counter(k for _, k in failed).items())
+            many = len(failed) >= FAILED_MIN and len(failed) > FAILED_PART * done
+            self.log(
+                f"  {self.label}: {'fallaron ' if many else ''}"
+                f"{plural(len(failed), 'ficha', 'fichas')}{'' if many else ' sin leer'} ({why}): "
+                + " ".join(u for u, _ in failed[:3])
+            )
+            if many:
+                self.missed = f"fallaron {miles(len(failed))} de {miles(done)} fichas"
         if finished:
             no_more = plural(
                 finished, "aviso ya no está publicado", "avisos ya no están publicados"
@@ -1297,6 +1330,7 @@ class Portal:
         self.stats["bajas"] += finished
         self.stats["fichas"] += done
         self.stats["fichas_ok"] += ok
+        self.stats["fichas_mal"] += len(failed)
 
     def save(self, uid, det, only_check):
         """Guarda lo que contestó una ficha.
@@ -1364,8 +1398,13 @@ class Portal:
                 self.ceiling = round(min(self.rate_max, self.ceiling * 1.05), 2)
                 self.rate = round(min(self.ceiling, self.rate * 1.2), 2)
             self.remember_rate()
-            self.prog.portal(self.src, fase="listo", eta=0, mensaje=self.summary())
-            return "ok"
+            self.prog.portal(
+                self.src,
+                fase="incompleto" if self.missed else "listo",
+                eta=0,
+                mensaje=self.summary(),
+            )
+            return "parcial" if self.missed else "ok"
         except Stop:
             self.prog.portal(
                 self.src, fase="detenido", eta=None, mensaje="Detenido. Lo bajado quedó guardado."
@@ -1388,6 +1427,8 @@ class Portal:
             parts.append(plural(s["nuevos"], "nuevo", "nuevos"))
         if s["bajas_precio"]:
             parts.append(plural(s["bajas_precio"], "bajó de precio", "bajaron de precio"))
+        if self.missed:
+            return f"{', '.join(parts)}. Quedó incompleto: {self.missed}"
         return "Listo: " + ", ".join(parts)
 
 
@@ -1534,6 +1575,7 @@ async def ensure_geo(br, log):
 async def finish(con, run_id, log, prog, shared, stats, budget=240):
     """Ordena lo que se leyó y cuenta las novedades (en stats)."""
     prog.set(mensaje="Ordenando y uniendo avisos…")
+    stats.pop("sin_ordenar", None)
     try:
         stats["resumen"] = await shared.rebuild(log)
         # avisos sin coordenadas: por la dirección
@@ -1542,6 +1584,7 @@ async def finish(con, run_id, log, prog, shared, stats, budget=240):
             stats["resumen"] = await shared.rebuild(log)
     except Exception as e:
         log(f"ERROR al reconstruir: {e}")
+        stats["sin_ordenar"] = f"{e.__class__.__name__}: {e}"[:200]
     try:  # departamentos, no avisos: el mismo puede estar en cuatro portales
         nuevos, sumados, bajaron = await asyncio.to_thread(run_news, run_id)
     except Exception as e:
@@ -1559,6 +1602,16 @@ async def finish(con, run_id, log, prog, shared, stats, budget=240):
     except Exception as e:
         log(f"  (no pude controlar los datos de cada portal: {e})")
     return {"nuevos": nuevos, "bajas_precio": bajaron, "sumados": sumados}
+
+
+def unfinished(portals):
+    """Qué portales no se leyeron enteros ("X quedó incompleto")."""
+    names = [SOURCE_LABEL[s] for s, x in portals.items() if x["fase"] in ("incompleto", "error")]
+    if not names:  # (falló después de leerlos: ver finish)
+        return "no se pudieron ordenar los avisos"
+    if len(names) == 1:
+        return f"{names[0]} quedó incompleto"
+    return f"{', '.join(names[:-1])} y {names[-1]} quedaron incompletos"
 
 
 async def amain(args, on_news=None, mem=None):
@@ -1661,6 +1714,9 @@ async def amain(args, on_news=None, mem=None):
         prog.set(error=f"Error inesperado: {e}")
     news = await finish(con, run_id, log, prog, shared, stats)
     stats["minutos"] = minutes()
+    if stats.get("sin_ordenar") and status in ("ok", "parcial"):
+        status = "parcial"  # (la lista queda como estaba)
+        prog.set(error=f"No se pudieron ordenar los avisos ({stats['sin_ordenar']}).")
     if empty:
         n = plural(news["sumados"], "departamento", "departamentos")
         log(f"  Se bajó todo de nuevo: {n}")
@@ -1679,7 +1735,7 @@ async def amain(args, on_news=None, mem=None):
         minutos=stats["minutos"],
         mensaje={
             "ok": "Actualización terminada",
-            "parcial": "Terminó, pero algún portal quedó incompleto",
+            "parcial": f"Terminó, pero {unfinished(prog.d['portals'])}",
             "detenida": "Actualización detenida. Lo bajado quedó guardado.",
             "error": "No se pudo completar la actualización",
         }.get(status, status),

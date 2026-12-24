@@ -358,6 +358,12 @@ class TextosTest(unittest.TestCase):
         # si el texto no es claro, queda lo del portal
         n = leer(description="Living al frente y dormitorio al contrafrente.", **campos)
         self.assertEqual((n["disposicion"], n["orientacion"]), ("Contrafrente", "N"))
+        dos = "Orientación norte. Otra unidad: orientación sur."
+        self.assertEqual(leer(description=dos, orientacion="Este")["orientacion"], "E")
+        self.assertEqual(leer(description=dos)["orientacion"], "N")  # (sin nada, la primera)
+        # "interno", pero también habla del frente y del contrafrente
+        texto = "Living al frente y dormitorio al contrafrente. Departamento interno."
+        self.assertIsNone(leer(description=texto)["disposicion"])
 
     def test_antiguedad_del_texto(self):
         """Años de antigüedad o "a estrenar"."""
@@ -468,6 +474,9 @@ class PortalesTest(unittest.TestCase):
         }
         n = leer("argenprop", det, address="Alvear 200, Martínez, San Isidro")
         self.assertEqual((n["barrio"], n["zona"]), ("San Isidro", "Martínez"))
+        # en la tarjeta del listado, la que no trae la ficha
+        tarjeta = {"card_features": ["Contrafrente", "2 dorm."]}
+        self.assertEqual(leer("argenprop", {}, **tarjeta)["disposicion"], "Contrafrente")
         self.assertEqual((n["orientacion"], n["disposicion"]), ("N", "Frente"))
         self.assertEqual((n["banos"], n["cocheras"], n["antiguedad"]), (2, 1, 20))
         self.assertEqual((n["expensas_ars"], n["sup_cubierta"]), (90000, 55))
