@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import common, historia, secretos
+from jacaranda.ventana import WINDOWS
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -101,6 +102,7 @@ class RepositorioTest(unittest.TestCase):
             if "JACARANDA_DATA" not in common.os.environ:
                 self.assertTrue(ruta.is_relative_to(ROOT / "data"), ruta)
 
+    @unittest.skipIf(WINDOWS, "en Windows no van a un archivo")
     def test_los_secretos_no_quedan_a_la_vista(self):
         """Fuera de Windows: un archivo que solo lee su dueño."""
         with tempfile.TemporaryDirectory() as tmp:

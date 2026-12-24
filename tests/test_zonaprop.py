@@ -19,6 +19,7 @@ from unittest import mock
 from jacaranda import candado, diagnostico, estado, programa, secretos, zonaprop
 from jacaranda import db as dbm
 from jacaranda.gh import GitHubError
+from jacaranda.ventana import WINDOWS
 
 FAVORITOS = json.loads(
     (Path(__file__).parent / "datos" / "favoritos-leidos.json").read_text("utf-8")
@@ -50,6 +51,9 @@ class Carpetas(unittest.TestCase):
         patches = [
             mock.patch.object(zonaprop, "ACCOUNTS", self.tmp / "zonaprop"),
             mock.patch.object(secretos, "FILE", self.tmp / "secretos.json"),
+            # (en Windows van al Administrador de credenciales: con otro
+            # nombre, para no pisar las de verdad)
+            mock.patch.object(secretos, "PREFIX", "Jacarandá (pruebas)/"),
             mock.patch.object(candado, "LOCKS", self.tmp / "candados"),
         ]
         for p in patches:
@@ -147,8 +151,9 @@ class ContrasenaTest(Carpetas):
         """
         secretos.save("Zonaprop/Matías", "m@x.com", "una contraseña ñ")
         self.assertEqual(secretos.load("Zonaprop/Matías"), ("m@x.com", "una contraseña ñ"))
-        self.assertEqual(secretos.FILE.stat().st_mode & 0o777, 0o600)
-        self.assertNotIn("una contraseña", secretos.FILE.read_text())  # (no a la vista)
+        if not WINDOWS:
+            self.assertEqual(secretos.FILE.stat().st_mode & 0o777, 0o600)
+            self.assertNotIn("una contraseña", secretos.FILE.read_text())  # (no a la vista)
         secretos.delete("Zonaprop/Matías")
         secretos.delete("Zonaprop/Matías")  # (si no está, no pasa nada)
         self.assertIsNone(secretos.load("Zonaprop/Matías"))
