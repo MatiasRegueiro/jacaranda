@@ -340,6 +340,8 @@ class CorridaTest(unittest.TestCase):
         self.assertEqual(fin, "ok", registro)
         self.assertNotIn("frenó", registro)
         self.assertIn("4 fichas sin leer (4 redirección): https://portal.test/", registro)
+        errores = "SELECT DISTINCT detail_error FROM listings WHERE detail_error IS NOT NULL"
+        self.assertEqual(self.consulta(errores), [("lleva a otra página",)])
         # si las demás tampoco andan, sí es el portal
         self.portales.desviados = {str(i) for i in range(1, 80)}
         self.portales.avisos["zonaprop", "Palermo"][:0] = [aviso(i) for i in range(41, 80)]

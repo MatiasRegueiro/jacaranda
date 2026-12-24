@@ -32,12 +32,13 @@ _current = None  # el de esta corrida
 
 
 def version():
-    """La versión del programa: el commit que bajó GitHub (o None)."""
-    try:
-        head = (common.ROOT / ".git" / "HEAD").read_text("utf-8").strip()
-    except OSError:
-        return None
-    return head[:7] if re.fullmatch(r"[0-9a-f]{40}", head) else None
+    """La versión del programa: el commit que pide el flujo (o None).
+
+    Llega en JACARANDA_VERSION: en la PC no hay git, así que GitHub baja
+    el código sin la carpeta .git.
+    """
+    commit = os.environ.get("JACARANDA_VERSION") or ""
+    return commit[:7] if re.fullmatch(r"[0-9a-f]{40}", commit) else None
 
 
 class Event:

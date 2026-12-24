@@ -1338,6 +1338,8 @@ class Portal:
         only_check: solo se abrió para ver si el aviso sigue publicado.
         Devuelve (1 si está bien, 1 si el aviso se finalizó).
         """
+        if det.get("status") == REDIRECT:  # (no es el portal: ver only_those)
+            det = {**det, "error": "lleva a otra página"}
         # un emprendimiento: cada unidad va aparte
         units = det.pop("units", None)
         if units is not None and det.get("ok"):

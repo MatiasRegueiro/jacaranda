@@ -126,15 +126,11 @@ class EventosTest(ConBase):
         self.assertEqual(uno["inicio"], "2026-12-23T14:48:17-03:00")
 
     def test_la_version_del_programa(self):
-        """El commit que bajó GitHub (en una rama, no se sabe)."""
-        with mock.patch.object(common, "ROOT", self.dir):
-            self.assertIsNone(eventos.version())
-            (self.dir / ".git").mkdir()
-            head = self.dir / ".git" / "HEAD"
-            head.write_text("909885db0dee15a488bebe917c568ffb8a31cebe\n")
-            self.assertEqual(eventos.version(), "909885d")
-            head.write_text("ref: refs/heads/main\n")
-            self.assertIsNone(eventos.version())
+        """El commit que pide el flujo (a mano, no se sabe)."""
+        commit = "909885db0dee15a488bebe917c568ffb8a31cebe"
+        for valor, dice in ((commit, "909885d"), ("main", None), ("", None)):
+            with mock.patch.dict(eventos.os.environ, JACARANDA_VERSION=valor):
+                self.assertEqual(eventos.version(), dice)
 
 
 class RegistroTest(ConBase):

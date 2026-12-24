@@ -47,8 +47,10 @@ async function seguir() {
     const nuevos = st.version !== S.version;  // hay datos más nuevos que los de esta compu
     if (nuevos) { S.meta = await J().meta(); S.version = st.version; }
     dibujarAhora();
-    if (antes !== st.running || Date.now() - EVENTOS.leido > (nuevos ? 5000 : 120000)) leerEventos();
-  } catch (e) { /* GitHub no respondió: se reintenta en el próximo turno */ }
+    if (nuevos || antes !== st.running || Date.now() - EVENTOS.leido > 120000) leerEventos();
+  } catch (e) {  // GitHub no respondió: se reintenta en el próximo turno
+    if (!EVENTOS.leido) leerEventos();
+  }
   seguir.t = setTimeout(seguir, S.running ? 10000 : 60000);
 }
 
@@ -81,9 +83,8 @@ async function boot() {
     setTimeout(seguir, 3000);
   });
   dibujarAhora();
-  leerEventos();
   cablearEventos($('#eventos'));
-  seguir();
+  seguir();  // (primero ve si hay algo más nuevo que lo guardado en esta compu, y después lee los eventos)
   J().capas().then(c => { $('#estDatos').innerHTML = datosHTML(c); }).catch(() => { $('#estDatos').innerHTML = '<p class="hint">No se pudo leer.</p>'; });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') seguir(); });
 }

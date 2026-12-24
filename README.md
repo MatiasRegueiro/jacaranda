@@ -346,6 +346,6 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`
-reemplazá el commit de `ref:` (en `.github/workflows/buscar.yml`,
+reemplazá el commit de `JACARANDA_VERSION` (en `.github/workflows/buscar.yml`,
 `programa.yml` y `zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se
 publican solos.

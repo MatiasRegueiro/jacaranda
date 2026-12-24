@@ -220,6 +220,7 @@ class GitHubFalso:
         self.guardado = {}
         self.pedidos = []
         self.corridas, self.pasos, self.cambios = [], [], []
+        self.version = "c" * 40  # el commit de lo publicado
 
     def responder(self, route):
         """Contesta un pedido de la página."""
@@ -236,7 +237,7 @@ class GitHubFalso:
         if path in (f"/repos/{REPO}", f"/repos/{SITIO}"):
             return js({"private": path.endswith("datos"), "permissions": {"push": True}})
         if path == f"/repos/{REPO}/git/ref/heads/publicado":
-            return js({"object": {"sha": "c" * 40}})
+            return js({"object": {"sha": self.version}})
         if path.startswith(f"/repos/{REPO}/git/trees/"):
             return js({"tree": self.arbol})
         m = re.match(rf"/repos/{REPO}/git/blobs/([0-9a-f]{{40}})$", path)
@@ -643,6 +644,7 @@ class NavegadorTest(unittest.TestCase):
         """Cada prueba empieza sin nada guardado."""
         self.gh.guardado, self.gh.pedidos, self.gh.acceso = {}, [], self.acceso
         self.gh.corridas, self.gh.pasos, self.gh.cambios = [], [], []
+        self.gh.version = "c" * 40
 
     def contexto(self, **opciones):
         """Un navegador nuevo, con GitHub de mentira y sin internet."""
@@ -1308,6 +1310,23 @@ class NavegadorTest(unittest.TestCase):
         self.assertEqual(texto["errores"][-1]["msg"], "se rompió <algo>")
         pg.click("#diag summary")
         self.assertIn("se rompió <algo>", pg.inner_text("#diag"))
+        self.assertEqual(errores, [])
+
+    def test_lo_que_se_publico_desde_la_ultima_visita(self):
+        """Los eventos de ahora, no los de la versión guardada."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 900})
+        # la PC busca y publica después de que se abrió la página
+        self.eventos_de_prueba()
+        self.gh.version = "d" * 40
+        pg.goto(self.url + "ajustes/")
+        pg.wait_for_selector("#diagCopy")
+        esperar(pg, "AJ.registro?.eventos.length === 1", 10)
+        self.gh.version = "e" * 40
+        self.registro([{"corrida": "7", "tipo": "buscar", "resultado": "ok", "inicio": None}])
+        pg.goto(self.url + "estado/")
+        esperar(pg, "$('#evTabla').textContent.includes('Bajar todo de nuevo')", 10)
+        esperar(pg, "EVENTOS.registro[0]?.resultado === 'ok'", 10)
+        self.assertNotIn("sin datos de los portales", pg.inner_text("#evTabla"))
         self.assertEqual(errores, [])
 
     def test_eventos_en_el_celular(self):

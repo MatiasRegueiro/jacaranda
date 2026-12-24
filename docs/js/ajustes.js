@@ -243,8 +243,9 @@ async function boot() {
   irALaSeccion();
   ZP.alTerminar = async () => { S.meta = await J().meta(); renderZp(); };
   zpPoll();
-  J().estado().then(st => { S.running = st.running; S.progress = st.progress; }).catch(() => {});
-  J().registro().then(r => { AJ.registro = r; }).catch(() => {});  // (sin eso, el diagnóstico va sin lo de la PC)
+  // (lo de la PC, después de ver si hay algo más nuevo que lo guardado en esta compu; sin eso, el diagnóstico va sin ello)
+  J().estado().then(st => { S.running = st.running; S.progress = st.progress; }).catch(() => {})
+    .then(() => J().registro()).then(r => { AJ.registro = r; }).catch(() => {});
   verCopia().catch(() => {});  // (sin eso, solo no dice de cuándo es)
   leerLista().catch(() => {});  // (sin la lista, esas dos cuentas no se muestran)
 }
