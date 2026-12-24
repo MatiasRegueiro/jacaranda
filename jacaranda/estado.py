@@ -170,8 +170,9 @@ def _current(gh, current, log):
 def publish(gh, log=print, only_meta=False, whole=False):
     """Arma los archivos de la página y los sube a «publicado».
 
-    only_meta: solo meta.json; lo demás queda como está (si todavía no
-    hay nada publicado, se publica todo). whole: todo, y no solo lo que
+    only_meta: solo meta.json, los eventos y las fotos de los favoritos;
+    lo demás queda como está (si todavía no hay nada publicado, se
+    publica todo). whole: todo, y no solo lo que
     cambió desde la última vez así. Con un candado: si otra tarea
     de la PC está publicando, se espera y se arma después (con lo de
     las dos), para que la última no borre lo de la otra.
@@ -218,8 +219,18 @@ def _publish(gh, log, only_meta, whole):
                 time.sleep(max(0, BLOB_PAUSE - (time.monotonic() - started)))
             path = f.relative_to(out).as_posix()
             entries.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
-    # (con base_tree, lo que no se manda queda como estaba)
+    # (con base_tree, lo que no se manda queda como estaba: las fotos de
+    # los que ya no son favoritos se sacan con sha vacío)
     base = {"base_tree": current["sha"]} if only_meta else {}
+    if only_meta:
+        stay = {e["path"] for e in entries}
+        entries += [
+            {"path": x["path"], "mode": "100644", "type": "blob", "sha": None}
+            for x in current["tree"]
+            if x.get("type") == "blob"
+            and x.get("path", "").startswith("fotos/")
+            and x["path"] not in stay
+        ]
     tree_sha = gh.call("POST", "/git/trees", {"tree": entries, **base})["sha"]
     commit = gh.call(
         "POST", "/git/commits", {"message": "Datos publicados", "tree": tree_sha, "parents": []}
@@ -233,7 +244,9 @@ def _publish(gh, log, only_meta, whole):
     mb = f"{size / 1e6:.1f}".replace(".", ",")
     secs = round(time.monotonic() - t0)
     what = (
-        "meta.json y eventos" if only_meta else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
+        f"solo los favoritos; subidos {sent}, {mb} MB"
+        if only_meta
+        else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
     )
     log(f"Publicado para la página ({what}) en {secs} s.")
     return True

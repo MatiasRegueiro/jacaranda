@@ -37,6 +37,7 @@ from . import (
     diagnostico,
     estado,
     eventos,
+    fotos,
     geo,
     gh,
     historia,
@@ -91,6 +92,15 @@ def _after(log, mem):
             log(f"  (no pude actualizar las capas del entorno: {e})")
         if changed:
             rebuild(con, log, mem)
+    finally:
+        con.close()
+
+
+def _photos(log):
+    """Las fotos de los favoritos nuevos, para el PDF."""
+    con = dbm.connect()
+    try:
+        fotos.try_update(con, cm.load_config(), log)
     finally:
         con.close()
 
@@ -166,6 +176,7 @@ def cmd_buscar(args):
         try:
             if status != "detenida":
                 _after(log, mem)
+                _photos(log)
             mem = None  # (ya no hace falta, y publicar también ocupa)
             diagnostico.save(log)
             eventos.note()  # (con lo que salió mal hasta acá)
@@ -358,7 +369,9 @@ def main(argv=None):
     e.add_argument("accion", choices=("traer", "guardar", "publicar"))
     e.add_argument("--cada-dias", type=float, default=0, help="guardar solo si pasaron N días")
     e.add_argument(
-        "--solo-meta", action="store_true", help="publicar solo meta.json (favoritos de Zonaprop)"
+        "--solo-meta",
+        action="store_true",
+        help="publicar solo los favoritos de Zonaprop y sus fotos",
     )
     e.set_defaults(fn=cmd_estado)
     sub.add_parser("programa", help="lanzar la búsqueda automática si toca").set_defaults(

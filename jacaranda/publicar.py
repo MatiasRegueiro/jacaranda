@@ -28,7 +28,7 @@ import json
 import shutil
 from pathlib import Path
 
-from . import cambios, capas, eventos, geo, historia, lista, palabras, zonaprop
+from . import cambios, capas, eventos, fotos, geo, historia, lista, palabras, zonaprop
 from . import db as dbm
 from .common import (
     FULL_EVERY_DAYS,
@@ -143,7 +143,7 @@ def _write_events(out, con):
 
 
 def publish_meta(out):
-    """Solo meta.json y los eventos (al leer los favoritos)."""
+    """Solo meta.json, los eventos y las fotos de los favoritos."""
     out = Path(out)
     shutil.rmtree(out, ignore_errors=True)
     con = dbm.connect()
@@ -152,6 +152,7 @@ def publish_meta(out):
         _write_events(out, con)
     finally:
         con.close()
+    fotos.publish(out)
     return out
 
 
@@ -289,6 +290,7 @@ def publish(out, log=print, actual=None, whole=True):
         _write_events(out, con)
     finally:
         con.close()
+    fotos.publish(out)
     _write(out / "capas.json", capas.for_page())
     for kind in ("jacarandas", "colectivos"):
         _write(out / f"{kind}.json.gz", capas.puntos(kind), gz=True)

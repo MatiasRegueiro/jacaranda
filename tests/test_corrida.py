@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import __main__ as comandos
-from jacaranda import candado, common, eventos, geo, historia, scrape
+from jacaranda import candado, common, eventos, fotos, geo, historia, scrape
 from jacaranda import db as dbm
 
 BARRIOS = [
@@ -187,6 +187,7 @@ class CorridaTest(unittest.TestCase):
             mock.patch.object(common, "DATA", carpeta),
             mock.patch.object(common, "BROWSER_PROFILE", carpeta / "chrome"),
             mock.patch.object(candado, "LOCKS", carpeta / "candados"),
+            mock.patch.object(fotos, "FOLDER", carpeta / "fotos"),
             mock.patch.object(scrape, "Browser", NavegadorFalso(self.portales)),
             mock.patch.object(scrape, "dolar_due", return_value=False),
             mock.patch.object(scrape.cuenta, "sync", mock.AsyncMock()),

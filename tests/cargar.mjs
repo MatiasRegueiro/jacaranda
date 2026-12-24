@@ -19,7 +19,7 @@ export function cargar(nombres, globales = {}) {
   const partes = [];
   for (const { codigo, arbol } of Object.values(ARCHIVOS)) {
     for (const n of arbol.body) {
-      const nombre = n.type === "FunctionDeclaration" ? n.id.name : n.type === "VariableDeclaration" ? n.declarations[0].id.name : null;
+      const nombre = n.type === "FunctionDeclaration" || n.type === "ClassDeclaration" ? n.id.name : n.type === "VariableDeclaration" ? n.declarations[0].id.name : null;
       if (nombres.includes(nombre)) partes.push(codigo.slice(...n.range));
     }
   }

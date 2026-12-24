@@ -101,7 +101,7 @@ function card(x) {
   if (x.dr) flags.push(`<span class="flag drop">Bajó ${String(x.dr).replace('.', ',')}%</span>`);
   if (x._q.length) flags.push(`<span class="flag odd" title="${esc(x._q.join('\n'))}">Revisar datos</span>`);
   if (x.gn) flags.push(`<span class="flag gone" title="Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron">Ya no está publicado</span>`);
-  else if (ev.off) {
+  else if (ev.off && !S.todosFuera) {
     const why = ev.why?.length ? `No cumple ${ev.why.length === 1 ? 'este filtro' : 'estos filtros'}:\n• ${ev.why.join('\n• ')}` : 'Está en tus favoritos pero no cumple los filtros que tenés puestos';
     flags.push(`<button class="flag off" data-why title="${esc(why)}" aria-label="Fuera de tus filtros. ${esc(why)}">Fuera de tus filtros</button>`);
   }
@@ -143,6 +143,7 @@ function card(x) {
       <a class="title" href="${esc(urlDe('depto', { id: x.id }))}">${esc(tidy(x.t) || 'Ver el departamento')}</a>
       ${meter}
       ${feats ? `<div class="fl">${feats}</div>` : ''}
+      ${mk.contacted || mk.visited ? `<div class="hechos">${[mk.contacted && 'Contactado', mk.visited && 'Visitado'].filter(Boolean).map(t => `<span>${icono('tilde')}${t}</span>`).join('')}</div>` : ''}
       ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
       <div class="foot">
         <div class="srcs">${srcs}</div>

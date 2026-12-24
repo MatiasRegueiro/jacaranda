@@ -32,7 +32,7 @@ const BUSCADOR = {
   mapa: true,
   fotos: true,
   scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/iconos", "app/inicio", "app/analisis",
-    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "app/pestanias", "exportar"],
+    "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "app/pestanias", "exportar", "pdf", "favoritos-pdf"],
 };
 
 const PRIVADA = { sesion: "pedida", conectar: [GITHUB] };

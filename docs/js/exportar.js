@@ -1,11 +1,11 @@
 'use strict';
-// Descargar los favoritos en Excel (.xlsx) o en PDF (para imprimir o guardar).
+// Descargar los favoritos en Excel (.xlsx) o en PDF: qué datos van en los dos, y el Excel (el PDF, en favoritos-pdf.js).
 //
 // El Excel se arma acá mismo, sin bibliotecas: un .xlsx es un .zip con unos archivos XML. Sigue el modelo de las
 // planillas de compra: columnas agrupadas por tema (identificación, precio, ubicación, superficie, características,
 // equipamiento, mis notas), cada grupo con su color, el encabezado fijo, filtros y el enlace a cada aviso. Las columnas
-// que no tienen ningún dato no se ponen. El PDF es una vista para imprimir: una tabla para comparar y una ficha por
-// departamento, con su foto. Usa funciones de app/*.js (S, tidy, placeName…).
+// que no tienen ningún dato no se ponen, salvo las de las notas: quedan vacías, para completar. Usa funciones de
+// app/*.js (S, tidy, placeName…).
 
 // ----------------------------------------------------------------------------
 // Qué va en cada columna
@@ -16,8 +16,7 @@ const featNames = (x, keys) => keys.filter(k => yesF(x.f[k])).map(featLabel);
 const AMENITIES = ['pileta', 'parrilla', 'sum', 'gimnasio', 'solarium', 'quincho', 'cancha', 'spa', 'cowork', 'bicicletero'];
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-const exportAntig = x => (enObra(x) ? x.eo : x.an == null ? null : x.an === 0 ? 'A estrenar' : plural(x.an, 'año', 'años'));
-const exportVs = x => (x._c ? (x._c.d < 0 ? `${-x._c.d} % más barato` : x._c.d > 0 ? `${x._c.d} % más caro` : 'Igual que parecidos') : null);
+const exportAntig = x => (enObra(x) ? x.eo : x.an);
 const exportRail = x => { const t = nearRail(x); return t ? `${lineName(station(t[0]))}, ${fmtDist(t[1])}` : null; };
 const exportPay = x => (x.aq ? `Anticipo USD ${fmt(x.aq[0])}${x.aq[2] ? ` + ${x.aq[2]}` : ''}` : null);
 const exportOutdoor = x => (featNames(x, ['balcon', 'terraza', 'patio', 'jardin']).join(', ')
@@ -33,58 +32,75 @@ const exportKitchen = x => [yesF(x.f.cocina_separada) && 'Separada', yesF(x.f.ho
   yesF(x.f.gas) && 'gas natural'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) || null;
 const exportStatus = x => (x.gn ? 'Ya no está publicado' : x.ev || 'Disponible');
 
-// [grupo, color, columnas]. Cada columna: h (título), w (ancho), v (valor), y opcionales: fmt (número: usd, ars,
-// num), link, b (en negrita), max (el ancho hasta el que se agranda si el texto es largo; si no, 40), keep (va aunque
-// no tenga datos). Todo va centrado; lo que no entra en el ancho máximo sigue en otra línea.
+// Los números van como números (en el Excel se ordenan y se suman), con el formato de cada uno: en el Excel, el código
+// de formato; en el PDF, el texto
+const EXPORT_FMT = {
+  usd: ['"USD "#,##0', n => `USD ${fmt(n)}`],
+  ars: ['"$ "#,##0', n => `$ ${fmt(n)}`],
+  num: ['#,##0', n => fmt(n)],
+  m2: ['#,##0.##', n => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })],
+  dist: ['#,##0" m"', n => fmtDist(n)],
+  vs: ['0" % más caro";0" % más barato";"Igual que parecidos"', n => (n ? `${Math.abs(n)} % más ${n < 0 ? 'barato' : 'caro'}` : 'Igual que parecidos')],
+  anios: ['[=0]"A estrenar";[=1]0" año";0" años"', n => (n ? plural(n, 'año', 'años') : 'A estrenar')],
+};
+// (con decimales, su formato; si no, el de los enteros: "42," quedaría mal)
+const exportFmt = (v, f) => (typeof v !== 'number' ? null : f === 'm2' && Number.isInteger(v) ? 'num' : f || 'num');
+const exportText = (v, f) => (typeof v === 'number' ? EXPORT_FMT[exportFmt(v, f)][1](v) : String(v));
+
+// [grupo, color, columnas]. Cada columna: h (título), w (ancho), v (valor), y opcionales: fmt (el formato del número),
+// link, b (en negrita), max (el ancho hasta el que se agranda si el texto es largo; si no, 40), keep (va aunque no tenga
+// datos), escribir (es para completar: vacía queda en blanco y no con «—»). Todo va centrado; lo que no entra en el
+// ancho máximo sigue en otra línea. Para el PDF: ico (su ícono), pdf (el título, si es otro) y un (la unidad).
 const EXPORT_GROUPS = [
   ['IDENTIFICACIÓN', '6366F1', [
     { h: 'Aviso', w: 9, v: () => '🔗 Ver', link: x => listingUrl(x.s[0]?.[1]), keep: true },
     { h: 'Dirección', w: 26, max: 52, v: x => direccion(x) || null, keep: true },
   ]],
   ['FINANCIERO', '059669', [
-    { h: 'Precio (USD)', w: 14, v: x => totalPrice(x), fmt: 'usd', b: true, keep: true },
-    { h: 'Expensas ($)', w: 13, v: x => x.ex, fmt: 'ars' },
-    { h: 'USD por m²', w: 11, v: x => x.m2, fmt: 'num' },
-    { h: 'Vs. parecidos', w: 18, v: exportVs },
-    { h: 'Bajó de precio', w: 24, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null) },
-    { h: 'Forma de pago', w: 26, v: exportPay },
+    { h: 'Precio (USD)', pdf: 'Precio', ico: 'precio', w: 14, v: x => totalPrice(x), fmt: 'usd', b: true, keep: true },
+    { h: 'Expensas ($)', pdf: 'Expensas', ico: 'expensas', w: 13, v: x => x.ex, fmt: 'ars' },
+    { h: 'USD por m²', ico: 'cuenta', w: 11, v: x => x.m2, fmt: 'num' },
+    { h: 'Vs. parecidos', ico: 'balanza', w: 18, v: x => x._c?.d, fmt: 'vs' },
+    { h: 'Bajó de precio', ico: 'baja', w: 24, v: x => (x.dr ? `${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})` : null) },
+    { h: 'Forma de pago', ico: 'financiacion', w: 26, v: exportPay },
   ]],
   ['UBICACIÓN', 'DC2626', [
-    { h: 'Barrio', w: 22, v: x => placeName(x) },
-    { h: 'Subte o tren', w: 20, v: exportRail },
-    { h: 'Plaza o parque', w: 13, v: x => (x.pv ? fmtDist(x.pv[1]) : null) },
-    { h: 'Ruido de día', w: 13, v: x => (dayDb(x) ? noiseBand(dayDb(x)) : null) },
-    { h: 'Inundación', w: 15, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No') },
+    { h: 'Barrio', ico: 'lugar', w: 22, v: x => placeName(x) },
+    { h: 'Subte o tren', ico: 'bus', w: 20, v: exportRail },
+    { h: 'Plaza o parque', ico: 'arbol', w: 13, v: x => (x.pv ? x.pv[1] : null), fmt: 'dist' },
+    { h: 'Ruido de día', ico: 'parlante', w: 13, v: x => (dayDb(x) ? noiseBand(dayDb(x)) : null) },
+    { h: 'Inundación', ico: 'gota', w: 15, v: x => (!hasSpot(x) || isPartido(x.b) ? null : isFlood(x) ? 'Zona inundable' : 'No') },
   ]],
   ['SUPERFICIE', 'D97706', [
-    { h: 'Cubierta (m²)', w: 11, v: x => x.sc, fmt: 'num' },
-    { h: 'Descubierta (m²)', w: 14, v: x => (x.sc && x.st && x.st >= x.sc ? x.st - x.sc : null), fmt: 'num' },
-    { h: 'Total (m²)', w: 11, v: x => x.st, fmt: 'num' },
+    { h: 'Cubierta (m²)', pdf: 'Cubierta', un: ' m²', ico: 'cubierta', w: 11, v: x => x.sc, fmt: 'm2' },
+    // (redondeada: 47 − 41,87 da 5,130000000000003)
+    { h: 'Descubierta (m²)', pdf: 'Descubierta', un: ' m²', ico: 'sol', w: 14, v: x => (x.sc && x.st && x.st >= x.sc ? Math.round((x.st - x.sc) * 100) / 100 : null), fmt: 'm2' },
+    { h: 'Total (m²)', pdf: 'Total', un: ' m²', ico: 'total', w: 11, v: x => x.st, fmt: 'm2' },
   ]],
   ['CARACTERÍSTICAS', '0284C7', [
-    { h: 'Ambientes', w: 11, v: x => x.am, fmt: 'num' },
-    { h: 'Dormitorios', w: 11, v: x => x.do, fmt: 'num' },
-    { h: 'Baños', w: 11, v: x => (x.ba == null ? null : x.to ? `${x.ba} + toilette` : x.ba), fmt: 'num' },
-    { h: 'Disposición', w: 14, v: x => x.di },
-    { h: 'Orientación', w: 13, v: x => (x.or ? ORIENT[x.or] : null) },
-    { h: 'Antigüedad', w: 17, v: exportAntig },
-    { h: 'Cochera', w: 10, v: x => { const c = cocheras(x); return c ? 'Sí' : c === 0 ? 'No' : null; } },
+    { h: 'Ambientes', ico: 'ambientes', w: 11, v: x => x.am },
+    { h: 'Dormitorios', ico: 'dormitorios', w: 11, v: x => x.do },
+    { h: 'Baños', ico: 'banos', w: 11, v: x => (x.ba == null ? null : x.to ? `${x.ba} + toilette` : x.ba) },
+    { h: 'Disposición', ico: 'disposicion', w: 14, v: x => x.di },
+    { h: 'Orientación', ico: 'orientacion', w: 13, v: x => (x.or ? ORIENT[x.or] : null) },
+    { h: 'Antigüedad', ico: 'antiguedad', w: 17, v: exportAntig, fmt: 'anios' },
+    { h: 'Cochera', ico: 'cochera', w: 10, v: x => { const c = cocheras(x); return c ? 'Sí' : c === 0 ? 'No' : null; } },
   ]],
   ['EQUIPAMIENTO', '7C3AED', [
-    { h: 'Balcón o terraza', w: 18, v: exportOutdoor },
-    { h: 'Lavarropas', w: 18, v: exportWasher },
-    { h: 'Aire acondicionado', w: 15, v: x => yesNo(x.f.aire) },
-    { h: 'Calefacción', w: 14, v: exportHeat },
-    { h: 'Agua caliente', w: 22, v: exportWater },
-    { h: 'Cocina', w: 22, v: exportKitchen },
-    { h: 'Amenities', w: 20, max: 56, v: x => featNames(x, AMENITIES).join(', ') || null },
+    { h: 'Balcón o terraza', ico: 'balcon', w: 18, v: exportOutdoor },
+    { h: 'Lavarropas', ico: 'lavarropas', w: 18, v: exportWasher },
+    { h: 'Aire acondicionado', ico: 'aire', w: 15, v: x => yesNo(x.f.aire) },
+    { h: 'Calefacción', ico: 'calefaccion', w: 14, v: exportHeat },
+    { h: 'Agua caliente', ico: 'termotanque', w: 22, v: exportWater },
+    { h: 'Cocina', ico: 'horno', w: 22, v: exportKitchen },
+    { h: 'Amenities', ico: 'pileta', w: 20, max: 56, v: x => featNames(x, AMENITIES).join(', ') || null },
   ]],
   ['MIS NOTAS', '475569', [
-    { h: 'Estado', w: 15, v: exportStatus },
-    { h: 'Portales', w: 20, max: 52, v: x => srcNames(x).join(', ') },
-    { h: 'Visitado', w: 10, v: x => (markFor(x).visited ? 'Sí' : null) },
-    { h: 'Contactado', w: 12, v: x => (markFor(x).contacted ? 'Sí' : null) },
-    { h: 'Mi nota', w: 24, max: 60, v: x => markFor(x).note || null },
+    { h: 'Estado', ico: 'tilde', w: 15, v: exportStatus },
+    { h: 'Portales', ico: 'afuera', w: 20, max: 52, v: x => srcNames(x).join(', ') },
+    { h: 'Visitado', w: 10, v: x => (markFor(x).visited ? 'Sí' : null), escribir: true },
+    { h: 'Contactado', w: 12, v: x => (markFor(x).contacted ? 'Sí' : null), escribir: true },
+    { h: 'Mi nota', w: 40, max: 60, v: x => markFor(x).note || null, escribir: true },
   ]],
 ];
 
@@ -100,7 +116,7 @@ function exportTable(xs) {
   const groups = [];
   for (const [name, color, cols] of EXPORT_GROUPS) {
     const kept = cols.map(c => ({ ...c, vals: xs.map(x => { const v = c.v(x); return v === '' || v == null ? null : v; }) }))
-      .filter(c => c.keep || c.vals.some(v => v != null));
+      .filter(c => c.keep || c.escribir || c.vals.some(v => v != null));
     if (kept.length) groups.push({ name, color, cols: kept });
   }
   return groups;
@@ -178,7 +194,7 @@ function xlsxStyles() {
   const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>'];
   const xfs = [], index = new Map();
   const add = (list, xml) => { let i = list.indexOf(xml); if (i < 0) i = list.push(xml) - 1; return i; };
-  const NUM = { usd: 164, ars: 165, num: 166 };
+  const NUM = Object.fromEntries(Object.keys(EXPORT_FMT).map((k, i) => [k, 164 + i]));
   // border: la línea de abajo de cada fila; sep: una línea a la izquierda, del color del grupo, donde empieza uno
   const style = ({ font = {}, fill = null, border = false, sep = null, fmt = null, h = 'center', wrap = false } = {}) => {
     const f = add(fonts, `<font>${font.b ? '<b/>' : ''}${font.u ? '<u/>' : ''}<sz val="${font.sz || 11}"/><color rgb="FF${font.color || '1F2937'}"/><name val="${font.name || 'Calibri'}"/><family val="2"/></font>`);
@@ -194,7 +210,7 @@ function xlsxStyles() {
   style();  // el 0: el de siempre
   const xml = () => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;USD &quot;#,##0"/><numFmt numFmtId="165" formatCode="&quot;$ &quot;#,##0"/><numFmt numFmtId="166" formatCode="#,##0"/></numFmts>
+<numFmts count="${Object.keys(NUM).length}">${Object.entries(NUM).map(([k, n]) => `<numFmt numFmtId="${n}" formatCode="${xmlEsc(EXPORT_FMT[k][0])}"/>`).join('')}</numFmts>
 <fonts count="${fonts.length}">${fonts.join('')}</fonts>
 <fills count="${fills.length}">${fills.join('')}</fills>
 <borders count="${borders.length}">${borders.join('')}</borders>
@@ -205,8 +221,9 @@ function xlsxStyles() {
   return { style, xml };
 }
 
-// Una hoja: rows = [[celda]], celda = { v, s, link } (v número o texto; null = vacía)
-function xlsxSheet({ rows, widths, merges = [], freeze = null, filter = null, heights = {}, landscape = false, header = '' }) {
+// Una hoja: rows = [[celda]], celda = { v, s, link } (v número o texto; null = vacía). hojas: cuántas de ancho al
+// imprimirla (apaisada)
+function xlsxSheet({ rows, widths, merges = [], freeze = null, filter = null, heights = {}, hojas = 0, header = '' }) {
   const links = [];
   const data = rows.map((row, r) => `<row r="${r + 1}"${heights[r] ? ` ht="${heights[r]}" customHeight="1"` : ''}>${row.map((c, i) => {
     if (!c) return '';
@@ -229,7 +246,7 @@ ${filter ? `<autoFilter ref="${filter}"/>` : ''}
 ${merges.length ? `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
 ${links.length ? `<hyperlinks>${links.map(([ref], i) => `<hyperlink ref="${ref}" r:id="rId${i + 1}"/>`).join('')}</hyperlinks>` : ''}
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="${landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/>
+<pageSetup paperSize="9" orientation="${hojas ? 'landscape' : 'portrait'}" fitToWidth="${hojas || 1}" fitToHeight="0"/>
 ${header ? `<headerFooter><oddHeader>${xmlEsc(`&L&"Calibri,Bold"&11${header.replace(/&/g, '&&')}&R&"Calibri"&9&D`)}</oddHeader><oddFooter>${xmlEsc('&C&"Calibri"&9Página &P de &N')}</oddFooter></headerFooter>` : ''}
 </worksheet>`;
   const rels = links.length ? `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -288,8 +305,7 @@ function wrapLines(text, w, perUnit = 1.1) {
 function favoritesXlsx(xs) {
   const st = xlsxStyles(), groups = exportTable(xs);
   // cada columna, tan ancha como su texto más largo (entre su ancho y su máximo)
-  const shown = (v, f) => (typeof v !== 'number' ? String(v) : { usd: 'USD ', ars: '$ ' }[f] || '') + fmt(v);
-  const fit = c => Math.min(c.max || 40, Math.max(c.w, ...c.vals.filter(v => v != null).map(v => Math.ceil([...shown(v, c.fmt)].length / 1.1) + 2)));
+  const fit = c => Math.min(c.max || 40, Math.max(c.w, ...c.vals.filter(v => v != null).map(v => Math.ceil([...exportText(v, c.fmt)].length / 1.1) + 2)));
   for (const g of groups) g.cols = g.cols.map(c => ({ ...c, w: c.link ? c.w : fit(c) }));
   const cols = groups.flatMap(g => g.cols.map((c, i) => ({ ...c, color: g.color, first: i === 0 && g !== groups[0] })));
   const headFont = { b: true, sz: 10, color: 'FFFFFF', name: 'Arial' };
@@ -315,16 +331,17 @@ function favoritesXlsx(xs) {
         const url = c.link(x);
         if (url && url !== '#') return { v, link: url, s: st.style(cell(c, zebra, { font: { color: '2563EB', u: true } })) };
       }
+      if (v == null && c.escribir) return { v: null, s: st.style(cell(c, zebra)) };
       if (v == null || c.link) return { v: '—', s: st.style(cell(c, zebra, { font: { color: '9CA3AF' } })) };
       if (typeof v === 'string') lines = Math.max(lines, wrapLines(v, c.w));
-      return { v, s: st.style(cell(c, zebra, { font: c.b ? { b: true } : {}, fmt: typeof v === 'number' ? c.fmt : null })) };
+      return { v, s: st.style(cell(c, zebra, { font: c.b ? { b: true } : {}, fmt: exportFmt(v, c.fmt) })) };
     });
     heights[r + 2] = Math.max(24, 15 * lines + 9);
     return row;
   })];
   const name = sheetName(S.profile), lastCol = colName(cols.length - 1);
   const main = { name, ...xlsxSheet({
-    rows, widths: cols.map(c => c.w), merges, freeze: { x: 2, y: 2 }, filter: `A2:${lastCol}${rows.length}`, heights, landscape: true,
+    rows, widths: cols.map(c => c.w), merges, freeze: { x: 2, y: 2 }, filter: `A2:${lastCol}${rows.length}`, heights, hojas: 3,
     header: `Favoritos de ${S.profile || 'Jacarandá'}`,
   }) };
   const refs = { name: 'Referencias', ...xlsxSheet(referencesSheet(st, xs.length)) };
@@ -332,7 +349,8 @@ function favoritesXlsx(xs) {
     title: `Favoritos de ${S.profile || ''}`.trim(),
     names: [
       ['_xlnm._FilterDatabase', 0, `${sheetRef(name)}!$A$2:$${lastCol}$${rows.length}`],
-      ['_xlnm.Print_Titles', 0, `${sheetRef(name)}!$1:$2`],
+      // (impresa, son tres hojas de ancho: en una no se leería. Cada una repite la dirección y los títulos)
+      ['_xlnm.Print_Titles', 0, `${sheetRef(name)}!$A:$B,${sheetRef(name)}!$1:$2`],
     ],
   });
 }
@@ -354,6 +372,7 @@ function referencesSheet(st, n) {
     ['Inundación', 'Zonas de riesgo hídrico o calles que se anegan, según datos de la Ciudad.'],
     ['Descubierta (m²)', 'La superficie total menos la cubierta: balcón, terraza o patio.'],
     ['Equipamiento', 'Lo que dicen el aviso o su descripción.'],
+    ['Visitado, Contactado y Mi nota', 'Lo que marcaste y anotaste en Jacarandá. Lo que escribas en la planilla queda solo en la planilla.'],
     ['—', 'El aviso no lo dice.'],
   ];
   const rows = [
@@ -382,71 +401,4 @@ function exportExcel() {
   if (!xs.length) { toast('Todavía no tenés favoritos: marcalos con el ♡ y después descargalos.', 5000); return; }
   download(new Blob([favoritesXlsx(xs)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), exportName('xlsx'));
   toast(`Listo: se descargó el Excel con ${plural(xs.length, 'favorito', 'favoritos')}.`, 5000);
-}
-
-// ----------------------------------------------------------------------------
-// PDF: una vista para imprimir (o guardar como PDF desde la ventana de impresión)
-// ----------------------------------------------------------------------------
-function printViewHTML(xs) {
-  const groups = exportTable(xs), col = h => groups.flatMap(g => g.cols).find(c => c.h === h);
-  const val = (h, i) => col(h)?.vals[i] ?? null;
-  const usd = v => (v == null ? '—' : `USD ${fmt(v)}`);
-  const m2 = (x, i) => [val('Cubierta (m²)', i), val('Total (m²)', i)].filter(v => v != null).map(fmt).join(' / ') || '—';
-  const today = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' });
-  const rows = xs.map((x, i) => `<tr>
-      <td class="pv-n">${i + 1}</td>
-      <td><b>${esc(direccion(x) || 'Sin dirección')}</b><span>${esc(placeName(x))}</span></td>
-      <td class="r">${usd(totalPrice(x))}</td>
-      <td class="r">${x.m2 ? fmt(x.m2) : '—'}</td>
-      <td class="r">${x.ex ? `$ ${fmt(x.ex)}` : '—'}</td>
-      <td class="c">${x.am ?? '—'}</td>
-      <td class="c">${m2(x, i)}</td>
-      <td>${esc(exportAntig(x) || '—')}</td>
-      <td class="nw">${esc(exportVs(x) || '—')}</td></tr>`).join('');
-  const cards = xs.map((x, i) => {
-    const mono = x.am === 1 && !x.do;
-    const facts = [mono ? 'Monoambiente' : x.am != null && `${x.am} amb.`, !mono && x.do != null && `${x.do} dorm.`,
-      x.ba != null && plural(x.ba, 'baño', 'baños'), m2(x, i) !== '—' && `${m2(x, i)} m²`, exportAntig(x), x.di,
-      x.or && `Orientación ${ORIENT[x.or].toLowerCase()}`].filter(Boolean);
-    const eq = [val('Balcón o terraza', i) !== 'No' && val('Balcón o terraza', i), val('Lavarropas', i) !== 'No' && val('Lavarropas', i) && `Lavarropas: ${val('Lavarropas', i)}`,
-      val('Aire acondicionado', i) === 'Sí' && 'Aire acondicionado', val('Calefacción', i) && val('Calefacción', i) !== 'No' && (val('Calefacción', i) === 'Sí' ? 'Calefacción' : val('Calefacción', i)),
-      val('Cochera', i) === 'Sí' && 'Cochera', ...featNames(x, AMENITIES)].filter(Boolean);
-    const near = [exportRail(x), x.pv && `Plaza a ${fmtDist(x.pv[1])}`, dayDb(x) && `Ruido de día ${noiseBand(dayDb(x))}`,
-      val('Inundación', i) === 'Zona inundable' && 'Zona inundable'].filter(Boolean);
-    const note = markFor(x).note, ph = safeImg(x.ph?.[0]);
-    const links = x.s.map((s, k) => `<a href="${esc(listingUrl(s[1]))}">${esc(srcNames(x)[k])}</a>`).join(' · ');
-    return `<article class="pv-card">
-      <div class="pv-photo">${ph ? `<img src="${esc(ph)}" alt="" referrerpolicy="no-referrer">` : '<span>Sin foto</span>'}<i>${i + 1}</i></div>
-      <div>
-        <div class="pv-price"><b>${totalPrice(x) == null ? 'Precio a consultar' : usd(totalPrice(x))}</b>${x.m2 ? `<span>USD ${fmt(x.m2)}/m²</span>` : ''}${x.ex ? `<span>+ $ ${fmt(x.ex)} de expensas</span>` : ''}${x.gn ? '<em>Ya no está publicado</em>' : x.ev ? `<em>${esc(x.ev)}</em>` : ''}</div>
-        <h3>${esc(direccion(x) || 'Sin dirección')} <small>${esc(placeName(x))}</small></h3>
-        <p class="pv-facts">${facts.map(esc).join(' · ')}</p>
-        ${eq.length ? `<p class="pv-chips">${eq.map(t => `<span>${esc(t)}</span>`).join('')}</p>` : ''}
-        ${near.length ? `<p class="pv-near">${near.map(esc).join(' · ')}</p>` : ''}
-        ${exportVs(x) || x.dr ? `<p class="pv-deal">${[x._c && (x._c.d ? `${exportVs(x)} que parecidos` : exportVs(x)), x.dr && `bajó ${String(x.dr).replace('.', ',')} % (antes USD ${fmt(x.pp)})`].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
-        ${note ? `<p class="pv-note">${esc(note)}</p>` : ''}
-        <p class="pv-links">${links}</p>
-      </div></article>`;
-  }).join('');
-  return `<header class="pv-head"><div><h1>Favoritos de ${esc(S.profile || '')}</h1><p>${plural(xs.length, 'departamento', 'departamentos')} · ${esc(today)} · jacaranda.dev.ar</p></div><img src="${SITIO}icon.svg" alt="" class="pv-logo"></header>
-    <table class="pv-table"><thead><tr><th>#</th><th>Dirección</th><th class="r">Precio</th><th class="r">USD/m²</th><th class="r">Expensas</th><th class="c">Amb.</th><th class="c">m² (cub. / tot.)</th><th>Antigüedad</th><th>Vs. parecidos</th></tr></thead><tbody>${rows}</tbody></table>
-    <section class="pv-cards">${cards}</section>`;
-}
-
-async function exportPdf() {
-  const xs = exportItems();
-  if (!xs.length) { toast('Todavía no tenés favoritos: marcalos con el ♡ y después descargalos.', 5000); return; }
-  $('#printView')?.remove();
-  const view = document.createElement('div');
-  view.id = 'printView';
-  view.innerHTML = printViewHTML(xs);
-  document.body.appendChild(view);
-  document.body.classList.add('printing');
-  // que carguen las fotos antes de imprimir (hasta 4 segundos)
-  const imgs = [...view.querySelectorAll('img')];
-  await Promise.race([Promise.all(imgs.map(i => (i.complete ? null : new Promise(r => { i.onload = i.onerror = r; })))), new Promise(r => setTimeout(r, 4000))]);
-  const done = () => { document.body.classList.remove('printing'); view.remove(); removeEventListener('afterprint', done); };
-  addEventListener('afterprint', done);
-  toast('En la ventana de impresión elegí «Guardar como PDF» (o una impresora).', 6000);
-  window.print();
 }

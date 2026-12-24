@@ -272,6 +272,14 @@ export class Datos {
   }
 
   /**
+   * Las fotos de un favorito, achicadas, para el PDF: { fotos: [{ w, h, jpg (base64) }] }. Las prepara la PC de casa
+   * (jacaranda/fotos.py); null si todavía no lo hizo.
+   */
+  fotos(id) {
+    return this.#archivo(`fotos/${id.replace(/[^\w.-]/g, "-")}.json.gz`, { opcional: true });
+  }
+
+  /**
    * Ids de los departamentos con todas las palabras (y ninguna de las que van con "-"). Alcanza con cómo empieza cada
    * una: "balc" encuentra "balcón" (y "sum" no encuentra "consumo").
    */

@@ -72,8 +72,20 @@ function zpFavLine() {
     return `<span class="zp-line busy">Zonaprop: ${txt}</span>`;
   }
   if (z.estado === 'sin-sesion') return `<span class="zp-line warn">Zonaprop: la sesión venció y no se están pasando. <a class="link" href="/ajustes/#zonaprop">Volver a conectar</a></span>`;
-  const when = z.leidos ? `leídos ${zpWhen(z.leidos)}` : 'todavía no se leyeron';
-  return `<span class="zp-line">Zonaprop: ${when}. <button class="link" data-zpread>Leer ahora</button></span>`;
+  const when = z.leidos ? `leídos ${zpWhen(z.leidos)}` : 'todavía no se leyeron', faltan = zpFaltan(z.favoritos || []);
+  return `<span class="zp-line">Zonaprop: ${when}. <button class="link" data-zpread>Leer ahora</button>${faltan ? ` <span class="zp-faltan">${esc(faltan)}</span>` : ''}</span>`;
+}
+
+// Los que están en la cuenta y no en Jacarandá, y por qué (si no, parece que se perdieron)
+function zpFaltan(favoritos) {
+  const grupos = { edificio: [], baja: [], nuevo: [] };
+  for (const f of favoritos) if (!S.byUid.has(f.uid)) grupos[f.tipo === 'DEVELOPMENT' ? 'edificio' : f.online === false ? 'baja' : 'nuevo'].push(`«${tidy(f.direccion || f.titulo) || 'un aviso'}»`);
+  const { edificio, baja, nuevo } = grupos;
+  return [
+    edificio.length && `${listY(edificio)} no ${edificio.length > 1 ? 'están' : 'está'} acá: ${edificio.length > 1 ? 'son edificios enteros' : 'es un edificio entero'} (guardá allá la unidad que te interesa).`,
+    baja.length && `${listY(baja)} ya no ${baja.length > 1 ? 'están publicados' : 'está publicado'}.`,
+    nuevo.length && `${listY(nuevo)} se ${nuevo.length > 1 ? 'suman' : 'suma'} en la próxima búsqueda.`,
+  ].filter(Boolean).join(' ');
 }
 
 function zpFavRefresh() {

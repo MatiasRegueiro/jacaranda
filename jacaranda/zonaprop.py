@@ -34,7 +34,7 @@ import time
 from datetime import datetime
 from urllib.parse import urlsplit
 
-from . import candado, scrape, secretos
+from . import candado, fotos, scrape, secretos
 from . import db as dbm
 from .common import DATA, PKG, Log, load_config, now, now_iso, slugify
 
@@ -548,6 +548,7 @@ def run(accion, perfil=None, cifrado=None):
                 data = save(con, p, res)
             _report(log, p, data)
             ok = ok and data["estado"] == "ok"
+        fotos.try_update(con, cfg, log)  # (las de los favoritos nuevos)
         return 0 if ok else 1
     finally:
         con.close()

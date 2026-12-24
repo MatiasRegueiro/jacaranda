@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jacaranda import db as dbm
 from jacaranda import dedup, lista, palabras, perfiles, programa, publicar
-from jacaranda.lista import short_address
+from jacaranda.lista import clean_address, short_address
 from jacaranda.normalize import (
     anticipo_plan,
     detect_anticipo,
@@ -250,6 +250,32 @@ class NormalizarTest(unittest.TestCase):
         ]
         for addr, esperada in casos:
             self.assertEqual(short_address(addr, "Villa Crespo"), esperada, addr)
+
+    def test_titulo_en_la_direccion(self):
+        """La calle, sin el título del aviso ni las de los costados."""
+        casos = [
+            ("Venta Departamento Monoambientes Balcon Parrilla Nuñez, Vilela 2400", "Vilela 2400"),
+            ("Departamento en Venta en Libertad al 1100 - 3er Piso", "Libertad al 1100"),
+            ("Av. Cramer 3087 - 2°B Monoambiente Contrafrente", "Av. Cramer 3087"),
+            ("Guatemala 4500 Piso 8 Frente con Balcon", "Guatemala 4500 Piso 8"),
+            ("Lavalle y Uruguay - 1 amb - Apto profesional - Venta", "Lavalle y Uruguay"),
+            ("Venta SAN Cristobal Monoambiente A Estrenar al 500", None),
+            ("Departamento en venta en Balvanera capital federal 2100", None),
+            ("2 Ambientes - UF 105 - Frente", None),
+            ("PEREZ, ROQUE 3100. Entre Ibera y Tamborini, Jose P.", "ROQUE PEREZ 3100"),
+            ("CABILDO, AVDA. 522. Entre Maure y Gorostiaga", "AV. CABILDO 522"),
+            ("PTE, LUIS S. PEÑA 300", "PTE LUIS S. PEÑA 300"),
+            ("LE BRETON, TOMAS 5000, Piso 5", "TOMAS LE BRETON 5000, Piso 5"),
+            # sin altura, las calles de los costados son lo que hay
+            ("Humboldt entre Costa Rica y El Salvador", "Humboldt entre Costa Rica y El Salvador"),
+            # estas ya están bien
+            ("3 de Febrero 1200", "3 de Febrero 1200"),
+            ("Dorrego 2080 Piso 10 Departamento D", "Dorrego 2080 Piso 10 Departamento D"),
+            ("Luis Viale 717, C1416 Villa Crespo", "Luis Viale 717, C1416 Villa Crespo"),
+            ("", None),
+        ]
+        for addr, esperada in casos:
+            self.assertEqual(clean_address(addr), esperada, addr)
 
 
 class BaseTest(unittest.TestCase):

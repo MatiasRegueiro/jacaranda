@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import candado, diagnostico, estado, programa, secretos, zonaprop
+from jacaranda import candado, diagnostico, estado, fotos, programa, secretos, zonaprop
 from jacaranda import db as dbm
 from jacaranda.gh import GitHubError
 from jacaranda.ventana import WINDOWS
@@ -55,6 +55,8 @@ class Carpetas(unittest.TestCase):
             # nombre, para no pisar las de verdad)
             mock.patch.object(secretos, "PREFIX", "Jacarandá (pruebas)/"),
             mock.patch.object(candado, "LOCKS", self.tmp / "candados"),
+            mock.patch.object(fotos, "FOLDER", self.tmp / "fotos"),
+            mock.patch.object(fotos, "CHROME", self.tmp / "fotos-chrome"),
         ]
         for p in patches:
             self.enterContext(p)
@@ -457,6 +459,26 @@ class PublicarTest(unittest.TestCase):
         self.assertEqual([e["path"] for e in tree["tree"]], ["meta.json"])
         commit = next(p[2] for p in gh.pedidos if p[1] == "/git/commits")
         self.assertEqual(commit["parents"], [])  # sin historia, como siempre
+
+    def test_saca_las_fotos_que_ya_no_van(self):
+        """Con base_tree, las de los que dejaron de ser favoritos."""
+
+        def con_fotos(out):
+            (out / "fotos").mkdir(parents=True)
+            (out / "fotos" / "ar-1.json.gz").write_bytes(b"1")
+            return out
+
+        paths = ("fotos/ar-1.json.gz", "fotos/zo-2.json.gz", "fichas/00.json.gz")
+        gh = GitHubFalso(
+            {"sha": "a", "tree": [{"type": "blob", "sha": p, "path": p} for p in paths]}
+        )
+        with mock.patch.object(estado.publicar, "publish_meta", side_effect=con_fotos):
+            estado.publish(gh, lambda *_: None, only_meta=True)
+        tree = next(p[2] for p in gh.pedidos if p[1] == "/git/trees")
+        self.assertEqual(
+            [(e["path"], bool(e["sha"])) for e in tree["tree"]],
+            [(paths[0], True), (paths[1], False)],
+        )
 
     def test_si_no_hay_nada_publicado_publica_todo(self):
         """La primera vez no hay sobre qué: va todo."""

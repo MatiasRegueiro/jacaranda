@@ -326,6 +326,62 @@ def short_address(addr, barrio=None, zona=None):
     return out if re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{2}", out) else None
 
 
+# Lo que dice que es el título del aviso y no una dirección: hay
+# inmobiliarias que lo cargan en el casillero de la dirección
+_TITULO = re.compile(
+    r"\b(en venta|venta|vendo|vende|monoamb\w*|mono ?ambientes?|ambientes?|amb|estrenar|duen[oa]"
+    r"|dormitorios?|dorm|balcon|parrilla|cochera|oportunidad|excelente|excepc\w*|hermoso|amplio"
+    r"|luminoso|amoblado|reciclado|apto|credito|financiacion|emprendimiento|inversor(?:es)?"
+    r"|inversion|amenities|frente|contrafrente"
+    r"|(?:departamento|depto|dpto)s?(?= (?:en|de|mono)\b))\b"
+)
+_SEPARA = re.compile(r"\s+[-–—|*]\s*|\s*[-–—|*]\s+|,\s+|(?<=\w{4})\.\s+|:\s+|\s*[()]\s*")
+_CON_ALTURA = re.compile(
+    r"^(?!(?:uf|unidad|piso|depto|dpto)\b)(?:[^\W\d]|\d{1,2} de )[^,]*?"
+    r"\s(?:al\s+)?\d{2,5}\b(?! ?(?:m2|m²|mts))",
+    re.IGNORECASE,
+)
+_TRATO = re.compile(r"(av|avda|avenida|pte|gral|dr|cnel|tte|ing|pje)\.?")
+_ENTRE = re.compile(r"\s*[.,]?\s+(?:entre|e/)\s.*$", re.IGNORECASE)
+
+
+def clean_address(addr):
+    """Solo la dirección, si trae también otra cosa.
+
+    "Monoambiente en Venta, Juncal 2100" → "Juncal 2100"; "PEREZ, ROQUE
+    3100. Entre Ibera y Tamborini" → "ROQUE PEREZ 3100". None si es el
+    título del aviso, sin ninguna calle.
+    """
+    addr = re.sub(r"\s+", " ", str(addr or "")).strip()
+    # el nombre después del apellido, como en las guías de calles
+    m = re.match(r"([^,\d]+), ([^,\d]+?)((?: al)? \d+)\b", addr)
+    if m and not re.search(r"[a-z]", m[1] + m[2]) and not _TITULO.search(fold(m[1] + " " + m[2])):
+        nombre = "AV." if fold(m[2]).strip(" .") in ("av", "avda", "avenida") else m[2]
+        orden = (m[1], nombre) if _TRATO.fullmatch(fold(m[1])) else (nombre, m[1])
+        addr = f"{' '.join(orden)}{m[3]}{addr[m.end() :]}"
+    # las calles de los costados sobran si dice la altura
+    corta = _ENTRE.sub("", addr)
+    if re.search(r"\d{2}", corta):
+        addr = corta
+    if not _TITULO.search(fold(addr)):
+        return addr or None
+    partes = [p.strip(" .") for p in _SEPARA.split(addr)]
+    for p in partes:
+        # "Departamento en Libertad al 1100" → "Libertad al 1100"
+        calle = re.split(r"\b(?:en|calle)\s+", p, flags=re.IGNORECASE)[-1]
+        if _CON_ALTURA.match(calle) and not (
+            _TITULO.search(fold(calle)) or _CIUDAD.search(fold(calle))
+        ):
+            return calle
+    partes = [p for p in partes if p and not _TITULO.search(fold(p))]
+    # "Guatemala 4500 Piso 8 con Balcon" → "Guatemala 4500 Piso 8"
+    m = re.match(_CON_ALTURA.pattern + r"(?:,? piso \d+)?", addr, re.IGNORECASE)
+    if m and not _TITULO.search(fold(m[0])):
+        return m[0]
+    # una esquina: "Coronel Diaz y Av. Santa Fe - 2 amb"
+    return next((p for p in partes if re.search(r"\w{3} (?:y|esq\.?|esquina) \w{3}", p)), None)
+
+
 # La dirección ya dice el piso ("Defensa 300, Piso 2", "Salta 910 3A")
 _CON_PISO = re.compile(r"\b(?:piso|pb|planta baja|uf|dto|depto|dpto)\b|[°º]|\d\s+\d{1,2} ?[a-z]?$")
 
@@ -441,7 +497,9 @@ def _item(cid, uids, recs, hist, base, gone):
     exps = [n["expensas_ars"] for _, n in recs if n.get("expensas_ars")]
     if located.get("barrio_geo"):
         m["barrio"], m["comuna"] = located.get("barrio"), located.get("comuna")
-    address = short_address(m.get("address"), m.get("barrio"), m.get("zona"))
+    # la del aviso más completo que traiga una (y no solo el título)
+    address = next(filter(None, (clean_address(n.get("address")) for _, n in recs)), None)
+    address = short_address(address, m.get("barrio"), m.get("zona"))
     return {
         "id": cid,
         "u": uids if uids != [cid] else None,

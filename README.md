@@ -97,6 +97,13 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   los guarda en el Administrador de credenciales de Windows, para volver a
   entrar sola cuando vence la sesión (también se puede entrar a mano, en un
   Chrome que se abre en la PC).
+- **Descargar los favoritos** (`docs/js/exportar.js`): los arma la página, sin
+  bibliotecas. El PDF (`pdf.js` y `favoritos-pdf.js`) tiene una hoja por
+  departamento, con seis fotos y un casillero para escribir las notas. Los
+  portales dejan ver sus fotos pero no leerlas desde otra página: las baja la PC
+  (`jacaranda/fotos.py`), achicadas, al leer los favoritos y al terminar cada
+  búsqueda, y las publica con lo demás en el repositorio privado. Las letras
+  que lleva el PDF las prepara `herramientas/fuentes_pdf.py`.
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
   `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
   (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM). Conviene un token que
@@ -295,7 +302,7 @@ El flujo `revisar.yml` corre todo eso en cada cambio y una vez por semana
 una vez por mes si hay versiones nuevas de las acciones de GitHub y de las
 herramientas de la página. Las pruebas de Python
 están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-la base, emprendimientos, favoritos de Zonaprop, lo que se borra, lo que se publica, la
+la base, emprendimientos, favoritos de Zonaprop y sus fotos, lo que se borra, lo que se publica, la
 búsqueda —entera, con portales de mentira, en `tests/test_corrida.py`—, cómo se
 leen los textos de los avisos, dólar, UVA, series de precios y seguridad) y
 usan datos reales recortados: avisos con otro nombre de inmobiliaria

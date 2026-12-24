@@ -145,7 +145,7 @@ function wireUI() {
 
   $('#activeFilters').addEventListener('click', e => {
     const ex = e.target.closest('[data-export]');
-    if (ex) { (ex.dataset.export === 'xlsx' ? exportExcel : exportPdf)(); return; }
+    if (ex) { (ex.dataset.export === 'xlsx' ? exportExcel : exportPdf)(ex); return; }
     const c = e.target.closest('[data-clear]'), g = e.target.closest('[data-agroup]'), all = e.target.closest('[data-aclear]');
     if (g) {  // abrir o cerrar el menú de un grupo
       const k = g.dataset.agroup;

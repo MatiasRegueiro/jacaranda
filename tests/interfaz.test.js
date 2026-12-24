@@ -148,8 +148,8 @@ test("esperando a la PC: si está buscando, cuánto le falta; si no responde, qu
 // La línea de Zonaprop en la vista de favoritos
 function lineaFavs(cuenta, extra = {}) {
   const S = { profile: "Matías", running: false, meta: { zonaprop: { cuentas: { Matías: cuenta } } }, ...extra };
-  const f = cargar(["esc", "ZP_ASLEEP", "zpSearchEta", "minsTxt", "since", "zpPhase", "zpAccount", "zpWhen", "zpFavLine"], {
-    S, daysText: () => "hoy",
+  const f = cargar(["esc", "ZP_ASLEEP", "zpSearchEta", "minsTxt", "since", "zpPhase", "zpAccount", "zpWhen", "zpFaltan", "listY", "zpFavLine"], {
+    S: { byUid: new Map([["zo:1", {}]]), ...S }, daysText: () => "hoy", tidy: (t) => t,
   });
   return f.zpFavLine().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -159,6 +159,13 @@ test("favoritos: de cuándo son los de Zonaprop, si se están leyendo o si venci
   assert.equal(lineaFavs({ estado: "desconectada" }), "");
   assert.equal(lineaFavs({ estado: "ok", leidos: "2026-12-21T12:25:43" }), "Zonaprop: leídos hoy a las 12:25. Leer ahora");
   assert.match(lineaFavs({ estado: "sin-sesion" }), /la sesión venció .* Volver a conectar/);
+  // los que están en la cuenta y no en Jacarandá, y por qué
+  const ok = (...favoritos) => lineaFavs({ estado: "ok", leidos: "2026-12-21T12:25:43", favoritos }).split("Leer ahora ")[1];
+  assert.equal(ok({ uid: "zo:1", tipo: "PROPERTY", online: true }), undefined);
+  assert.equal(ok({ uid: "zo:2", tipo: "DEVELOPMENT", online: true, direccion: "Bulnes 900" }),
+    "«Bulnes 900» no está acá: es un edificio entero (guardá allá la unidad que te interesa).");
+  assert.equal(ok({ uid: "zo:3", online: false, titulo: "Depto" }, { uid: "zo:4", online: true, direccion: "Thames 1" }, { uid: "zo:5", online: true }),
+    "«Depto» ya no está publicado. «Thames 1» y «un aviso» se suman en la próxima búsqueda.");
   const leyendo = { id: 1, estado: "in_progress", pasos: [{ nombre: "Zonaprop", estado: "in_progress", inicio: hace(3) }] };
   assert.equal(lineaFavs({ estado: "ok" }, { zpRun: leyendo }), "Zonaprop: leyendo tus favoritos…");
   const cola = { id: 1, estado: "queued", creada: hace(90) };
@@ -337,14 +344,14 @@ function leerZip(bytes, crc32) {
 
 const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook", "wrapLines",
   "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
-  "exportAntig", "exportVs", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
+  "exportAntig", "EXPORT_FMT", "exportFmt", "exportText", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportHeat", "exportWater",
   "exportKitchen", "exportStatus"];
 
 // Dos favoritos con lo que usa la planilla (las funciones de app/*.js, simplificadas)
 function planilla() {
   const xs = [
     { id: "zo:1", u: ["zo:1"], s: [["zonaprop", "https://www.zonaprop.com.ar/propiedades/-1.html"]], a: "THAMES 1174", b: "Palermo",
-      p: 85000, ex: 95000, m2: 2742, sc: 28, st: 31, am: 1, do: 0, ba: 1, an: 0, di: "Contrafrente", or: "NO", f: { balcon: 1, aire: -1, pileta: 1, sum: 2 } },
+      p: 85000, ex: 95000, m2: 2742, sc: 28, st: 31, am: 1, do: 0, ba: 1, an: 0, di: "Contrafrente", or: "NO", _c: { d: -3 }, f: { balcon: 1, aire: -1, pileta: 1, sum: 2 } },
     { id: "ar:2", u: ["ar:2"], s: [["argenprop", ["javascript", "alert(1)"].join(":")]], a: "Conde 2700 & <Otra>", b: "Coghlan", p: null, f: {}, gn: "2026-12-01" },
   ];
   const marks = { "zo:1": { fav: 1, note: "Llamar el sábado" } };
@@ -369,9 +376,10 @@ test("las columnas sin ningún dato no van a la planilla", () => {
   const { xs, f } = planilla();
   const cols = f.exportTable(xs).flatMap((g) => g.cols.map((c) => c.h));
   assert.ok(cols.includes("Mi nota") && cols.includes("Amenities") && cols.includes("Balcón o terraza"));
-  for (const h of ["Subte o tren", "Cochera", "Bajó de precio", "Forma de pago", "Visitado"]) assert.ok(!cols.includes(h), h);
-  // las de siempre van aunque estén vacías
+  for (const h of ["Subte o tren", "Cochera", "Bajó de precio", "Forma de pago"]) assert.ok(!cols.includes(h), h);
+  // las de siempre van aunque estén vacías, y las de las notas, para completarlas
   assert.deepEqual(plano(cols.slice(0, 3)), ["Aviso", "Dirección", "Precio (USD)"]);
+  assert.deepEqual(plano(cols.slice(-3)), ["Visitado", "Contactado", "Mi nota"]);
 });
 
 test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezado fijo", () => {
@@ -404,6 +412,32 @@ test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezad
   assert.match(hoja, /<row r="3" ht="\d+" customHeight="1">/);
   assert.match(hoja, /<oddHeader>&amp;L&amp;&quot;Calibri,Bold&quot;&amp;11Favoritos de Matías/);
   assert.match(hoja, /<oddFooter>&amp;C&amp;&quot;Calibri&quot;&amp;9Página &amp;P de &amp;N<\/oddFooter>/);
+});
+
+test("los números de la planilla van como números, sin restos de la cuenta, y con su formato", () => {
+  const { xs, f } = planilla();
+  Object.assign(xs[0], { sc: 41.87, st: 47 });
+  const zip = leerZip(f.favoritesXlsx(xs), cargar(["CRC_TABLE", "crc32"]).crc32), hoja = zip["xl/worksheets/sheet1.xml"];
+  const titulos = plano(f.exportTable(xs).flatMap((g) => g.cols.map((c) => c.h)));
+  const formatos = Object.fromEntries([...zip["xl/styles.xml"].matchAll(/<numFmt numFmtId="(\d+)" formatCode="([^"]*)"/g)].map((m) => [m[1], m[2].replaceAll("&quot;", '"')]));
+  const estilos = [...zip["xl/styles.xml"].split("<cellXfs")[1].matchAll(/<xf numFmtId="(\d+)"/g)].map((m) => formatos[m[1]] || "");
+  const celda = (h, fila) => {
+    const col = cargar(["colName"]).colName(titulos.indexOf(h));
+    const [, s, v] = hoja.match(new RegExp(`<c r="${col}${fila}" s="(\\d+)"(?:/>|><v>([^<]*)</v>)`)) || [];
+    return [v, estilos[+s]];
+  };
+  assert.deepEqual(celda("Descubierta (m²)", 3), ["5.13", "#,##0.##"]);  // 47 − 41,87 = 5,130000000000003
+  assert.deepEqual(celda("Total (m²)", 3), ["47", "#,##0"]);
+  assert.deepEqual(celda("Vs. parecidos", 3), ["-3", '0" % más caro";0" % más barato";"Igual que parecidos"']);
+  assert.deepEqual(celda("Antigüedad", 3), ["0", '[=0]"A estrenar";[=1]0" año";0" años"']);
+  assert.deepEqual(celda("Visitado", 3), [undefined, ""]);  // en blanco, para completar
+  // impresa: tres hojas de ancho, y cada una repite la dirección
+  assert.match(hoja, /orientation="landscape" fitToWidth="3" fitToHeight="0"/);
+  assert.match(zip["xl/workbook.xml"], /Print_Titles" localSheetId="0">'Matías'!\$A:\$B,'Matías'!\$1:\$2</);
+  // y en palabras, para el PDF
+  const texto = [[119000, "usd"], [250000, "ars"], [41.87, "m2"], [45, "m2"], [600, "dist"], [-3, "vs"], [5, "vs"], [0, "vs"], [0, "anios"], [1, "anios"], [5, "anios"], ["En pozo", "anios"], [2]];
+  assert.deepEqual(plano(texto.map(([v, k]) => f.exportText(v, k))), ["USD 119.000", "$ 250.000", "41,87", "45", "600 m", "3 % más barato", "5 % más caro",
+    "Igual que parecidos", "A estrenar", "1 año", "5 años", "En pozo", "2"]);
 });
 
 test("la planilla: todo centrado, y cada columna tan ancha como su texto", () => {

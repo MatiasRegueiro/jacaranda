@@ -417,6 +417,10 @@ class IconosTest(unittest.TestCase):
         dibujos = dict(re.findall(r"^  (\w+): '(M[^']+)',", js, flags=re.MULTILINE))
         datos = {"ambientes", "dormitorios", "banos", "cubierta", "total", "antiguedad"}
         datos |= {"obra", "disposicion", "orientacion", "tipo"}
+        exportar = (Path(__file__).parent.parent / "docs/js/exportar.js").read_text("utf-8")
+        pdf = set(re.findall(r"ico: '(\w+)'", exportar))  # (los que no son del mapa)
+        self.assertLessEqual({"precio", "expensas"}, pdf)
+        datos |= pdf & set(dibujos)
         self.assertEqual(set(dibujos), datos | {k for k, *_ in FEATURES})
         self.assertEqual(len(set(dibujos.values())), len(dibujos))
 

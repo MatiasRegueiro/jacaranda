@@ -497,6 +497,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .fl span.ok { background: var(--jaca-soft); color: var(--jaca-ink); }
 .fl span.desc { background: transparent; border: 1px dashed var(--line-2); }
 .fl span.miss { background: transparent; color: var(--ink-3); text-decoration: line-through; }
+.hechos { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; font-weight: 600; color: var(--tipa); }
+.hechos span { display: inline-flex; align-items: center; gap: 4px; }
 .note { font-size: 13px; background: var(--note-bg); border-left: 3px solid var(--taxi); padding: 4px 8px; color: var(--ink-2); white-space: pre-wrap; }
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; margin-top: 2px; flex-wrap: wrap; }
 .srcs { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-3); }
@@ -922,6 +924,7 @@ body.has-compare .results { padding-bottom: 110px; }
 .fav-banner { display: flex; align-items: center; justify-content: space-between; gap: 6px 14px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: var(--jaca-soft); color: var(--jaca-ink); font-size: 14px; width: 100%; }
 .fav-dl { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .fav-banner .zp-line { order: 3; flex: 1 1 100%; font-size: 13px; color: var(--ink-2); }
+.fav-banner .zp-faltan { display: block; }
 .fav-banner .zp-line.warn { color: var(--warn-ink); }
 .fav-banner .zp-line.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--jaca); vertical-align: 1px; animation: zp-pulse 1.2s ease-in-out infinite; }
 @keyframes zp-pulse { 50% { opacity: .25; } }
@@ -1273,49 +1276,6 @@ body.wiz-open .modal-bg { z-index: 65; }
 .puerta-error { color: var(--ladrillo); background: var(--ladrillo-soft); border: 1px solid var(--ladrillo-line); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
 .puerta-persona { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 8px 0; border-top: 1px dashed var(--line); }
 .puerta-persona:first-of-type { border-top: 0; }
-
-/* Favoritos para imprimir o guardar como PDF (exportar.js): solo se ve al imprimir */
-#printView { display: none; }
-@media print {
-  @page { size: A4; margin: 12mm 11mm; }
-  body.printing { background: #fff !important; }
-  body.printing > *:not(#printView) { display: none !important; }
-  body.printing #printView { display: block; }
-}
-#printView { font: 9.5pt/1.35 var(--sans); color: #1f2937; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.pv-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12pt; border-bottom: 2pt solid #7656c8; padding-bottom: 6pt; margin-bottom: 10pt; }
-.pv-head h1 { font: 400 22pt/1.1 var(--serif); margin: 0; color: #1e2b25; }
-.pv-head p { margin: 3pt 0 0; color: #6b7280; font-size: 9pt; }
-.pv-logo { width: 30pt; height: 30pt; }
-.pv-table { width: 100%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 14pt; }
-.pv-table thead { display: table-header-group; }
-.pv-table th { text-align: left; font: 600 7.5pt var(--sans); color: #fff; background: #475569; padding: 4pt 5pt; }
-.pv-table td { padding: 4pt 5pt; border-bottom: .5pt solid #e5e7eb; vertical-align: top; }
-.pv-table tr { break-inside: avoid; }
-.pv-table tbody tr:nth-child(even) td { background: #f8fafc; }
-.pv-table td span { display: block; color: #6b7280; font-size: 7.5pt; }
-.pv-table .r { text-align: right; white-space: nowrap; }
-.pv-table .c { text-align: center; white-space: nowrap; }
-.pv-table .nw { white-space: nowrap; }
-.pv-n { color: #7656c8; font-weight: 700; }
-.pv-cards { display: grid; gap: 8pt; }
-.pv-card { display: grid; grid-template-columns: 52mm 1fr; gap: 10pt; border: .5pt solid #e5e7eb; border-radius: 6pt; padding: 7pt; break-inside: avoid; }
-.pv-photo { position: relative; height: 38mm; border-radius: 4pt; overflow: hidden; background: #eef0f3; display: grid; place-items: center; color: #9ca3af; font-size: 8pt; }
-.pv-photo img { width: 100%; height: 100%; object-fit: cover; }
-.pv-photo i { position: absolute; top: 4pt; left: 4pt; background: #7656c8; color: #fff; font: 700 8pt/1 var(--sans); padding: 3pt 6pt; border-radius: 99pt; }
-.pv-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2pt 8pt; }
-.pv-price b { font: 600 14pt var(--serif); color: #1e2b25; }
-.pv-price span { color: #6b7280; font-size: 8.5pt; }
-.pv-price em { color: #b42318; font-style: normal; font-weight: 600; font-size: 8.5pt; }
-.pv-card h3 { font-size: 10.5pt; margin: 2pt 0 3pt; }
-.pv-card h3 small { font-weight: 400; color: #6b7280; }
-.pv-card p { margin: 0 0 3pt; }
-.pv-facts { color: #374151; }
-.pv-chips span { display: inline-block; background: #efe9fb; color: #4b2e99; border-radius: 99pt; padding: 1pt 6pt; margin: 0 3pt 3pt 0; font-size: 8pt; }
-.pv-near { color: #4b5563; font-size: 8.5pt; }
-.pv-deal { color: #166534; font-size: 8.5pt; }
-.pv-note { background: #fff8e1; border-left: 2pt solid #f2b705; padding: 3pt 6pt; font-style: italic; }
-.pv-links a { color: #2563eb; text-decoration: none; font-size: 8.5pt; }
 
 /* En el celular, letra base de 16 px; los casilleros, también (con menos, el iPhone agranda la página al tocarlos) */
 @media (max-width: 640px) {

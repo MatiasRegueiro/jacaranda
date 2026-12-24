@@ -741,6 +741,8 @@ function refresh(keepScroll = false) {
   if (S.simView) out.sort((a, b) => a.m2 - b.m2);
   else sortItems(out);
   S.filtered = out;
+  // (si ninguno los cumple, se dice una vez arriba y no en cada tarjeta)
+  S.todosFuera = !!S.favView && out.length > 1 && out.every(x => x.gn || S.evals.get(x.id).off);
   $('#count').textContent = fmt(out.length);
   $('#verLista').textContent = out.length === 1 ? 'Ver 1 departamento' : `Ver ${fmt(out.length)} departamentos`;
   $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
@@ -852,8 +854,8 @@ function renderActive() {
     const n = S.simView.ids.size - (S.simView.ids.has(S.simView.of) ? 1 : 0);
     $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo los ${fmt(n)} parecidos a ${esc(tidy(ref?.a || ref?.t || 'este departamento'))} (${esc(S.simView.label)}) y a ese, marcado: de más barato a más caro por m², sin tus filtros. <button class="link" data-simexit>Volver a la búsqueda</button></span></div>`;
   } else if (S.favView) {
-    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
-      ${S.filtered.length ? '<span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una tabla y una ficha con foto de cada uno, para imprimir o guardar como PDF">PDF</button></span>' : ''}</div>`;
+    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros${S.todosFuera ? ' (hoy ninguno los cumple)' : ''}. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
+      ${S.filtered.length ? '<span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una hoja por departamento, con seis fotos, los mismos datos y un casillero para tus notas">PDF</button></span>' : ''}</div>`;
   } else {
     const one = (p, i, text = p.label) => `<span class="chip${p.s ? ` s${p.s}` : ''}">${esc(text)}<button data-clear="${i}" aria-label="Quitar ${esc(p.label)}">×</button></span>`;
     let html;

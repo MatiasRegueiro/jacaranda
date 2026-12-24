@@ -12,6 +12,7 @@ JACARANDA_NAVEGADOR=1 (en GitHub, en el paso «Página en el navegador»;
 antes, python -m patchright install chromium).
 """
 
+import asyncio
 import base64
 import copy
 import functools
@@ -30,21 +31,24 @@ import threading
 import time
 import unittest
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
 from test_pagina import base
 
-from jacaranda import alturas, capas, geo, palabras, publicar, scrape
+from jacaranda import alturas, capas, fotos, geo, palabras, publicar, scrape
 from jacaranda import db as dbm
 
 # el de la búsqueda (patchright) o, con JACARANDA_NAVEGADOR=playwright,
 # el común
 PATCHRIGHT = os.environ.get("JACARANDA_NAVEGADOR") != "playwright"
 if PATCHRIGHT:
+    from patchright.async_api import async_playwright
     from patchright.sync_api import sync_playwright
 else:
+    from playwright.async_api import async_playwright
     from playwright.sync_api import sync_playwright
 
 
@@ -566,6 +570,59 @@ class PortalesTest(unittest.TestCase):
         """Una ficha de Mercado Libre con esos componentes."""
         estado = {"appProps": {"pageProps": {"initialState": {"components": componentes}}}}
         return f"<script>_n.ctx.r={json.dumps(estado)};</script>{html}"
+
+    def test_fotos_para_el_pdf(self):
+        """Achica las de cada portal, aunque no las deje leer.
+
+        Las que son la misma (en otro portal, más chica) no se repiten.
+        """
+        # en vez de una foto, un dibujo distinto por número
+        dibujo = """(a) => { const c = new OffscreenCanvas(a.w, a.w * 0.75);
+          const x = c.getContext('2d');
+          for (let i = 0; i < 48; i++) {
+            x.fillStyle = `hsl(${(i * 97 * a.n) % 360} 80% ${20 + (i * 31 * a.n) % 60}%)`;
+            x.fillRect((i % 8) * a.w / 8, (i >> 3) * a.w / 8, a.w / 8, a.w / 8); }
+          return c.convertToBlob({ type: a.t, quality: 0.9 }).then(b => b.arrayBuffer())
+            .then(b => btoa(String.fromCharCode(...new Uint8Array(b)))); }"""
+        ctx = self.browser.new_context()
+        self.addCleanup(ctx.close)
+        pg = ctx.new_page()
+        hechas = {}
+
+        def foto(host, n, w=1280, t="image/jpeg"):
+            url = f"https://{host}/{n}.jpg"
+            datos = base64.b64decode(ev(pg, f"({dibujo})({json.dumps({'n': n, 'w': w, 't': t})})"))
+            hechas[url] = (datos, t)
+            return url
+
+        uno = [foto("fotos.uno", n) for n in range(1, 6)]
+        dos = [foto("fotos.dos", n, 400, "image/webp") for n in (2, 3, 7, 8)]
+        falta = "https://fotos.uno/9.jpg"
+
+        async def bajar():
+            async with async_playwright() as pw:
+                b = await pw.chromium.launch(
+                    executable_path=os.environ.get("JACARANDA_CHROMIUM") or None
+                )
+                cx = await b.new_context()
+
+                async def responder(route):
+                    datos, tipo = hechas.get(route.request.url, (b"no", "text/html"))
+                    estado = 200 if route.request.url in hechas else 404
+                    await route.fulfill(status=estado, body=datos, content_type=tipo)
+
+                await cx.route("**/*", responder)
+                lector = fotos.Reader(mock.Mock(ctx=cx))
+                todas = await lector.home([falta, *uno, *dos])
+                await b.close()
+                return todas
+
+        with ThreadPoolExecutor(1) as hilo:  # (el lector es asincrónico, como la búsqueda)
+            todas = hilo.submit(asyncio.run, bajar()).result()
+        self.assertEqual([f["url"] for f in todas], [*uno, dos[2]])
+        self.assertEqual([(f["w"], f["h"]) for f in todas], [(600, 450)] * 5 + [(400, 300)])
+        for f in todas:
+            self.assertEqual(base64.b64decode(f["jpg"])[:3], b"\xff\xd8\xff")
 
     def test_fotos_de_mercado_libre(self):
         """Donde estaban, en otro lugar de la galería o en el HTML."""
@@ -1173,11 +1230,41 @@ class NavegadorTest(unittest.TestCase):
         self.assertIn("Visitar el sábado", "".join(
             planilla.read(n).decode() for n in planilla.namelist() if n.endswith(".xml")
         ))  # fmt: skip
-        # la hoja para imprimir (sin abrir la ventana de la impresora)
-        ev(pg, "window.print = () => { window.impreso = document.body.innerText; }")
-        pg.click("[data-export=pdf]")
-        esperar(pg, "window.impreso?.includes('Visitar el sábado')", 10)
+        # el PDF, con las fotos que preparó la PC (el primero, no: se
+        # las pide), y la nota en un casillero para seguir escribiendo
+        ids = ev(pg, "S.filtered.map(x => x.id)")
+        lienzo = "Object.assign(document.createElement('canvas'), { width: 40, height: 30 })"
+        jpg = ev(pg, f"{lienzo}.toDataURL('image/jpeg').split(',')[1]")
+        self.publicar(
+            {
+                f"fotos/{fotos.file_name(c)}": {"fotos": [{"w": 40, "h": 30, "jpg": jpg}]}
+                for c in ids[1:]
+            }
+        )
+        pg.reload()
+        esperar(pg, "S.favView && S.filtered?.length === 3")
+        with pg.expect_download() as baja:
+            pg.click("[data-export=pdf]")
+        self.assertRegex(baja.value.suggested_filename, r"^Favoritos de Matías .*\.pdf$")
+        pdf = baja.value.path().read_bytes()
+        self.assertTrue(pdf.startswith(b"%PDF-1.7") and pdf.endswith(b"%%EOF\n"))
+        self.assertEqual(len(re.findall(rb"/Type /Page ", pdf)), 3)
+        self.assertEqual(len(re.findall(rb"/Subtype /Widget", pdf)), 9)
+        self.assertEqual(len(re.findall(rb"/Filter /DCTDecode", pdf)), 2)
+        self.assertIn("Visitar el sábado".encode("utf-16-be").hex().upper().encode(), pdf)
+        esperar(pg, "$('#toast').textContent.includes('A uno le faltan fotos')", 5)
         self.assertEqual(errores, [])
+
+    def publicar(self, archivos):
+        """Suma archivos a lo publicado (y los saca al terminar)."""
+        for ruta, datos in archivos.items():
+            cuerpo = gzip.compress(json.dumps(datos).encode())
+            sha = blob_sha(cuerpo)
+            self.gh.blobs[sha] = cuerpo
+            entrada = {"path": ruta, "type": "blob", "sha": sha}
+            self.gh.arbol.append(entrada)
+            self.addCleanup(self.gh.arbol.remove, entrada)
+        self.gh.version = "d" * 40
 
     def registro(self, eventos, diagnostico=None):
         """Lo que publicó la PC de cada corrida, para esta prueba."""
