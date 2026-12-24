@@ -66,7 +66,7 @@ const pcHTML = () => `<h2>La PC que busca</h2>
         <li>Volvé acá y tocá “Buscar novedades”: la primera búsqueda trae la última copia de los datos y sigue desde ahí.</li>
         <li>Conectá de nuevo <a href="#zonaprop">cada cuenta de Zonaprop</a>: la contraseña estaba guardada solo en la otra PC.</li>
       </ol>
-      <p class="hint">Favoritos, notas, filtros y personas no se pierden: están en GitHub. Alguno de los portales puede pedir una vez que confirmes que no sos un robot (aparece la ventana de Chrome en la PC).</p>
+      <p class="hint">Favoritos, notas, filtros y personas no se pierden: están en GitHub.</p>
     </details>`;
 
 // De cuándo es la copia de los datos que traería una PC nueva

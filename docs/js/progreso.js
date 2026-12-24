@@ -36,7 +36,6 @@ function avanceHTML(p, acciones = '') {
   const etas = portales.map(([, x]) => x.eta).filter(e => e != null);
   const listando = portales.some(([, x]) => x.fase === 'listados' || x.fase === 'esperando');
   const falta = etas.length && !listando ? Math.max(...etas) : null;
-  const ayuda = portales.find(([, x]) => x.fase === 'verificacion');
   const hora = falta != null ? `aprox. a las ${horaCorta(new Date(Date.now() + falta * 1000))}` : '';
   const titulo = p.lo_nuevo ? `Lo nuevo ya está en la lista <span class="run-eta">sigue renovando fichas viejas${hora && !cerrando(p) ? `, hasta ${hora}` : ''}</span>`
     : cerrando(p) ? `Terminando <span class="run-eta">${esc(p.mensaje || 'ordenando los avisos…')}</span>`
@@ -52,9 +51,8 @@ function avanceHTML(p, acciones = '') {
       </div>`;
   }).join('') || `<div class="run-row solo"><span class="run-msg">${esc(p.mensaje || 'Abriendo el navegador…')}</span></div>`;
   return {
-    clase: ayuda ? 'help' : '',
+    clase: '',
     html: `<div class="run-head"><div class="run-title">${titulo}</div><div class="run-actions">${acciones}</div></div>
-    ${ayuda ? `<div class="run-help"><b>${esc(nombreDelPortal(ayuda[0]))} pide una verificación anti-robots.</b> Si alguien está en la PC de casa, puede tildar la casilla en la ventana de Chrome que apareció; si no, ese portal queda para la próxima búsqueda.</div>` : ''}
     ${p.lo_nuevo ? `<p class="run-sum">${loQueTrajo(p)}</p>` : ''}
     <div class="run-rows">${filas}</div>
     <p class="run-note">Busca la PC de casa: podés seguir usando la página o cerrarla. La lista se actualiza sola.</p>`,

@@ -53,7 +53,7 @@ from .common import (
 from .dolar import dolar_due, fetch_dolar, save_dolar
 from .lista import is_new_dept
 from .rebuild import Memory, rebuild
-from .ventana import WINDOWS, Hider
+from .ventana import AWAY, WINDOWS, Hider
 
 EXTRACTORS = (PKG / "extractors.js").read_text(encoding="utf-8")
 CODES = {"zonaprop": "zp", "argenprop": "ap", "cabaprop": "cp", "mercadolibre": "ml"}
@@ -69,10 +69,8 @@ DETAIL_ON_ITEM = {"mercadolibre"}
 # Avisos que faltaron en el listado y se verifican abriendo su
 # ficha (por portal y corrida)
 VERIFY_MAX = 800
-# Segundos que se espera a que el portal deje pasar su verificación:
-# sola o, en Windows, con alguien que tilde la casilla en la ventana.
+# Segundos que se espera a que la verificación de un portal pase sola
 VERIFY_WAIT = 90
-VERIFY_WAIT_SHOWN = 300
 READY_JS = """() =>
   !/just a moment|un momento|attention required|verificando|checking your browser/i
     .test(document.title)
@@ -172,9 +170,9 @@ class Browser:
     """El navegador que recorre los portales.
 
     Chrome (o Edge) con ventana, porque así los portales lo tratan como
-    a una persona. En Windows la ventana se oculta mientras busca y
-    aparece solo si un portal pide una verificación; en Linux corre
-    dentro de una pantalla virtual (xvfb-run).
+    a una persona. En Windows la ventana queda siempre oculta (ver
+    ventana.py); en Linux corre dentro de una pantalla virtual
+    (xvfb-run).
     """
 
     def __init__(self, cfg, log, profile=None, visible=False):
@@ -209,7 +207,8 @@ class Browser:
             f"--disk-cache-size={100 * 1024 * 1024}",
         ]
         if self.hider:
-            args.append("--start-minimized")
+            args.append(f"--window-position={AWAY},{AWAY}")
+            self.hider.start()
         last = None
         for ch in channels:
             try:
@@ -235,6 +234,8 @@ class Browser:
             except Exception as e:
                 last = e
         await self.pw.stop()
+        if self.hider:
+            self.hider.stop()
         raise BrowserError(f"No pude abrir Chrome ni Edge: {last}")
 
     async def _hide_now(self):
@@ -266,35 +267,20 @@ class Browser:
                 await close()
             except Exception:
                 pass  # ya estaba cerrado
-
-    async def window(self, page, state):
-        """Muestra u oculta la ventana del navegador (solo Windows).
-
-        Estados: 'normal' (para tildar una verificación) o 'minimized'.
-        """
-        if not self.hider:
-            return
-        if state == "normal":
-            self.hider.show()
-        else:
-            self.hider.done()
-        await self._set_state(page, state)
+        if self.hider:
+            self.hider.stop()
 
     async def front(self, page):
         """Pone la ventana adelante, de tamaño normal."""
-        await self._set_state(page, "normal")
-
-    async def _set_state(self, page, state):
         try:
             cdp = await self.ctx.new_cdp_session(page)
             w = await cdp.send("Browser.getWindowForTarget")
             await cdp.send(
                 "Browser.setWindowBounds",
-                {"windowId": w["windowId"], "bounds": {"windowState": state}},
+                {"windowId": w["windowId"], "bounds": {"windowState": "normal"}},
             )
             await cdp.detach()
-            if state == "normal":
-                await page.bring_to_front()
+            await page.bring_to_front()
         except Exception:
             pass  # la ventana se cerró: queda como estaba
 
@@ -417,14 +403,12 @@ class Portal:
                 )
                 await sleep_stoppable(5)
                 continue
-            t0, shown = time.monotonic(), False
-            wait = VERIFY_WAIT_SHOWN if self.br.hider else VERIFY_WAIT
-            while time.monotonic() - t0 < wait:
+            t0, asked = time.monotonic(), False
+            while time.monotonic() - t0 < VERIFY_WAIT:
                 check_stop()
                 try:
                     if await self.page.evaluate(READY_JS):
-                        if shown:
-                            await self.br.window(self.page, "minimized")
+                        if asked:
                             self.log(f"  {self.label}: verificación superada")
                             self.prog.portal(
                                 self.src, fase="listados", mensaje="Verificación superada, sigo…"
@@ -433,22 +417,16 @@ class Portal:
                         return self.page
                 except Exception:
                     pass  # la página todavía está cargando
-                if not shown and time.monotonic() - t0 > 10:
-                    shown = True
+                if not asked and time.monotonic() - t0 > 10:
+                    asked = True
                     self.log(f"  {self.label} pide una verificación anti-robots")
                     self.prog.portal(
                         self.src,
                         fase="verificacion",
-                        mensaje=(
-                            "Pide confirmar que no sos un robot: en la PC que busca se abrió "
-                            "Chrome para tildar la casilla"
-                            if self.br.hider
-                            else "Pide una verificación anti-robots; espero un poco"
-                        ),
+                        mensaje="Pide una verificación anti-robots; espero un poco",
                     )
-                    await self.br.window(self.page, "normal")
                 await asyncio.sleep(2)
-            raise BrowserError(f"{self.label} no dejó pasar la verificación")
+            raise BrowserError(f"{self.label} pide una verificación anti-robots; {self.pending()}")
         raise BrowserError(f"No pude abrir {self.label}: revisá la conexión a internet")
 
     async def call(self, body, arg):

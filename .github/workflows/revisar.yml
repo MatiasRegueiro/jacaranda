@@ -66,6 +66,15 @@ jobs:
           if ($fallas) { $fallas | Out-String | Write-Host; exit 1 }
       - name: Probar el instalador
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalar\instalar.ps1 -Probar
+      # Lo mismo que hace cada búsqueda en la PC: preparar Python y abrir
+      # Chrome, sin que se vea nada en la pantalla (tests/test_ventana.py)
+      - name: Preparar Python
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File instalar\python.ps1 -Codigo .
+      - name: Que no se vea la ventana de Chrome
+        shell: powershell
+        env:
+          JACARANDA_NAVEGADOR: chrome
+        run: '& "$env:RUNNER_TOOL_CACHE\jacaranda\Scripts\python.exe" -m unittest discover -s tests -p test_ventana.py'
 
   navegador:
     # La página de punta a punta en Chromium, con datos inventados

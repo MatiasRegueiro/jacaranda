@@ -88,7 +88,7 @@ function helpMarcas() {
 const helpNovedades = () => `
     <h3>Cómo busca</h3>
     <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop es solo de la Ciudad), en el rango de precios que elegiste en ${helpLink('/ajustes/#busqueda', 'Ajustes')} (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
-    <p>Si un portal pide confirmar que no sos un robot, en la PC de casa aparece la ventana de Chrome para tildar la casilla; si nadie la tilda, ese portal queda para la próxima búsqueda.</p>
+    <p>Si un portal pide confirmar que no sos un robot, espera un minuto y medio; si no pasa sola, ese portal queda para la próxima búsqueda.</p>
     <p>Para ir rápido y que los portales no frenen las consultas, lee lo último que se publicó en cada portal, hasta donde empiezan los avisos que ya conoce, y baja las fichas de esos. En unos minutos lo nuevo está en la lista.</p>
     <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o se haya publicado varias veces en el mismo (abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”).</p>
     <h3>Cuándo dos avisos son el mismo departamento</h3>

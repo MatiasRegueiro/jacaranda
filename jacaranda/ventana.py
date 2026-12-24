@@ -3,8 +3,12 @@
 Chrome o Edge tienen que correr con ventana (sin ventana, algunos
 portales lo detectan como robot y no muestran los avisos). Para que no
 moleste, Jacarandá la saca de la pantalla y de la barra de tareas
-mientras busca, y la vuelve a mostrar solo si un portal pide confirmar
-que no sos un robot.
+mientras busca.
+
+Chrome vuelve a mostrar la ventana cada vez que abre una pestaña. Por
+eso no alcanza con mirar cada tanto: se le pide a Windows que avise
+cuando se crea o se muestra una, y se la deja transparente antes de que
+llegue a dibujarse.
 
 Se ocultan únicamente las ventanas de los navegadores que abrió la
 búsqueda (los que dependen de este proceso): el Chrome que estés usando
@@ -14,12 +18,22 @@ no se toca.
 import ctypes
 import os
 import sys
+import threading
 
 WINDOWS = sys.platform == "win32"
 BROWSERS = ("chrome.exe", "msedge.exe", "chromium.exe")
-SW_HIDE, SW_SHOWNORMAL = 0, 1
+SW_HIDE = 0
 GW_OWNER = 4
 TH32CS_SNAPPROCESS = 0x2
+GWL_EXSTYLE, WS_EX_LAYERED, LWA_ALPHA = -20, 0x80000, 0x2
+EVENT_CREATE, EVENT_SHOW = 0x8000, 0x8002
+WM_QUIT = 0x12
+# Dónde abre el navegador: fuera de la pantalla, por el instante que
+# tarda en avisar Windows. Ya oculta, va a un lugar común (la página del
+# portal puede preguntar dónde está la ventana).
+AWAY, HOME = -32000, 10
+# sin cambiar el tamaño ni el orden, ni activarla; con el borde de nuevo
+SWP_FLAGS = 0x1 | 0x4 | 0x10 | 0x20
 
 if WINDOWS:  # pragma: no cover (solo se usa en Windows)
     from ctypes import wintypes
@@ -39,6 +53,16 @@ if WINDOWS:  # pragma: no cover (solo se usa en Windows)
         ]
 
     _ENUM = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    _EVENT = ctypes.WINFUNCTYPE(
+        None,
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.HWND,
+        wintypes.LONG,
+        wintypes.LONG,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    )
 
 
 def _processes():
@@ -80,19 +104,45 @@ def browser_pids(root=None):
     return out
 
 
+def _pid(hwnd):
+    pid = wintypes.DWORD()
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value
+
+
+def _is_main(hwnd):
+    """Si es una ventana principal de Chrome o Edge (no un menú)."""
+    user32 = ctypes.windll.user32
+    name = ctypes.create_unicode_buffer(64)
+    user32.GetClassNameW(hwnd, name, 64)
+    return name.value.startswith("Chrome_WidgetWin") and not user32.GetWindow(hwnd, GW_OWNER)
+
+
+def _transparent(hwnd):
+    user32 = ctypes.windll.user32
+    style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(hwnd, GWL_EXSTYLE, style | WS_EX_LAYERED)
+    user32.SetLayeredWindowAttributes(hwnd, 0, 0, LWA_ALPHA)
+
+
+def _hide(hwnd):
+    user32 = ctypes.windll.user32
+    _transparent(hwnd)
+    user32.ShowWindow(hwnd, SW_HIDE)
+    place = wintypes.RECT()
+    user32.GetWindowRect(hwnd, ctypes.byref(place))
+    if place.left < AWAY // 2:
+        user32.SetWindowPos(hwnd, None, HOME, HOME, 0, 0, SWP_FLAGS)
+
+
 def _windows(pids):
     """Ventanas principales (con título) de esos procesos."""
     user32 = ctypes.windll.user32
     found = []
 
     def cb(hwnd, _):
-        pid = wintypes.DWORD()
-        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        if pid.value in pids and not user32.GetWindow(hwnd, GW_OWNER):
-            cls = ctypes.create_unicode_buffer(64)
-            user32.GetClassNameW(hwnd, cls, 64)
-            if cls.value.startswith("Chrome_WidgetWin") and user32.GetWindowTextLengthW(hwnd):
-                found.append(hwnd)
+        if _pid(hwnd) in pids and _is_main(hwnd) and user32.GetWindowTextLengthW(hwnd):
+            found.append(hwnd)
         return True
 
     user32.EnumWindows(_ENUM(cb), 0)
@@ -105,43 +155,74 @@ class Hider:
     def __init__(self):
         """Arranca sin ventanas ocultas."""
         self.hidden = set()
-        self.showing = 0  # portales esperando que tildes la verificación
         self.pids = set()
+        self.others = set()  # navegadores que no abrió la búsqueda
         self.ok = WINDOWS
+        self._thread = None
+        self._ready = threading.Event()
+
+    def start(self):
+        """Empieza a mirar (antes de abrir el navegador)."""
+        if self.ok and not self._thread:
+            self._thread = threading.Thread(target=self._watch, daemon=True)
+            self._thread.start()
+            self._ready.wait(2)
+
+    def stop(self):
+        """Deja de mirar."""
+        if self._thread:
+            ctypes.windll.user32.PostThreadMessageW(self._thread.native_id, WM_QUIT, 0, 0)
+            self._thread.join(2)
+            self._thread = None
+
+    def _watch(self):
+        user32 = ctypes.windll.user32
+        user32.SetWinEventHook.restype = wintypes.HANDLE
+
+        def on_event(_hook, event, hwnd, obj, *_):
+            # (obj 0: la ventana misma, y no algo de adentro)
+            if obj or event not in (EVENT_CREATE, EVENT_SHOW):
+                return
+            if _is_main(hwnd) and self._mine(_pid(hwnd)):
+                if event == EVENT_SHOW:
+                    _hide(hwnd)
+                    self.hidden.add(hwnd)
+                else:
+                    _transparent(hwnd)
+
+        callback = _EVENT(on_event)
+        hook = user32.SetWinEventHook(EVENT_CREATE, EVENT_SHOW, None, callback, 0, 0, 0)
+        msg = wintypes.MSG()
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # (arma la cola de mensajes)
+        self._ready.set()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.DispatchMessageW(ctypes.byref(msg))
+        user32.UnhookWinEvent(wintypes.HANDLE(hook))
+
+    def _mine(self, pid):
+        """Si ese navegador lo abrió la búsqueda."""
+        if pid not in self.pids and pid not in self.others:
+            self.pids = browser_pids()
+            if pid not in self.pids:
+                self.others.add(pid)
+        return pid in self.pids
 
     def tick(self, refresh_pids=False):
-        """Oculta las ventanas nuevas (si no hay que mostrarlas)."""
-        if not self.ok or self.showing:
+        """Oculta las que hayan quedado a la vista. Cuántas maneja."""
+        if not self.ok:
             return 0
         try:
             if refresh_pids or not self.pids:
                 self.pids = browser_pids()
+                self.others.clear()  # (Windows reutiliza los números)
             user32 = ctypes.windll.user32
             n = 0
             for hwnd in _windows(self.pids):
                 if user32.IsWindowVisible(hwnd):
-                    user32.ShowWindow(hwnd, SW_HIDE)
+                    _hide(hwnd)
                     self.hidden.add(hwnd)
-                    n += 1
+                n += hwnd in self.hidden
             return n
-        except Exception:  # sin acceso a las ventanas: queda minimizada, como antes
+        except Exception:  # sin acceso a las ventanas: queda fuera de la pantalla
             self.ok = False
             return 0
-
-    def show(self):
-        """Muestra las ventanas ocultas (para tildar una casilla)."""
-        self.showing += 1
-        if not WINDOWS:
-            return
-        try:
-            user32 = ctypes.windll.user32
-            for hwnd in list(self.hidden):
-                if user32.IsWindow(hwnd):
-                    user32.ShowWindow(hwnd, SW_SHOWNORMAL)
-                    user32.SetForegroundWindow(hwnd)
-        except Exception:
-            pass
-
-    def done(self):
-        """Ya se superó la verificación: se vuelve a ocultar."""
-        self.showing = max(0, self.showing - 1)

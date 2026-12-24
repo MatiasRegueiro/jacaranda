@@ -200,8 +200,7 @@ token. Las demás solo pueden cambiar su contraseña.
   otro (paso 1) y lo carga en **Ajustes → Token de GitHub**.
 - **La búsqueda terminó con un error**: en `jacaranda-datos` → **Actions** se
   ve el detalle de cada búsqueda. Si un portal pide confirmar que no sos un
-  robot, en la PC aparece la ventana de Chrome para tildar la casilla; si
-  nadie la tilda, ese portal queda para la próxima.
+  robot, queda para la próxima (la ventana de Chrome no se muestra nunca).
 - **La búsqueda queda «esperando a la PC»**: la PC está apagada o el runner no
   arrancó. En `jacaranda-datos` → **Settings → Actions → Runners** se ve si
   está conectado. Para arrancarlo a mano: **Win + R**, pegá
