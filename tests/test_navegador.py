@@ -1576,18 +1576,16 @@ class NavegadorTest(unittest.TestCase):
         avance = "S.running = true; renderRun({ portals: " + portales + " })"
         ev(pg, avance % 10)
         pg.wait_for_timeout(50)
-        ev(
-            pg,
-            "document.addEventListener('transitionrun', e => { window.corre = e.propertyName })",
-        )
+        anotar = "e => window.corre.add(e.target.className + ' ' + e.propertyName)"
+        ev(pg, "void (window.corre = new Set())")
+        ev(pg, f"document.addEventListener('transitionrun', {anotar})")
         ev(pg, avance % 60)
-        esperar(pg, "window.corre === 'width'", 5)
+        esperar(pg, "window.corre.has(' width')", 5)
         # con otro filtro, la flecha del grupo gira
         ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
         esperar(pg, "$('#activeFilters [data-agroup]')", 5)
-        ev(pg, "window.corre = ''")
         pg.locator("#activeFilters [data-agroup]").first.click()
-        esperar(pg, "window.corre === 'transform' && $('#agMenu')", 5)
+        esperar(pg, "window.corre.has('ag-name transform') && !!$('#agMenu')", 5)
         self.assertEqual(errores, [])
 
     def test_ficha_con_internet_lento(self):
