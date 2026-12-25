@@ -70,7 +70,8 @@ async function alturasDe(x) {
 // ----------------------------------------------------------------------------
 // En la ficha
 // ----------------------------------------------------------------------------
-const horaTxt = h => `${Math.floor(h)}:${String(Math.round(h % 1 * 60)).padStart(2, '0')}`;
+const horaTxt = h => { const min = Math.round(h * 60); return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`; };
+const UN_DIA = 7000;  // lo que tarda «Ver pasar el día», en milisegundos
 
 async function iniciarSombra(x, mapa) {
   const datos = await alturasDe(x).catch(() => null), caja = $('#sombraCaja');
@@ -81,6 +82,7 @@ async function iniciarSombra(x, mapa) {
     <div class="sombra-ctrl" hidden>
       <div class="radios" role="radiogroup" aria-label="Época del año">${EPOCAS.map(([v, t]) => `<label><input type="radio" name="epoca" value="${v}"${v === estado.epoca ? ' checked' : ''}><span class="chip">${t}</span></label>`).join('')}</div>
       <label class="sombra-hora"><span>A las <b></b></span><input type="range" min="7" max="20" step="0.25" value="${estado.hora}" aria-label="Hora"></label>
+      ${MENOS_MOVIMIENTO.matches ? '' : '<button type="button" class="ghost small" id="sombraDia">Ver pasar el día</button>'}
       <p class="hint">La sombra de los edificios en el piso (no en tu ventana), con las alturas que midió la Ciudad hasta 2021: los más nuevos no están.</p>
     </div>`;
   const boton = $('#sombraBtn'), ctrl = $('.sombra-ctrl', caja), rango = $('input[type=range]', caja), letrero = $('.sombra-hora b', caja);
@@ -93,14 +95,39 @@ async function iniciarSombra(x, mapa) {
     mapa.poner({ sombra: { type: 'image', coordinates: datos.esquinas } }, [{ id: 'sombra', source: 'sombra', type: 'raster', debajo: true, paint: { 'raster-fade-duration': 0 } }]);
     mapa.map.getSource('sombra').updateImage({ image: img });
   };
+  // De que sale a que se pone el sol (dentro de las horas que se pueden elegir), unas veces por segundo
+  const pasar = $('#sombraDia', caja);
+  let corre = 0;
+  const parar = () => { corre++; rango.step = 0.25; if (pasar) pasar.textContent = 'Ver pasar el día'; };
+  pasar?.addEventListener('click', () => {
+    if (pasar.textContent === 'Pausa') { parar(); return; }
+    const deDia = h => sol(x.la, x.lo, DIA_EPOCA[estado.epoca](), h).altura >= 0.05, turno = ++corre;
+    let sale = 7, pone = 20;
+    while (!deDia(sale)) sale += 0.05;
+    while (!deDia(pone)) pone -= 0.05;
+    const desde = estado.hora >= pone - 0.1 || estado.hora < sale ? sale : estado.hora;  // (si estaba a mitad del día, sigue de ahí)
+    const inicio = performance.now() - (desde - sale) / (pone - sale) * UN_DIA;
+    rango.step = 'any';
+    pasar.textContent = 'Pausa';
+    const cuadro = ahora => {
+      if (turno !== corre) return;
+      if (!pasar.isConnected || S.fichaMapa !== mapa) { parar(); return; }  // (se cerró la ficha)
+      estado.hora = Math.min(pone, sale + (pone - sale) * Math.max(0, ahora - inicio) / UN_DIA);
+      rango.value = estado.hora;
+      dibujar();
+      if (estado.hora >= pone) parar(); else requestAnimationFrame(cuadro);
+    };
+    requestAnimationFrame(cuadro);
+  });
   boton.addEventListener('click', () => {
+    parar();
     const on = ctrl.hidden;
     ctrl.hidden = !on;
     boton.setAttribute('aria-pressed', on);
     if (on) { dibujar(); mapa.ir([x.lo, x.la], 16.6); } else mapa.sacar(['sombra'], ['sombra']);
   });
   caja.addEventListener('input', e => {
-    if (e.target === rango) estado.hora = Number(rango.value); else estado.epoca = e.target.value;
+    if (e.target === rango) { parar(); estado.hora = Number(rango.value); } else estado.epoca = e.target.value;
     dibujar();
   });
 }

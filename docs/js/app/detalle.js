@@ -54,8 +54,8 @@ const seVe = el => { const r = el.getBoundingClientRect(); return r.width > 0 &&
 const fotoDeTarjeta = id => $$(`.card[data-id="${CSS.escape(id)}"] .ph img`).find(seVe);
 
 // Cambia la pantalla y lleva la foto de un lado al otro: crece de la tarjeta a la ficha y, al volver, se achica. Las dos
-// llevan el mismo nombre mientras dura.
-function pasarConFoto(foto, cambiar, buscarLaOtra) {
+// llevan el mismo nombre mientras dura. tapa: lo que se abre o se cierra tapa también el encabezado (en el celular, la ficha)
+function pasarConFoto(foto, cambiar, buscarLaOtra, tapa = enCelular.matches) {
   const nombrar = img => {
     pasarConFoto.foto?.style.removeProperty('view-transition-name');
     pasarConFoto.foto = img;
@@ -63,21 +63,21 @@ function pasarConFoto(foto, cambiar, buscarLaOtra) {
   };
   const raiz = document.documentElement.classList;
   nombrar(foto);
-  raiz.toggle('ficha-tapa', enCelular.matches);  // (en el celular, la ficha tapa también el encabezado)
+  raiz.toggle('tapa-todo', tapa);
   const t = transicion(async () => {
     cambiar();
     const otra = foto && buscarLaOtra();
     nombrar(otra);
     if (!otra) return;
     // mientras baja la grande, abajo se ve la de la tarjeta
-    if (!otra.complete) otra.parentElement.style.background = `center / cover url("${foto.src.replace(/["\\\n]/g, encodeURIComponent)}")`;
+    if (!otra.complete && otra.closest('.d-fotos')) otra.parentElement.style.background = `center / cover url("${foto.src.replace(/["\\\n]/g, encodeURIComponent)}")`;
     await Promise.race([otra.decode().catch(() => {}), pausa(100)]);
   });
   pasarConFoto.ultimo = t;
   t.fin.then(() => {
     if (pasarConFoto.ultimo !== t) return;  // (ya empezó otro)
     nombrar(null);
-    raiz.remove('ficha-tapa');
+    raiz.remove('tapa-todo');
   });
   return t;
 }
@@ -415,25 +415,55 @@ function sourceRows(det) {
   return [...rows.values()];
 }
 
+// Las fotos en grande: una tira que se desliza con el dedo, con las flechas o con los botones. Se abre desde la foto que se
+// tocó y, al cerrar, vuelve a la que se estaba mirando.
 function lightbox(i) {
-  const photos = detailHTML.photos || [];
-  if (!photos.length) return;
-  let k = i;
-  const el = document.createElement('div');
+  const fotos = detailHTML.photos || [], n = fotos.length;
+  if (!n) return;
+  let k = i, yendo = 0;  // la que se ve o, si se está yendo con un botón (hasta cuándo se le espera), a cuál
+  const el = document.createElement('dialog');
   el.className = 'lightbox';
-  const many = photos.length > 1;
-  const draw = () => {
-    el.innerHTML = `<img src="${esc(safeImg(photos[k]))}" alt="Foto ${k + 1} de ${photos.length}" referrerpolicy="no-referrer">
-      ${many ? `<button class="lb-prev" aria-label="Foto anterior">‹</button><button class="lb-next" aria-label="Foto siguiente">›</button><span class="lb-n">${k + 1} de ${photos.length}</span>` : ''}
-      <button class="lb-close">Cerrar</button>`;
+  el.setAttribute('aria-label', 'Fotos');
+  el.innerHTML = `<div class="lb-tira">${fotos.map((p, f) => `<div class="lb-foto"><img src="${esc(safeImg(p))}" alt="Foto ${f + 1} de ${n}"${Math.abs(f - i) > 1 ? ' loading="lazy"' : ''} referrerpolicy="no-referrer"></div>`).join('')}</div>
+    ${n > 1 ? '<button class="lb-prev" aria-label="Foto anterior">‹</button><button class="lb-next" aria-label="Foto siguiente">›</button><span class="lb-n" role="status"></span>' : ''}
+    <button class="lb-close" autofocus>Cerrar</button>`;
+  const tira = $('.lb-tira', el), contar = () => { if (n > 1) $('.lb-n', el).textContent = `${k + 1} de ${n}`; };
+  const ir = (a, behavior = desplazar()) => {
+    k = a;
+    yendo = performance.now() + 700;
+    contar();
+    const mover = () => { if (k === a) tira.scrollTo({ left: a * tira.clientWidth, behavior }); };
+    mover();
+    if (behavior === 'instant') requestAnimationFrame(mover);  // (si venía deslizándose, un resto la deja corrida)
   };
-  draw();
+  const pasar = d => { const a = (k + d + n) % n; ir(a, Math.abs(a - k) === 1 ? undefined : 'instant'); };  // (de la última a la primera, de una vez)
+  const chica = f => $(`.d-fotos [data-lb="${f}"] img`), aLaVista = img => (img && seVe(img) ? img : null);
+  const cerrar = () => {
+    if (!el.open) return;
+    pasarConFoto($$('.lb-foto img', el)[k], () => {
+      el.close();
+      const tiraChica = $('.d-fotos');  // en el celular, la galería queda en la misma foto
+      if (tiraChica && enCelular.matches) tiraChica.scrollLeft = k * tiraChica.clientWidth;
+    }, () => aLaVista(chica(k)), true);
+  };
+  // con el dedo o la rueda: cuál quedó
+  const mirar = debounce(() => {
+    const aca = tira.scrollLeft / tira.clientWidth;
+    if (!el.open) return;
+    if (performance.now() < yendo && Math.abs(aca - k) > 0.05) { mirar(); return; }  // (todavía no llegó)
+    k = Math.round(aca);
+    contar();
+  }, 120);
+  for (const ev of ['pointerdown', 'wheel']) tira.addEventListener(ev, () => { yendo = 0; }, { passive: true });
+  tira.addEventListener('scroll', mirar);
   el.addEventListener('click', e => {
-    if (e.target.matches('.lb-prev')) { k = (k - 1 + photos.length) % photos.length; draw(); }
-    else if (e.target.matches('.lb-next')) { k = (k + 1) % photos.length; draw(); }
-    else if (!e.target.matches('img')) el.remove();
+    if (e.target.matches('.lb-prev')) pasar(-1);
+    else if (e.target.matches('.lb-next')) pasar(1);
+    else if (!e.target.matches('img')) cerrar();
   });
-  document.body.appendChild(el);
+  el.addEventListener('cancel', e => { e.preventDefault(); cerrar(); });  // Escape, o Atrás en el celular
+  el.addEventListener('close', () => el.remove());
+  pasarConFoto(aLaVista(chica(i)), () => { document.body.append(el); el.showModal(); ir(i, 'instant'); }, () => $$('.lb-foto img', el)[i], true);
 }
 
 // ----------------------------------------------------------------------------

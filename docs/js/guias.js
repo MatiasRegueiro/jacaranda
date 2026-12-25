@@ -444,6 +444,6 @@ abrirPagina(async caja => {
     const gl = e.target.closest('[data-gl]');
     if (gl) $(`#gl-${gl.dataset.gl}`)?.scrollIntoView({ block: 'start', behavior: desplazar() });
   });
-  addEventListener('hashchange', () => { mostrar(); scrollTo(0, 0); $('#helpBody').focus({ preventScroll: true }); });
+  addEventListener('hashchange', () => transicion(() => { mostrar(); scrollTo(0, 0); $('#helpBody').focus({ preventScroll: true }); }));
   mostrar();
 });

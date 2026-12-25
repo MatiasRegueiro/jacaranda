@@ -356,6 +356,7 @@ class ActualizarTest(unittest.TestCase):
             json.dumps(
                 {
                     "fechas": dict.fromkeys(viejas, capas.now_iso()),
+                    "versiones": {k: capas.VERSIONS.get(k, 1) for k in viejas},
                     # fallaron hace un rato, con la versión anterior
                     "errores": {"verdes": f"{capas.now_iso()} Error: campo enorme"},
                 }
@@ -694,20 +695,37 @@ class PuntoTest(unittest.TestCase):
             "DOS;NICETO VEGA;5510;;Inscripción 2025\n"
             "VIEJO;THAMES;100;50;Renovado 2019\n"
             "SIN ALTURA;THAMES;S/N;50;Renovado 2026\n"
+            "ESQUINA;R. OBLIGADO Y SARMIENTO S/N;2222;;Renovado 2026\n"
+            "MAL ESCRITO;AV. HIPOÍLITO IRIGOYEN;968;;Renovado 2026\n"
         )
         items = capas.boliches_activos(texto, year=2026)
         self.assertEqual(
             [(b["n"], b["d"], b["cap"]) for b in items],
-            [("El Uno", "Cordoba 5500", 300), ("Dos", "Niceto Vega 5510", None)],
+            [
+                ("El Uno", "Cordoba 5500", 300),
+                ("Dos", "Niceto Vega 5510", None),
+                ("Esquina", "R. Obligado Y Sarmiento 2222", None),
+                ("Mal Escrito", "Hipólito Yrigoyen 968", None),
+            ],
         )
         con = sqlite3.connect(":memory:")
         self.addCleanup(con.close)
         con.executescript(dbm.SCHEMA)
-        with mock.patch.object(geo, "geocode_one", side_effect=[self.AQUI, None]) as pide:
-            for _ in range(2):  # (la segunda vez no pregunta de nuevo)
-                (uno,) = capas.locate_boliches(items, con, log=lambda *_: None)
-        self.assertEqual((uno["la"], uno["lo"]), self.AQUI)
-        self.assertEqual(pide.call_count, 2)
+        hay = dict.fromkeys(
+            ("Cordoba 5500", "R. Obligado 2222", "Hipólito Yrigoyen 968"), self.AQUI
+        )
+        dijo = []
+        with mock.patch.object(geo, "geocode_one", side_effect=hay.get) as pide:
+            for _ in range(2):
+                ubicados = capas.locate_boliches(items, con, log=dijo.append)
+        self.assertEqual([b["n"] for b in ubicados], ["El Uno", "Esquina", "Mal Escrito"])
+        self.assertEqual((ubicados[0]["la"], ubicados[0]["lo"]), self.AQUI)
+        self.assertIn("Dos", dijo[0])
+        # la segunda vez pregunta solo por lo que no encontró
+        self.assertEqual(
+            [c.args[0] for c in pide.call_args_list],
+            [*(b["d"] for b in items[:3]), "R. Obligado 2222", items[3]["d"], items[1]["d"]],
+        )
         with self.assertRaises(ValueError):
             capas.boliches_activos("otra;cosa\n1;2\n")
 

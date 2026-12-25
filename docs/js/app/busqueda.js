@@ -26,7 +26,7 @@ function updateStatus() {
 
 // El progreso (o el resumen de la última búsqueda, hasta que se cierra), arriba de la lista
 function renderRun(p) {
-  const box = $('#run');
+  const box = $('#run'), antes = box.offsetHeight;
   const visto = String(p?.run) === store('runSeen');
   box.hidden = !p || (S.running ? !!S.runHidden : p.state !== 'terminado' || visto);
   if (!box.hidden) {
@@ -37,7 +37,17 @@ function renderRun(p) {
     box.className = `run ${clase}`;
     actualizar(box, html);
   }
-  document.documentElement.style.setProperty('--run-h', box.hidden ? '0px' : `${box.offsetHeight}px`);
+  const ahora = box.offsetHeight;
+  document.documentElement.style.setProperty('--run-h', `${ahora}px`);
+  if (!antes !== !ahora) correrLista(antes - ahora);
+}
+
+// Aparece o se va el progreso: la lista se corre de a poco (desde: cuántos píxeles más abajo estaba)
+function correrLista(desde) {
+  const raiz = document.documentElement.style;
+  if (desde < 0) animar($('#run'), [{ transform: `translateY(${desde}px)` }, { transform: 'none' }]);
+  else if (!enCelular.matches) raiz.overflow = 'clip';  // (que no aparezca la barra de desplazamiento)
+  animar($('#layout'), [{ transform: `translateY(${desde}px)` }, { transform: 'none' }]).then(() => { raiz.overflow = ''; });
 }
 
 async function pollStatus() {

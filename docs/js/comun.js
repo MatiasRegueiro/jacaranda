@@ -115,7 +115,7 @@ function preguntar(texto, { si = 'Aceptar', peligro = false, escribir = '' } = {
   document.body.append(d);
   d.showModal();
   (campo || (peligro ? $('[value=no]', d) : ok)).focus();
-  return new Promise(resolver => d.addEventListener('close', () => { d.remove(); resolver(d.returnValue === 'si'); }, { once: true }));
+  return new Promise(resolver => d.addEventListener('close', () => { setTimeout(() => d.remove(), 200); resolver(d.returnValue === 'si'); }, { once: true }));  // (después de apagarse)
 }
 
 // Los últimos errores de cualquier página, para el diagnóstico de Ajustes ("Si algo no anda")

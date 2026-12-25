@@ -31,13 +31,41 @@ const comercios = (id, rubros) => ({ id, source: 'calles', 'source-layer': 'poi'
   },
   paint: { 'text-color': RUBROS[rubros[0]][1], 'text-halo-color': '#fff', 'text-halo-width': 1.4 } });
 
+// En el modo oscuro, el ruido se aclara (el más alto es azul oscuro: no se veía) y en los robos lo que resalta es donde hay
+// más, como en el claro. De menos a más, un color por clase.
+const ROBOS_OSCURO = [[58, 38, 46], [104, 44, 52], [154, 52, 52], [212, 74, 54], [255, 138, 92]];
+const OSCURAS = new Map();  // la imagen publicada → la recoloreada
+const aclarar = c => (isDark() ? c.map(v => Math.round(80 + v * 175 / 255)) : c);
+const colorDeClase = (clases, i) => (isDark() ? ROBOS_OSCURO[i] : clases[i][1]);
+
+// La imagen de una capa con otros colores (de: [r, g, b] de cada uno; a: los nuevos)
+async function recolorear(url, de, a) {
+  const img = await createImageBitmap(await (await fetch(url)).blob()), lienzo = new OffscreenCanvas(img.width, img.height), ctx = lienzo.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+  const datos = ctx.getImageData(0, 0, img.width, img.height), px = datos.data;
+  // (con transparencia, el navegador redondea los colores: se elige el más parecido)
+  for (let i = 0; i < px.length; i += 4) {
+    if (!px[i + 3]) continue;
+    const lejos = c => Math.abs(c[0] - px[i]) + Math.abs(c[1] - px[i + 1]) + Math.abs(c[2] - px[i + 2]);
+    let k = 0;
+    for (let j = 1; j < de.length; j++) if (lejos(de[j]) < lejos(de[k])) k = j;
+    [px[i], px[i + 1], px[i + 2]] = a[k];
+  }
+  ctx.putImageData(datos, 0, 0);
+  return URL.createObjectURL(await lienzo.convertToBlob());
+}
+
 async function capaDeGrilla(kind, opacidad) {
   const d = await envData(), g = d.grilla, hay = kind === 'delitos' ? d.delitos?.png : d.ruido?.[kind];
-  const url = hay && g ? await J().capaImagen(kind) : null;
+  let url = hay && g ? await J().capaImagen(kind) : null;
   if (!url) throw sinDatos();
+  if (isDark() && kind === 'delitos') {
+    if (!OSCURAS.has(url)) OSCURAS.set(url, recolorear(url, d.delitos.clases.map(c => c[1]), ROBOS_OSCURO));
+    url = await OSCURAS.get(url);
+  }
   return {
     fuentes: { [`e-${kind}`]: { type: 'image', url, coordinates: [[g.lon0, g.lat1], [g.lon1, g.lat1], [g.lon1, g.lat0], [g.lon0, g.lat0]] } },
-    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': opacidad } }],
+    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': opacidad, 'raster-brightness-min': isDark() && kind !== 'delitos' ? 80 / 255 : 0 } }],
   };
 }
 
@@ -137,8 +165,9 @@ const CAPAS = {
     },
     async leyenda(variante) {
       const cols = (await envData()).ruido_colores?.[variante] || {};
-      const bandas = new Map(Object.entries(cols).map(([lv, c]) => [noiseBand(Number(lv)), `rgb(${c.join(',')})`]));  // (de 80 para arriba, una sola)
-      return [...[...bandas].map(([txt, c]) => ['zona', c, txt]), ['punto', '#c2185b', 'Boliche']];
+      const bandas = new Map(Object.entries(cols).map(([lv, c]) => [noiseBand(Number(lv)), `rgb(${aclarar(c).join(',')})`]));  // (de 80 para arriba, una sola)
+      return [...(variante === 'ruido_diurno' ? [['', '', 'En San Nicolás, Monserrat, Retiro, San Telmo y Constitución la Ciudad publicó solo el de noche.']] : []),
+        ...[...bandas].map(([txt, c]) => ['zona', c, txt]), ['punto', '#c2185b', 'Boliche']];
     },
   },
   seguridad: {
@@ -146,7 +175,7 @@ const CAPAS = {
     armar: () => capaDeGrilla('delitos', 0.55),
     async leyenda() {
       const d = (await envData()).delitos || {}, cl = d.clases || [];
-      return [['', '', `Robos y hurtos denunciados${d.anio ? ` en ${d.anio}` : ''}, a 300 m a la redonda:`], ...cl.map(([p, c], i) => ['zona', `rgb(${c.join(',')})`, !i ? `el ${cl[1][0]} % de la Ciudad con menos` : i < cl.length - 1 ? `del ${p} al ${cl[i + 1][0]} %` : `el ${100 - p} % con más`])];
+      return [['', '', `Robos y hurtos denunciados${d.anio ? ` en ${d.anio}` : ''}, a 300 m a la redonda:`], ...cl.map(([p], i) => ['zona', `rgb(${colorDeClase(cl, i).join(',')})`, !i ? `el ${cl[1][0]} % de la Ciudad con menos` : i < cl.length - 1 ? `del ${p} al ${cl[i + 1][0]} %` : `el ${100 - p} % con más`])];
     },
   },
   limites: {

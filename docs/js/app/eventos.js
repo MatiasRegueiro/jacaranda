@@ -126,8 +126,10 @@ function wireUI() {
     if (d) { S.state.open[d.dataset.g] = d.open; saveState(); }
   }, true);
 
-  for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', () => setFiltersHidden(true));
-  $$('[data-showfilters]').forEach(b => b.addEventListener('click', () => { setFiltersHidden(false); $('#filters').scrollTop = 0; }));
+  // (en el celular, los filtros suben y bajan: estilos.css)
+  const filtros = ocultar => { const cambiar = () => { setFiltersHidden(ocultar); $('#filters').scrollTop = 0; }; if (enCelular.matches) cambiar(); else transicion(cambiar); };
+  for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', () => filtros(true));
+  for (const b of $$('[data-showfilters]')) b.addEventListener('click', () => filtros(false));
   $('#resetFilters').addEventListener('click', () => {
     const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapa: S.state.mapa,
       presets: S.state.presets, wiz: S.state.wiz };  // "Limpiar todo" no borra los filtros guardados
@@ -188,7 +190,11 @@ function wireUI() {
 
   $('#sort').addEventListener('change', e => { S.state.sort = e.target.value; syncSort(); changed(); });
   $('#sort2').addEventListener('change', e => { S.state.sort2 = e.target.value; syncSort(); changed(); });
-  $$('.seg [data-view]').forEach(b => b.addEventListener('click', () => { S.state.view = b.dataset.view; applyView(); saveState(); if (S.state.inBounds) refresh(); }));
+  $$('.seg [data-view]').forEach(b => b.addEventListener('click', () => {
+    S.state.view = b.dataset.view;
+    saveState();
+    transicion(() => { applyView(); if (S.state.inBounds) refresh(); });
+  }));
   $('#mapBase').addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) cambiarBase(b.dataset.base); });
   $('#zonaBtn').addEventListener('click', botonDeZona);
   $('#map').addEventListener('click', e => { const o = e.target.closest('.pop [data-open]'); if (o) openDetail(o.dataset.open); });
@@ -206,7 +212,10 @@ function wireUI() {
       const n = x.ph.length;
       const i = (Number(ph.dataset.i) + Number(nav.dataset.ph) + n) % n;
       ph.dataset.i = i;
-      ph.querySelector('img').src = safeImg(x.ph[i]);
+      const foto = ph.querySelector('img');
+      foto.src = safeImg(x.ph[i]);
+      // entra del lado de la flecha, cuando ya está (mientras tanto queda la anterior)
+      foto.decode().catch(() => {}).then(() => { if (ph.dataset.i === String(i)) animar(foto, [{ transform: `translateX(${nav.dataset.ph * 40}%)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }]); });
       ph.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k === i));
       return;
     }
@@ -256,8 +265,8 @@ function wireUI() {
   });
   document.addEventListener('keydown', e => {
     const lb = $('.lightbox');
-    if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
-    if (e.key !== 'Escape') return;
+    if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
+    if (e.key !== 'Escape' || lb) return;  // (las fotos en grande se cierran solas: son un dialog)
     if (renderActive.open) {
       const g = renderActive.open;
       renderActive.open = null;
@@ -266,7 +275,7 @@ function wireUI() {
       return;
     }
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
-    else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else volverDeLaFicha();
+    else if (!$('#modalBg').hidden) closeModal(); else volverDeLaFicha();
   });
   wireFicha();
 
@@ -308,7 +317,12 @@ function wireFicha() {
     else if (en('[data-onmap]')) showOnMap(x.id);
     else if (en('[data-sim]')) showSimilar(x.id);
     else if (en('[data-jaca]')) toggleJacarandas(x.id);
-    else if (en('[data-leer]')) { $('.d-desc.corta', caja).classList.remove('corta'); en('[data-leer]').remove(); }
+    else if (en('[data-leer]')) {
+      const texto = $('.d-desc.corta', caja), alto = h => ({ height: `${h}px`, overflow: 'hidden' }), corto = alto(texto.offsetHeight);
+      texto.classList.remove('corta');
+      en('[data-leer]').remove();
+      animar(texto, [corto, alto(texto.offsetHeight)]);
+    }
     else if (en('[data-seentoggle]')) { setSeen(x, !isSeen(x)); en('[data-seentoggle]').textContent = isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'; }
     else if (en('[data-cmp]')) { toggleCompare(x.id); pintarAcciones(x); }
     else if (en('[data-mark]')) {

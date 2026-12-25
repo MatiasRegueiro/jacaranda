@@ -161,7 +161,7 @@ function portalesHTML(registro) {
 function dibujarEventos() {
   const html = tablaHTML(losEventos(), EVENTOS), foco = document.activeElement?.dataset?.ver;
   if (html !== EVENTOS.html) {
-    $('#evTabla').innerHTML = EVENTOS.html = html;
+    actualizar($('#evTabla'), EVENTOS.html = html);
     if (foco) $(`[data-ver="${foco}"]`)?.focus({ preventScroll: true });
   }
   const portales = portalesHTML(EVENTOS.registro);

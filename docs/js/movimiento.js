@@ -12,6 +12,12 @@ function animar(el, cuadros, ms = 200) {
   return el.animate(cuadros, { duration: ms, easing: 'cubic-bezier(.2, 0, 0, 1)' }).finished.catch(() => {});
 }
 
+// Se apaga y se saca
+function irse(el) {
+  el.inert = true;
+  return animar(el, [{ opacity: 1 }, { opacity: 0 }], 150).then(() => el.remove());
+}
+
 // Cambia la pantalla con un fundido entre cómo estaba y cómo queda (en los navegadores que pueden; si no, de una vez).
 // listo: cuando ya cambió; fin: cuando terminó el fundido
 function transicion(cambiar) {

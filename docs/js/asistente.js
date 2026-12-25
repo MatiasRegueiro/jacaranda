@@ -112,6 +112,7 @@ function openWizard(first = false) {
   document.body.appendChild(el);
   document.body.classList.add('wiz-open');  // la ayuda ("Qué miden") se abre encima
   WZ.el = el;
+  WZ.antes = null;
   wireWizard(el);
   renderWizard();
 }
@@ -126,8 +127,9 @@ function renderWizard(keep = false) {
   const step = WIZ_STEPS[WZ.i], last = WZ.i === WIZ_STEPS.length - 1;
   const opened = keep ? [...WZ.el.querySelectorAll('.wiz-step details[open] > summary')].map(s => s.textContent) : [];
   const focused = keep && wizKey(document.activeElement);
-  WZ.el.querySelector('.wiz-dots').innerHTML = WIZ_STEPS.map((s, i) =>
-    `<li class="${i === WZ.i ? 'on' : i < WZ.i ? 'done' : ''}"><button data-wiz-go="${i}" title="${esc(s.title)}" aria-label="Paso ${i + 1}: ${esc(s.title)}"${i === WZ.i ? ' aria-current="step"' : ''}></button></li>`).join('');
+  const ventana = WZ.el.querySelector('.wiz'), alto = ventana.offsetHeight;
+  actualizar(WZ.el.querySelector('.wiz-dots'), WIZ_STEPS.map((s, i) =>
+    `<li class="${i === WZ.i ? 'on' : i < WZ.i ? 'done' : ''}"><button data-wiz-go="${i}" title="${esc(s.title)}" aria-label="Paso ${i + 1}: ${esc(s.title)}"${i === WZ.i ? ' aria-current="step"' : ''}></button></li>`).join(''));
   const hello = WZ.first && WZ.i === 0
     ? `<p class="wiz-hello">Te hago unas preguntas para armar tu búsqueda. Podés saltear las que quieras${Object.keys(S.state.tri).length || S.state.price.max ? '; arrancan con tus filtros de ahora' : ''}.</p>` : '';
   $('#wizBody').innerHTML = `${hello}<p class="wiz-n">Paso ${WZ.i + 1} de ${WIZ_STEPS.length}</p>
@@ -139,6 +141,11 @@ function renderWizard(keep = false) {
   back.dataset.wiz = WZ.i ? 'back' : 'cancel';
   next.textContent = last ? 'Ver los departamentos' : 'Siguiente';
   wizCount();
+  if (!keep && WZ.antes != null && WZ.antes !== WZ.i) {  // el paso entra del lado hacia donde se va
+    animar($('#wizBody'), [{ opacity: 0, transform: `translateX(${WZ.i > WZ.antes ? 24 : -24}px)` }, { opacity: 1, transform: 'none' }]);
+    animar(ventana, [{ height: `${alto}px` }, { height: `${ventana.offsetHeight}px` }]);  // (cada paso tiene su alto)
+  }
+  WZ.antes = WZ.i;
   if (keep) { if (focused) WZ.el.querySelector(focused)?.focus({ preventScroll: true }); }
   else (WZ.el.querySelector('.wiz-step input, .wiz-step button') || next).focus({ preventScroll: true });
 }
@@ -169,7 +176,7 @@ function closeWizard(keep) {
     computeCounts();  // por si cambió el radio de "Cerca" o "Contar la descripción"
   }
   store('asistenteVisto', '1');
-  WZ.el.remove();
+  irse(WZ.el);
   WZ.el = null;
   document.body.classList.remove('wiz-open');
   renderFilters();

@@ -99,7 +99,14 @@ MAX_AGE_DAYS = {
 }
 # Versión de cómo se arma cada capa (1 si no figura): al subirla, la
 # próxima búsqueda la rehace (aunque no esté vieja o haya fallado)
-VERSIONS = {"estaciones": 2, "verdes": 2, "escuelas": 2, "jacarandas": 2, "delitos": 2}
+VERSIONS = {
+    "boliches": 2,
+    "estaciones": 2,
+    "verdes": 2,
+    "escuelas": 2,
+    "jacarandas": 2,
+    "delitos": 2,
+}
 RETRY_AFTER_HOURS = 3  # si una capa falla, no se reintenta antes
 RETRY_LATER = {"alturas": 24 * 7}  # las muy pesadas esperan más
 NOISE = ("ruido_diurno", "ruido_nocturno")
@@ -234,6 +241,13 @@ def build_arroyos(text):
 
 
 _ACTIVO = re.compile(r"^(renovad[oa]|inscripcion)\s+(\d{4})")
+# Calles mal escritas en el registro: así no las encuentra nadie
+_ERRATAS = {
+    "cabrerea": "Cabrera",
+    "hipoilito": "Hipólito",
+    "irigoyen": "Yrigoyen",
+    "torquinst": "Tornquist",
+}
 
 
 def boliches_activos(text, year=None):
@@ -270,6 +284,8 @@ def boliches_activos(text, year=None):
         num = re.match(r"\d+", r[i_num].strip())
         street = re.sub(r"\s+", " ", r[i_dom]).strip()
         street = re.sub(r"^(av|avda|avenida)\.?\s+", "", street, flags=re.IGNORECASE)
+        street = re.sub(r"\s+s/n$", "", street, flags=re.IGNORECASE)
+        street = " ".join(_ERRATAS.get(geo.fold(w), w) for w in street.split())
         if not num or not street:
             continue
         cap = re.match(r"\d+", (r[i_cap] if i_cap is not None and i_cap < len(r) else "").strip())
@@ -287,30 +303,36 @@ def locate_boliches(items, con, log=print):
     """Ubica cada local bailable en el mapa.
 
     Usa el normalizador de la Ciudad y guarda el resultado en geocache.
+    Los que no se encontraron se vuelven a buscar cada vez: un boliche
+    que falta es un «Ninguno» que no es cierto.
     """
-    have = {r[0]: (r[1], r[2]) for r in con.execute("SELECT q, lat, lng FROM geocache")}
-    out, missing = [], 0
+    con_lugar = "SELECT q, lat, lng FROM geocache WHERE lat IS NOT NULL"
+    have = {r[0]: (r[1], r[2]) for r in con.execute(con_lugar)}
+    out, missing = [], []
     for b in items:
-        q = b["d"]
-        if q not in have:
-            res = geo.geocode_one(q)
+        # "R. Obligado Y Salguero 1221": con la esquina y sin ella
+        formas = (b["d"], re.sub(r" y .*(?= \d+$)", "", b["d"], flags=re.IGNORECASE))
+        q = next((f for f in formas if f in have), None)
+        for f in () if q else dict.fromkeys(formas):
+            res = geo.geocode_one(f)
             if res == "error":
                 raise ConnectionError("sin conexión con el mapa de la Ciudad")
-            lat, lng = res or (None, None)
             with con:
                 con.execute(
                     "INSERT OR REPLACE INTO geocache(q, lat, lng, at) "
                     "VALUES(?,?,?,datetime('now'))",
-                    (q, lat, lng),
+                    (f, *(res or (None, None))),
                 )
-            have[q] = (lat, lng)
-        lat, lng = have[q]
-        if lat is None:
-            missing += 1
+            if res:
+                q, have[f] = f, res
+                break
+        if q is None:
+            missing.append(b["n"])
             continue
+        lat, lng = have[q]
         out.append(dict(b, la=round(lat, 6), lo=round(lng, 6)))
     if missing:
-        log(f"  ({missing} locales bailables sin ubicar)")
+        log(f"  (locales bailables sin ubicar: {', '.join(missing)})")
     return out
 
 

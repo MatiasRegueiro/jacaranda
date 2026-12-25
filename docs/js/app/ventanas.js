@@ -16,7 +16,7 @@ function openModal(html, cls = '') {
 
 function closeModal() {
   $('#modalBg').hidden = true;
-  $('#modalBody').innerHTML = '';
+  pausa(200).then(() => { if ($('#modalBg').hidden) $('#modalBody').innerHTML = ''; });  // (cuando terminó de apagarse)
   if (openModal.volver?.isConnected) openModal.volver.focus();
 }
 
@@ -116,15 +116,14 @@ function setFavView(on) {
 }
 
 function wireExtras() {
-  $('#favBtn').addEventListener('click', () => setFavView(!S.favView));
+  $('#favBtn').addEventListener('click', () => transicion(() => setFavView(!S.favView)));
   $('#wizardBtn').addEventListener('click', () => openWizard(false));
   // en el menú, Favoritos y Buscador no hace falta que vuelvan a cargar la página
   $('#menu').addEventListener('click', e => {
     const a = e.target.closest('a[href="/favoritos/"], a[href="/buscar/"]');
     if (!a || enOtraPestania(e)) return;
     e.preventDefault();
-    closeDetail();
-    setFavView(a.pathname === '/favoritos/');
+    transicion(() => { closeDetail(); setFavView(a.pathname === '/favoritos/'); });
   });
   $('#menuNovedades').addEventListener('click', () => { $('#menu').hidePopover(); $('#updateBtn').click(); });
   $('#activeFilters').addEventListener('click', e => {

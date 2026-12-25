@@ -30,7 +30,7 @@ test("docs/ está al día (npm run armar) y no sobra ninguna página", () => {
 });
 
 test("todas las páginas arrancan igual: tema, comunes y encabezado", () => {
-  for (const { nombre, scripts } of SITIO) assert.deepEqual(scripts.slice(0, 3), ["js/tema.js", "js/comun.js", "js/encabezado.js"], nombre);
+  for (const { nombre, scripts } of SITIO) assert.deepEqual(scripts.slice(0, 4), ["js/tema.js", "js/comun.js", "js/movimiento.js", "js/encabezado.js"], nombre);
 });
 
 const NAVEGADOR = new Set(Object.keys(globals.browser));
@@ -127,5 +127,5 @@ test("la portada: entrar y las herramientas, sin los scripts del buscador", () =
   assert.match(html, /data-pagina="portada" data-sesion="portada"/);
   assert.match(html, /id="formAcceso"/);
   assert.match(html, /id="formConfigurar"/);
-  assert.deepEqual(scripts, ["js/tema.js", "js/comun.js", "js/encabezado.js"]);
+  assert.deepEqual(scripts, ["js/tema.js", "js/comun.js", "js/movimiento.js", "js/encabezado.js"]);
 });

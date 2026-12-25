@@ -97,7 +97,7 @@ function endTour() {
   if (!T.el) return;
   document.removeEventListener('keydown', T.onKey, true);
   window.removeEventListener('resize', T.onResize);
-  T.el.remove();
+  irse(T.el);
   T.el = null;
   T.opened.forEach(d => { d.open = false; });
   T.opened = [];

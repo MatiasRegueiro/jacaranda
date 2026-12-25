@@ -837,8 +837,7 @@ class NavegadorTest(unittest.TestCase):
         antes = ev(pg, "S.filtered.length")
         pg.fill("[data-num='price.max']", "60.000")
         pg.keyboard.press("Enter")
-        pg.wait_for_timeout(800)
-        self.assertLess(ev(pg, "S.filtered.length"), antes)
+        esperar(pg, f"S.filtered.length < {antes}", 5)
         pg.locator("[data-view='map']:visible").first.click()
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
         self.assertEqual(errores, [])
@@ -992,7 +991,7 @@ class NavegadorTest(unittest.TestCase):
         # el modo oscuro, desde el menú
         pg.click(".menu-btn")
         pg.click("#temaBtn")
-        self.assertEqual(ev(pg, "document.documentElement.dataset.theme"), "dark")
+        esperar(pg, "document.documentElement.dataset.theme === 'dark'", 5)
         ev(pg, "history.back()")
         pg.wait_for_url("**/buscar/**", wait_until="commit")
         self.listo(pg)
@@ -1397,7 +1396,7 @@ class NavegadorTest(unittest.TestCase):
         self.assertEqual(texto["pc"]["corridas"][0]["resultado"], "parcial")
         self.assertEqual(texto["errores"][-1]["msg"], "se rompió <algo>")
         pg.click("#diag summary")
-        self.assertIn("se rompió <algo>", pg.inner_text("#diag"))
+        esperar(pg, "$('#diag').innerText.includes('se rompió <algo>')", 5)
         self.assertEqual(errores, [])
 
     def test_lo_que_se_publico_desde_la_ultima_visita(self):
@@ -1613,6 +1612,41 @@ class NavegadorTest(unittest.TestCase):
         self.assertFalse(ev(pg, "fichaAbierta()"))
         self.assertEqual(errores, [])
 
+    def test_fotos_en_grande(self):
+        """Se abren, se pasan, se deslizan y se cierran."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ev(pg, "void openDetail(S.filtered.find(x => x.ph?.length > 2).id)")
+        pg.wait_for_selector(".d-fotos")
+        n = ev(pg, "detailHTML.photos.length")
+        pg.locator(".d-fotos [data-lb='1']").click()
+        pg.wait_for_selector(".lightbox[open]")
+        cual = (
+            "Math.round($('.lb-tira').scrollLeft / $('.lb-tira').clientWidth * 100) / 100"
+            " + ' ' + $('.lb-n').textContent"
+        )
+        esperar(pg, f"{cual} === '1 2 de {n}'", 5)
+        pg.keyboard.press("ArrowRight")
+        esperar(pg, f"{cual} === '2 3 de {n}'", 5)
+        pg.click(".lb-prev")
+        pg.click(".lb-prev")
+        pg.click(".lb-prev")  # de la primera a la última
+        esperar(pg, f"{cual} === '{n - 1} {n} de {n}'", 5)
+        # con el dedo (o la rueda): el número sigue a la foto
+        ev(pg, "$('.lb-tira').scrollTo({ left: 0, behavior: 'instant' })")
+        esperar(pg, f"{cual} === '0 1 de {n}'", 5)
+        # Escape cierra las fotos y no la ficha; el foco vuelve
+        pg.keyboard.press("Escape")
+        pg.wait_for_selector(".lightbox", state="detached")
+        self.assertTrue(ev(pg, "fichaAbierta()"))
+        self.assertEqual(ev(pg, "document.activeElement.dataset.lb"), "1")
+        esperar(pg, "!$('[style*=view-transition]')", 5)
+        # afuera de la foto, también
+        pg.click(".d-allph")
+        esperar(pg, "document.elementFromPoint(5, 400)?.className === 'lb-foto'", 5)
+        pg.mouse.click(5, 400)
+        pg.wait_for_selector(".lightbox", state="detached")
+        self.assertEqual(errores, [])
+
     def test_menos_movimiento(self):
         """Si el sistema lo pide, nada se mueve."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860}, reduced_motion="reduce")
@@ -1677,6 +1711,14 @@ class NavegadorTest(unittest.TestCase):
         mover = "r.value = 13; r.dispatchEvent(new Event('input', { bubbles: true }))"
         ev(pg, f"(r => {{ {mover} }})($('.sombra-hora input'))")
         self.assertIn("13:00", pg.inner_text(".sombra-hora"))
+        # el día pasa solo, y se frena
+        pg.click("#sombraDia")
+        esperar(pg, "Number($('.sombra-hora input').value) > 13.3", 5)
+        self.assertEqual(pg.inner_text("#sombraDia"), "Pausa")
+        pg.click("#sombraDia")
+        hora = pg.inner_text(".sombra-hora")
+        pg.wait_for_timeout(300)
+        self.assertEqual(pg.inner_text(".sombra-hora"), hora)
         pg.click("#sombraBtn")
         self.assertFalse(ev(pg, "!!S.fichaMapa.map.getLayer('sombra')"))
         pg.click("#fichaVolver")
@@ -1797,8 +1839,13 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".alcanza-res")
         self.assertEqual(pg.input_value("[name=metros]"), "28")
         antes = pg.locator(".mb path.a-si").count()
+        anotar = (
+            "document.addEventListener('transitionrun', e => { window.pinta ||= e.propertyName })"
+        )
+        ev(pg, anotar)
         pg.fill("[name=presupuesto]", "150000")
         esperar(pg, f"document.querySelectorAll('.mb path.a-si').length > {antes}", 5)
+        esperar(pg, "window.pinta === 'fill'", 5)  # (los barrios, de a poco)
         self.assertIn("presupuesto=150000", pg.url)
         self.assertEqual(pg.locator("[name=fuente]").count(), 0)  # (hay que entrar)
         # ayuda: una guía por tema, con su dirección

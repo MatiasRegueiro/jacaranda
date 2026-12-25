@@ -107,7 +107,7 @@ function cambio(e) {
   store('dondeMeAlcanza', JSON.stringify(D));
   const q = new URLSearchParams(Object.entries(D).map(([k, v]) => [D_LINK[k], k === 'gastos' ? Number(v) : v]));
   history.replaceState(null, '', `?${q}`);
-  $('#alcanzaRes').innerHTML = salidaHTML();
+  actualizar($('#alcanzaRes'), salidaHTML());  // (los barrios cambian de color de a poco)
 }
 
 abrirPagina(async caja => {

@@ -66,7 +66,7 @@ function initEncabezado() {
   marcarMenu();
   mostrarFavoritos();
   $('#menuNombre').textContent = guardado('nombre') || '';
-  $('#temaBtn').addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
+  $('#temaBtn').addEventListener('click', () => transicion(() => setTheme(isDark() ? 'light' : 'dark')));
   $('#salirBtn').addEventListener('click', salir);
   const menu = $('#menu');
   // al elegir un link se cierra (si no, seguiría abierto al volver con Atrás)

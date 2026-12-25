@@ -820,3 +820,22 @@ test("cómo va una búsqueda: cada portal, cuánto falta y cuándo termina", (t)
   assert.match(fin.html, /<b>Mercado Libre:<\/b> faltan avisos/);
   assert.equal(f.resumenHTML({ status: "ok", portals: {} }).clase, "done");
 });
+
+test("la zona: lo que la Ciudad no publicó se dice, en vez de callarlo", () => {
+  const { entornoHTML } = cargar(
+    ["entornoHTML", "dayDb", "noiseBand", "noiseWord", "NOISE_DAY", "NOISE_NIGHT", "isFlood", "floodText", "crimeText", "crimeWord"],
+    { S: { meta: { delitos_anio: 2025 } }, esc: String, fmt: String, isPartido: (b) => b === "Vicente López", JACA_ICON: "" },
+  );
+  const dice = (x) => entornoHTML({ b: "San Nicolás", ...x }).replace(/<[^>]+>/g, "|").replace(/\|+/g, "|");
+  assert.match(dice({ rd: 70, rn: 65 }), /Ruido\|Día y noche, lo común en una calle con tránsito \(70–75 dBA y 65–70 dBA\)\|/);
+  // la Comuna 1 no está en el mapa de día; y si el de día da menos que el de noche, está mal
+  for (const x of [{ rn: 60 }, { rd: 55, rn: 60 }]) assert.match(dice(x), /De noche, calle tranquila para la Ciudad \(60–65 dBA\)\. De día, la Ciudad no publicó el dato/);
+  assert.match(dice({}), /Ruido\|La Ciudad no tiene el dato de esta cuadra/);
+  assert.match(dice({ rn: 60 }), /Inundación\|Fuera de las zonas/);
+  assert.match(dice({ rn: 60, sa: "c" }), /marcó como crítico/);
+  assert.match(dice({ rn: 60, dl: [206, 80] }), /206 denunciados en 2025 a menos de 300 m: más que en el 80 % de la Ciudad/);
+  assert.match(dice({ rn: 60, dl: [40, 12] }), /menos que en el 88 % de la Ciudad/);
+  assert.match(dice({ rn: 60 }), /Boliches\|Ninguno a menos de 500 m/);
+  assert.match(dice({ rn: 60, bo: [1, 120, "Uno"] }), /Uno a menos de 300 m; el más cercano, Uno, a 120 m/);
+  assert.match(dice({ b: "Vicente López" }), /no cubren Vicente López/);
+});

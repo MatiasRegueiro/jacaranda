@@ -256,9 +256,10 @@ const JACA_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true" class="jaca-i">'
 function entornoHTML(x) {
   if (isPartido(x.b)) return `<p class="hint">Ruido, inundación, boliches y delitos son mapas de la Ciudad: no cubren ${esc(x.b)}.</p>`;
   const filas = [], dia = dayDb(x);
-  if (dia || x.rn) {
+  if (!dia && !x.rn) filas.push(['Ruido', 'La Ciudad no tiene el dato de esta cuadra']);
+  else {
     const de = [[dia, NOISE_DAY, 'De día'], [x.rn, NOISE_NIGHT, 'De noche']].filter(([v]) => v).map(([v, escala, cuando]) => ({ cuando, banda: noiseBand(v), como: noiseWord(v, escala) }));
-    filas.push(['Ruido', de.length > 1 && de[0].como === de[1].como ? `Día y noche, ${de[0].como} (${de[0].banda} y ${de[1].banda})` : de.map(r => `${r.cuando}, ${r.como} (${r.banda})`).join('. ')]);
+    filas.push(['Ruido', de.length > 1 && de[0].como === de[1].como ? `Día y noche, ${de[0].como} (${de[0].banda} y ${de[1].banda})` : de.map(r => `${r.cuando}, ${r.como} (${r.banda})`).join('. ') + (dia ? '' : '. De día, la Ciudad no publicó el dato de esta zona')]);
   }
   filas.push(['Inundación', isFlood(x) ? esc(floodText(x)) : 'Fuera de las zonas de riesgo y de los sitios que se anegan']);
   if (x.ar) filas.push(['Arroyo entubado', `A unos ${fmt(x.ar[1])} m del ${esc(x.ar[0])}`]);
