@@ -34,7 +34,63 @@ function renderList(reset) {
   const next = S.filtered.slice(S.shown, S.shown + PAGE);
   list.insertAdjacentHTML('beforeend', next.map(card).join(''));
   S.shown += next.length;
-  $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : '';
+  cuantosSeVen();
+}
+
+const cuantosSeVen = () => { $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : ''; };
+
+// La misma lista con otros departamentos (llegó una búsqueda, se descartó uno): las tarjetas que siguen no se rehacen y
+// no se pierde el lugar
+function acomodarLista() {
+  const list = $('#list'), hay = new Map($$('.card[data-id]', list).map(el => [el.dataset.id, el]));
+  if (!hay.size || !S.filtered.length) { renderList(true); return; }
+  S.shown = Math.min(S.filtered.length, Math.max(S.shown, PAGE));
+  let sigue = list.firstElementChild;  // hasta acá ya está en orden
+  for (const x of S.filtered.slice(0, S.shown)) {
+    const suya = hay.get(x.id);
+    if (!suya) { if (sigue) sigue.insertAdjacentHTML('beforebegin', card(x)); else list.insertAdjacentHTML('beforeend', card(x)); continue; }
+    if (suya === sigue) sigue = sigue.nextElementSibling; else list.insertBefore(suya, sigue);
+    redibujarTarjeta(suya, x);
+  }
+  while (sigue) { const sobra = sigue; sigue = sigue.nextElementSibling; sobra.remove(); }
+  cuantosSeVen();
+}
+
+// Cambia la lista y muestra a dónde fue cada tarjeta: la que se va se apaga, las que siguen se corren hasta su lugar
+// nuevo y la que llega aparece
+function moverLista(cambiar) {
+  const list = $('#list'), anclar = v => { for (const el of [$('.results'), document.documentElement]) el.style.overflowAnchor = v; };
+  anclar('none');  // (que el navegador no la desplace por su cuenta; en el celular se desplaza la página)
+  // las que se ven y las de un poco más arriba y más abajo
+  const cerca = () => $$('.card[data-id]', list).map(el => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.bottom > -innerHeight && r.top < 2 * innerHeight);
+  const antes = new Map(cerca().map(({ el, r }) => [el.dataset.id, { el, r, lugar: { left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${r.width}px`, height: `${r.height}px` } }]));
+  cambiar();
+  for (const { el, r } of cerca()) {
+    const a = antes.get(el.dataset.id), dx = a && a.r.left - r.left, dy = a && a.r.top - r.top;
+    if (!a) animar(el, [{ opacity: 0 }, { opacity: 1 }]);
+    else if (dx || dy) animar(el, [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }]);
+  }
+  for (const { el, lugar } of antes.values()) {
+    if (el.isConnected) continue;
+    el.removeAttribute('data-id');
+    el.inert = true;
+    el.classList.add('se-va');
+    Object.assign(el.style, lugar);
+    list.append(el);
+    animar(el, [{ opacity: 0.5, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], 150).then(() => el.remove());
+  }
+  setTimeout(anclar, 300, '');
+}
+
+// Descartar desde la lista: la tarjeta se va y la lista queda donde estaba, con «Deshacer» por si fue sin querer
+async function descartar(x) {
+  const tarjeta = $(`.card[data-id="${CSS.escape(x.id)}"]`), vecina = tarjeta.nextElementSibling || tarjeta.previousElementSibling, conFoco = tarjeta.contains(document.activeElement);
+  await setMark(x, 'discard', true);
+  if (!S.state.hideDiscarded) return;
+  moverLista(() => refresh(true));
+  if (conFoco && vecina?.isConnected) $('a.title', vecina)?.focus({ preventScroll: true });
+  const deshacer = () => setMark(x, 'discard', false).then(() => moverLista(() => refresh(true))).catch(() => toast('No se pudo guardar la marca'));
+  toast('Descartado. Lo encontrás en “Mis marcas y otras opciones → Mostrar: los descartados”.', 8000, { texto: 'Deshacer', hacer: deshacer });
 }
 
 // Si el aviso dice una zona que no es el barrio donde está (en un partido, la zona es la localidad: "Olivos, Vicente López")
@@ -89,7 +145,7 @@ function specsHTML(x) {
   return s.map(([k, t, que]) => `<span${que ? ` title="${que}"` : ''}>${icono(k)}${que ? `<span class="sr">${que}: </span>` : ''}${t}</span>`).join('');
 }
 
-function card(x) {
+function card(x, foto = 0) {
   const ev = S.evals.get(x.id) || { score: 0, max: 0, met: [], miss: [] };
   const mk = markFor(x);
   const ph = x.ph || [];
@@ -118,9 +174,9 @@ function card(x) {
   const names = srcNames(x);
   const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
   return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
-    <div class="ph" data-i="0">
-      ${ph.length ? `<img src="${esc(safeImg(ph[0]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
-      ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}
+    <div class="ph" data-i="${foto}">
+      ${ph.length ? `<img src="${esc(safeImg(ph[foto]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
+      ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i === foto ? 'on' : ''}"></i>`).join('')}</div>` : ''}
       <div class="flags">${flags.join('')}</div>
       ${saleBand(x)}
       <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
@@ -160,8 +216,17 @@ function card(x) {
 function rerenderCard(id) {
   const x = S.byId.get(id);
   const el = $(`.card[data-id="${CSS.escape(id)}"]`);
-  if (x && el) el.outerHTML = card(x);
+  if (x && el) redibujarTarjeta(el, x);
 }
+
+// La tarjeta como quedó, en la foto que se estaba mirando
+function redibujarTarjeta(el, x) {
+  const foto = Number($('.ph', el)?.dataset.i) || 0;
+  actualizarEste(el, card(x, x.ph?.[foto] ? foto : 0));
+}
+
+// El corazón late al guardar (en la tarjeta, en la ficha y en la barra de abajo del celular)
+const latir = en => { for (const svg of $$('.heart svg, .fav svg', en)) animar(svg, [{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'none' }], 250); };
 
 async function setMark(x, key, value) {
   const main = markFor(x).uid || x.u[0];

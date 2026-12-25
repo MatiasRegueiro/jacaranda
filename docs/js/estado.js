@@ -32,7 +32,7 @@ function dibujarAhora() {
   const { clase, html } = S.running ? avanceHTML(p, '<button class="ghost small" id="estDetener">Detener</button>') : p?.state === 'terminado' ? resumenHTML(p) : { clase: '', html: '' };
   caja.hidden = !html;
   caja.className = `run suelto ${clase}`;
-  caja.innerHTML = html;
+  actualizar(caja, html);
   $('#estBuscar').hidden = S.running;
 }
 

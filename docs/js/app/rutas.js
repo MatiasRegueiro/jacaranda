@@ -42,7 +42,7 @@ function irA(vista, extra = {}, { reemplazar = false } = {}) {
 
 // Cerrar algo que tiene dirección: si se abrió desde acá, como Atrás; si no (vino por un link), al buscador
 function salirDe(vista) {
-  if (!R.lista || R.aplicando || rutaDe().vista !== vista) return;
+  if (!R.lista || R.aplicando || R.atras || rutaDe().vista !== vista) return;
   if (history.state?.jac === vista) { R.atras = true; history.back(); }
   else irA('buscar', {}, { reemplazar: true });
 }
@@ -55,11 +55,16 @@ function actualizarDireccion() {
   else if (vista === 'buscar') irA('buscar', {}, { reemplazar: true });
 }
 
-// Lo que dice la dirección, en la pantalla (al arrancar y con Atrás/Adelante)
-async function aplicarRuta(ruta = rutaDe()) {
+// Lo que dice la dirección, en la pantalla (al arrancar y con Atrás/Adelante). directo: el navegador ya mostró su
+// propia animación (el gesto de volver del celular)
+async function aplicarRuta({ directo = false } = {}) {
+  const ruta = rutaDe();
   R.aplicando = true;
   try {
-    if (ruta.vista !== 'depto' && fichaAbierta()) closeDetail();
+    if (ruta.vista !== 'depto') {
+      openDetail.turno++;  // (si una ficha se estaba por abrir, ya no)
+      if (fichaAbierta()) { if (directo) closeDetail(); else await volverDeLaFicha(); }
+    }
     if (ruta.vista !== 'favoritos' && S.favView) setFavView(false);
     if (ruta.vista === 'depto') {
       const x = S.byId.get(ruta.id) || S.byUid?.get(ruta.id);
@@ -77,10 +82,10 @@ async function aplicarRuta(ruta = rutaDe()) {
 
 // Al arrancar (después de cargar la lista): abre lo que pide la dirección y escucha Atrás/Adelante
 async function rutaInicial() {
-  addEventListener('popstate', () => {
+  addEventListener('popstate', e => {
     const { luego } = R;
     Object.assign(R, { atras: false, luego: null });
-    if (luego) irA(...luego); else aplicarRuta();
+    if (luego) irA(...luego); else aplicarRuta({ directo: e.hasUAVisualTransition });
   });
   await aplicarRuta();
   R.lista = true;

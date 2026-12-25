@@ -195,7 +195,7 @@ async function zpPoll() {
 
 function zpTick() {
   const el = $('#zpRun');
-  if (el) el.outerHTML = zpRunHTML();
+  if (el) actualizarEste(el, zpRunHTML());
   ZP.alCambiar();
 }
 

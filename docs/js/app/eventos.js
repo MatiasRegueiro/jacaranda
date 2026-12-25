@@ -216,11 +216,9 @@ function wireUI() {
     if (e.target.closest('[data-unseen]')) { setSeen(x, false); toast('Marcado como no visto'); return; }
     const mb = e.target.closest('[data-mark]');
     if (mb) {
-      const key = mb.dataset.mark;
-      const mk = markFor(x);
-      setMark(x, key, !mk[key]).then(() => {
-        if (key === 'discard' && !mk.discard && S.state.hideDiscarded) { toast('Descartado. Lo encontrás en “Mis marcas y otras opciones → Mostrar: los descartados”.'); refresh(); }
-      }).catch(() => toast('No se pudo guardar la marca'));
+      const key = mb.dataset.mark, estaba = markFor(x)[key];
+      (key === 'discard' && !estaba ? descartar(x) : setMark(x, key, !estaba)).then(() => { if (key === 'fav' && !estaba) latir(cardEl); })
+        .catch(() => toast('No se pudo guardar la marca'));
       return;
     }
     // con Ctrl (o ⌘), en otra pestaña, como cualquier link; en el título ya lo hace el navegador
@@ -268,7 +266,7 @@ function wireUI() {
       return;
     }
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
-    else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else closeDetail();
+    else if (lb) lb.remove(); else if (!$('#modalBg').hidden) closeModal(); else volverDeLaFicha();
   });
   wireFicha();
 
@@ -303,7 +301,7 @@ function wireFicha() {
   const caja = $('#ficha');
   caja.addEventListener('click', e => {
     const en = sel => e.target.closest(sel), x = S.byId.get(S.selected);
-    if (en('#fichaVolver')) closeDetail();
+    if (en('#fichaVolver')) volverDeLaFicha();
     else if (en('[data-ir]')) openDetail(en('[data-ir]').dataset.ir);
     else if (en('[data-lb]')) lightbox(Number(en('[data-lb]').dataset.lb));
     else if (en('[data-lugar]')) marcarLugar(en('[data-lugar]'));
@@ -314,8 +312,8 @@ function wireFicha() {
     else if (en('[data-seentoggle]')) { setSeen(x, !isSeen(x)); en('[data-seentoggle]').textContent = isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'; }
     else if (en('[data-cmp]')) { toggleCompare(x.id); pintarAcciones(x); }
     else if (en('[data-mark]')) {
-      const k = en('[data-mark]').dataset.mark;
-      setMark(x, k, !markFor(x)[k]).then(() => pintarAcciones(x)).catch(() => toast('No se pudo guardar la marca'));
+      const k = en('[data-mark]').dataset.mark, estaba = markFor(x)[k];
+      setMark(x, k, !estaba).then(() => { pintarAcciones(x); if (k === 'fav' && !estaba) latir(caja); }).catch(() => toast('No se pudo guardar la marca'));
     }
   });
   caja.addEventListener('input', debounce(e => guardarNota(e.target), 900));

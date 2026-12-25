@@ -267,7 +267,7 @@ class Mapa {
     if (alCerrar) this.abierta.once('close', alCerrar);
   }
 
-  ir(donde, zoom) { this.map.easeTo({ center: donde, zoom: zoom ?? this.map.getZoom(), duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500 }); }
+  ir(donde, zoom) { this.map.easeTo({ center: donde, zoom: zoom ?? this.map.getZoom(), duration: 500 }); }
   encuadrar([o, s, e, n], margen = 40) { this.map.fitBounds([[o, s], [e, n]], { padding: margen, duration: 500, maxZoom: 16 }); }
   borrar() { this.abierta?.remove(); this.map.remove(); }
 }

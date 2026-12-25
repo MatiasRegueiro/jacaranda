@@ -442,7 +442,7 @@ abrirPagina(async caja => {
   // las letras del glosario
   caja.addEventListener('click', e => {
     const gl = e.target.closest('[data-gl]');
-    if (gl) $(`#gl-${gl.dataset.gl}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (gl) $(`#gl-${gl.dataset.gl}`)?.scrollIntoView({ block: 'start', behavior: desplazar() });
   });
   addEventListener('hashchange', () => { mostrar(); scrollTo(0, 0); $('#helpBody').focus({ preventScroll: true }); });
   mostrar();

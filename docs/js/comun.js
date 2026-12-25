@@ -75,8 +75,8 @@ const daysSince = iso => {
 // "hoy", "ayer", "hace 3 días"
 const daysText = iso => { const d = daysSince(iso); return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : `hace ${d} días`; };
 
-// Un aviso corto, abajo
-function toast(msg, ms = 3200) {
+// Un aviso corto, abajo. boton: { texto, hacer }, por ejemplo para deshacer
+function toast(msg, ms = 3200, boton = null) {
   let t = $('#toast');
   if (!t) {
     t = Object.assign(document.createElement('div'), { id: 'toast', className: 'toast' });
@@ -84,9 +84,15 @@ function toast(msg, ms = 3200) {
     document.body.append(t);
   }
   t.textContent = msg;
+  const cerrar = () => { t.classList.remove('show'); $('button', t)?.remove(); };  // (escondido, que no se llegue con el teclado)
+  if (boton) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: boton.texto });
+    b.addEventListener('click', () => { cerrar(); boton.hacer(); });
+    t.append(b);
+  }
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), ms);
+  toast._t = setTimeout(cerrar, ms);
 }
 
 // Una pregunta antes de algo que no se puede deshacer: devuelve true si se acepta. escribir: la palabra que hay que

@@ -237,7 +237,7 @@ function wireCredito() {
   const pick = id => {
     CR.bank = id;
     updateCredito();
-    $('#crDetail')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#crDetail')?.scrollIntoView({ behavior: desplazar(), block: 'start' });
   };
   document.addEventListener('input', onInput);  // también llega de las casillas y las listas
   document.addEventListener('click', e => {

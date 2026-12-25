@@ -716,7 +716,6 @@ function evaluate(x, C, ctx, why) {
 }
 
 function refresh(keepScroll = false) {
-  const results = $('.results'), top = results.scrollTop, shown = S.shown;
   const C = compile();
   const ctx = {
     pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
@@ -753,11 +752,7 @@ function refresh(keepScroll = false) {
   $('#mapCount').title = off ? `${fmt(off)} no traen ubicación o la que traen está mal (cae en el río o en otra ciudad); se ubican por la dirección cuando se puede` : '';
   renderActive();
   renderQuick();
-  renderList(true);
-  if (keepScroll) {  // recarga en segundo plano (búsqueda en curso): no mover la lista
-    while (S.shown < Math.min(shown, S.filtered.length)) renderList(false);
-    results.scrollTop = top;
-  }
+  if (keepScroll) acomodarLista(); else renderList(true);  // (keepScroll: una recarga en segundo plano o un descarte)
   renderMarkers();
   updateBadges();
   renderCompareBar();
@@ -884,7 +879,7 @@ function renderActive() {
         return `<span class="chip agroup${isOpen ? ' open' : ''}"><button class="ag-name" data-agroup="${esc(g)}" aria-expanded="${isOpen}"${isOpen ? ' aria-controls="agMenu"' : ''} title="${isOpen ? 'Cerrar' : 'Ver cada uno'}"><b>${name}</b> <span class="ag-sum">${esc(sum)}</span> <span class="ag-n">${idx.length}</span></button><button data-aclear="${esc(g)}" aria-label="Quitar los filtros de ${name}">×</button>${menu}</span>`;
       }).join('') + '<button class="link a-clear" data-aclear="*">Quitar todos</button>';
     }
-    $('#activeFilters').innerHTML = html;
+    actualizar($('#activeFilters'), html);
     const menu = $('#agMenu');
     // (que no se salga por la derecha)
     if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth - 8) menu.classList.add('right');

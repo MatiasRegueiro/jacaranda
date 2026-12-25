@@ -76,6 +76,11 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   `alturas.py`). Para actualizar MapLibre: `npm pack maplibre-gl`, los tres
   archivos de `dist/` en una carpeta nueva de `docs/vendor/` y su nombre en
   `VENDOR` (`docs/js/mapa.js`).
+- **Lo que se mueve** (`docs/js/movimiento.js`): entre 0,15 y 0,25 segundos,
+  solo como respuesta a algo que se tocó y nada si el sistema pide menos
+  movimiento. Lo que se redibuja seguido usa `actualizar`, que cambia solo lo
+  distinto: con `innerHTML`, una barra salta y un círculo que gira vuelve a
+  empezar.
 - **Los íconos** de cada dato y cada característica están en
   `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
   una característica nueva en `normalize.py` necesita el suyo.

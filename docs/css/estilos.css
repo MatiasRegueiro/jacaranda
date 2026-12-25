@@ -153,6 +153,9 @@ button.chip:hover { border-color: var(--ink-3); }
 
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); background: var(--toast-bg); color: var(--toast-ink); padding: 9px 16px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 90; font-size: 13px; white-space: pre-line; width: max-content; max-width: min(520px, calc(100vw - 24px)); }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+.toast button { pointer-events: auto; margin: -4px -8px -4px 10px; padding: 4px 8px; border-radius: 6px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.toast button:hover { background: rgba(128, 128, 128, .3); }
+.has-compare .toast { bottom: 104px; }  /* (encima de la barra de comparar) */
 .update-bar { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); width: max-content; z-index: 89; display: flex; align-items: center; gap: 12px; background: var(--toast-bg); color: var(--toast-ink); padding: 8px 10px 8px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); max-width: calc(100vw - 24px); }
 .update-bar .link { color: inherit; opacity: .8; }
 
@@ -400,7 +403,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .active-filters .ag-menu .ag-row button:hover { background: var(--line); color: var(--ink); }
 .active-filters .ag-menu .ag-all { display: block; width: 100%; margin: 4px 0 0; padding: 7px 8px 3px; border-top: 1px solid var(--line); border-radius: 0; text-align: left; font-size: 13px; font-weight: 600; color: var(--jaca-ink); }
 .active-filters .a-clear { font-size: 13px; padding: 2px 4px; }
-.list { display: grid; gap: 10px; }
+.list { display: grid; gap: 10px; position: relative; isolation: isolate; }
+.card.se-va { position: absolute; z-index: -1; pointer-events: none; }  /* la que se descartó, mientras se apaga (moverLista) */
 .more { padding: 18px 0; text-align: center; color: var(--ink-3); }
 .empty { background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 28px; text-align: center; color: var(--ink-2); }
 .empty h2 { font: 400 20px var(--serif); color: var(--ink); margin: 0 0 6px; }
@@ -437,7 +441,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .sale-band.sold { background: rgba(178, 70, 46, .92); }
 .ph:has(.sale-band) .dots { bottom: 32px; }
 .heart { position: absolute; top: 8px; right: 8px; width: 36px; height: 36px; border-radius: 50%; background: var(--glass); display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
-.heart svg { width: 20px; height: 20px; fill: none; stroke: var(--ink); stroke-width: 1.8; }
+.heart svg { width: 20px; height: 20px; fill: transparent; stroke: var(--ink); stroke-width: 1.8; transition: fill .15s, stroke .15s; }
 .heart:hover svg { stroke: var(--jaca); }
 .heart.on svg { fill: var(--jaca); stroke: var(--jaca); }
 /* Al pie de la foto: "Ya lo viste" a la izquierda y las etiquetas a la derecha; si no entran, una arriba de la otra */
@@ -587,8 +591,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .pop .pop-row.seen .price { color: var(--ink-2); font-weight: 500; }
 
 /* ---------- La ficha: una página encima de la lista (app/detalle.js) ---------- */
-.ficha { position: fixed; inset: var(--header) 0 0; z-index: 29; overflow-y: auto; background: var(--paper); outline: none; border-radius: 0; animation: ficha-entra .15s ease-out; }
-@keyframes ficha-entra { from { opacity: 0; } }
+.ficha { position: fixed; inset: var(--header) 0 0; z-index: 29; overflow-y: auto; background: var(--paper); outline: none; border-radius: 0; }
 .has-compare .ficha { padding-bottom: 80px; }
 .d-pagina { max-width: 1160px; margin: 0 auto; padding: 0 24px 56px; }
 .d-barra { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; background: var(--paper); }
@@ -852,8 +855,7 @@ body.has-compare .results { padding-bottom: 110px; }
 .zp-run.bad .run-bar i { background-color: var(--ladrillo); }
 .run-bar.busy i { background-image: linear-gradient(90deg, transparent 0, rgba(255, 255, 255, .45) 50%, transparent 100%); background-size: 60px 100%; background-repeat: no-repeat; animation: zp-shine 1.6s linear infinite; }
 @keyframes zp-spin { to { transform: rotate(360deg); } }
-@keyframes zp-shine { from { background-position: -60px 0; } to { background-position: 400px 0; } }
-@media (prefers-reduced-motion: reduce) { .zp-steps li.now::before, .run-bar.busy i { animation: none; } }
+@keyframes zp-shine { from { background-position: -60px 0; } to { background-position: calc(100% + 60px) 0; } }
 .zp-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
 .zp-list span { display: block; color: var(--ink-3); font-size: 13px; }
 
@@ -901,7 +903,9 @@ body.has-compare .results { padding-bottom: 110px; }
   .layout, .layout[data-view] { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .gutter { display: none; }
   /* los filtros, una pantalla encima de la lista (con el botón para volver siempre a la vista) */
-  .filters { position: fixed; inset: 0; z-index: 45; padding-bottom: 0; }
+  .filters { position: fixed; inset: 0; z-index: 45; padding-bottom: 0; transition: transform .22s cubic-bezier(.2, 0, 0, 1), display .22s allow-discrete; }
+  .layout:not([data-filters=on]) .filters { display: none; transform: translateY(100%); pointer-events: none; }  /* (suben desde abajo) */
+  @starting-style { .layout[data-filters=on] .filters { transform: translateY(100%); } }
   .filters-foot { position: sticky; bottom: 0; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--line); }
   .filters-foot button { width: 100%; padding: 12px; font-size: 16px; }
   .hide-filters { width: 40px; height: 40px; }
@@ -916,8 +920,9 @@ body.has-compare .results { padding-bottom: 110px; }
   .calc-t tfoot tr.grand :is(th, td) { font-size: 17px; }
   .gloss div { grid-template-columns: 1fr; gap: 2px; }
 }
+/* Si en el sistema se pidió menos movimiento, nada se mueve (lo que se mueve con código, en movimiento.js) */
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, ::before, ::after, ::backdrop { transition: none !important; animation: none !important; }
 }
 
 /* ---------- Favoritos, Mis filtros y "¿en pozo?" ---------- */
@@ -928,7 +933,6 @@ body.has-compare .results { padding-bottom: 110px; }
 .fav-banner .zp-line.warn { color: var(--warn-ink); }
 .fav-banner .zp-line.busy::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--jaca); vertical-align: 1px; animation: zp-pulse 1.2s ease-in-out infinite; }
 @keyframes zp-pulse { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .fav-banner .zp-line.busy::before { animation: none; } }
 .fav-dl .ghost { background: var(--surface); }
 .flag.off { background: var(--glass); color: var(--warn-ink); border: 1px solid var(--warn-line); cursor: help; }
 .flag.gone { background: var(--ink); color: var(--paper); cursor: help; }
@@ -1258,6 +1262,12 @@ body.wiz-open .modal-bg { z-index: 65; }
 @view-transition { navigation: auto; }
 .top { view-transition-name: encabezado; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
+::view-transition { pointer-events: none; }  /* (que no se pierda un clic mientras dura) */
+/* De la lista a la ficha y al revés: la foto crece o se achica de un lugar al otro (app/detalle.js: pasarConFoto) */
+.ficha-tapa .top { view-transition-name: none; }
+::view-transition-group(foto) { animation-duration: .25s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }
+::view-transition-image-pair(foto) { overflow: clip; border-radius: 10px; }
+::view-transition-old(foto), ::view-transition-new(foto) { width: 100%; height: 100%; object-fit: cover; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
@@ -1317,4 +1327,3 @@ body.wiz-open .modal-bg { z-index: 65; }
 /* Un dato que se carga a mano y ya tiene tiempo */
 .stale { color: var(--warn-ink); background: var(--warn-bg); padding: 0 4px; border-radius: 4px; }
 
-@media (prefers-reduced-motion: reduce) { .card.sk .ph, .card.sk .info i, .ficha { animation: none; } }

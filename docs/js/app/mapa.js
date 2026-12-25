@@ -227,7 +227,7 @@ function selectItem(id, fromMap) {
   updateHot();
   if (!x) return;
   const el = $(`.card[data-id="${CSS.escape(id)}"]`);
-  if (el) { el.classList.add('sel'); if (fromMap) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  if (el) { el.classList.add('sel'); if (fromMap) el.scrollIntoView({ block: 'nearest', behavior: desplazar() }); }
 }
 
 // ----------------------------------------------------------------------------

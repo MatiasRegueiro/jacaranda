@@ -90,7 +90,7 @@ function zpFaltan(favoritos) {
 
 function zpFavRefresh() {
   const el = $('.zp-line');
-  if (el) el.outerHTML = zpFavLine() || '<span class="zp-line" hidden></span>';
+  if (el) actualizarEste(el, zpFavLine() || '<span class="zp-line" hidden></span>');
 }
 
 // Al abrir Jacarandá: si tus favoritos de Zonaprop se leyeron hace más de media hora, se vuelven a leer solos (la

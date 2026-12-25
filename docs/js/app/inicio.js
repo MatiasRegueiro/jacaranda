@@ -119,6 +119,11 @@ const fmtDist = m => (m >= 1000 ? `${String(+(m / 1000).toFixed(1)).replace('.',
 // ----------------------------------------------------------------------------
 let listingsAhead = null;  // la lista pedida de antemano, mientras se prepara el resto
 
+function sinLista(html) {
+  $('#countLabel').textContent = '';
+  $('#list').innerHTML = `<div class="empty">${html}</div>`;
+}
+
 async function boot() {
   // La lista y el perfil se piden ya, junto con los datos generales (no dependen entre sí)
   listingsAhead = J().lista().catch(() => null);
@@ -129,7 +134,7 @@ async function boot() {
     S.meta = await J().meta();
     diaDeLaBusqueda();
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h2>No se pudieron leer los datos</h2><p>${esc(e.message)}</p></div>`;
+    sinLista(`<h2>No se pudieron leer los datos</h2><p>${esc(e.message)}</p>`);
     return;
   }
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
@@ -148,7 +153,7 @@ async function boot() {
   try {
     await loadData();
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h2>No se pudo cargar la lista</h2><p>Se reintenta sola en unos segundos.</p></div>`;
+    sinLista('<h2>No se pudo cargar la lista</h2><p>Se reintenta sola en unos segundos.</p>');
   }
   updateStatus();
   pollStatus();
@@ -177,7 +182,7 @@ async function loadProfile(clave, nombre, ahead = null) {
   try {
     perfil = await (ahead || J().cargarPerfil(clave, nombre));
   } catch (e) {
-    $('#list').innerHTML = `<div class="empty"><h2>No se pudo leer tu perfil</h2><p>${esc(e.message)}</p></div>`;
+    sinLista(`<h2>No se pudo leer tu perfil</h2><p>${esc(e.message)}</p>`);
     return false;
   }
   S.profile = perfil.nombre;

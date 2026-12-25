@@ -751,7 +751,7 @@ class NavegadorTest(unittest.TestCase):
         # la ficha: /depto/?id=…, y Atrás vuelve a la lista
         pg.locator(".card:not(.sk) .title").first.click()
         pg.wait_for_url("**/depto/?id=*")
-        self.assertTrue(ev(pg, "fichaAbierta()"))
+        esperar(pg, "fichaAbierta()", 5)
         pg.go_back()
         esperar(pg, "!fichaAbierta()", 5)
         self.assertTrue(pg.url.startswith(base + "/buscar/"))
@@ -1533,6 +1533,106 @@ class NavegadorTest(unittest.TestCase):
         self.assertTrue(60 < tarjeta["y"] < 860)
         self.assertEqual(errores, [])
 
+    def test_descartar_sin_perder_el_lugar(self):
+        """La tarjeta se va, la lista no salta y se puede deshacer."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ids = ev(pg, "S.filtered.slice(0, 40).map(x => x.id)")
+        elegida = f".card[data-id='{ids[20]}']"
+        orden = "$$('.card[data-id]').map(e => e.dataset.id)"
+        pg.locator(elegida).scroll_into_view_if_needed()
+        antes = ev(pg, "$('.results').scrollTop")
+        self.assertGreater(antes, 0)
+        # las que siguen son las mismas tarjetas, no unas nuevas
+        ev(pg, f"$(\".card[data-id='{ids[21]}']\").marca = 1")
+        pg.click(f"{elegida} [data-mark=discard]")
+        esperar(pg, f"!$(\"{elegida}\") && !$('.se-va')", 5)
+        self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), antes, delta=2)
+        self.assertEqual(ev(pg, f"$(\".card[data-id='{ids[21]}']\").marca"), 1)
+        self.assertEqual(ev(pg, orden)[:39], [*ids[:20], *ids[21:]])
+        pg.click("#toast button")
+        pg.wait_for_selector(elegida)
+        self.assertEqual(ev(pg, orden)[:40], ids)
+        self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), antes, delta=2)
+        self.assertEqual(pg.locator("#toast button").count(), 0)
+        self.assertEqual(errores, [])
+
+    def test_lo_que_se_mueve_no_vuelve_a_empezar(self):
+        """Al redibujar cambia solo lo distinto."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        # el corazón y Comparar dejan la foto que se estaba mirando
+        x = ev(pg, "S.filtered.find(x => x.ph?.length > 2).id")
+        tarjeta = f".card[data-id='{x}']"
+        for _ in range(2):
+            pg.click(f"{tarjeta} [data-ph='1']", force=True)
+        pg.click(f"{tarjeta} .heart")
+        pg.click(f"{tarjeta} [data-cmp]")
+        esperar(pg, f'$("{tarjeta} .heart.on")', 5)
+        self.assertEqual(pg.get_attribute(f"{tarjeta} .ph", "data-i"), "2")
+        self.assertEqual(
+            ev(pg, f"$$(\"{tarjeta} .dots i\").findIndex(i => i.classList.contains('on'))"), 2
+        )
+        # la barra de la búsqueda pasa de a poco de un ancho al otro
+        portales = "{ zonaprop: { fase: 'fichas', hechas: %d, total: 100 } }"
+        avance = "S.running = true; renderRun({ portals: " + portales + " })"
+        ev(pg, avance % 10)
+        pg.wait_for_timeout(50)
+        ev(
+            pg,
+            "document.addEventListener('transitionrun', e => { window.corre = e.propertyName })",
+        )
+        ev(pg, avance % 60)
+        esperar(pg, "window.corre === 'width'", 5)
+        # con otro filtro, la flecha del grupo gira
+        ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
+        esperar(pg, "$('#activeFilters [data-agroup]')", 5)
+        ev(pg, "window.corre = ''")
+        pg.locator("#activeFilters [data-agroup]").first.click()
+        esperar(pg, "window.corre === 'transform' && $('#agMenu')", 5)
+        self.assertEqual(errores, [])
+
+    def test_ficha_con_internet_lento(self):
+        """Se abre con lo de la lista y se completa cuando llega."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        x = json.dumps(ev(pg, "S.filtered.find(x => x.ph?.length && x.p).id"))
+        llega = "new Promise(r => { window.llegar = r })"
+        ev(pg, f"void (J().ficha = () => {llega}.then(() => []))")
+        ev(pg, f"void openDetail({x})")
+        pg.wait_for_selector(".d-precio")
+        self.assertIn("Cargando lo que dice el aviso", pg.inner_text(".d-main"))
+        self.assertGreater(pg.locator(".d-fotos img").count(), 0)
+        pg.locator("#noteBox").press_sequentially("Ver el lunes")
+        ev(pg, "window.llegar()")
+        esperar(pg, "!$('.d-main').textContent.includes('Cargando lo que dice')", 5)
+        self.assertEqual(pg.input_value("#noteBox"), "Ver el lunes")
+        self.assertEqual(ev(pg, "document.activeElement.id"), "noteBox")
+        pg.keyboard.press("Tab")
+        ev(pg, "closeDetail()")
+        esperar(pg, "location.pathname === '/buscar/'", 5)
+        # Atrás antes de que se abra: no se abre
+        ev(pg, f"void openDetail({x}); history.back()")
+        esperar(pg, "location.pathname === '/buscar/'", 5)
+        pg.wait_for_timeout(400)
+        self.assertFalse(ev(pg, "fichaAbierta()"))
+        self.assertEqual(errores, [])
+
+    def test_menos_movimiento(self):
+        """Si el sistema lo pide, nada se mueve."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860}, reduced_motion="reduce")
+        se_mueve = "document.getAnimations().map(a => a.effect.target?.className)"
+        pg.hover(".gutter >> nth=0")
+        ev(pg, "$('.filters .more-b > summary').click()")
+        self.assertEqual(ev(pg, se_mueve), [])
+        pg.locator(".card .heart").first.click()
+        pg.locator(".card [data-mark=discard]").nth(1).click()
+        self.assertEqual(ev(pg, se_mueve), [])
+        self.assertEqual(ev(pg, "desplazar()"), "auto")
+        ev(pg, "void openDetail(S.filtered[0].id)")
+        pg.wait_for_selector(".d-precio")
+        self.assertEqual(ev(pg, "document.activeViewTransition ?? null"), None)
+        pg.click("#fichaVolver")
+        self.assertFalse(ev(pg, "fichaAbierta()"))
+        self.assertEqual(errores, [])
+
     def test_ficha_en_el_celular(self):
         """El precio primero, las fotos se deslizan y abajo el aviso."""
         pg, errores = self.abrir(viewport={"width": 390, "height": 800}, has_touch=True)
@@ -1582,7 +1682,7 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#sombraBtn")
         self.assertFalse(ev(pg, "!!S.fichaMapa.map.getLayer('sombra')"))
         pg.click("#fichaVolver")
-        self.assertIsNone(ev(pg, "S.fichaMapa"))
+        esperar(pg, "S.fichaMapa === null", 5)
         self.assertEqual(errores, [])
 
     def test_paginas_con_sesion(self):
@@ -1728,7 +1828,14 @@ class NavegadorTest(unittest.TestCase):
         self.assertTrue(pg.is_visible("#verLista"))
         self.assertIn(str(self.n), pg.inner_text("#verLista"))
         pg.click("#verLista")
+        pg.wait_for_selector("#filters", state="hidden")
+        # tampoco se ven mientras carga (la página, como llega)
+        como_llega = (RAIZ / "docs/buscar/index.html").read_text(encoding="utf-8")
+        self.assertIn('id="countLabel">Cargando…<', como_llega)
+        self.assertNotIn("data-filters", como_llega)
+        ev(pg, "delete $('#layout').dataset.filters")
         self.assertFalse(pg.is_visible("#filters"))
+        ev(pg, "panelDeFiltros()")
         # nada más ancho que la pantalla; en el mapa tampoco, con el
         # aviso de una capa que se ve de cerca y muchos sin ubicar
         self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)

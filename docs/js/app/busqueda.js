@@ -35,7 +35,7 @@ function renderRun(p) {
       ? avanceHTML(p, nuevos + '<button class="ghost small" id="runStop">Detener</button><button class="ghost small" id="runHide">Ocultar</button>')
       : resumenHTML(p, nuevos + '<button class="ghost small" id="runClose">Cerrar</button>');
     box.className = `run ${clase}`;
-    box.innerHTML = html;
+    actualizar(box, html);
   }
   document.documentElement.style.setProperty('--run-h', box.hidden ? '0px' : `${box.offsetHeight}px`);
 }

@@ -205,5 +205,5 @@ function marcarLugar(boton) {
   if (!S.fichaMapa || !x) return;
   S.fichaMapa.datos('marca', [punto(lo, la)]);
   S.fichaMapa.encuadrar(cajaDe([[lo, la], [x.lo, x.la]]), 60);
-  $('#dMap').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  $('#dMap').scrollIntoView({ block: 'nearest', behavior: desplazar() });
 }

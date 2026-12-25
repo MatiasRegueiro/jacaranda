@@ -9,27 +9,84 @@
 // ----------------------------------------------------------------------------
 const fichaAbierta = () => !$('#ficha').hidden;
 
+const ESPERA_FICHA = 120;  // lo que se espera el detalle (en milisegundos) antes de mostrar lo que ya está en la lista
+
 async function openDetail(id) {
   const x = S.byId.get(id), caja = $('#ficha');
   if (!x) return;
-  if (fichaAbierta()) guardarNota($('#noteBox'));
+  const abierta = fichaAbierta(), foto = abierta ? null : fotoDeTarjeta(id), turno = ++openDetail.turno;
+  const vale = () => turno === openDetail.turno;  // (no se cerró ni se pasó a otra)
+  if (abierta) guardarNota($('#noteBox'));
   else openDetail.desde = id;  // la que se eligió en la lista (de ahí se puede pasar a otras)
   selectItem(id);
   markSeen(x);
-  caja.innerHTML = `<div class="d-pagina">${barraHTML(id)}<p class="hint">Cargando…</p></div>`;
-  caja.hidden = false;
-  caja.scrollTop = 0;
-  taparLista(true);
-  caja.focus({ preventScroll: true });
   irA('depto', { id }, { reemplazar: rutaDe().vista === 'depto' });  // su dirección: /depto/?id=… (rutas.js)
-  let det = [];
-  try { det = await J().ficha(id); } catch (e) { /* se muestra lo que hay en la lista */ }
-  if (S.selected !== id || !fichaAbierta()) return;
-  caja.innerHTML = detailHTML(x, det);
-  acomodarFicha(caja);
-  initDetailMap(x);
-  fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
-  if (hasSpot(x) && mapShown()) S.mapa.ir([x.lo, x.la]);
+  if (abierta) actualizarEste($('.d-barra', caja), barraHTML(id));  // la anterior y la siguiente ya son las de esta
+  let det = null;  // lo que dice cada portal: si tarda, la ficha se abre con lo de la lista y se completa cuando llega
+  const pedido = J().ficha(id).catch(() => []).then(d => { det = d; });
+  await Promise.race([pedido, pausa(ESPERA_FICHA)]);
+  if (!vale()) return;
+  const entera = !!det;
+  const mostrar = () => {
+    if (!vale()) return;
+    caja.innerHTML = detailHTML(x, det);
+    caja.hidden = false;
+    caja.scrollTop = 0;
+    taparLista(true);
+    caja.focus({ preventScroll: true });
+    acomodarFicha(caja);
+  };
+  const { listo, fin } = abierta || !R.lista ? { listo: mostrar() } : pasarConFoto(foto, mostrar, () => $('.d-fotos img', caja));
+  await listo;
+  Promise.all([pedido, fin]).then(() => {  // (el mapa, cuando ya no se mueve nada)
+    if (!vale()) return;
+    if (!entera) { actualizarEste($('.d-pagina', caja), detailHTML(x, det)); acomodarFicha(caja); }
+    initDetailMap(x);
+    fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
+    if (hasSpot(x) && mapShown()) S.mapa.ir([x.lo, x.la]);
+  });
+}
+
+openDetail.turno = 0;  // cambia al abrir otra y al cerrarla
+
+// La foto de la tarjeta de un departamento, si se ve
+const seVe = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+const fotoDeTarjeta = id => $$(`.card[data-id="${CSS.escape(id)}"] .ph img`).find(seVe);
+
+// Cambia la pantalla y lleva la foto de un lado al otro: crece de la tarjeta a la ficha y, al volver, se achica. Las dos
+// llevan el mismo nombre mientras dura.
+function pasarConFoto(foto, cambiar, buscarLaOtra) {
+  const nombrar = img => {
+    pasarConFoto.foto?.style.removeProperty('view-transition-name');
+    pasarConFoto.foto = img;
+    img?.style.setProperty('view-transition-name', 'foto');
+  };
+  const raiz = document.documentElement.classList;
+  nombrar(foto);
+  raiz.toggle('ficha-tapa', enCelular.matches);  // (en el celular, la ficha tapa también el encabezado)
+  const t = transicion(async () => {
+    cambiar();
+    const otra = foto && buscarLaOtra();
+    nombrar(otra);
+    if (!otra) return;
+    // mientras baja la grande, abajo se ve la de la tarjeta
+    if (!otra.complete) otra.parentElement.style.background = `center / cover url("${foto.src.replace(/["\\\n]/g, encodeURIComponent)}")`;
+    await Promise.race([otra.decode().catch(() => {}), pausa(100)]);
+  });
+  pasarConFoto.ultimo = t;
+  t.fin.then(() => {
+    if (pasarConFoto.ultimo !== t) return;  // (ya empezó otro)
+    nombrar(null);
+    raiz.remove('ficha-tapa');
+  });
+  return t;
+}
+
+// Volver a la lista desde la ficha (con el botón, Escape o Atrás)
+function volverDeLaFicha() {
+  if (!fichaAbierta()) { closeDetail(); return null; }
+  const id = S.selected;
+  return pasarConFoto($$('.d-fotos img', $('#ficha')).find(seVe), closeDetail, () => fotoDeTarjeta(id)).listo;
 }
 
 // Mientras se ve la ficha, a lo de atrás no se llega con el teclado (en el celular tapa también el encabezado)
@@ -48,6 +105,7 @@ function clearSelection() {
 }
 
 function closeDetail() {
+  openDetail.turno++;
   const id = S.selected, abierta = fichaAbierta(), conFoco = $('#ficha').contains(document.activeElement);
   if (abierta) guardarNota($('#noteBox'));
   clearSelection();
@@ -75,7 +133,7 @@ function acomodarFicha(caja) {
     if (desc.scrollHeight > desc.clientHeight + 4) $('[data-leer]', caja).hidden = false;
     else desc.classList.remove('corta');
   }
-  if (cuenta) fotos.addEventListener('scroll', () => { cuenta.textContent = `${Math.round(fotos.scrollLeft / fotos.clientWidth) + 1} de ${fotos.children.length}`; }, { passive: true });
+  if (cuenta) fotos.onscroll = () => { cuenta.textContent = `${Math.round(fotos.scrollLeft / fotos.clientWidth) + 1} de ${fotos.children.length}`; };
 }
 
 // La nota se guarda al dejar de escribir, al salir del casillero, al cerrar la ficha o al irse a otra página
@@ -282,17 +340,17 @@ function accionesHTML(x) {
 // En el celular, siempre a mano
 const pieHTML = (x, aviso) => `<div class="d-pie">${guardarHTML(markFor(x))}${irAlAviso(aviso, 'primary')}</div>`;
 
-// Después de marcar algo (acá o en otra pestaña): los botones como quedaron, sin perder el foco del teclado
+// Después de marcar algo (acá o en otra pestaña): los botones como quedaron
 function pintarAcciones(x) {
-  const caja = $('#ficha'), activo = document.activeElement, clave = caja.contains(activo) && (activo.dataset.mark || ('cmp' in activo.dataset && 'cmp'));
+  const caja = $('#ficha');
   if (!$('.d-acciones', caja)) return;
-  $('.d-acciones', caja).outerHTML = accionesHTML(x);
-  $('.d-pie .fav', caja).outerHTML = guardarHTML(markFor(x));
-  if (clave) $(clave === 'cmp' ? '.d-acciones [data-cmp]' : `.d-acciones [data-mark="${clave}"]`, caja).focus({ preventScroll: true });
+  actualizarEste($('.d-acciones', caja), accionesHTML(x));
+  actualizarEste($('.d-pie .fav', caja), guardarHTML(markFor(x)));
 }
 
-function detailHTML(x, det) {
-  const fotos = fotosDe(x, det), avisos = avisosDe(x, det), lugar = isPartido(x.b) ? placeName(x) : x.b || 'Barrio sin dato';
+// llegado: lo que dice cada portal, o null si todavía no llegó
+function detailHTML(x, llegado) {
+  const det = llegado || [], fotos = fotosDe(x, det), avisos = avisosDe(x, det), lugar = isPartido(x.b) ? placeName(x) : x.b || 'Barrio sin dato';
   const seccion = (titulo, html) => (html ? `<section class="d-sec"><h3>${titulo}</h3>${html}</section>` : '');
   detailHTML.photos = fotos;
   return `<article class="d-pagina">
@@ -304,7 +362,7 @@ function detailHTML(x, det) {
         <ul class="d-datos">${datosDe(x).map(([k, dato, que]) => `<li>${icono(k)}<b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
         ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
         ${seccion('Qué tiene', tieneHTML(x, det))}
-        ${seccion('Descripción', descripcionHTML(det))}
+        ${seccion('Descripción', llegado ? descripcionHTML(det) : '<p class="hint">Cargando lo que dice el aviso…</p>')}
         ${seccion('El precio', precioHTML(x, det))}
         ${seccion('La zona', zonaHTML(x))}
         ${masDatosHTML(x, det)}

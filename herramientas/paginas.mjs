@@ -31,7 +31,7 @@ const BUSCADOR = {
   conectar: [GITHUB, ...DIRECCIONES, ...MAPA],
   mapa: true,
   fotos: true,
-  scripts: ["base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/iconos", "app/inicio", "app/analisis",
+  scripts: ["movimiento", "base", "progreso", "zonaprop", "calculadoras", "credito", "asistente", "recorrido", "series", "mapa", "app/iconos", "app/inicio", "app/analisis",
     "app/filtros", "app/lista", "app/capas", "app/mapa", "app/zona", "app/cerca", "app/sombra", "app/detalle", "app/busqueda", "app/frases", "app/eventos", "app/ventanas", "app/rutas", "app/pestanias", "exportar", "pdf", "favoritos-pdf"],
 };
 
@@ -42,12 +42,12 @@ export const PAGINAS = [
   { ruta: "buscar", vista: "buscar", titulo: "Buscador", ...BUSCADOR },
   { ruta: "depto", vista: "depto", titulo: "Departamento", ...BUSCADOR },
   { ruta: "favoritos", vista: "favoritos", titulo: "Favoritos", ...BUSCADOR },
-  { ruta: "ajustes", pagina: "ajustes", titulo: "Ajustes", descripcion: LEMA, ...PRIVADA, scripts: ["base", "progreso", "zonaprop", "ajustes"] },
-  { ruta: "estado", pagina: "estado", titulo: "Estado de la búsqueda", descripcion: LEMA, ...PRIVADA, scripts: ["base", "progreso", "corridas", "estado"] },
+  { ruta: "ajustes", pagina: "ajustes", titulo: "Ajustes", descripcion: LEMA, ...PRIVADA, scripts: ["movimiento", "base", "progreso", "zonaprop", "ajustes"] },
+  { ruta: "estado", pagina: "estado", titulo: "Estado de la búsqueda", descripcion: LEMA, ...PRIVADA, scripts: ["movimiento", "base", "progreso", "corridas", "estado"] },
   {
     ruta: "creditos-hipotecarios", pagina: "credito", titulo: "Crédito hipotecario UVA",
     descripcion: "Cuánto te presta cada banco para comprar un departamento, cuánto pagarías por mes y cuánto ahorro necesitás.",
-    conectar: [DOLAR, ...UVA], scripts: ["calculadoras", "credito", "paginas", "dia", "paginas/credito"],
+    conectar: [DOLAR, ...UVA], scripts: ["movimiento", "calculadoras", "credito", "paginas", "dia", "paginas/credito"],
   },
   {
     ruta: "gastos/compra", pagina: "compra", titulo: "Gastos de compra",
@@ -82,7 +82,7 @@ export const PAGINAS = [
   {
     ruta: "ayuda", pagina: "ayuda", titulo: "Ayuda y guías",
     descripcion: "Cómo se usa Jacarandá, qué revisar antes de comprar un departamento y las palabras de los avisos.",
-    scripts: ["paginas", "guias"],
+    scripts: ["movimiento", "paginas", "guias"],
   },
   {
     archivo: "404.html", pagina: "perdida", titulo: "No existe esa página", descripcion: LEMA, scripts: ["redireccion"],
