@@ -834,6 +834,7 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".d-precio")
         self.assertIn("USD", pg.inner_text(".d-precio"))
         pg.keyboard.press("Escape")
+        esperar(pg, "!fichaAbierta() && !$('#layout').inert", 5)
         antes = ev(pg, "S.filtered.length")
         pg.fill("[data-num='price.max']", "60.000")
         pg.keyboard.press("Enter")
@@ -1517,8 +1518,7 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".d-precio")
         for _ in range(7):
             pg.keyboard.press("ArrowRight")
-        esperar(pg, f"S.selected === {json.dumps(ids[20])}", 5)
-        pg.wait_for_selector("#noteBox")
+        pg.wait_for_selector(f"#noteBox[data-id='{ids[20]}']")
         # la nota se guarda aunque se cierre enseguida
         pg.fill("#noteBox", "Preguntar por las expensas")
         pg.check("[data-mark=contacted]")
@@ -1616,7 +1616,7 @@ class NavegadorTest(unittest.TestCase):
         """Se abren, se pasan, se deslizan y se cierran."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         ev(pg, "void openDetail(S.filtered.find(x => x.ph?.length > 2).id)")
-        pg.wait_for_selector(".d-fotos")
+        esperar(pg, "$('.d-main') && !$('.d-main').textContent.includes('Cargando lo que')", 5)
         n = ev(pg, "detailHTML.photos.length")
         pg.locator(".d-fotos [data-lb='1']").click()
         pg.wait_for_selector(".lightbox[open]")
@@ -1640,9 +1640,9 @@ class NavegadorTest(unittest.TestCase):
         self.assertTrue(ev(pg, "fichaAbierta()"))
         self.assertEqual(ev(pg, "document.activeElement.dataset.lb"), "1")
         esperar(pg, "!$('[style*=view-transition]')", 5)
-        # afuera de la foto, también
+        # afuera de la foto, también (aunque se esté abriendo)
         pg.click(".d-allph")
-        esperar(pg, "document.elementFromPoint(5, 400)?.className === 'lb-foto'", 5)
+        esperar(pg, "document.getAnimations().length", 5)
         pg.mouse.click(5, 400)
         pg.wait_for_selector(".lightbox", state="detached")
         self.assertEqual(errores, [])

@@ -309,7 +309,8 @@ function wireUI() {
 function wireFicha() {
   const caja = $('#ficha');
   caja.addEventListener('click', e => {
-    const en = sel => e.target.closest(sel), x = S.byId.get(S.selected);
+    // (al pasar a otra, por un momento sigue a la vista la anterior: los botones son de la que se ve)
+    const en = sel => e.target.closest(sel), x = S.byId.get($('#noteBox', caja)?.dataset.id || S.selected);
     if (en('#fichaVolver')) volverDeLaFicha();
     else if (en('[data-ir]')) openDetail(en('[data-ir]').dataset.ir);
     else if (en('[data-lb]')) lightbox(Number(en('[data-lb]').dataset.lb));

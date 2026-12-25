@@ -1294,7 +1294,7 @@ body.wiz-open .modal-bg { z-index: 65; }
 @view-transition { navigation: auto; }
 .top { view-transition-name: encabezado; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; }
-::view-transition { pointer-events: none; }  /* (que no se pierda un clic mientras dura) */
+::view-transition { pointer-events: none; }  /* (el clic mientras dura: movimiento.js) */
 /* De la lista a la ficha y al revés: la foto crece o se achica de un lugar al otro (app/detalle.js: pasarConFoto) */
 .tapa-todo .top { view-transition-name: none; }
 ::view-transition-group(foto) { animation-duration: .25s; animation-timing-function: cubic-bezier(.2, 0, 0, 1); }

@@ -343,7 +343,7 @@ const pieHTML = (x, aviso) => `<div class="d-pie">${guardarHTML(markFor(x))}${ir
 // Después de marcar algo (acá o en otra pestaña): los botones como quedaron
 function pintarAcciones(x) {
   const caja = $('#ficha');
-  if (!$('.d-acciones', caja)) return;
+  if (!$('.d-acciones', caja) || $('#noteBox', caja).dataset.id !== x.id) return;  // (ya se pasó a otra)
   actualizarEste($('.d-acciones', caja), accionesHTML(x));
   actualizarEste($('.d-pie .fav', caja), guardarHTML(markFor(x)));
 }
@@ -432,9 +432,7 @@ function lightbox(i) {
     k = a;
     yendo = performance.now() + 700;
     contar();
-    const mover = () => { if (k === a) tira.scrollTo({ left: a * tira.clientWidth, behavior }); };
-    mover();
-    if (behavior === 'instant') requestAnimationFrame(mover);  // (si venía deslizándose, un resto la deja corrida)
+    tira.scrollTo({ left: a * tira.clientWidth, behavior });
   };
   const pasar = d => { const a = (k + d + n) % n; ir(a, Math.abs(a - k) === 1 ? undefined : 'instant'); };  // (de la última a la primera, de una vez)
   const chica = f => $(`.d-fotos [data-lb="${f}"] img`), aLaVista = img => (img && seVe(img) ? img : null);
@@ -446,13 +444,15 @@ function lightbox(i) {
       if (tiraChica && enCelular.matches) tiraChica.scrollLeft = k * tiraChica.clientWidth;
     }, () => aLaVista(chica(k)), true);
   };
-  // con el dedo o la rueda: cuál quedó
+  // cuando se queda quieta: cuál quedó
   const mirar = debounce(() => {
     const aca = tira.scrollLeft / tira.clientWidth;
     if (!el.open) return;
     if (performance.now() < yendo && Math.abs(aca - k) > 0.05) { mirar(); return; }  // (todavía no llegó)
     k = Math.round(aca);
     contar();
+    if (yendo) tira.scrollTo({ left: k * tira.clientWidth, behavior: 'instant' });  // (varios toques seguidos la dejaban corrida)
+    yendo = 0;
   }, 120);
   for (const ev of ['pointerdown', 'wheel']) tira.addEventListener(ev, () => { yendo = 0; }, { passive: true });
   tira.addEventListener('scroll', mirar);
