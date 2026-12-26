@@ -191,15 +191,15 @@ function wireAjustes(caja) {
 // elige en el índice queda marcada hasta que se vuelve a mover la página.
 function marcarSecciones() {
   const nav = $('.aj-nav'), secciones = $$('.settings > section');
-  let elegida = '', salto = 0;  // la que se tocó y cuándo (la página salta hasta ella: ese movimiento no cuenta)
+  // la que se tocó, o la del link, y cuándo se movió la página por eso o porque creció (ese movimiento no cuenta)
+  let elegida = SECCIONES.some(([k]) => location.hash === `#${k}`) ? location.hash.slice(1) : '', salto = performance.now();
   const marcar = () => {
-    if (performance.now() - salto > 500) elegida = '';
     const alto = document.documentElement.scrollHeight - innerHeight;
     const linea = innerHeight * (alto > 0 ? Math.min(1, scrollY / alto) : 0);
     const id = elegida || (secciones.findLast(s => s.getBoundingClientRect().top <= linea) || secciones[0]).id;
     for (const a of $$('a', nav)) a.setAttribute('aria-current', String(a.hash === `#${id}`));
   };
-  addEventListener('scroll', marcar, { passive: true });
+  addEventListener('scroll', () => { if (performance.now() - salto > 500) elegida = ''; marcar(); }, { passive: true });
   nav.addEventListener('click', e => {
     const a = e.target.closest('a');
     if (!a) return;
@@ -207,7 +207,7 @@ function marcarSecciones() {
     salto = performance.now();
     marcar();
   });
-  new ResizeObserver(marcar).observe($('.settings'));  // (la página crece mientras llegan los datos)
+  new ResizeObserver(() => { salto = performance.now(); marcar(); }).observe($('.settings'));  // (crece mientras llegan los datos)
 }
 
 function irALaSeccion() {
