@@ -191,18 +191,20 @@ const DIBUJO = {
   icono: r => `<i class="ref-ico" style="background:${RUBROS[r][1]}">${icono(RUBROS[r][0])}</i>`, '': () => '',
 };
 
-// La barra de capas de un mapa y sus referencias. memoria: { capas: [las prendidas], ruido, limites } (se guarda en el
-// perfil); cual: las capas que ofrece; aviso: dónde se dice que alguna se ve más de cerca; destino(): qué acercar.
+// Las capas de un mapa y sus referencias. memoria: { capas: [las prendidas], ruido, limites } (se guarda en el perfil); cual:
+// las que ofrece; aviso: dónde se dice que alguna se ve más de cerca; destino(): qué acercar. Los botones van todos a la
+// vista en la barra o, si hay dónde poner las prendidas (puestas), en un menú «Capas».
 class Capas {
   #m;
   #puestas = new Map();  // capa → { ids, fuentes }
   #pedidas = new Map();
 
-  constructor(mapa, { barra, leyenda, aviso, destino, memoria, cual = Object.keys(CAPAS) }) {
+  constructor(mapa, { barra, puestas = null, leyenda, aviso, destino, memoria, cual = Object.keys(CAPAS) }) {
     this.#m = mapa;
-    Object.assign(this, { barra, leyenda, aviso, memoria });
-    barra.innerHTML = cual.map(k => `<button type="button" class="capa" data-capa="${k}" aria-pressed="false">${icono(CAPAS[k].icono)}${CAPAS[k].nombre}</button>`).join('');
-    barra.onclick = e => { const b = e.target.closest('[data-capa]'); if (b) this.alternar(b.dataset.capa); };
+    Object.assign(this, { barra, puestas, leyenda, aviso, memoria, cual });
+    const botones = clase => cual.map(k => `<button type="button" class="${clase}" data-capa="${k}" data-keep aria-pressed="false">${icono(CAPAS[k].icono)}${CAPAS[k].nombre}</button>`).join('');
+    barra.innerHTML = puestas ? `<details class="menu capas-menu"><summary class="capa">${icono('capas')}Capas</summary><div class="menu-pop">${botones('capa-op')}</div></details>` : botones('capa');
+    for (const caja of [barra, puestas]) if (caja) caja.onclick = e => { const b = e.target.closest('[data-capa]'); if (b) this.alternar(b.dataset.capa); };
     leyenda.onclick = e => { const b = e.target.closest('[data-variante]'); if (b) this.#variante(...b.dataset.variante.split('|')); };
     aviso.onclick = e => { if (e.target.closest('button')) mapa.ir(destino(), DESDE_COMERCIOS + 1); };
     mapa.map.on('zoomend', () => this.#avisar());
@@ -218,7 +220,8 @@ class Capas {
   }
 
   async prender(k) {
-    const pedido = {}, variante = this.#de(k);
+    const pedido = {}, variante = this.#de(k), menu = $('details', this.barra);
+    if (menu && this.#m.map.getZoom() < CAPAS[k].desde) menu.open = false;  // (que se vea el aviso de que está lejos)
     this.#pedidas.set(k, pedido);
     this.#boton(k, true);
     try {
@@ -246,7 +249,12 @@ class Capas {
     this.#avisar();
   }
 
-  #boton(k, si) { $(`[data-capa="${k}"]`, this.barra)?.setAttribute('aria-pressed', si); }
+  #boton(k, si) {
+    $(`[data-capa="${k}"]`, this.barra)?.setAttribute('aria-pressed', si);
+    if (!this.puestas) return;
+    const prendidas = this.cual.filter(c => $(`[data-capa="${c}"]`, this.barra).getAttribute('aria-pressed') === 'true');
+    actualizar(this.puestas, prendidas.map(c => `<button type="button" class="capa" data-capa="${c}" aria-pressed="true" title="Sacarla">${icono(CAPAS[c].icono)}${CAPAS[c].nombre}<b aria-hidden="true">×</b></button>`).join(''));
+  }
 
   #variante(k, v) {
     this.memoria[k] = v;

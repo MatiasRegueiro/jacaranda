@@ -39,6 +39,7 @@ const helpLista = () => `
       <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su ficha alguna vez.</li>
       <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
+      <li><i class="d-grupo">9</i> <b>Un círculo con un número:</b> cuántos hay en esa parte del mapa. Aparecen cuando la lista es larga y el mapa está lejos; tocá uno para acercarlo hasta que se separan. Tus favoritos se ven siempre, cada uno con su punto.</li>
       <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni la preinstalación del aire acondicionado.</li>
     </ul>
     <p>Al tocar un punto del mapa, la lista baja hasta su tarjeta. Para volver arriba está el botón <b>Volver al principio</b>.</p>
@@ -51,7 +52,7 @@ const helpLista = () => `
       <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
     </ul>
     <h3>El mapa</h3>
-    <p>Cada punto es un departamento; de cerca, con su precio. La barra de arriba muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, seguridad y los límites de los barrios. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
+    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, seguridad y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
     <ul class="steps">
       <li><b>Dibujar una zona:</b> tocá el botón y marcá el contorno con el mouse o el dedo. Quedan solo los departamentos de adentro, y se guarda con Mis filtros y en el link.</li>
       <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
@@ -129,7 +130,7 @@ const helpOrden = () => `
     <h3>“Más deseables primero”</h3>
     <p>Las opciones <b>obligatorias</b> y <b>excluidas</b> deciden qué departamentos aparecen. Las <b>deseables</b> no sacan a ninguno: deciden el orden.</p>
     <ol class="steps">
-      <li>Primero van los que cumplen una mayor parte de tus deseables. Si marcaste 5 y un departamento tiene 4, está más arriba que uno que tiene 2. Cada tarjeta dice “Tiene 4 de 5 deseables” y muestra cuáles tiene (en violeta) y cuáles no (tachadas).</li>
+      <li>Primero van los que cumplen una mayor parte de tus deseables. Si marcaste 5 y un departamento tiene 4, está más arriba que uno que tiene 2. Cada tarjeta dice “Tiene 4 de 5 deseables” y, de las que faltan, cuáles no tiene y cuáles el aviso no dice.</li>
       <li>Si empatan, va primero el publicado más recientemente (o lo que elijas en “y después”, ver abajo).</li>
       <li>Si siguen empatados, el más barato.</li>
     </ol>
@@ -145,7 +146,7 @@ const helpOrden = () => `
       <li><b>Más cerca de la dirección:</b> funciona cuando elegiste una dirección en “Cerca de una dirección o lugar”.</li>
     </ul>
     <h3>Combinar dos órdenes</h3>
-    <p>Al lado del orden hay un segundo selector, “y después”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “y después, más grandes (superficie cubierta)” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`;
+    <p>En el menú del orden hay un segundo selector, “Si empatan, por”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “Más grandes (superficie cubierta)” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`;
 
 const helpLuz = () => `
     <h3>Orientación (hacia dónde dan las ventanas)</h3>
@@ -250,8 +251,8 @@ const ENV_SOURCES = [
 
 const helpEntorno = () => `
     <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
-      Los ves en la ficha de cada departamento (<b>La zona</b>), como etiquetas en la lista, en <b>Filtros → Entorno</b> y en la barra
-      de capas del mapa. El tren, las escuelas y los comercios cubren también Vicente López y San Isidro; lo demás son mapas de la Ciudad:
+      Los ves en la ficha de cada departamento (<b>La zona</b>), en <b>Filtros → Entorno</b> y en las <b>Capas</b> del mapa. En la
+      lista, la tarjeta solo avisa lo que conviene mirar con cuidado: zona inundable, calle muy ruidosa o un boliche cerca. El tren, las escuelas y los comercios cubren también Vicente López y San Isidro; lo demás son mapas de la Ciudad:
       los departamentos de esos partidos no tienen esos datos y esos filtros no los sacan.</p>
     <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
       Confirmalo siempre en la visita.</p>
@@ -260,7 +261,7 @@ const helpEntorno = () => `
     <ul class="steps">
       <li>En <b>Filtros → Entorno → Que tenga cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
-      <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
+      <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Se ve en la tarjeta si pedís algún transporte en los filtros. Las distancias son en línea recta: caminando es un poco más.
         En la ficha está la más cercana de cada línea, hasta 1 km.</li>
       <li><b>Transporte:</b> estaciones de subte, premetro y Metrobús de la Ciudad, y de tren de todo el Gran Buenos Aires.</li>
       <li><b>Colectivos:</b> en la Ciudad, las líneas que paran a menos de 400 m. La lista oficial es de 2019: alguna parada puede haberse mudado. En la Provincia se ve la parada más cercana, sin las líneas.</li>

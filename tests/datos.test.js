@@ -99,6 +99,7 @@ test("la fecha en que vence el token se guarda en acceso.json (o nada)", async (
   const { crearAcceso, cambiarToken, validarVencimiento } = await import("../docs/js/cifrado.js");
   assert.equal(validarVencimiento(""), "");
   assert.equal(validarVencimiento("2027-03-21"), "2027-03-21");
+  assert.equal(validarVencimiento("nunca"), "nunca");
   assert.throws(() => validarVencimiento("2027-02-30"), /Revisá la fecha/);
   const token = "github_pat_" + "A".repeat(60);
   const acceso = await crearAcceso({ token, repoDatos: "a/b", repoSitio: "a/c", usuarios: [], tokenVence: "2027-03-21" });

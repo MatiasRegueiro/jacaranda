@@ -200,7 +200,6 @@ const dayDb = x => (x.rd && !(x.rn && x.rd < x.rn) ? x.rd : null);
 const dayEq = x => dayDb(x) ?? (x.rn ? x.rn + 5 : null);
 const noiseTitle = x => `Ruido de día: ${dayDb(x) ? noiseBand(dayDb(x)) : 'sin dato'}${x.rn ? ` · de noche: ${noiseBand(x.rn)}` : ''}`;
 const isLoud = x => dayEq(x) >= 75;
-const isQuiet = x => !!dayEq(x) && dayEq(x) < 70 && (!x.rn || x.rn < 65);
 const nearBoliche = x => !!(x.bo && x.bo[0]);
 
 const MODO = { s: 'Subte', t: 'Tren', m: 'Metrobús', p: 'Premetro' };
@@ -230,20 +229,19 @@ function floodText(x) {
   return t.join('. ') + '.';
 }
 
+// En la tarjeta, del entorno, solo lo que conviene mirar con cuidado (el resto está en la ficha)
 function envChips(x) {
   const c = [];
   if (isFlood(x)) c.push(`<span class="env flood" title="${esc(floodText(x))}">Zona inundable</span>`);
   if (isLoud(x)) c.push(`<span class="env loud" title="${noiseTitle(x)}">Calle muy ruidosa</span>`);
-  else if (isQuiet(x)) c.push(`<span class="env quiet" title="${noiseTitle(x)}">Calle tranquila</span>`);
   if (nearBoliche(x)) c.push(`<span class="env bol" title="${esc(x.bo[2])}${x.bo[0] > 1 ? ` y ${x.bo[0] - 1} más a menos de 300 m` : ''}">Boliche a ${fmt(x.bo[1])} m</span>`);
-  // subte, premetro o tren si hay a 500 m; si no, el Metrobús
-  const near = (x.tp || []).filter(([i, d]) => d <= 500 && station(i));
+  // si se pidió transporte: el subte, premetro o tren que hay a 500 m; si no, el Metrobús
+  const near = Object.entries(S.state.tri).some(([k, s]) => s > 0 && k.startsWith('tp:')) ? (x.tp || []).filter(([i, d]) => d <= 500 && station(i)) : [];
   const t = near.find(([i]) => station(i)[0] !== 'm') || near[0];
   if (t) {
     const e = station(t[0]);
     c.push(`<span class="env tr" title="${esc(`${lineName(e)} (${e[2]}) a ${fmtDist(t[1])}`)}">${lineDot(e)}${esc(lineName(e))} · ${fmtDist(t[1])}</span>`);
   }
-  if (x.ja) c.push(`<span class="env jaca" title="${x.ja === 1 ? 'Un jacarandá' : `${x.ja} jacarandás`} en la cuadra">${JACA_ICON}</span>`);
   return c.length ? `<div class="envs">${c.join('')}</div>` : '';
 }
 

@@ -172,7 +172,7 @@ const EN_EL_BUSCADOR = `<div class="search">
   <button class="hdr-btn fav-btn" id="favBtn" type="button" aria-pressed="false" title="Ver solo tus favoritos, sin filtros">${CORAZON}</button>
   <button class="primary small" id="updateBtn" type="button">Buscar novedades</button>`;
 
-const EN_LAS_DEMAS = (actual, conHerramientas) => `${conHerramientas ? navVisible(actual) : ""}
+const EN_LAS_DEMAS = (actual) => `${navVisible(actual)}
   <a class="hdr-btn fav-btn con-sesion" href="/favoritos/">${CORAZON}</a>
   <a class="hdr-btn hdr-buscador" href="/buscar/"><span class="con-sesion">Buscador</span><span class="sin-sesion">Entrar</span></a>`;
 
@@ -183,7 +183,7 @@ function encabezado(p, actual) {
   return `<header class="top">
   <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
   <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30">${marca}</a>
-  ${buscador ? EN_EL_BUSCADOR : p.pagina === "portada" ? navVisible(actual) : EN_LAS_DEMAS(actual, p.sesion !== "pedida")}
+  ${buscador ? EN_EL_BUSCADOR : p.pagina === "portada" ? navVisible(actual) : EN_LAS_DEMAS(actual)}
 </header>
 ${menu(actual, buscador)}`;
 }
@@ -198,13 +198,20 @@ const PIE_PORTADA = `<footer class="pub-pie">
   <p>Jacarandá es un buscador privado: para ver los departamentos hay que entrar con usuario y contraseña. Las herramientas de arriba se usan sin cuenta.</p>
 </footer>`;
 
+// Mientras carga lo que depende de la sesión: recuadros grises con la forma final (como las tarjetas de la lista)
+const grises = (n) => "<i></i>".repeat(n);
+const ESQUELETO = {
+  ajustes: `<p class="sr">Cargando…</p><div class="ajustes sk" aria-hidden="true"><div class="aj-nav">${grises(7)}</div><div class="settings">${[5, 4, 3].map((n) => `<section>${grises(n)}</section>`).join("")}</div></div>`,
+  estado: `<p class="sr">Cargando…</p><div class="estado sk" aria-hidden="true"><div>${grises(1)}</div><section>${grises(9)}</section></div>`,
+};
+
 function cuerpo(p) {
   if (p.cuerpo) return p.cuerpo();
   if (p.pagina === "buscador") return plantilla("buscar");
   if (p.pagina === "portada") return `${plantilla("portada")}\n${PIE_PORTADA}`;
   const main = `<main class="pub-main" id="contenido" tabindex="-1">
   <h1>${p.titulo}</h1>
-  <div id="herramienta" aria-live="polite"><p class="hint">Cargando…</p></div>
+  <div id="herramienta" aria-live="polite">${ESQUELETO[p.pagina] ?? '<p class="hint">Cargando…</p>'}</div>
   <noscript><p>Esta página necesita JavaScript.</p></noscript>
 </main>`;
   return p.sesion === "pedida" ? main : `${main}\n${PIE}`;

@@ -11,6 +11,7 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
+  NUNCA,
   nombreVisible,
   perfilDe,
   quitarUsuario,
@@ -32,6 +33,17 @@ const esc = (s) =>
 
 const CAMPO_CLAVE = (id, texto, autocompletar = "current-password") =>
   `<label for="${id}">${texto}</label><input id="${id}" type="password" autocomplete="${autocompletar}" maxlength="200">`;
+
+// Para crear un token en GitHub, con todo puesto menos los repositorios (esos no se pueden mandar en la dirección):
+// https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+const DIAS_DEL_TOKEN = 90;
+const TOKEN_NUEVO = `https://github.com/settings/personal-access-tokens/new?${new URLSearchParams({ name: "Jacarandá", expires_in: DIAS_DEL_TOKEN, contents: "write", actions: "write" })}`;
+const enDias = (dias) => {
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())).toISOString().slice(0, 10);
+};
+const soloNombre = (repo) => esc(String(repo).split("/").pop());
 
 export class Cuenta {
   #sesion;
@@ -79,14 +91,15 @@ export class Cuenta {
         <form class="cuenta-form" id="ctaFormVence" novalidate hidden>
           <label for="ctaVenceEl">¿Cuándo vence?</label><input id="ctaVenceEl" type="date">
           <p class="hint">Lo dice GitHub en <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">tu lista de tokens</a>, al lado del nombre.</p>
-          <button class="primary small" type="submit">Anotar la fecha</button>
+          <div class="row-btns"><button class="primary small" type="submit">Anotar la fecha</button><button class="ghost small" type="button" data-cuenta="no-vence">No vence</button></div>
         </form>
-        <p class="hint">Para cambiarlo, creá uno nuevo (paso 1 de la guía del repositorio jacaranda), con vencimiento de 90 días, y pegalo acá con la fecha en que vence. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
           <summary>Cambiar el token</summary>
+          <p class="hint"><a href="${TOKEN_NUEVO}" target="_blank" rel="noopener" id="ctaCrearToken">Creá uno en GitHub</a>: se abre con el nombre, los permisos y ${DIAS_DEL_TOKEN} días de vencimiento ya puestos. En <b>Repository access</b> elegí <b>Only select repositories</b> y marcá <b>${soloNombre(s.repoSitio)}</b> y <b>${soloNombre(s.repoDatos)}</b>. Copialo y pegalo acá. Las contraseñas de todos siguen igual.</p>
           <form class="cuenta-form" id="ctaFormToken" novalidate>
             <label for="ctaToken">Token nuevo</label><input id="ctaToken" type="password" autocomplete="off" spellcheck="false" maxlength="255">
-            <label for="ctaTokenVence">Vence el</label><input id="ctaTokenVence" type="date">
+            <label for="ctaTokenVence">Vence el</label><input id="ctaTokenVence" type="date" aria-describedby="ctaTokenAyuda">
+            <p class="hint" id="ctaTokenAyuda">Se pone sola al crearlo desde acá. Si en GitHub elegís otro vencimiento, cambiala; si no vence, dejala vacía.</p>
             ${CAMPO_CLAVE("ctaTokenMia", "Tu contraseña")}
             <button class="primary small" type="submit">Guardar el token</button>
           </form>
@@ -108,6 +121,7 @@ export class Cuenta {
   }
 
   #clic(e) {
+    if (e.target.closest("#ctaCrearToken")) this.#caja.querySelector("#ctaTokenVence").value = enDias(DIAS_DEL_TOKEN);
     const boton = e.target.closest("[data-cuenta]");
     if (!boton) return;
     const accion = boton.dataset.cuenta;
@@ -117,6 +131,8 @@ export class Cuenta {
       const form = this.#caja.querySelector("#ctaFormClave");
       form.hidden = !form.hidden;
       if (!form.hidden) form.querySelector("input").focus();
+    } else if (accion === "no-vence") {
+      this.#trabajar(boton, () => this.#guardarVencimiento(NUNCA));
     } else if (accion === "borrar-persona") {
       this.#trabajar(boton, () => this.#borrarPersona(boton.dataset.clave));
     } else if (accion === "borrar-perfil") {
@@ -189,8 +205,10 @@ export class Cuenta {
     zona.querySelector("#ctaPersonas").innerHTML = filas.join("");
     const vence = typeof acceso.token_vence === "string" ? acceso.token_vence : "";
     zona.querySelector("#ctaVence").textContent = vence
-      ? `El token vence el ${vence.split("-").reverse().join("/")}. Jacarandá avisa dos semanas antes.`
-      : "No está anotada la fecha en que vence el token, así que Jacarandá no puede avisar antes. Si no vence nunca, conviene cambiarlo por uno que venza: si se filtra, serviría para siempre.";
+      ? vence === NUNCA
+        ? "El token no vence: no hay que renovarlo. Si alguna vez lo ve otra persona, borralo en GitHub y cargá otro."
+        : `El token vence el ${vence.split("-").reverse().join("/")}. Jacarandá avisa dos semanas antes.`
+      : "GitHub no le dice a la página cuándo vence el token. Anotalo acá y Jacarandá avisa dos semanas antes.";
     zona.querySelector("#ctaFormVence").hidden = !!vence;
     const lista = zona.querySelector("#ctaPersonaPerfil");
     lista.replaceChildren(new Option("Uno nuevo, con su nombre", ""));
@@ -272,15 +290,19 @@ export class Cuenta {
     return `Listo: se borró el perfil «${nombre}».`;
   }
 
-  async #anotarVencimiento() {
+  #anotarVencimiento() {
     const vence = validarVencimiento(this.#valor("ctaVenceEl"));
     if (!vence) throw new Error("Elegí la fecha en que vence.");
+    return this.#guardarVencimiento(vence);
+  }
+
+  async #guardarVencimiento(vence) {
     const { acceso, sha } = await leerAcceso(this.#github, this.#sesion.repoSitio);
     if (!esAdministrador(acceso, this.#sesion.clave)) throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
     anotarVencimiento(acceso, vence);
     await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, "Fecha en que vence el token");
     await this.#cargarPersonas();
-    return "Listo: Jacarandá avisa dos semanas antes.";
+    return vence === NUNCA ? "Listo: quedó anotado que no vence." : "Listo: Jacarandá avisa dos semanas antes.";
   }
 
   async #cambiarToken() {

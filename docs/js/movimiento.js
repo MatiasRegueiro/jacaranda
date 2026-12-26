@@ -12,6 +12,20 @@ function animar(el, cuadros, ms = 200) {
   return el.animate(cuadros, { duration: ms, easing: 'cubic-bezier(.2, 0, 0, 1)' }).finished.catch(() => {});
 }
 
+// Un número que pasa de a poco del que se ve al nuevo, así se nota que cambió. texto(n): cómo se escribe
+function contar(el, n, texto = fmt) {
+  const de = el._n ?? n, inicio = performance.now(), dura = 280;
+  cancelAnimationFrame(el._paso);
+  el._n = n;
+  if (de === n || MENOS_MOVIMIENTO.matches || document.hidden) { el.textContent = texto(n); return; }
+  const paso = ahora => {
+    const t = Math.min(1, Math.max(0, (ahora - inicio) / dura));
+    el.textContent = texto(Math.round(de + (n - de) * (1 - (1 - t) ** 3)));
+    if (t < 1) el._paso = requestAnimationFrame(paso);
+  };
+  el._paso = requestAnimationFrame(paso);
+}
+
 // Se apaga y se saca
 function irse(el) {
   el.inert = true;

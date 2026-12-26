@@ -36,16 +36,42 @@ function pinturaDePuntos() {
   };
 }
 
+// Miles de puntos, de lejos, son una mancha: van en la fuente «juntos», que los agrupa en círculos con cuántos hay y los suelta
+// al acercar el mapa. Si son pocos, y los favoritos siempre, van en «deptos», cada uno con su punto.
+const AGRUPAR_DESDE = 500;  // lugares
+const JUNTAR = { cluster: true, clusterRadius: 52, clusterMaxZoom: 14, clusterMinPoints: 3,
+  clusterProperties: { cuantos: ['+', ['get', 'n']], desde: ['min', ['get', 'p']] } };
+const SUELTO = ['!', ['has', 'point_count']];
+
+const puntosDe = fuente => [
+  { id: `${fuente}-aro`, source: fuente, type: 'circle', filter: ['all', SUELTO, ['>', ['get', 'n'], 1]], paint: { 'circle-radius': segunZoom(10, 5.5, 13, 9.5, 17, 12), 'circle-color': 'transparent', 'circle-stroke-color': pal().base, 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.75 } },
+  { id: fuente, source: fuente, type: 'circle', filter: SUELTO, layout: { 'circle-sort-key': ['get', 'r'] }, paint: pinturaDePuntos() },
+];
+const preciosDe = fuente => ({ id: `${fuente}-precio`, source: fuente, type: 'symbol', minzoom: 14.5, filter: SUELTO,
+  layout: { 'text-field': ['get', 'precio'], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-offset': [0, -0.9], 'text-anchor': 'bottom', 'symbol-sort-key': ['-', 0, ['get', 'r']] },
+  paint: { 'text-color': pal().base, 'text-halo-color': pal().ring, 'text-halo-width': 1.8 } });
+
 const CAPAS_DE_PUNTOS = () => [
-  { id: 'deptos-aro', source: 'deptos', type: 'circle', filter: ['>', ['get', 'n'], 1], paint: { 'circle-radius': segunZoom(10, 5.5, 13, 9.5, 17, 12), 'circle-color': 'transparent', 'circle-stroke-color': pal().base, 'circle-stroke-width': 1.5, 'circle-stroke-opacity': 0.75 } },
-  { id: 'deptos', source: 'deptos', type: 'circle', layout: { 'circle-sort-key': ['get', 'r'] }, paint: pinturaDePuntos() },
+  { id: 'grupos', source: 'juntos', type: 'circle', filter: ['has', 'point_count'],
+    paint: { 'circle-radius': ['step', ['get', 'cuantos'], 14, 100, 18, 1000, 23, 5000, 29], 'circle-color': pal().base, 'circle-opacity': 0.88, 'circle-stroke-color': pal().ring, 'circle-stroke-width': 2 } },
+  { id: 'grupos-n', source: 'juntos', type: 'symbol', filter: ['has', 'point_count'],
+    layout: { 'text-field': ['number-format', ['get', 'cuantos'], { locale: 'es-AR' }], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': pal().ring } },
+  ...puntosDe('juntos'), ...puntosDe('deptos'),
   { id: 'mirado', source: 'mirado', type: 'circle', paint: { 'circle-radius': 9, 'circle-color': pal().hot, 'circle-stroke-color': pal().ring, 'circle-stroke-width': 2.5 } },
-  { id: 'deptos-precio', source: 'deptos', type: 'symbol', minzoom: 14.5, layout: { 'text-field': ['get', 'precio'], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-offset': [0, -0.9], 'text-anchor': 'bottom', 'symbol-sort-key': ['-', 0, ['get', 'r']] },
-    paint: { 'text-color': pal().base, 'text-halo-color': pal().ring, 'text-halo-width': 1.8 } },
+  preciosDe('juntos'), preciosDe('deptos'),
 ];
 
 // "95 mil", "USD 1,2 M": el precio corto, al lado del punto
 const precioCorto = p => (p >= 1e6 ? `${dec((p / 1e6).toFixed(1).replace('.0', ''))} M` : `${Math.round(p / 1000)} mil`);
+
+// Lo que va en cada una de las dos fuentes
+const SIN_PRECIO = 1e12;
+const esFavorito = r => r.properties.r === RANGO_PUNTO.length - 1;
+function puntosDelMapa() {
+  const todos = rasgosDeDeptos(), agrupar = todos.length > AGRUPAR_DESDE;
+  $('#refGrupos').hidden = !agrupar;
+  return agrupar ? { juntos: todos.filter(r => !esFavorito(r)), deptos: todos.filter(esFavorito) } : { juntos: [], deptos: todos };
+}
 
 function rasgosDeDeptos() {
   const lugares = new Map();
@@ -54,7 +80,7 @@ function rasgosDeDeptos() {
   const marcados = conMarcas(), marcasDe = x => (marcados.has(x) ? markFor(x) : SIN_MARCAS);
   return S.lugares.map((xs, i) => {
     const barato = xs.length > 1 ? xs.reduce((a, b) => (byPrice(a, b) <= 0 ? a : b)) : xs[0];
-    return punto(xs[0].lo, xs[0].la, { i, id: xs[0].id, n: xs.length, r: Math.max(...xs.map(x => rangoDe(x, marcasDe(x)))), descartado: xs.every(x => marcasDe(x).discard), precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
+    return punto(xs[0].lo, xs[0].la, { i, id: xs[0].id, n: xs.length, r: Math.max(...xs.map(x => rangoDe(x, marcasDe(x)))), descartado: xs.every(x => marcasDe(x).discard), p: barato.p || SIN_PRECIO, precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
   });
 }
 
@@ -68,11 +94,19 @@ function lugarDe(f) {
 
 // Se tocó un punto: la lista baja hasta su tarjeta; si ahí hay varios, primero se elige cuál en el cartelito
 function tocarPunto(f) {
+  if (f.properties.cluster) { abrirGrupo(f); return; }
   const xs = lugarDe(f);
   if (!xs) return;
   openPointPopup(xs[0], true);  // (primero: al cerrarse el cartelito de antes, deja de estar elegido el suyo)
   selectItem(xs[0].id, xs.length === 1);
 }
+
+// Se tocó un círculo con varios: el mapa se acerca hasta que se separan
+async function abrirGrupo(f) {
+  const { map } = S.mapa, zoom = await map.getSource('juntos').getClusterExpansionZoom(f.properties.cluster_id).catch(() => map.getZoom() + 2);  // (si justo cambió la lista, ese grupo ya no está)
+  S.mapa.ir(f.geometry.coordinates, zoom + 0.2);
+}
+const grupoTxt = ({ cuantos, desde }) => `${fmt(cuantos)} departamentos${desde < SIN_PRECIO ? `, desde USD ${fmt(desde)}` : ''}<br>Tocá para acercar`;
 
 // ----------------------------------------------------------------------------
 // El mapa: se crea la primera vez que se ve (en el celular, recién al pasar a la vista de mapa)
@@ -86,12 +120,13 @@ function abrirMapa() {
   abrirMapa.pedido = (async () => {
     await cargarML();
     S.mapa = new Mapa($('#map'), {
-      centro: [-58.43, -34.598], zoom: 12, base: memoria.base, piso: 'deptos-aro',
-      tocables: { capas: ['deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: tocarPunto },
+      centro: [-58.43, -34.598], zoom: 12, base: memoria.base, piso: 'grupos', margen: { top: 52 },  // (las ventanitas, debajo de los botones de arriba)
+      tocables: { capas: ['grupos', 'juntos', 'juntos-aro', 'deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: tocarPunto },
     });
     await S.mapa.listo;
     redrawPoints.faltan = false;
-    S.mapa.poner({ deptos: geojson(rasgosDeDeptos()), mirado: geojson([]), contorno: geojson([]), 'cerca-de': geojson([]) }, [
+    const { juntos, deptos } = puntosDelMapa();
+    S.mapa.poner({ juntos: geojson(juntos, JUNTAR), deptos: geojson(deptos), mirado: geojson([]), contorno: geojson([]), 'cerca-de': geojson([]) }, [
       { id: 'contorno-fondo', source: 'contorno', type: 'fill', debajo: true, paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.06 } },
       { id: 'contorno', source: 'contorno', type: 'line', paint: { 'line-color': '#7656c8', 'line-width': 2.5 } },
       { id: 'cerca-de', source: 'cerca-de', type: 'fill', debajo: true, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.08 } },
@@ -99,7 +134,7 @@ function abrirMapa() {
       ...CAPAS_DE_PUNTOS(),
       { id: 'cerca-de-centro', source: 'cerca-de', type: 'circle', tip: true, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#b2462e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
     ]);
-    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), leyenda: $('#mapRefs'), aviso: $('#mapLejos'), destino: deptoCentral, memoria });
+    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), puestas: $('#mapPuestas'), leyenda: $('#mapRefs'), aviso: $('#mapLejos'), destino: deptoCentral, memoria });
     S.mapa.map.on('moveend', debounce(() => { if (S.state.inBounds) refresh(); }, 250));
     updateHot();
     renderNear(!!S.state.near);
@@ -145,14 +180,14 @@ function restyleMap() {
 
 // Resalta la tarjeta de ese departamento en la lista; devuelve lo que va en el cartelito
 function puntoBajoElMouse(f) {
-  const xs = f && lugarDe(f), id = xs?.[0].id || null;
+  const grupo = f?.properties.cluster && f.properties, xs = f && !grupo ? lugarDe(f) : null, id = xs?.[0].id || null;
   if (id !== S.hoverId) {
     if (S.hoverId) $(`.card[data-id="${CSS.escape(S.hoverId)}"]`)?.classList.remove('hover');
     S.hoverId = id;
     if (id) $(`.card[data-id="${CSS.escape(id)}"]`)?.classList.add('hover');
     updateHot();
   }
-  return xs && stackTip(xs);
+  return grupo ? grupoTxt(grupo) : xs && stackTip(xs);
 }
 
 // Cambió la lista o la marca de un aviso (favorito, visto, descartado): se vuelven a dibujar los puntos. Un momento después
@@ -166,7 +201,7 @@ function redrawPoints() {
 function dibujarPuntos() {
   if (!redrawPoints.faltan || !S.mapa) return;
   redrawPoints.faltan = false;
-  S.mapa.datos('deptos', rasgosDeDeptos());
+  for (const [fuente, rasgos] of Object.entries(puntosDelMapa())) S.mapa.datos(fuente, rasgos);
 }
 function renderMarkers() { redrawPoints(); renderContornos(); }
 
@@ -243,7 +278,7 @@ function popupHTML(x) {
   return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" data-de="${esc(x.id)}" alt="" referrerpolicy="no-referrer">` : ''}
     <div class="price">${priceHTML(x)}</div>
     <div>${esc([placeName(x), direccion(x)].filter(Boolean).join(', '))}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
-    <div class="specs">${specsHTML(x)}</div>
+    ${specsHTML(x)}
     <button class="ghost small" data-open="${esc(x.id)}">Ver la ficha</button></div>`;
 }
 

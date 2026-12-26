@@ -21,13 +21,13 @@
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/juntos/estilos.css?v=108ed3b7a8">
+<link rel="stylesheet" href="/juntos/estilos.css?v=a039a72076">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/js/tema.js?v=ac3225d209"></script>
-<script type="module" src="/juntos/principal.js?v=4fcabe9bdb"></script>
-<script defer src="/juntos/buscador.js?v=3ee6552a6f"></script>
+<script type="module" src="/juntos/principal.js?v=ccc37a6dd8"></script>
+<script defer src="/juntos/buscador.js?v=70e50bae10"></script>
 </head>
 <body>
 <!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->
@@ -88,34 +88,39 @@
         <div class="count"><strong id="count"></strong> <span id="countLabel">Cargando…</span></div>
       </div>
       <div class="results-tools">
-        <label class="sr" for="sort">Ordenar</label>
-        <select id="sort" title="Orden de la lista">
-          <option value="score">Más deseables primero</option>
-          <option value="new">Más nuevos</option>
-          <option value="price_asc">Menor precio</option>
-          <option value="price_desc">Mayor precio</option>
-          <option value="m2_asc">Menor precio por m²</option>
-          <option value="supt_desc">Más grandes (superficie total)</option>
-          <option value="supc_desc">Más grandes (superficie cubierta)</option>
-          <option value="drop">Mayor baja de precio</option>
-          <option value="deal">Más baratos que parecidos</option>
-          <option value="near">Más cerca de la dirección</option>
-        </select>
-        <label class="sr" for="sort2">Y después</label>
-        <select id="sort2" title="Para los que empatan en el primer orden (por ejemplo, los que tienen la misma cantidad de deseables)">
-          <option value="">y después…</option>
-          <option value="score">y después, más deseables</option>
-          <option value="new">y después, más nuevos</option>
-          <option value="price_asc">y después, menor precio</option>
-          <option value="price_desc">y después, mayor precio</option>
-          <option value="m2_asc">y después, menor precio por m²</option>
-          <option value="supt_desc">y después, más grandes (superficie total)</option>
-          <option value="supc_desc">y después, más grandes (superficie cubierta)</option>
-          <option value="drop">y después, mayor baja de precio</option>
-          <option value="deal">y después, más baratos que parecidos</option>
-          <option value="near">y después, más cerca de la dirección</option>
-        </select>
-        <a class="link qmark" href="/ayuda/#orden" title="¿Cómo se ordena?" aria-label="¿Cómo se ordena?">?</a>
+        <details class="menu orden" id="ordenMenu">
+          <summary title="Cambiar el orden de la lista"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M7 19l-3-3M7 19l3-3M13 7h8M13 12h6M13 17h4"/></svg><span class="sr">Orden:</span> <span id="ordenTxt">Más deseables primero</span></summary>
+          <div class="menu-pop">
+            <label for="sort">Ordenar por</label>
+            <select id="sort">
+              <option value="score">Más deseables primero</option>
+              <option value="new">Más nuevos</option>
+              <option value="price_asc">Menor precio</option>
+              <option value="price_desc">Mayor precio</option>
+              <option value="m2_asc">Menor precio por m²</option>
+              <option value="supt_desc">Más grandes (superficie total)</option>
+              <option value="supc_desc">Más grandes (superficie cubierta)</option>
+              <option value="drop">Mayor baja de precio</option>
+              <option value="deal">Más baratos que parecidos</option>
+              <option value="near">Más cerca de la dirección</option>
+            </select>
+            <label for="sort2">Si empatan, por</label>
+            <select id="sort2">
+              <option value="">Nada más</option>
+              <option value="score">Más deseables</option>
+              <option value="new">Más nuevos</option>
+              <option value="price_asc">Menor precio</option>
+              <option value="price_desc">Mayor precio</option>
+              <option value="m2_asc">Menor precio por m²</option>
+              <option value="supt_desc">Más grandes (superficie total)</option>
+              <option value="supc_desc">Más grandes (superficie cubierta)</option>
+              <option value="drop">Mayor baja de precio</option>
+              <option value="deal">Más baratos que parecidos</option>
+              <option value="near">Más cerca de la dirección</option>
+            </select>
+            <a class="link" href="/ayuda/#orden">¿Cómo se ordena?</a>
+          </div>
+        </details>
         <div class="seg" role="group" aria-label="Vista">
           <button data-view="list" title="Solo la lista" aria-label="Solo la lista"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5H17M7.5 10H17M7.5 15H17M3.5 5h.01M3.5 10h.01M3.5 15h.01"/></svg></button>
           <button data-view="split" title="Lista y mapa" aria-label="Lista y mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="1.5"/><path d="M9 3.5v13M4.5 7h2.5M4.5 10h2.5M4.5 13h2.5"/></svg></button>
@@ -123,8 +128,10 @@
         </div>
       </div>
     </div>
-    <div class="quick" id="quick" aria-label="Atajos"></div>
-    <div class="active-filters" id="activeFilters"></div>
+    <div class="renglon">
+      <div class="quick" id="quick" role="group" aria-label="Atajos"></div>
+      <div class="active-filters" id="activeFilters"></div>
+    </div>
     <div id="list" class="list" aria-busy="true"><div class="card sk" aria-hidden="true"><div class="ph"></div><div class="info"><i></i><i></i><i></i><i></i></div></div><div class="card sk" aria-hidden="true"><div class="ph"></div><div class="info"><i></i><i></i><i></i><i></i></div></div><div class="card sk" aria-hidden="true"><div class="ph"></div><div class="info"><i></i><i></i><i></i><i></i></div></div></div>
     <div id="more" class="more"></div>
     <button type="button" class="al-principio" id="alPrincipio" hidden>Volver al principio</button>
@@ -143,12 +150,13 @@
           <button data-view="map" title="Solo el mapa" aria-label="Solo el mapa"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17.5s-5-5-5-9a5 5 0 0 1 10 0c0 4-5 9-5 9z"/><circle cx="10" cy="8.5" r="1.8"/></svg></button>
         </div>
       </div>
-      <div class="mapa-barra" id="mapBar" role="toolbar" aria-label="Capas del mapa"></div>
-      <p class="capa-lejos" id="mapLejos" role="status" hidden></p>
       <div class="map-acciones">
+        <div id="mapBar"></div>
         <button type="button" class="capa" id="zonaBtn">Dibujar una zona</button>
         <label class="map-bounds"><input type="checkbox" id="inBounds"> Solo lo que se ve</label>
       </div>
+      <div class="map-acciones" id="mapPuestas" role="group" aria-label="Capas prendidas"></div>
+      <p class="capa-lejos" id="mapLejos" role="status" hidden></p>
     </div>
     <details class="map-legend">
       <summary>Referencias</summary>
@@ -160,6 +168,7 @@
         <span><i class="dot d-seen"></i>Ya lo viste</span>
         <span><i class="dot d-hot"></i>El que estás mirando</span>
         <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
+        <span id="refGrupos" hidden><i class="d-grupo">9</i>Cuántos hay en la zona: tocalo para acercar</span>
       </div>
       <div class="mapa-refs" id="mapRefs"></div>
     </details>

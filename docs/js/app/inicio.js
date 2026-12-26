@@ -235,5 +235,6 @@ function syncSort() {
   if (S.state.sort2 === S.state.sort) S.state.sort2 = '';
   for (const o of s2.options) o.hidden = !!o.value && o.value === S.state.sort;
   s2.value = S.state.sort2 || '';
-  s2.classList.toggle('on', !!S.state.sort2);
+  const dice = s => s.selectedOptions[0].textContent.replace('superficie ', '');
+  $('#ordenTxt').textContent = [dice(s1), S.state.sort2 && dice(s2).toLowerCase()].filter(Boolean).join(', ');
 }

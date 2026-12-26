@@ -51,7 +51,7 @@ function avisoDelToken() {
   const yo = window.Jacaranda.sesion || {};
   // (si no está anotada la fecha, se le pide una sola vez a quien administra)
   const falta = yo.admin && yo.tokenVence === '' && !store('avisoToken');
-  const texto = falta ? 'Jacarandá no sabe cuándo vence el token de GitHub: anotá la fecha en Ajustes y te avisa dos semanas antes.' : textoVencimiento(yo.tokenVence, todayISO(), yo);
+  const texto = falta ? 'Jacarandá no sabe si el token de GitHub vence. Anotalo en Ajustes y, si vence, te avisa dos semanas antes.' : textoVencimiento(yo.tokenVence, todayISO(), yo);
   if (!texto || store('avisoToken') === todayISO()) return;
   const bar = document.createElement('div');
   bar.className = 'update-bar';

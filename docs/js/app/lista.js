@@ -196,19 +196,31 @@ function photoTags(x) {
 const SHOWCASE = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'luminoso', 'lavadero', 'lavarropas', 'suite', 'pileta', 'parrilla', 'sum', 'gimnasio', 'aire', 'calefaccion', 'mascotas', 'apto_profesional'];
 const featLabel = k => S.meta.features.find(f => f.key === k)?.label || k;
 
+// Los datos con su dibujo, en dos renglones: el tamaño (lo que más pesa) y, más chico, el resto
 function specsHTML(x) {
-  const s = [];  // [ícono, html, qué es, si el texto solo no lo dice]
+  const s = [], resto = [];  // [ícono, html, qué es, si el texto solo no lo dice]
   // un monoambiente con dormitorio es un monoambiente dividido
   if (x.am != null) s.push(['ambientes', x.am === 1 ? `<b>Monoambiente</b>${x.do > 0 ? ' dividido' : ''}` : `<b>${x.am}</b> amb.`]);
   if (x.do > 0 && x.am !== 1) s.push(['dormitorios', `<b>${x.do}</b> dorm.`]);
   if (x.ba != null) s.push(['banos', `<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`]);
   if (x.sc || x.st) s.push([x.sc ? 'cubierta' : 'total', `<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`]);
   if (enObra(x)) s.push(['obra', `<b>${esc(x.eo)}</b>${entregaDe(x) ? ` <span title="Entrega estimada">(${entregaTxt(x)})</span>` : ''}`]);
-  else if (x.an != null) s.push(['antiguedad', x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`]);
+  else if (x.an != null) (pozoDudoso(x) ? s : resto).push(['antiguedad', x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`]);
   if (x.co >= 1 || x.f.cochera === 1) s.push(['cochera', `<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`]);
-  if (x.di) s.push(['disposicion', esc(x.di)]);
-  if (x.or) s.push(['orientacion', esc(ORIENT[x.or] || x.or), 'Orientación']);
-  return s.map(([k, t, que]) => `<span${que ? ` title="${que}"` : ''}>${icono(k)}${que ? `<span class="sr">${que}: </span>` : ''}${t}</span>`).join('');
+  if (x.di) resto.push(['disposicion', esc(x.di)]);
+  if (x.or) resto.push(['orientacion', esc(ORIENT[x.or] || x.or), 'Orientación']);
+  const renglon = (clase, datos) => (datos.length ? `<div class="${clase}">${datos.map(([k, t, que]) => `<span${que ? ` title="${que}"` : ''}>${icono(k)}${que ? `<span class="sr">${que}: </span>` : ''}${t}</span>`).join('')}</div>` : '');
+  return renglon('specs', s) + renglon('specs menos', resto);
+}
+
+// Cuántas de las deseables tiene y, de las características, cuáles no (dice que no) o no se sabe (no lo dice)
+function deseablesHTML(x, ev) {
+  if (!ev.max) return '';
+  const de = Math.min(ev.max, 14), llenas = Math.round(ev.score * de / ev.max), nombres = ks => listTxt(ks.map(k => featLabel(k).toLowerCase()), 2);
+  const no = ev.miss.filter(k => x.f[k] === -1), duda = ev.miss.filter(k => x.f[k] !== -1);
+  const falta = [no.length && `sin ${nombres(no)}`, duda.length && `no dice: ${nombres(duda)}`].filter(Boolean).join(' · ');
+  const tiene = ev.met.map(k => featLabel(k) + (x.f[k] === 2 ? ' (lo dice la descripción)' : ''));
+  return `<div class="match" title="${esc(tiene.length ? `Tiene:\n• ${tiene.join('\n• ')}` : 'Cuántas de las opciones que marcaste como deseables tiene')}"><span class="meter">${Array.from({ length: de }, (_, i) => `<i class="${i < llenas ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span>${falta ? `<span class="falta" title="${esc(listY(ev.miss.map(featLabel)))}">${esc(conMayuscula(falta))}</span>` : ''}</div>`;
 }
 
 function card(x, foto = 0) {
@@ -227,16 +239,10 @@ function card(x, foto = 0) {
     const why = ev.why?.length ? `No cumple ${ev.why.length === 1 ? 'este filtro' : 'estos filtros'}:\n• ${ev.why.join('\n• ')}` : 'Está en tus favoritos pero no cumple los filtros que tenés puestos';
     flags.push(`<button class="flag off" data-why title="${esc(why)}" aria-label="Fuera de tus filtros. ${esc(why)}">Fuera de tus filtros</button>`);
   }
-  let feats;
-  if (ev.max) {
-    feats = ev.met.map(k => `<span class="ok${x.f[k] === 2 ? ' desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('')
-      + ev.miss.map(k => `<span class="miss">${esc(featLabel(k))}</span>`).join('');
-  } else {
-    const onPhoto = new Set(photoTags(x).map(t => t[0]));
-    feats = SHOWCASE.filter(k => !onPhoto.has(k) && (x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc))).slice(0, 5)
-      .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
-  }
-  const meter = ev.max ? `<div class="match" title="Cuántas de las opciones que marcaste como deseables tiene"><span class="meter">${Array.from({ length: Math.min(ev.max, 14) }, (_, i) => `<i class="${i < Math.round(ev.score * Math.min(ev.max, 14) / ev.max) ? 'on' : ''}"></i>`).join('')}</span><span class="lbl">Tiene ${ev.score} de ${ev.max} deseables</span></div>` : '';
+  // sin deseables marcadas, tres cosas de las que tiene (las de la foto no se repiten)
+  const onPhoto = new Set(photoTags(x).map(t => t[0]));
+  const feats = ev.max ? '' : SHOWCASE.filter(k => !onPhoto.has(k) && (x.f[k] === 1 || (x.f[k] === 2 && S.state.useDesc))).slice(0, 3)
+    .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
   const names = srcNames(x);
   const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
   return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
@@ -254,16 +260,14 @@ function card(x, foto = 0) {
       <div class="line1">
         <span class="price">${priceHTML(x)}</span>
         ${x.dr && x.pp ? `<span class="was">USD ${fmt(x.pp)}</span>` : ''}
-        ${x.m2 ? `<span class="m2">USD ${fmt(x.m2)}/m²</span>` : ''}
+        ${isDeal(x) ? `<span class="deal" title="${esc(dealText(x))}">${dealLabel(x)}</span>` : ''}
       </div>
+      ${x.m2 || x.ex ? `<div class="gastos">${[x.m2 && `USD ${fmt(x.m2)}/m²`, x.ex && `+ $ ${fmt(x.ex)} de expensas`].filter(Boolean).map(t => `<span>${t}</span>`).join('')}</div>` : ''}
       ${priceNote(x)}
-      ${isDeal(x) ? `<div class="deal" title="${esc(dealText(x))}">${dealLabel(x)}</div>` : ''}
-      ${x.ex ? `<div class="exp">+ $ ${fmt(x.ex)} de expensas</div>` : ''}
-      <div class="place">${placeHTML(x)}${direccion(x) ? ` <span>${esc(direccion(x))}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
-      <div class="specs">${specsHTML(x)}</div>
+      <div class="place"><a class="title" href="${esc(urlDe('depto', { id: x.id }))}" title="${esc(tidy(x.t))}">${placeHTML(x)}${direccion(x) ? ` <span>${esc(direccion(x))}</span>` : ''}</a>${x.ja ? `&nbsp;<span class="jaca" title="${x.ja === 1 ? 'Un jacarandá' : `${x.ja} jacarandás`} en la cuadra">${JACA_ICON}</span>` : ''}${S.state.near && x._d != null ? ` <em class="dist">a ${fmtDist(x._d)}</em>` : ''}${!hasSpot(x) ? ' <small class="nomap" title="El aviso no trae la ubicación (o la que trae está mal) y todavía no se pudo ubicar por la dirección. Se reintenta solo.">sin ubicación en el mapa</small>' : ''}</div>
+      ${specsHTML(x)}
       ${envChips(x)}
-      <a class="title" href="${esc(urlDe('depto', { id: x.id }))}">${esc(tidy(x.t) || 'Ver el departamento')}</a>
-      ${meter}
+      ${deseablesHTML(x, ev)}
       ${feats ? `<div class="fl">${feats}</div>` : ''}
       ${mk.contacted || mk.visited ? `<div class="hechos">${[mk.contacted && 'Contactado', mk.visited && 'Visitado'].filter(Boolean).map(t => `<span>${icono('tilde')}${t}</span>`).join('')}</div>` : ''}
       ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
@@ -353,10 +357,10 @@ function zpExpired(z) {
 // ----------------------------------------------------------------------------
 const QUICK = [
   { id: 'new', label: 'Nuevos', title: 'Aparecieron en los últimos 3 días y todavía no los abriste', on: st => st.onlyNew, set: (st, v) => { st.onlyNew = v; } },
-  { id: 'drop', label: 'Bajaron de precio', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
-  { id: 'deal', label: 'Más baratos que parecidos', title: `Piden al menos ${-DEAL} % menos por m² que departamentos parecidos del mismo barrio`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
+  { id: 'drop', label: 'Bajaron', title: 'Bajaron de precio', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
+  { id: 'deal', label: 'Buen precio', title: `Más baratos que parecidos: piden al menos ${-DEAL} % menos por m² que departamentos parecidos del mismo barrio`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
   { id: 'credito', label: 'Apto crédito', on: st => st.tri['f:apto_credito'] === 2, set: (st, v) => { if (v) st.tri['f:apto_credito'] = 2; else delete st.tri['f:apto_credito']; } },
-  { id: 'balcon', label: 'Con balcón', on: st => st.tri['f:balcon'] === 2, set: (st, v) => { if (v) st.tri['f:balcon'] = 2; else delete st.tri['f:balcon']; } },
+  { id: 'balcon', label: 'Balcón', title: 'Con balcón', on: st => st.tri['f:balcon'] === 2, set: (st, v) => { if (v) st.tri['f:balcon'] = 2; else delete st.tri['f:balcon']; } },
 ];
 
 function renderQuick() {

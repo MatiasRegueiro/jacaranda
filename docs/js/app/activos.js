@@ -104,8 +104,8 @@ function updateBadges() {
 }
 
 // ----------------------------------------------------------------------------
-// Arriba de la lista: un solo renglón, con lo elegido en cada sección. Tocarlo abre esa sección; la × la limpia. (Los atajos
-// ya se ven prendidos justo arriba)
+// Arriba de la lista, al lado de los atajos: un solo renglón, con lo elegido en cada sección. Tocarlo abre esa sección; la × la limpia. (Los atajos
+// ya se ven prendidos ahí mismo)
 // ----------------------------------------------------------------------------
 function renderActive() {
   const caja = $('#activeFilters');
@@ -136,6 +136,7 @@ function acomodarActivos() {
   const caja = $('#activeFilters'), mas = $('.p-mas', caja), chips = $$('.puesto', caja);
   if (!mas || !caja.offsetWidth) return;
   mas.hidden = true;
+  if (enCelular.matches) { for (const c of chips) c.hidden = false; return; }  // (el renglón se desliza)
   caja.classList.remove('queda-uno');
   for (const c of chips) c.hidden = false;
   for (let quedan = chips.length; quedan > 1 && caja.scrollWidth > caja.clientWidth;) {

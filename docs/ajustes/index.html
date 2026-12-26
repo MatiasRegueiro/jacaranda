@@ -21,13 +21,13 @@
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/juntos/estilos.css?v=108ed3b7a8">
+<link rel="stylesheet" href="/juntos/estilos.css?v=a039a72076">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/js/tema.js?v=ac3225d209"></script>
-<script type="module" src="/juntos/principal.js?v=4fcabe9bdb"></script>
-<script defer src="/juntos/ajustes.js?v=066c8ce934"></script>
+<script type="module" src="/juntos/principal.js?v=ccc37a6dd8"></script>
+<script defer src="/juntos/ajustes.js?v=ce1fba5d83"></script>
 </head>
 <body class="pub">
 <!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->
@@ -36,7 +36,14 @@
 <header class="top">
   <button class="menu-btn" type="button" popovertarget="menu" aria-label="Menú"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></svg><span aria-hidden="true">Menú</span></button>
   <a class="brand" href="/?inicio" title="Inicio"><img class="brand-icon" src="/icon.svg" alt="" width="30" height="30"><span class="marca">Jacarandá</span></a>
-  
+  <nav class="pub-nav" aria-label="Herramientas">
+    <a href="/donde-me-alcanza/">¿Dónde me alcanza?</a>
+    <a href="/precios/">Precio del m²</a>
+    <a href="/creditos-hipotecarios/">Crédito</a>
+    <a href="/gastos/compra/">Gastos de compra</a>
+    <a href="/gastos/venta/">Gastos de venta</a>
+    <a href="/ayuda/">Ayuda</a>
+  </nav>
   <a class="hdr-btn fav-btn con-sesion" href="/favoritos/"><span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span></a>
   <a class="hdr-btn hdr-buscador" href="/buscar/"><span class="con-sesion">Buscador</span><span class="sin-sesion">Entrar</span></a>
 </header>
@@ -74,7 +81,7 @@
 </nav>
 <main class="pub-main" id="contenido" tabindex="-1">
   <h1>Ajustes</h1>
-  <div id="herramienta" aria-live="polite"><p class="hint">Cargando…</p></div>
+  <div id="herramienta" aria-live="polite"><p class="sr">Cargando…</p><div class="ajustes sk" aria-hidden="true"><div class="aj-nav"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="settings"><section><i></i><i></i><i></i><i></i><i></i></section><section><i></i><i></i><i></i><i></i></section><section><i></i><i></i><i></i></section></div></div></div>
   <noscript><p>Esta página necesita JavaScript.</p></noscript>
 </main>
 </div>

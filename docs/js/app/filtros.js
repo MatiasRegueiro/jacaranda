@@ -44,10 +44,25 @@ function savePreset(name) {
 }
 
 function loadPreset(id) {
-  const st = S.state, p = st.presets.find(x => x.id === id);
+  const p = S.state.presets.find(x => x.id === id);
   if (!p) return;
+  const antes = presetOf(S.state), buscado = S.state.q, deshacer = async () => {
+    ponerFiltros(antes);
+    if (!buscado) return;
+    $('#q').value = S.state.q = buscado;
+    await runSearch(buscado);
+    refresh();
+  };
+  ponerFiltros(p.f);
+  renderPresetMenu(true);
+  toast(`Volviste a “${p.name}”`, 7000, { texto: 'Deshacer', hacer: deshacer });
+}
+
+// Cambia todos los filtros por esos (los de uno guardado); lo que no es un filtro queda como está
+function ponerFiltros(f) {
+  const st = S.state;
   const keep = Object.fromEntries(PRESET_SKIP.filter(k => k in st && k !== 'q' && k !== 'inBounds').map(k => [k, st[k]]));
-  S.state = normalizeState(Object.assign({}, JSON.parse(JSON.stringify(p.f)), keep, { v: st.v }));
+  S.state = normalizeState(Object.assign({}, JSON.parse(JSON.stringify(f)), keep, { v: st.v }));
   S.searchIds = null;
   $('#q').value = '';
   if ($('#inBounds')) $('#inBounds').checked = false;
@@ -58,8 +73,6 @@ function loadPreset(id) {
   dibujarZona();
   saveState();
   refresh();
-  renderPresetMenu(true);
-  toast(`Volviste a “${p.name}”`);
 }
 
 function renamePreset(id, name) {
@@ -717,7 +730,7 @@ function refresh(keepScroll = false) {
   S.filtered = out;
   // (si ninguno los cumple, se dice una vez arriba y no en cada tarjeta)
   S.todosFuera = !!S.favView && out.length > 1 && out.every(x => x.gn || S.evals.get(x.id).off);
-  $('#count').textContent = fmt(out.length);
+  contar($('#count'), out.length);
   $('#verLista').textContent = !out.length ? 'Ninguno cumple todo' : out.length === 1 ? 'Ver 1 departamento' : `Ver ${fmt(out.length)} departamentos`;
   $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
   $('#quick').hidden = !!(S.favView || S.simView);

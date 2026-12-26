@@ -113,6 +113,7 @@ const ICONOS = {
   limites: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14',
   sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
   lapiz: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3',
+  capas: 'M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.4l8 4.3 8-4.3M4 16.2l8 4.3 8-4.3', orden: 'M7 5v14M7 19l-3-3M7 19l3-3M13 7h8M13 12h6M13 17h4',
   corazon: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z',
   columnas: 'M4 5h6v14H4zM14 5h6v14h-6z', sacar: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.4 6.4l11.2 11.2',
   atras: 'M14.5 5.5 8 12l6.5 6.5', sigue: 'M9.5 5.5 16 12l-6.5 6.5', afuera: 'M10 6H5v13h13v-5M13.5 5H19v5.5M18.6 5.4 11.5 12.5',
@@ -158,10 +159,10 @@ class Mapa {
   // tocables: capas de la página que se pueden tocar: { capas: [...], alPasar(rasgo|null), alTocar(rasgo) }; lo que
   // devuelve alPasar va en el cartelito
   // piso: el id de la capa que queda encima de todas las del entorno
-  constructor(el, { centro, zoom, base = 'Calles', cooperativo = false, tocables = null, piso = '' }) {
+  // margen: { top } lo que tapan los botones de arriba, para que las ventanitas no queden debajo
+  constructor(el, { centro, zoom, base = 'Calles', cooperativo = false, tocables = null, piso = '', margen = {} }) {
     this.#base = base;
-    this.tocables = tocables;
-    this.piso = piso;
+    Object.assign(this, { tocables, piso, margen });
     this.map = new ML.Map({
       container: el, style: estiloMapa(base), center: centro, zoom, minZoom: 9, maxZoom: 19.5, cooperativeGestures: cooperativo, locale: ES,
       dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: true },
@@ -202,13 +203,15 @@ class Mapa {
     });
   }
 
-  // Suma capas propias. fuentes: { id: fuente }; de cada capa: debajo (de los nombres de las calles) y tip (cartelito)
+  // Suma capas propias, la primera abajo de todo. fuentes: { id: fuente }; de cada capa: debajo (de los nombres de las calles)
+  // y tip (cartelito)
   poner(fuentes, capas) {
+    const piso = this.map.getLayer(this.piso) && this.piso;  // (las que se ponen junto con esa van encima)
     for (const [id, f] of Object.entries(fuentes)) if (!this.map.getSource(id)) this.map.addSource(id, f);
     for (const { debajo = false, tip = false, ...capa } of capas) {
       if (this.map.getLayer(capa.id)) continue;
-      const otra = debajo ? 'nombre-avenida' : this.piso;
-      this.map.addLayer({ ...capa, metadata: { propia: true, debajo } }, this.map.getLayer(otra) ? otra : undefined);
+      const otra = debajo ? 'nombre-avenida' : piso;
+      this.map.addLayer({ ...capa, metadata: { propia: true, debajo } }, otra && this.map.getLayer(otra) ? otra : undefined);
       if (tip) this.#conTip.add(capa.id);
     }
   }
@@ -263,7 +266,7 @@ class Mapa {
     this.tip(null);
     this.abierta?.remove();
     if (!donde) return;
-    this.abierta = new ML.Popup({ offset: 10, maxWidth: '290px' }).setLngLat(donde).setHTML(html).addTo(this.map);
+    this.abierta = new ML.Popup({ offset: 10, maxWidth: '290px', padding: this.margen }).setLngLat(donde).setHTML(html).addTo(this.map);
     if (alCerrar) this.abierta.once('close', alCerrar);
   }
 

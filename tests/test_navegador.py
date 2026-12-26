@@ -35,6 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock
+from zoneinfo import ZoneInfo
 
 from test_pagina import base
 
@@ -64,6 +65,7 @@ def ev(pg, expresion):
 
 
 RAIZ = Path(__file__).resolve().parent.parent
+ACA = ZoneInfo("America/Argentina/Buenos_Aires")
 REPO = "MatiasRegueiro/jacaranda-datos"
 SITIO = "MatiasRegueiro/jacaranda"
 CLAVE = "una frase de prueba"
@@ -124,6 +126,20 @@ CORTADO = """(() => {
   return mal;
 })()"""
 
+
+# Botones, casilleros y enlaces sueltos demasiado chicos para tocarlos
+# (los que están en medio de un texto no cuentan)
+CHICOS = """(min => [...document.querySelectorAll('button, a[href], select, summary, input')]
+  .filter(e => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    if (!r.width || !e.checkVisibility({ visibilityProperty: true })) return false;
+    if (e.closest('.sr, .pub-saltar, svg, .maplibregl-ctrl-attrib, .place')) return false;
+    if (e.matches('input') && e.closest('label')) return false;
+    if (s.display === 'inline' && e.closest('p, li, dd, td, small, span')) return false;
+    // (algunos responden también alrededor)
+    const mas = -parseFloat(getComputedStyle(e, '::after').top) || 0;
+    return r.height + 2 * Math.max(0, mas) < min - 0.5 || r.width < 24;
+  }).map(e => e.outerHTML.slice(0, 110)))"""
 
 PUNTO = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
@@ -896,6 +912,46 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
         self.assertEqual(errores, [])
 
+    def test_orden_y_tarjeta(self):
+        """Los dos órdenes en un menú, y lo que dice cada tarjeta."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.click("#ordenMenu summary")
+        pg.select_option("#sort", "price_asc")
+        pg.select_option("#sort2", "supt_desc")
+        self.assertEqual(pg.inner_text("#ordenTxt"), "Menor precio, más grandes (total)")
+        precios = ev(pg, "S.filtered.map(x => x.p).filter(Boolean)")
+        self.assertEqual(precios, sorted(precios))
+        pg.locator("#sort").focus()
+        pg.keyboard.press("Escape")
+        self.assertFalse(ev(pg, "$('#ordenMenu').open"))
+        self.assertTrue(ev(pg, "document.activeElement === $('#ordenMenu summary')"))
+        # antes de la primera tarjeta, menos de 110 px (sin contar el
+        # encabezado de la página)
+        ev(pg, "(S.state.tri = { 'f:balcon': 1, 'f:pileta': 1, 'b:Palermo': 1 }, refresh(), 1)")
+        alto = "$('.card').getBoundingClientRect().top - $('.top').offsetHeight"
+        self.assertLess(ev(pg, alto), 110)
+        # las deseables: cuántas tiene y, de las que faltan, si no tiene
+        # o si no se sabe
+        textos = pg.locator(".card .match").all_inner_texts()
+        self.assertTrue(all("deseables" in t for t in textos))
+        self.assertRegex(" ".join(textos), "(No dice|Sin):? ?(balcón|pileta)")
+        # el transporte, solo si se pide
+        transporte = "$$('.card .env.tr').length"
+        self.assertEqual(ev(pg, transporte), 0)
+        ev(
+            pg,
+            """void (() => {
+  S.ent.estaciones = [['s', 'D', 'Palermo', -58.42, -34.58]];
+  for (const x of S.items) x.tp = [[0, 270]];
+  refresh();
+})()""",
+        )
+        self.assertEqual(ev(pg, transporte), 0)
+        ev(pg, "(S.state.tri['tp:s'] = 1, refresh(), 1)")
+        self.assertGreater(ev(pg, transporte), 0)
+        self.assertIn("Subte D · 270 m", pg.locator(".card .env.tr").first.inner_text())
+        self.assertEqual(errores, [])
+
     def test_pie_de_la_foto(self):
         """«Ya lo viste», las etiquetas y los puntitos no se pisan."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
@@ -1182,25 +1238,37 @@ class NavegadorTest(unittest.TestCase):
         self.assertFalse(pg.is_visible("#frase"))
         self.assertEqual(errores, [])
 
+    def alternar_capa(self, pg, capa):
+        """Prende o apaga una capa del mapa, desde su menú."""
+        if not ev(pg, "$('#mapBar details').open"):
+            pg.click("#mapBar summary")
+        pg.click(f"#mapBar [data-capa={capa}]")
+
     def test_mapa(self):
         """Las capas, dibujar una zona, el satélite y el modo oscuro."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         esperar(pg, "S.capas && S.mapa.map.loaded()")
         capa = "id => !!S.mapa.map.getLayer(id)"
         self.assertTrue(ev(pg, f"({capa})('deptos')"))
-        pg.click("#mapBar [data-capa=compras]")
+        self.alternar_capa(pg, "compras")
         esperar(pg, f"({capa})('e-compras')", 10)
         self.assertEqual(pg.get_attribute("#mapBar [data-capa=compras]", "aria-pressed"), "true")
         # de lejos no se ven: lo dice, y el botón acerca el mapa
         # hasta un departamento de la lista
-        pg.click("#mapBar [data-capa=salud]")
+        self.alternar_capa(pg, "salud")
         pg.locator("#mapLejos", has_text="«Compras y comida» y «Salud» se ven").wait_for()
         pg.click("#mapLejos button")
         pg.wait_for_selector("#mapLejos", state="hidden")
         self.assertGreaterEqual(ev(pg, "S.mapa.map.getZoom()"), 14)
         a_la_vista = "x => S.mapa.map.getBounds().contains([x.lo, x.la])"
         self.assertTrue(ev(pg, f"S.filtered.some({a_la_vista})"))
-        pg.click("#mapBar [data-capa=salud]")
+        # las prendidas quedan a la vista: tocarlas las saca
+        prendidas = pg.locator("#mapPuestas button")
+        nombres = [t.strip("×\n ") for t in prendidas.all_inner_texts()]
+        self.assertEqual(nombres, ["Compras y comida", "Salud"])
+        pg.click("#mapPuestas [data-capa=salud]")
+        self.assertEqual(prendidas.count(), 1)
+        self.assertEqual(pg.get_attribute("#mapBar [data-capa=salud]", "aria-pressed"), "false")
         # el mouse sobre un punto: el precio, en un cartelito
         ev(pg, "S.mapa.map.jumpTo({ center: [S.items[0].lo, S.items[0].la], zoom: 15 })")
         esperar(pg, "S.mapa.map.loaded()")
@@ -1223,7 +1291,7 @@ class NavegadorTest(unittest.TestCase):
         esperar(pg, f"{fondo} === COLORES_CALLES.oscuro.fondo && ({capa})('deptos')", 10)
         color = "S.mapa.map.getPaintProperty('deptos', 'circle-stroke-color')"
         self.assertEqual(ev(pg, color), "#0c110f")  # los puntos, también
-        pg.click("#mapBar [data-capa=compras]")
+        self.alternar_capa(pg, "compras")
         esperar(pg, f"!({capa})('e-compras')", 10)
         # una zona alrededor de algunos puntos: quedan solo esos
         pg.wait_for_timeout(600)
@@ -1268,13 +1336,67 @@ class NavegadorTest(unittest.TestCase):
         # no se bajaron, lo dicen)
         for capa in ev(pg, "$$('#mapBar [data-capa]').map(b => b.dataset.capa)"):
             boton = pg.locator(f"#mapBar [data-capa={capa}]")
-            boton.click()
+            self.alternar_capa(pg, capa)
             pg.wait_for_timeout(400)
             if boton.get_attribute("aria-pressed") == "false":
                 self.assertIn("todavía no se descargó", pg.inner_text("#toast"), capa)
                 continue
-            boton.click()
+            self.alternar_capa(pg, capa)
             self.assertEqual(boton.get_attribute("aria-pressed"), "false", capa)
+        self.assertEqual(errores, [])
+
+    def test_puntos_agrupados(self):
+        """Con miles, de lejos se juntan; los favoritos, nunca."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        rasgos = "capa => S.mapa.map.queryRenderedFeatures({ layers: [capa] })"
+        self.assertEqual(ev(pg, f"({rasgos})('grupos').length"), 0)  # son pocos: sueltos
+        self.assertFalse(pg.locator("#refGrupos").evaluate("e => !e.hidden"))
+        ev(
+            pg,
+            """void (() => {
+  const uno = S.items.find(hasSpot);
+  S.items = Array.from({ length: 3000 }, (_, i) => ({
+    ...uno, id: 'x' + i, u: ['x' + i], _k: undefined,
+    la: -34.6 + (i % 60 - 30) * 0.0011, lo: -58.44 + (Math.floor(i / 60) - 25) * 0.0013 }));
+  S.byId = new Map(S.items.map(x => [x.id, x]));
+  S.byUid = S.byId;
+  S.marks = { x1500: { fav: 1 } };
+  refresh();
+})()""",
+        )
+        esperar(pg, f"({rasgos})('grupos').length > 5", 15)
+        self.assertTrue(pg.locator("#refGrupos").evaluate("e => !e.hidden"))
+        # entre todos, los que son; el favorito, aparte
+        cuantos = ev(
+            pg,
+            f"[...new Map([...({rasgos})('grupos'), ...({rasgos})('juntos')]"
+            ".map(f => [JSON.stringify(f.geometry), f.properties.cuantos ?? f.properties.n]))"
+            ".values()].reduce((a, b) => a + b, 0)",
+        )
+        self.assertGreater(cuantos, 2500)
+        self.assertEqual(ev(pg, f"({rasgos})('deptos').map(f => f.properties.id).join()"), "x1500")
+        # y nada de eso queda tapado por los círculos
+        orden = ev(pg, "S.mapa.map.getStyle().layers.map(l => l.id)")
+        encima = [orden.index(c) for c in ("grupos", "juntos", "deptos", "mirado")]
+        self.assertEqual(encima, sorted(encima))
+        # al tocar uno, el mapa se acerca; de cerca, están sueltos
+        medio = ev(
+            pg,
+            f"""(() => {{
+  const r = $('#map').getBoundingClientRect();
+  const lejos = p => Math.hypot(p.x - r.width / 2, p.y - r.height / 2);
+  return ({rasgos})('grupos').map(f => S.mapa.map.project(f.geometry.coordinates))
+    .sort((a, b) => lejos(a) - lejos(b)).map(p => [p.x + r.left, p.y + r.top])[0]; }})()""",
+        )
+        pg.mouse.move(*medio)
+        pg.wait_for_selector(".mapa-tip")
+        self.assertRegex(pg.inner_text(".mapa-tip"), r"\d+ departamentos, desde USD [\d.]+\nTocá")
+        antes = ev(pg, "S.mapa.map.getZoom()")
+        pg.mouse.click(*medio)
+        esperar(pg, f"S.mapa.map.getZoom() > {antes + 0.5} && !S.mapa.map.isMoving()", 10)
+        ev(pg, "S.mapa.map.jumpTo({ zoom: 15.2 })")
+        esperar(pg, f"!({rasgos})('grupos').length && ({rasgos})('juntos').length > 20", 15)
         self.assertEqual(errores, [])
 
     def test_cerca_de_una_direccion(self):
@@ -1321,6 +1443,13 @@ class NavegadorTest(unittest.TestCase):
         pg.click(balcon)
         self.assertEqual(ev(pg, "S.filtered.length"), antes)
         pg.click(".results [data-showfilters]")
+        pg.click("#presetMenu summary")
+        pg.click(".pm-name")
+        self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
+        # si fue sin querer, se deshace
+        pg.click("#toast button:has-text('Deshacer')")
+        self.assertEqual(ev(pg, "S.filtered.length"), antes)
+        esperar(pg, f"$('#count').textContent === fmt({antes})", 3)
         pg.click("#presetMenu summary")
         pg.click(".pm-name")
         self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
@@ -1636,6 +1765,22 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("text=El token vence el 01/03/2027")
         self.assertEqual(json.loads(self.gh.acceso)["token_vence"], "2027-03-01")
         self.assertFalse(pg.is_visible("#ctaFormVence"))
+        # o que no vence
+        self.gh.acceso = json.dumps(sin_fecha)
+        pg.reload()
+        pg.click("[data-cuenta=no-vence]")
+        pg.wait_for_selector("text=El token no vence")
+        self.assertEqual(json.loads(self.gh.acceso)["token_vence"], "nunca")
+        self.assertFalse(pg.is_visible("#ctaFormVence"))
+        # al crear otro desde acá, la fecha se pone sola
+        ev(pg, "$('#ctaCrearToken').closest('details').open = true")
+        ev(
+            pg,
+            "$('#ctaCrearToken').addEventListener('click', e => e.preventDefault(), {once: true})",
+        )
+        pg.click("#ctaCrearToken")
+        en_90 = (datetime.now(ACA) + timedelta(days=90)).date().isoformat()
+        self.assertEqual(pg.input_value("#ctaTokenVence"), en_90)
         # cambiar la contraseña: la vieja deja de servir
         pg.click("[data-cuenta=clave]")
         for campo, valor in (("Actual", CLAVE), ("Nueva", "una clave nueva"), ("Repetir", "x")):
@@ -1893,8 +2038,10 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("#filters", state="hidden")
         # desde lo que está puesto se llega a su sección
         ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
-        pg.locator("#activeFilters [data-acambiar=antig]").click()
-        self.assertTrue(ev(pg, "filtrosAbiertos() && seVe($('#filterBody [data-g=antig] h3'))"))
+        primero = pg.locator("#activeFilters .puesto:not([hidden]) button.p-ver").first
+        grupo = primero.get_attribute("data-acambiar")
+        primero.click()
+        self.assertTrue(ev(pg, f"filtrosAbiertos() && seVe($('#filterBody [data-g={grupo}] h3'))"))
         # el asistente y el recorrido los cierran y los abren
         pg.click("#wizardBtn")
         self.assertEqual(ev(pg, "[filtrosAbiertos(), W_ACTIVE()].join()"), "false,true")
@@ -1943,7 +2090,7 @@ class NavegadorTest(unittest.TestCase):
             ],
         )
         # en un renglón: lo que no entra, en «y 3 más»
-        for ancho, alto in ((1500, 900), (1100, 800), (390, 844)):
+        for ancho, alto in ((1500, 900), (1100, 800)):
             pg.set_viewport_size({"width": ancho, "height": alto})
             pg.wait_for_timeout(300)
             entra = "$('#activeFilters').scrollWidth <= $('#activeFilters').clientWidth"
@@ -1951,6 +2098,13 @@ class NavegadorTest(unittest.TestCase):
             self.assertLess(ev(pg, "$('#activeFilters').offsetHeight"), 45, ancho)
             quedan = ev(pg, "$$('#activeFilters .puesto').filter(e => !e.hidden).length")
             self.assertEqual(pg.inner_text(".p-mas"), f"y {7 - quedan} más")
+        # en el celular están todos, en un renglón que se desliza
+        pg.set_viewport_size({"width": 390, "height": 844})
+        pg.wait_for_timeout(300)
+        self.assertEqual(ev(pg, "$$('#activeFilters .puesto:not([hidden])').length"), 7)
+        renglon = "$('.renglon')"
+        self.assertLess(ev(pg, f"{renglon}.offsetHeight"), 45)
+        self.assertGreater(ev(pg, f"{renglon}.scrollWidth - {renglon}.clientWidth"), 100)
         # la cruz limpia su sección y «Quitar todos», también los atajos
         pg.set_viewport_size({"width": 1500, "height": 900})
         ev(pg, "$('#activeFilters [data-aclear=precio]').click()")
@@ -2189,6 +2343,9 @@ class NavegadorTest(unittest.TestCase):
 
     def test_paginas_con_sesion(self):
         """Los precios suman los de tu búsqueda si entraste."""
+        for pagina in ("ajustes", "estado"):  # mientras cargan, en gris
+            texto = (RAIZ / "docs" / pagina / "index.html").read_text()
+            self.assertIn(f'class="{pagina} sk" aria-hidden="true"', texto)
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         pg.goto(self.url + "precios/")
         pg.wait_for_selector("input[name=m2scope]", state="attached")
@@ -2225,6 +2382,9 @@ class NavegadorTest(unittest.TestCase):
                     self.listo(pg)
                 pg.wait_for_timeout(700)
                 self.assertEqual(ev(pg, REVISAR_PAGINA), [])
+                self.assertEqual(ev(pg, f"{CHICOS}(24)"), [])
+                if ruta == "/buscar/":  # lo que más se usa, cómodo para el dedo
+                    self.assertEqual(ev(pg, f"{CHICOS}(40)"), [])
         self.assertEqual(errores, [])
 
     def test_paginas_abiertas(self):

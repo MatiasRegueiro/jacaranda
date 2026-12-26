@@ -73,12 +73,13 @@ export function validarContrasenia(contrasenia, repetida = contrasenia) {
 }
 
 /**
- * La fecha en que vence el token ("AAAA-MM-DD"), o "" si no se sabe. GitHub la muestra al crearlo; con ella la página
- * avisa dos semanas antes.
+ * La fecha en que vence el token ("AAAA-MM-DD"), NUNCA o "" si no se sabe. La dice GitHub, en la lista de tokens (la página
+ * no la puede leer: GitHub no se la muestra a los navegadores); con ella se avisa dos semanas antes.
  */
+export const NUNCA = "nunca";
 export function validarVencimiento(fecha) {
   const limpio = String(fecha ?? "").trim();
-  if (!limpio) return "";
+  if (!limpio || limpio === NUNCA) return limpio;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(limpio);
   const d = m && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
   if (!d || d.toISOString().slice(0, 10) !== limpio) throw new ErrorDeValidacion("Revisá la fecha en que vence el token.");
@@ -238,14 +239,14 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
   }
 }
 
-/** Anota la fecha en que vence el token ("" si no se sabe). */
+/** Anota cuándo vence el token (NUNCA o "" si no se sabe). */
 export function anotarVencimiento(acceso, vence) {
   const fecha = validarVencimiento(vence);
   if (fecha) acceso.token_vence = fecha;
   else delete acceso.token_vence;
 }
 
-/** Reemplaza el token (por ejemplo, cuando vence), con la fecha en que vence el nuevo ("" si no se sabe). */
+/** Reemplaza el token (por ejemplo, cuando vence), con la fecha en que vence el nuevo (NUNCA o "" si no se sabe). */
 export async function cambiarToken(acceso, claveDeDatos, token, vence = "") {
   anotarVencimiento(acceso, vence);
   acceso.token = await cifrar(

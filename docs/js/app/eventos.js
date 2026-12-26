@@ -238,6 +238,8 @@ function wireUI() {
     const lb = $('.lightbox');
     if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
     if (e.key !== 'Escape' || lb) return;  // (las fotos en grande se cierran solas: son un dialog)
+    const menu = $$('details.menu[open]').find(m => m.contains(document.activeElement));
+    if (menu) { e.preventDefault(); menu.open = false; $('summary', menu).focus(); return; }
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
     else if (!$('#modalBg').hidden) closeModal();
     else if (filtrosAbiertos()) { e.preventDefault(); if ($('#presetMenu').open) $('#presetMenu').open = false; else cerrarFiltros(); }

@@ -817,10 +817,19 @@ test("los filtros van a la dirección y vuelven iguales", () => {
 test("el token: aviso dos semanas antes de que venza, y después", () => {
   const { textoVencimiento } = cargar(["textoVencimiento", "dmy", "todayISO", "isoDate"]);
   assert.equal(textoVencimiento("2027-03-01", "2027-02-01"), "");  // falta un mes
-  assert.equal(textoVencimiento("", "2027-02-01"), "");
+  for (const v of ["", "nunca"]) assert.equal(textoVencimiento(v, "2027-02-01"), "", v);
   assert.match(textoVencimiento("2027-03-01", "2027-02-20", { admin: true }), /vence el 01\/03\/2027 \(en 9 días\).*Ajustes → Token/);
   assert.match(textoVencimiento("2027-03-01", "2027-02-28", { adminNombre: "Matías" }), /mañana.*Avisale a Matías/);
   assert.match(textoVencimiento("2027-03-01", "2027-03-05"), /venció el 01\/03\/2027/);
+});
+
+test("en la ficha, cada inmobiliaria se nombra una sola vez", () => {
+  const { avisosHTML } = cargar(["avisosHTML", "irAlAviso", "priceHTML", "fold", "esc", "listY", "icono", "ICONOS", "fmt", "NUM"], { Intl });
+  const publica = (...nombres) => /Publican?: ([^<]*)</.exec(avisosHTML({ p: 1, pc: "USD" }, nombres.map((inmobiliaria) => ({ url: "#", portal: "Zonaprop", inmobiliaria, precio: "", activo: true, otros: [] }))))[1];
+  assert.equal(publica("ONE BROKERS Argentina", "Onebrokers"), "ONE BROKERS Argentina");
+  assert.equal(publica("C21 Gisi LM SA CUCICBA 9906", "C21GISILM", "Toribio Achával"), "C21 Gisi LM SA y Toribio Achával");
+  assert.equal(publica("Le Brique Propiedades", "LEBRIQUEPROPIEDADES"), "Le Brique Propiedades");
+  assert.equal(publica("Lis", "Lisandro Olmos"), "Lis y Lisandro Olmos");
 });
 
 test("qué trajo una búsqueda", () => {

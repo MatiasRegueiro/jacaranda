@@ -139,13 +139,18 @@ apunta a `matiasregueiro.github.io` (pasos 2 y 3, por si hay que repetirlos).
 
 ### 1. Crear el token
 
+(Para renovarlo es más corto: **Ajustes → Token de GitHub → Cambiar el token**
+tiene un link que abre GitHub con el nombre, los permisos y el vencimiento ya
+puestos.)
+
 1. Foto de perfil (arriba a la derecha) → **Settings** → abajo a la izquierda
    **Developer settings** → **Personal access tokens** → **Fine-grained
    tokens** → **Generate new token**.
 2. Completá:
    - **Token name**: `Jacarandá`
    - **Expiration**: `90 days` (Jacarandá avisa dos semanas antes de que
-     venza; ahí hay que repetir este paso).
+     venza, si anotás la fecha; ahí hay que repetir este paso). Con `No
+     expiration` no hay que renovarlo, pero si se filtra sirve para siempre.
    - **Repository access**: **Only select repositories** → `jacaranda` y
      `jacaranda-datos`.
    - **Permissions** → **Repository permissions**:
