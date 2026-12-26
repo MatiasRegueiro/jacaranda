@@ -258,7 +258,7 @@ export function html(p) {
 <meta name="twitter:card" content="summary_large_image">
 ${["instrument-sans-400", "instrument-sans-600", "young-serif-400"].map((f) => `<link rel="preload" href="/fuentes/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n")}
 <link rel="stylesheet" href="/juntos/estilos.css">
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+${p.pagina === "buscador" ? '<link rel="stylesheet" href="/juntos/buscador.css">\n' : ""}<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/js/tema.js"></script>

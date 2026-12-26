@@ -1,5 +1,5 @@
-// Los scripts de la interfaz (los que no son módulos) comparten funciones y variables. Se revisan juntos, página por
-// página, en el orden en que los junta herramientas/armar.mjs para cada una: que no falte ni sobre nada entre archivos y que al cargarse no usen algo
+// Los scripts de la interfaz (los que no son módulos) comparten funciones y variables. Se revisan juntos, página por página, en
+// el orden en que los junta herramientas/armar.mjs: que no falte ni sobre nada entre archivos y que al cargarse no usen algo
 // que todavía no se declaró.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -27,11 +27,12 @@ test("docs/ está al día (npm run armar) y no sobra ninguna página", () => {
   assert.deepEqual(armar().map((c) => c.ruta), []);
 });
 
-test("cada página pide solo tres o cuatro archivos, con su huella", () => {
+test("cada página pide pocos archivos, con su huella", () => {
   for (const { nombre, pagina: suya, sesion, html } of SITIO) {
     const pedidos = [...html.matchAll(/(?:src|href)="\/([\w-]+\/[\w-]+\.(?:js|css))\?v=[0-9a-f]{10}"/g)].map((m) => m[1]);
-    assert.deepEqual(pedidos, ["juntos/estilos.css", "js/tema.js", ...(sesion ? ["juntos/principal.js"] : []), `juntos/${suya}.js`], nombre);
-    assert.equal([...html.matchAll(/<script/g)].length, pedidos.length - 1, nombre);
+    const estilos = suya === "buscador" ? ["juntos/estilos.css", "juntos/buscador.css"] : ["juntos/estilos.css"];
+    assert.deepEqual(pedidos, [...estilos, "js/tema.js", ...(sesion ? ["juntos/principal.js"] : []), `juntos/${suya}.js`], nombre);
+    assert.equal([...html.matchAll(/<script/g)].length, pedidos.length - estilos.length, nombre);
   }
 });
 
@@ -77,11 +78,20 @@ test("no sobra nada: todo lo que se declara lo usa alguna página", () => {
 });
 
 test("no sobra ningún archivo de js/ ni de css/", () => {
-  const usados = new Set([...SITIO.flatMap((p) => p.scripts), "js/principal.js", "css/estilos.css"]);
+  const usados = new Set([...SITIO.flatMap((p) => p.scripts), "js/principal.js", "css/estilos.css", "css/buscador.css"]);
   const todos = ["js", "css"].flatMap((c) => readdirSync(new URL(`${c}/`, DOCS), { recursive: true }).filter((f) => /\.(js|css)$/.test(f)).map((f) => `${c}/${f}`));
   // los que carga otro archivo (módulos y trabajadores): los nombra el que los usa
   const nombrados = todos.map(codigo).join("\n");
   assert.deepEqual(todos.filter((f) => !usados.has(f) && !nombrados.includes(f.split("/").pop())), []);
+});
+
+test("no sobra ninguna clase en los estilos", () => {
+  const css = ["estilos", "buscador"].map((n) => codigo(`css/${n}.css`).replace(/\/\*[\s\S]*?\*\/|"[^"]*"/g, "")).join("\n");
+  const quien = [...new Set(SITIO.flatMap((p) => p.scripts))].map(codigo).join("\n") + SITIO.map((p) => p.html).join("\n") + readdirSync(new URL("js/", DOCS)).filter((f) => f.endsWith(".js")).map((f) => codigo(`js/${f}`)).join("\n");
+  const usadas = new Set(quien.match(/[\w-]+/g));
+  // las que se arman en el momento: `f-${fase}`, `st-${estado}`, `q${quinto}`, `n${fotos}`…
+  const armadas = /^(?:f-|st-|a-|[nqs]\d$|maplibregl-)/;
+  assert.deepEqual([...new Set(css.match(/(?<=\.)[a-zA-Z][\w-]*(?=[^;}]*\{)/g))].filter((c) => !usadas.has(c) && !armadas.test(c)), []);
 });
 
 // Un navegador de mentira: cualquier cosa devuelve algo que se puede usar como cualquier cosa

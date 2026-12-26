@@ -535,7 +535,11 @@ class ConPagina(ConNavegador):
             leer = "import('/js/sesion.js').then(m => m.leerSesion()).then(JSON.stringify)"
             ConPagina.sesion = ev(pg, leer)
             pg.context.close()
-        guardado = {"jacaranda:sesion": self.sesion, "recorridoVisto": "1"}
+        guardado = {
+            "jacaranda:sesion": self.sesion,
+            "jacaranda:nombre": '"Matías"',
+            "recorridoVisto": "1",
+        }
         sitio = {
             "origin": self.url.rstrip("/"),
             "localStorage": [{"name": k, "value": v} for k, v in guardado.items()],

@@ -2,8 +2,8 @@
 // (instalar/).
 //
 // Los archivos de docs/js/ y docs/css/ son los que se editan. A las páginas llegan juntos y achicados (con esbuild), en
-// docs/juntos/: uno con lo de cada página, uno con los módulos de la sesión y uno de estilos. Así se bajan tres archivos
-// en lugar de cincuenta.
+// docs/juntos/: uno con lo de cada página, uno con los módulos de la sesión y los estilos (los de todas y, en el buscador,
+// los suyos). Así se bajan cuatro o cinco archivos en lugar de cincuenta.
 //
 // Cada archivo va con la huella de su contenido en la dirección: juntos/buscador.js?v=1a2b3c4d5e. GitHub Pages deja que el
 // navegador guarde cada archivo 10 minutos, y al restaurar pestañas o ir atrás usa lo guardado aunque sea viejo: con la
@@ -50,7 +50,7 @@ function juntos() {
   for (const p of PAGINAS) res[`${p.pagina}.js`] ??= juntar(scriptsDe(p)).code;
   // los módulos de la sesión, desde principal.js
   res["principal.js"] = buildSync({ ...ACHICAR, target: VIEJO, entryPoints: [join(DOCS, "js", "principal.js")], bundle: true, format: "esm", write: false }).outputFiles[0].text;
-  res["estilos.css"] = transformSync(readFileSync(join(DOCS, "css", "estilos.css"), "utf8"), { ...ACHICAR, loader: "css", target: "esnext" }).code;
+  for (const n of ["estilos.css", "buscador.css"]) res[n] = transformSync(readFileSync(join(DOCS, "css", n), "utf8"), { ...ACHICAR, loader: "css", target: "esnext" }).code;
   return Object.fromEntries(Object.entries(res).map(([n, t]) => [join(DOCS, "juntos", n), t]));
 }
 
