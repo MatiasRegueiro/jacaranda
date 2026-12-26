@@ -16,7 +16,7 @@
 // Sin un servidor propio esto ordena la app pero no es una barrera: todas las
 // personas usan el mismo token.
 
-import { ErrorDeValidacion, LARGO, claveDeArchivo, limpiar, sinTildes, validarTexto } from "./texto.js";
+import { ErrorDeValidacion, LARGO, aBase64, claveDeArchivo, deBase64, limpiar, sinTildes, validarTexto } from "./texto.js";
 
 const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;
@@ -35,16 +35,6 @@ class ErrorDeAcceso extends Error {
 
 const codificador = new TextEncoder();
 const decodificador = new TextDecoder();
-
-function aBase64(bytes) {
-  let binario = "";
-  for (const byte of bytes) binario += String.fromCharCode(byte);
-  return btoa(binario);
-}
-
-function deBase64(texto) {
-  return Uint8Array.from(atob(String(texto)), (caracter) => caracter.charCodeAt(0));
-}
 
 /** Clave con la que se identifica a una persona: "Matías" → "matias". */
 function claveUsuario(nombre) {

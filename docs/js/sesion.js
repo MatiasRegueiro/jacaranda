@@ -2,6 +2,7 @@
 
 import { validarRepo } from "./github.js";
 import { guardarPreferencia, leerPreferencia } from "./preferencias.js";
+import { aBase64, deBase64 } from "./texto.js";
 
 const RUTA_ACCESO = "docs/acceso.json";
 
@@ -31,20 +32,18 @@ export function guardarAcceso(github, repoSitio, acceso, sha, mensaje) {
 // programa que busque tokens en el disco, encuentra solo texto cifrado.
 const BASE_DE_CLAVES = "jacaranda";
 const ALMACEN = "claves";
-const deBytes = (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
-const aBytes = (texto) => Uint8Array.from(atob(texto), (c) => c.charCodeAt(0));
 
 /** La sesión cifrada con esa clave: { v: 2, iv, c }. */
 export async function cifrarSesion(clave, sesion) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, clave, new TextEncoder().encode(JSON.stringify(sesion)));
-  return { v: 2, iv: deBytes(iv), c: deBytes(new Uint8Array(c)) };
+  return { v: 2, iv: aBase64(iv), c: aBase64(new Uint8Array(c)) };
 }
 
 /** La sesión guardada, abierta con esa clave (o null si no se puede). */
 export async function abrirSesion(clave, guardada) {
   try {
-    const datos = await crypto.subtle.decrypt({ name: "AES-GCM", iv: aBytes(guardada.iv) }, clave, aBytes(guardada.c));
+    const datos = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deBase64(guardada.iv) }, clave, deBase64(guardada.c));
     return JSON.parse(new TextDecoder().decode(datos));
   } catch {
     return null;

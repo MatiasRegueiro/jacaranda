@@ -266,7 +266,7 @@ async function fotosDeFavoritos(xs, avance = () => {}) {
   const uno = async x => {
     const listas = await J().fotos(x.id).catch(() => null);
     if (listas) {
-      fotos[x.id] = listas.fotos.map(f => ({ jpg: Uint8Array.from(atob(f.jpg), c => c.charCodeAt(0)), w: f.w, h: f.h }));
+      fotos[x.id] = listas.fotos.map(f => ({ jpg: pdfBytes(atob(f.jpg)), w: f.w, h: f.h }));
       return;
     }
     const todas = fotosDe(x, await J().ficha(x.id).catch(() => [])).map(safeImg);

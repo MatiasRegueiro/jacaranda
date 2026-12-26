@@ -141,7 +141,7 @@ class EntrarTest(ConPagina):
         pg.wait_for_selector("#formAcceso")
         quedan = set(ev(pg, "Object.keys(localStorage)"))
         self.assertLessEqual({"tema", "horas"}, quedan)
-        self.assertLessEqual(quedan, {"tema", "horas", "recorridoVisto", "asistenteVisto"})
+        self.assertLessEqual(quedan, {"tema", "horas", "recorridoVisto"})
         self.assertEqual(errores, [])
 
     def test_version_nueva(self):

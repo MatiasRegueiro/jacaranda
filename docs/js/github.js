@@ -1,6 +1,8 @@
 // Cliente mínimo de la API de GitHub: leer y guardar archivos, leer los
 // datos publicados y manejar las búsquedas (GitHub Actions).
 
+import { aBase64, deBase64 } from "./texto.js";
+
 const API = "https://api.github.com";
 const VERSION_API = "2026-03-10";
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
@@ -65,23 +67,6 @@ function validarRuta(ruta) {
 function validarRama(rama) {
   if (!RAMA.test(rama)) throw new ErrorDeGitHub(`Rama inválida: ${rama}`);
   return rama;
-}
-
-const codificador = new TextEncoder();
-const decodificador = new TextDecoder();
-
-function textoABase64(texto) {
-  const bytes = codificador.encode(texto);
-  let binario = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binario);
-}
-
-function base64ATexto(base64) {
-  const binario = atob(String(base64).replace(/\s/g, ""));
-  return decodificador.decode(Uint8Array.from(binario, (caracter) => caracter.charCodeAt(0)));
 }
 
 export function json(datos) {
@@ -182,7 +167,7 @@ export class GitHub {
     if (datos?.encoding !== "base64" || typeof datos.content !== "string") {
       throw new ErrorDeGitHub(`No se pudo leer ${ruta}.`);
     }
-    return { sinCambios: false, texto: base64ATexto(datos.content), sha: datos.sha, etag: nuevaEtag };
+    return { sinCambios: false, texto: new TextDecoder().decode(deBase64(datos.content)), sha: datos.sha, etag: nuevaEtag };
   }
 
   /** Lee un archivo JSON (lanza NoEncontrado si no existe). */
@@ -199,7 +184,7 @@ export class GitHub {
   /** Guarda un archivo de texto. `sha` es el de la versión que se leyó (null si es nuevo). */
   async guardarTexto(repo, ruta, texto, sha, mensaje) {
     const { datos } = await this.#pedir("PUT", `/repos/${validarRepo(repo)}/contents/${validarRuta(ruta)}`, {
-      cuerpo: { message: mensaje, content: textoABase64(texto), ...(sha ? { sha } : {}) },
+      cuerpo: { message: mensaje, content: aBase64(new TextEncoder().encode(texto)), ...(sha ? { sha } : {}) },
     });
     return datos?.content?.sha ?? null;
   }

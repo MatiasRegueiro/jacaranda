@@ -223,7 +223,7 @@ ${renglones.map(r => `${pdfTexto(this.codigos(r))} Tj T*`).join('\n')} ET Q EMC`
   // --- El archivo: los bytes
   async bytes({ titulo, autor = 'Jacarandá' }) {
     const fuente = async ({ nombre, anchos, caja, sube, baja, mayuscula, ttf }) => {
-      const datos = Uint8Array.from(atob(ttf), c => c.charCodeAt(0));
+      const datos = pdfBytes(atob(ttf));
       const archivo = this.pone(`/Length1 ${datos.length}`, datos);
       const desc = this.pone(`/Type /FontDescriptor /FontName /${nombre} /Flags 32 /FontBBox [${caja.join(' ')}] /ItalicAngle 0 /Ascent ${sube} /Descent ${baja} /CapHeight ${mayuscula} /StemV 80 /FontFile2 ${archivo} 0 R`);
       return this.pone(`/Type /Font /Subtype /TrueType /BaseFont /${nombre} /FirstChar 32 /LastChar 255 /Widths [${anchos.join(' ')}] /Encoding /WinAnsiEncoding /FontDescriptor ${desc} 0 R`);

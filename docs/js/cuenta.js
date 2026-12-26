@@ -27,11 +27,8 @@ import { guardarPreferencia } from "./preferencias.js";
 import { guardarAcceso, leerAcceso } from "./sesion.js";
 import { claveDeArchivo } from "./texto.js";
 
-// Los avisos y las preguntas de la página (comun.js)
-const preguntar = (...a) => globalThis.preguntar(...a);
-
-const esc = (s) =>
-  String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// (de comun.js y encabezado.js, que son scripts comunes)
+/* global esc, preguntar, salir */
 
 const CAMPO_CLAVE = (id, texto, autocompletar = "current-password") =>
   `<label for="${id}">${texto}</label><input id="${id}" type="password" autocomplete="${autocompletar}" maxlength="200">`;
@@ -129,7 +126,7 @@ export class Cuenta {
     if (!boton) return;
     const accion = boton.dataset.cuenta;
     if (accion === "salir") {
-      globalThis.salir(); // (encabezado.js: guarda lo pendiente, borra la sesión y vuelve a la portada)
+      salir(); // (encabezado.js: guarda lo pendiente, borra la sesión y vuelve a la portada)
     } else if (accion === "clave") {
       const form = this.#caja.querySelector("#ctaFormClave");
       form.hidden = !form.hidden;

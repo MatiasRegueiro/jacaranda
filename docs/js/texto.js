@@ -1,4 +1,4 @@
-// Textos: limpieza y validación de lo que se escribe en los formularios.
+// Textos: limpieza y validación de lo que se escribe en los formularios, y bytes escritos como texto (base64).
 
 export const LARGO = Object.freeze({ usuario: 30 });
 
@@ -46,4 +46,16 @@ export function sinTildes(texto) {
 /** "Matías Pérez" → "matias-perez" (nombre de archivo de un perfil). */
 export function claveDeArchivo(texto) {
   return sinTildes(texto).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/** Unos bytes, en base64. */
+export function aBase64(bytes) {
+  let binario = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) binario += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); // (de a partes: enteros no entran como argumentos)
+  return btoa(binario);
+}
+
+/** Los bytes de un texto en base64 (GitHub lo manda en renglones). */
+export function deBase64(texto) {
+  return Uint8Array.from(atob(String(texto).replace(/\s/g, "")), (caracter) => caracter.charCodeAt(0));
 }

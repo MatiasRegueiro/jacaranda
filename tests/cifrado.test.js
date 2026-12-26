@@ -16,6 +16,7 @@ import {
   validarNombreUsuario,
   validarToken,
 } from "../docs/js/cifrado.js";
+import { abrirSesion, cifrarSesion } from "../docs/js/sesion.js";
 
 // Tokens inventados, armados por partes para que no parezcan tokens reales.
 const TOKEN = ["github", "pat", "A1b2C3d4E5".repeat(8)].join("_");
@@ -117,7 +118,6 @@ test("sin el rol en el archivo, no administra nadie", () => {
 });
 
 test("cada persona tiene su perfil (el de su nombre si no se elige otro)", async () => {
-  const { crearAcceso, abrirAcceso } = await import("../docs/js/cifrado.js");
   const acceso = await crearAcceso({
     token: "github_pat_" + "a".repeat(40),
     repoDatos: "matias/jacaranda-datos",
@@ -132,7 +132,6 @@ test("cada persona tiene su perfil (el de su nombre si no se elige otro)", async
 });
 
 test("la sesión guardada en esta compu no deja ver el token", async () => {
-  const { abrirSesion, cifrarSesion } = await import("../docs/js/sesion.js");
   const clave = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
   const sesion = { token: "github_pat_ESTO_NO_SE_VE", nombre: "Matías", clave: "matias", perfil: "matias", repoDatos: "a/b", repoSitio: "a/c" };
   const guardada = await cifrarSesion(clave, sesion);

@@ -14,8 +14,8 @@ test("los 48 barrios: los mismos nombres en el dibujo, el informe, la búsqueda 
   const nombres = DIBUJO.map((b) => b.nombre).sort();
   assert.equal(nombres.length, 48);
   assert.deepEqual(INFORME.barrios.map((b) => b.barrio).sort(), nombres);
-  const geo = readFileSync(new URL("../jacaranda/geo.py", import.meta.url), "utf8");
-  const comunas = Object.fromEntries([.../COMUNA_DE = \{[\s\S]*?\n\}/.exec(geo)[0].matchAll(/"([^"]+)": (\d+)/g)].map((m) => [m[1], Number(m[2])]));
+  const lugares = readFileSync(new URL("../jacaranda/lugares.py", import.meta.url), "utf8");
+  const comunas = Object.fromEntries([.../COMUNA_DE = \{[\s\S]*?\n\}/.exec(lugares)[0].matchAll(/"([^"]+)": (\d+)/g)].map((m) => [m[1], Number(m[2])]));
   assert.deepEqual(Object.fromEntries(DIBUJO.map((b) => [b.nombre, b.comuna])), comunas);
   const rutas = new Set(PAGINAS.map((p) => `/${p.ruta}/`));
   assert.deepEqual(nombres.filter((n) => !rutas.has(direccionDe(n))), []);

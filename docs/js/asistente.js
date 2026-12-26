@@ -174,7 +174,6 @@ function closeWizard(keep) {
     S.state.wiz = 1;  // ya lo vio: no vuelve a abrirse solo
     saveState();
   }
-  store('asistenteVisto', '1');
   irse(WZ.el);
   WZ.el = null;
   document.body.classList.remove('wiz-open');

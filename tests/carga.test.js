@@ -37,7 +37,7 @@ test("cada página pide solo tres o cuatro archivos, con su huella", () => {
 
 test("de un error en el código achicado se llega a su renglón", () => {
   const junto = codigo("juntos/buscador.js").split("\n");
-  for (const [texto, archivo] of [["Volviste a “", "docs/js/app/filtros.js"], ["No se pudo mostrar el mapa", "docs/js/app/mapa.js"]]) {
+  for (const [texto, archivo] of [["Volviste a “", "docs/js/app/guardados.js"], ["No se pudo mostrar el mapa", "docs/js/app/mapa.js"]]) {
     const renglon = junto.findIndex((l) => l.includes(texto));
     const [ruta, n] = donde(`buscador.js:${renglon + 1}:${junto[renglon].indexOf(texto) + 1}`).split(":");
     assert.equal(ruta, archivo);
