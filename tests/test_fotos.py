@@ -2,7 +2,7 @@
 
 Qué fotos se eligen, cuándo se bajan de nuevo y qué queda publicado. La
 lectura de verdad (Chrome y jacaranda/fotos.js) está en
-tests/test_navegador.py.
+tests/test_navegador_portales.py.
 """
 
 import gzip
@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from test_zonaprop import ChromeFalso, base
+from apoyo import ChromeFalso, base_vacia
 
 from jacaranda import candado, fotos, perfiles
 from jacaranda import db as dbm
@@ -70,7 +70,7 @@ class FotosTest(unittest.TestCase):
             mock.patch.object(perfiles, "all_read", return_value=False),
         ):
             self.enterContext(p)
-        self.con = base(self)
+        self.con = base_vacia(self)
 
     def favorito(self, uid, fav=1):
         """Lo marca (o lo desmarca)."""

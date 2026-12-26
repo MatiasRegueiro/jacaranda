@@ -9,15 +9,16 @@ que saca jacaranda/extractors.js de tests/datos/emprendimiento.json
 """
 
 import json
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from apoyo import base_vacia
+
 from jacaranda import db as dbm
 from jacaranda import geo, lista
-from jacaranda.normalize import normalize
+from jacaranda.normalizar import normalize
 from jacaranda.rebuild import rebuild
 
 UNIDADES = json.loads((Path(__file__).parent / "datos" / "unidades.json").read_text("utf-8"))
@@ -40,10 +41,7 @@ LISTADO = {
 
 def base(test):
     """Una base con el emprendimiento visto en la búsqueda 1."""
-    con = sqlite3.connect(":memory:")
-    test.addCleanup(con.close)
-    con.row_factory = sqlite3.Row
-    con.executescript(dbm.SCHEMA)
+    con = base_vacia(test)
     dbm.upsert_list_item(con, 1, LISTADO, seg="Palermo")
     return con
 

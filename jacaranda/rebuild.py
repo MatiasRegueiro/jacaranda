@@ -17,9 +17,11 @@ from datetime import datetime, timedelta
 
 from . import db as dbm
 from . import geo
-from .common import now, now_iso
+from .common import fold, now, now_iso
 from .dedup import RELIST_DAYS, UNIT_FEATURES, Grouper, attach, prepare, relisted
-from .normalize import DOLAR_DEFAULT, fold, normalize
+from .lugares import COMUNA_DE, is_partido
+from .normalizar import normalize
+from .normalizar.precio import DOLAR_DEFAULT
 
 NORM_VERSION = 33  # subir cuando cambia la normalización: se recalcula todo
 
@@ -44,7 +46,7 @@ def drop_coords(n, why):
     n.pop("coord_aprox", None)
     n.pop("barrio_geo", None)
     n["barrio"] = n.get("barrio_aviso")
-    n["comuna"] = geo.COMUNA_DE.get(n["barrio"]) if n["barrio"] else None
+    n["comuna"] = COMUNA_DE.get(n["barrio"]) if n["barrio"] else None
 
 
 FAR_M = 400  # metros: más lejos que esto, el punto y la dirección no son el mismo lugar
@@ -94,7 +96,7 @@ def check_point(n, idx, cache):
     # o al revés). Lejos, no: Córdoba 3400, Palermo, puesto en Córdoba
     # 400, San Nicolás. Se anota, para no volver a medirlo.
     if (
-        geo.is_partido(b) == geo.is_partido(said)
+        is_partido(b) == is_partido(said)
         and idx.distance(said, n["lat"], n["lng"], CERCA_M) <= CERCA_M
     ):
         n.pop("coord_check", None)
@@ -105,11 +107,11 @@ def check_point(n, idx, cache):
         # barrio es el del aviso
         n.pop("coord_check", None)
         n.pop("barrio_geo", None)
-        n["barrio"], n["comuna"], n["borde"] = said, geo.COMUNA_DE.get(said), True
+        n["barrio"], n["comuna"], n["borde"] = said, COMUNA_DE.get(said), True
         return True
     hit = cache.get(geo.addr_query(n.get("address"), said))
     if not hit:
-        if geo.is_partido(b) != geo.is_partido(said):
+        if is_partido(b) != is_partido(said):
             # cruza la General Paz (Ayacucho 1000, Recoleta, puesto en
             # la Ayacucho de Vicente López): hasta que lo confirme la
             # dirección, el punto no se usa

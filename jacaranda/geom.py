@@ -12,6 +12,8 @@ from collections import defaultdict
 
 # metros por grado en Buenos Aires (latitud -34,6)
 KX, KY = 91600.0, 111320.0
+# La zona de todas las grillas (ruido, delitos, alturas): la Ciudad
+LON0, LON1, LAT0, LAT1 = -58.535, -58.330, -34.708, -34.525
 
 
 def gkba_to_lnglat(x, y):

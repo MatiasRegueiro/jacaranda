@@ -1,7 +1,7 @@
 'use strict';
 
 // Un ícono por cada dato y cada característica de un departamento, con la misma clave que tienen en la lista (las
-// características salen de FEATURES, en jacaranda/normalize.py). Se dibujan con icono(clave), como los del mapa.
+// características salen de FEATURES, en jacaranda/normalizar/caracteristicas.py). Se dibujan con icono(clave), como los del mapa.
 // Son de Tabler Icons (https://tabler.io/icons, licencia en docs/vendor/tabler-icons-3.61.0), salvo los marcados.
 Object.assign(ICONOS, {
   // los datos: ambientes, superficie, antigüedad…

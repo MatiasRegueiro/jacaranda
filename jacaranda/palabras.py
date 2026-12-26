@@ -17,7 +17,7 @@ Lo lee docs/js/indice.js.
 import json
 import re
 
-from .normalize import fold
+from .common import fold
 
 _PALABRA = re.compile(r"[a-z0-9]+(?:[.,]\d+)*")
 

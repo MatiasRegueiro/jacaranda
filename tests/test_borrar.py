@@ -6,12 +6,13 @@ archivos que sobran en la carpeta de datos.
 
 import json
 import os
-import sqlite3
 import tempfile
 import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+from apoyo import base_vacia
 
 from jacaranda import common
 from jacaranda import db as dbm
@@ -31,10 +32,7 @@ AVISOS = {
 
 def base(test):
     """Una base con los avisos, sus precios y una búsqueda."""
-    con = sqlite3.connect(":memory:")
-    test.addCleanup(con.close)
-    con.row_factory = sqlite3.Row
-    con.executescript(dbm.SCHEMA)
+    con = base_vacia(test)
     for uid, (price, cur, active, mark) in AVISOS.items():
         src = next(s for s in common.SOURCES if s.startswith(uid[:2]))
         item = {"source": src, "id": uid[3:], "price": price, "currency": cur}

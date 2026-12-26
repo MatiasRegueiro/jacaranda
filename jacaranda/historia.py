@@ -23,8 +23,7 @@ from xml.etree import ElementTree  # nosec B405
 
 from . import db as dbm
 from .common import DATA, now_iso, read_json, read_url, write_json
-from .geo import COMUNA_DE
-from .normalize import official_barrio
+from .lugares import COMUNA_DE, official_barrio
 
 FILE = DATA / "geo" / "m2_historia.json"
 BANCO = "https://www.estadisticaciudad.gob.ar/eyc/banco-datos/"
@@ -51,22 +50,8 @@ SEG_LABEL = {
     "3e": "3 ambientes a estrenar",
 }
 MAX_AGE_DAYS = 15  # el informe es trimestral: se mira cada dos semanas
-# nombres del instituto distintos de los de los límites oficiales
-ALIAS = {
-    "boca": "La Boca",
-    "paternal": "La Paternal",
-    "pompeya": "Nueva Pompeya",
-    "villa gral. mitre": "Villa General Mitre",
-    "villa gral mitre": "Villa General Mitre",
-}
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 MAX_XML = 40_000_000  # bytes de una hoja ya descomprimida
-
-
-def barrio_name(name):
-    """Nombre del barrio como lo usa Jacarandá (None si no lo es)."""
-    name = " ".join(str(name or "").split())
-    return ALIAS.get(name.lower()) or official_barrio(name)
 
 
 def _col(ref):
@@ -150,7 +135,7 @@ def parse_series(raw):
         if r <= head + 1 or not name:
             continue
         cells = rows[r]
-        key = "Ciudad" if name.lower() == "total" else barrio_name(name)
+        key = "Ciudad" if name.lower() == "total" else official_barrio(name)
         if not key:
             if any(c in cells for c, _, _ in cols):
                 unknown.append(name)  # fila con datos de un nombre que no reconozco

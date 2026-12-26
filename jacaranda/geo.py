@@ -9,17 +9,15 @@ import json
 import math
 import re
 import time
-import unicodedata
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 
 from . import db as dbm
-from .common import DATA, read_url
+from .common import DATA, fold, read_url
 from .geom import in_polys, polygons, rnd
+from .lugares import COMUNA_DE, PALABRAS_DE_CALLE, PARTIDOS, pretty_barrio
 
 GEO_DIR = DATA / "geo"
-# Partidos del Gran Buenos Aires que se buscan, con su código del INDEC
-PARTIDOS = {"Vicente López": "06861", "San Isidro": "06756"}
 URLS = {
     "barrios": "https://cdn.buenosaires.gob.ar/datosabiertos/datasets/innovacion-transformacion-digital/barrios/barrios.geojson",
     "comunas": "https://cdn.buenosaires.gob.ar/datosabiertos/datasets/innovacion-transformacion-digital/comunas/comunas.geojson",
@@ -27,106 +25,10 @@ URLS = {
     "&typeName=ign:departamento&outputFormat=application/json&CQL_FILTER="
     + urllib.parse.quote("in1 IN (" + ",".join(f"'{c}'" for c in PARTIDOS.values()) + ")"),
 }
-UA = "BuscadorDeptos/1.0 (uso personal)"
-
-# Nombres oficiales con acentos (el archivo oficial viene sin acentos)
-PRETTY = {
-    "agronomia": "Agronomía",
-    "constitucion": "Constitución",
-    "montserrat": "Monserrat",
-    "nunez": "Núñez",
-    "san cristobal": "San Cristóbal",
-    "san nicolas": "San Nicolás",
-    "velez sarsfield": "Vélez Sársfield",
-    "villa gral. mitre": "Villa General Mitre",
-    "villa general mitre": "Villa General Mitre",
-    "paternal": "La Paternal",
-    "la paternal": "La Paternal",
-    "villa ortuzar": "Villa Ortúzar",
-    "villa pueyrredon": "Villa Pueyrredón",
-    "villa del parque": "Villa del Parque",
-    "boca": "La Boca",
-    "la boca": "La Boca",
-    "pompeya": "Nueva Pompeya",
-    "nueva pompeya": "Nueva Pompeya",
-}
-
-COMUNA_DE = {  # comuna de cada barrio oficial (buenosaires.gob.ar)
-    "Retiro": 1,
-    "San Nicolás": 1,
-    "Puerto Madero": 1,
-    "San Telmo": 1,
-    "Monserrat": 1,
-    "Constitución": 1,
-    "Recoleta": 2,
-    "Balvanera": 3,
-    "San Cristóbal": 3,
-    "La Boca": 4,
-    "Barracas": 4,
-    "Parque Patricios": 4,
-    "Nueva Pompeya": 4,
-    "Almagro": 5,
-    "Boedo": 5,
-    "Caballito": 6,
-    "Flores": 7,
-    "Parque Chacabuco": 7,
-    "Villa Soldati": 8,
-    "Villa Riachuelo": 8,
-    "Villa Lugano": 8,
-    "Liniers": 9,
-    "Mataderos": 9,
-    "Parque Avellaneda": 9,
-    "Villa Real": 10,
-    "Monte Castro": 10,
-    "Versalles": 10,
-    "Floresta": 10,
-    "Vélez Sársfield": 10,
-    "Villa Luro": 10,
-    "Villa General Mitre": 11,
-    "Villa Devoto": 11,
-    "Villa del Parque": 11,
-    "Villa Santa Rita": 11,
-    "Coghlan": 12,
-    "Saavedra": 12,
-    "Villa Urquiza": 12,
-    "Villa Pueyrredón": 12,
-    "Núñez": 13,
-    "Belgrano": 13,
-    "Colegiales": 13,
-    "Palermo": 14,
-    "Chacarita": 15,
-    "Villa Crespo": 15,
-    "La Paternal": 15,
-    "Villa Ortúzar": 15,
-    "Agronomía": 15,
-    "Parque Chas": 15,
-}
-
-
-def fold(s):
-    """Pasa a minúsculas y saca los acentos."""
-    s = unicodedata.normalize("NFD", str(s or ""))
-    return "".join(c for c in s if unicodedata.category(c) != "Mn").lower().strip()
-
-
-def is_partido(name):
-    """Dice si el nombre es de un partido del Gran Buenos Aires."""
-    return name in PARTIDOS
-
-
-def pretty_barrio(name):
-    """Nombre de barrio bien escrito."""
-    f = fold(name)
-    if f in PRETTY:
-        return PRETTY[f]
-    words = str(name).lower().split()
-    return " ".join(
-        w if i and w in ("del", "de", "la") else w.capitalize() for i, w in enumerate(words)
-    )
 
 
 def _download(url, timeout=60):
-    return read_url(url, headers={"User-Agent": UA}, timeout=timeout)
+    return read_url(url, timeout=timeout)
 
 
 def path(kind):
@@ -367,11 +269,7 @@ def georef_many(qs):
         items.append(it)
     body = json.dumps({"direcciones": items}).encode("utf-8")
     try:
-        data = json.loads(
-            read_url(
-                GEOREF, body, {"User-Agent": UA, "Content-Type": "application/json"}, timeout=40
-            )
-        )
+        data = json.loads(read_url(GEOREF, body, {"Content-Type": "application/json"}, timeout=40))
     except Exception as e:
         LAST_ERROR["georef"] = f"{type(e).__name__}: {e}"[:300]
         return ["error"] * len(qs)
@@ -434,41 +332,6 @@ def street_and_number(addr):
     return f"{street} {num}"
 
 
-_STREET_STOP = {
-    "av",
-    "avda",
-    "avenida",
-    "pasaje",
-    "pje",
-    "calle",
-    "doctor",
-    "dr",
-    "de",
-    "del",
-    "la",
-    "el",
-    "las",
-    "los",
-    "gral",
-    "general",
-    "presidente",
-    "pte",
-    "mariscal",
-    "san",
-    "santa",
-    "ing",
-    "ingeniero",
-    "tte",
-    "teniente",
-    "coronel",
-    "cnel",
-    "y",
-    "esq",
-    "esquina",
-    "al",
-}
-
-
 def street_key(q):
     """Palabra principal del nombre de la calle.
 
@@ -478,8 +341,8 @@ def street_key(q):
     if not q:
         return None
     st = re.sub(r"\s\d+$", "", q)
-    words = [w for w in re.findall(r"[a-z]+", fold(st)) if w not in _STREET_STOP and len(w) > 2]
-    return max(words, key=len) if words else None
+    words = (w for w in re.findall(r"[a-z]{3,}", fold(st)) if w not in PALABRAS_DE_CALLE)
+    return max(words, key=len, default=None)
 
 
 def geocode_one(q):

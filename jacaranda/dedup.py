@@ -48,18 +48,10 @@ import re
 from collections import defaultdict
 from functools import lru_cache
 
-from .common import miles
-from .normalize import fold
+from .common import fold, miles
+from .lugares import PALABRAS_DE_CALLE
 
 # -- direcciones -------------------------------------------------------
-
-STOP = frozenset({
-    "avenida", "avda", "av", "bv", "boulevard", "pje", "pasaje", "calle", "teniente", "tte",
-    "cnel", "coronel", "capitan", "pte", "presidente", "pres", "intendente", "mariscal",
-    "almirante", "comodoro", "fray", "profesor", "doctor", "dr", "general", "gral",
-    "ingeniero", "ing", "santa", "san", "del", "de", "la", "las", "los", "el", "y", "e", "al",
-    "piso", "depto", "dto", "entre", "esquina", "casi", "altura", "nro", "numero",
-})  # fmt: skip
 
 # Nombres de pila: que dos calles los compartan no las hace la misma
 # ("San Martín" y "Remedios de Escalada de San Martín", "San Juan" y
@@ -82,7 +74,7 @@ def addr_key(addr):
     if not m:
         return None
     n = int(m.group(1)) // 100
-    found = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if w not in STOP]
+    found = [w for w in re.findall(r"[a-z]+", f[: m.start()]) if w not in PALABRAS_DE_CALLE]
     # las palabras cortas, solo si no hay otras: "Santa Fe", "Paz"
     words = [w for w in found if len(w) >= 4] or [w for w in found if len(w) >= 2]
     if not words:

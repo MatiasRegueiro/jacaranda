@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from collections import deque
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -50,10 +51,34 @@ FULL_EVERY_DAYS = 1
 PRICE_CAP_RANGE = (20_000, 5_000_000)
 
 
+# Marcas de acento (lo que queda separado después de descomponer con
+# NFD). Con una expresión regular es varias veces más rápido que
+# recorrer letra por letra, y da exactamente lo mismo.
+_MARKS = re.compile(
+    "[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]"
+)
+
+
+def _fold(s):
+    if s.isascii():
+        return s.lower()
+    return _MARKS.sub("", unicodedata.normalize("NFD", s)).lower()
+
+
+_fold_short = lru_cache(maxsize=20000)(_fold)  # rótulos que se repiten mucho ("Balcón", "Palermo")
+
+
+def fold(s):
+    """Pasa a minúsculas y saca los acentos."""
+    if not s:
+        return ""
+    s = str(s)
+    return _fold_short(s) if len(s) < 80 else _fold(s)
+
+
 def slugify(name):
     """Texto en minúsculas, sin acentos y con guiones."""
-    s = unicodedata.normalize("NFD", str(name or "")).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return re.sub(r"[^a-z0-9]+", "-", fold(name)).strip("-")
 
 
 USER_AGENT = "Jacaranda/1.0 (buscador de departamentos, uso personal)"

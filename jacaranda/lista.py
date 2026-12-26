@@ -11,10 +11,9 @@ from datetime import date
 from statistics import median_high
 
 from . import db as dbm
-from . import normalize as nz
-from .common import SOURCES
-from .geo import COMUNA_DE, PARTIDOS
-from .normalize import FEATURES, fold
+from .common import SOURCES, fold
+from .lugares import COMUNA_DE, LOCALIDADES, PARTIDOS, SHARED_LOCALITIES
+from .normalizar.caracteristicas import FEATURES, dice_equipo
 
 SRC_ORDER = {"zonaprop": 0, "argenprop": 1, "cabaprop": 2, "mercadolibre": 3}
 SCALARS = [
@@ -113,9 +112,7 @@ def merge_features(recs):
                 feats[k] = 3
             elif v == 1 or (v == -1 and cur == 2):
                 feats[k] = v
-    if feats.get("aire_pre") and not any(
-        nz.dice_equipo(fold(n.get("description"))) for _, n in recs
-    ):
+    if feats.get("aire_pre") and not any(dice_equipo(fold(n.get("description"))) for _, n in recs):
         feats.pop("aire", None)
     return feats
 
@@ -287,8 +284,8 @@ _CIUDAD = re.compile(
 _POSTAL = re.compile(r"^[a-z]\d{4}[a-z]{0,3}\b\s*")
 _LUGARES = {
     fold(n)
-    for n in [*COMUNA_DE, *PARTIDOS, *nz.SHARED_LOCALITIES]
-    + [loc for locs in nz.LOCALIDADES.values() for loc in locs]
+    for n in [*COMUNA_DE, *PARTIDOS, *SHARED_LOCALITIES]
+    + [loc for locs in LOCALIDADES.values() for loc in locs]
 }
 
 

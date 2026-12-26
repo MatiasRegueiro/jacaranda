@@ -8,7 +8,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from test_ubicacion import indice
+from apoyo import base_vacia, indice
 
 from jacaranda import common, geo, perfiles, retirados
 from jacaranda import db as dbm
@@ -379,6 +379,19 @@ class MarcasTest(BaseTest):
         dbm.sync_marks(self.con, {"Ana": {"zo:2": {"note": "llamar el lunes"}}})
         self.assertEqual([tuple(r)[:2] for r in self.con.execute(leer)], [("Ana", "zo:2")])
 
+    def test_descarta_lo_raro(self):
+        """Uids inválidos, marcas vacías y notas largas."""
+        marcas = {
+            "zo:123": {"fav": 1, "note": "  linda  ", "updated": "2026-12-03T10:00:00"},
+            "zo:124": {"fav": 0},
+            "../../x": {"fav": 1},
+            "ar:1": {"discard": True, "note": "x" * 5000},
+        }
+        res = perfiles.clean_marks(marcas)
+        self.assertEqual(set(res), {"zo:123", "ar:1"})
+        self.assertEqual(res["zo:123"]["note"], "linda")
+        self.assertEqual(len(res["ar:1"]["note"]), perfiles.MAX_NOTE)
+
 
 class PerfilesLeidosTest(unittest.TestCase):
     """Sin todos los perfiles no se borra nada."""
@@ -393,6 +406,45 @@ class PerfilesLeidosTest(unittest.TestCase):
         self.assertTrue(perfiles.all_read(repo))
         (carpeta / "camila.json").write_text("{", "utf-8")
         self.assertFalse(perfiles.all_read(repo))
+
+
+class GuardadosTest(unittest.TestCase):
+    """Lo que cambia de un aviso ya guardado."""
+
+    def test_ficha_vieja_conserva_la_ubicacion(self):
+        """De una ficha vieja olvidada queda dónde está."""
+        con = base_vacia(self)
+        det = {"ok": True, "lat": -34.6, "lng": -58.4, "photos": ["a.jpg"], "description": "x"}
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, detail_json) VALUES(?,?,?,?)",
+            ("ar:1", "argenprop", "1", json.dumps(det)),
+        )
+        dbm.drop_stale_details(con, ["ar:1"])
+        row = con.execute("SELECT detail_json FROM listings WHERE uid='ar:1'").fetchone()
+        self.assertEqual(dbm.load(row[0]), {"lat": -34.6, "lng": -58.4})
+
+    def test_finalizado_que_sigue_en_el_listado(self):
+        """Ficha con 410: el listado no lo revive hasta revisarla."""
+        con = base_vacia(self)
+        hace = (dbm.now() - timedelta(days=2)).isoformat(timespec="seconds")
+        con.execute(
+            "INSERT INTO listings(uid, source, source_id, active, detail_error, gone_at) "
+            "VALUES('zo:1', 'zonaprop', '1', 0, 'baja', ?)",
+            (hace,),
+        )
+        item = {"source": "zonaprop", "id": "1", "price": 90000, "currency": "USD"}
+        self.assertIsNone(dbm.upsert_list_item(con, 5, item))
+        self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 0)
+        viejo = (dbm.now() - timedelta(days=10)).isoformat(timespec="seconds")
+        con.execute("UPDATE listings SET gone_at=?", (viejo,))
+        self.assertEqual(dbm.upsert_list_item(con, 6, item), "revisar")
+        self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 1)
+
+    def test_dias_del_calendario(self):
+        """Ayer a cualquier hora es un día."""
+        ayer = (dbm.now() - timedelta(days=1)).replace(hour=23, minute=59)
+        self.assertEqual(dbm.days_since(ayer.isoformat(), calendar=True), 1)
+        self.assertEqual(dbm.days_since("no es fecha", calendar=True), 9999)
 
 
 if __name__ == "__main__":

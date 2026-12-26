@@ -20,8 +20,7 @@ import csv
 import io
 import re
 
-from .common import now
-from .geo import fold
+from .common import fold, now
 from .geom import gkba_to_lnglat
 
 # por dónde va, en el orden de la página (docs/js/app/capas.js)
@@ -58,7 +57,7 @@ def _titulo(word):
 
 def _fase(row):
     """Por dónde va, o None si ya terminó."""
-    last, state = fold(row["ultimo_avo_solicitado"]), fold(row["estadotramite"])
+    last, state = fold(row["ultimo_avo_solicitado"]).strip(), fold(row["estadotramite"]).strip()
     done = last.startswith("obra finalizada") or state.startswith("obra finalizada")
     if done or "avo 4" in last or "avo 4" in state:
         return None
@@ -88,10 +87,12 @@ def _una(rows, today):
     news = [r for r in rows if "obra nueva" in fold(r["tipo_obra"])]
     if news:
         return next(((r, f) for r in news if (f := _fase(r)) is not None), None)
-    demo = next((r for r in rows if fold(r["tipo_obra"]).startswith("demolicion total")), None)
+    demo = next(
+        (r for r in rows if fold(r["tipo_obra"]).strip().startswith("demolicion total")), None
+    )
     if demo is None:
         return None
-    done = fold(demo["estadotramite"]).startswith("obra finalizada")
+    done = fold(demo["estadotramite"]).strip().startswith("obra finalizada")
     return demo, LOTE if done else DEMOLICION
 
 

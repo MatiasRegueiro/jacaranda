@@ -53,6 +53,7 @@ from .common import (
 )
 from .dolar import dolar_due, fetch_dolar, save_dolar
 from .lista import is_new_dept
+from .lugares import COMUNA_DE
 from .rebuild import Memory, rebuild
 from .ventana import AWAY, WINDOWS, Hider
 
@@ -333,7 +334,7 @@ class Portal:
         self.high = int(cfg.get("precio_max_usd") or 0)
         # si se buscan todos los barrios, lo último de la Ciudad se pide
         # de una vez (y no barrio por barrio)
-        self.whole = set(geo.COMUNA_DE) <= {b["nombre"] for b in cfg.get("barrios") or []}
+        self.whole = set(COMUNA_DE) <= {b["nombre"] for b in cfg.get("barrios") or []}
         # avisos que faltaron en una búsqueda leída casi entera: se
         # abre su ficha para ver si se finalizaron
         self.to_verify = set()

@@ -13,7 +13,6 @@ import io
 import itertools
 import json
 import math
-import sqlite3
 import tempfile
 import unittest
 from datetime import datetime, timedelta
@@ -22,8 +21,9 @@ from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError
 
+from apoyo import base_vacia
+
 from jacaranda import alturas, capas, cerca, common, geo, obras
-from jacaranda import db as dbm
 from jacaranda.geom import KX, KY, Cells, Shape, gkba_to_lnglat, in_polys, meters, simplify
 
 D = Path(__file__).parent / "datos" / "entorno"
@@ -767,9 +767,7 @@ class PuntoTest(unittest.TestCase):
                 ("Mal Escrito", "Hipólito Yrigoyen 968", None),
             ],
         )
-        con = sqlite3.connect(":memory:")
-        self.addCleanup(con.close)
-        con.executescript(dbm.SCHEMA)
+        con = base_vacia(self)
         hay = dict.fromkeys(
             ("Cordoba 5500", "R. Obligado 2222", "Hipólito Yrigoyen 968"), self.AQUI
         )

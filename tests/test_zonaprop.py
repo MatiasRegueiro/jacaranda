@@ -11,13 +11,14 @@ import asyncio
 import contextlib
 import itertools
 import json
-import sqlite3
 import tempfile
 import time
 import unittest
 from base64 import b64decode
 from pathlib import Path
 from unittest import mock
+
+from apoyo import ChromeFalso, GitHubPublicado, PaginaFalsa, SinCerrar, base_vacia
 
 from jacaranda import candado, diagnostico, estado, fotos, secretos, zonaprop
 from jacaranda import db as dbm
@@ -28,15 +29,6 @@ FAVORITOS = json.loads(
     (Path(__file__).parent / "datos" / "favoritos-leidos.json").read_text("utf-8")
 )
 LEIDOS = {"status": "ok", "total": len(FAVORITOS), "items": FAVORITOS}
-
-
-def base(test):
-    """Una base vacía."""
-    con = sqlite3.connect(":memory:")
-    test.addCleanup(con.close)
-    con.row_factory = sqlite3.Row
-    con.executescript(dbm.SCHEMA)
-    return con
 
 
 def aviso(con, uid):
@@ -64,6 +56,12 @@ class Carpetas(unittest.TestCase):
         for p in patches:
             self.enterContext(p)
 
+    def con_la_base(self, con, log=lambda *_: None, **mas):
+        """Los pedidos usan esta base; mas: qué más se reemplaza."""
+        cambios = {"Log": lambda *_: log, "load_config": dict, "has_key": lambda _: True, **mas}
+        self.enterContext(mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)))
+        self.enterContext(mock.patch.multiple(zonaprop, **cambios))
+
     def chrome(self, perfil):
         """Como si la cuenta tuviera su Chrome en esta PC."""
         (zonaprop.account_dir(perfil) / "chrome").mkdir(parents=True)
@@ -74,7 +72,7 @@ class GuardarTest(Carpetas):
 
     def test_lo_que_ve_la_pagina(self):
         """Cada favorito, con lo que la página muestra de él."""
-        con = base(self)
+        con = base_vacia(self)
         data = zonaprop.save(con, "Matías", LEIDOS)
         self.assertEqual(data["estado"], "ok")
         self.assertEqual(data["leidos"], data["fecha"])
@@ -94,7 +92,7 @@ class GuardarTest(Carpetas):
 
         No está "ok": si no, sacaría de Jacarandá todos los favoritos.
         """
-        con = base(self)
+        con = base_vacia(self)
         ok = zonaprop.save(con, "Matías", LEIDOS)
         vencida = zonaprop.save(con, "Matías", {"status": "sin-sesion"})
         self.assertEqual(vencida["estado"], "sin-sesion")
@@ -109,7 +107,7 @@ class GuardarTest(Carpetas):
 
     def test_una_cuenta_por_perfil(self):
         """La página ve la cuenta de cada perfil (y si sigue)."""
-        con = base(self)
+        con = base_vacia(self)
         self.assertIsNone(zonaprop.for_page(con))
         zonaprop.save(con, "Matías", LEIDOS)
         zonaprop.save(con, "Camila", {"status": "ok", "items": FAVORITOS[:1]})
@@ -175,7 +173,7 @@ class ContrasenaTest(Carpetas):
 
     def test_cuando_vuelve_a_entrar_sola(self):
         """No si Zonaprop la rechazó, ni enseguida de un error."""
-        con = base(self)
+        con = base_vacia(self)
         self.assertIsNone(zonaprop.saved_login(con, "Matías"))
         self.guardada(con)
         self.assertEqual(zonaprop.saved_login(con, "Matías"), ("m@x.com", "clave"))
@@ -195,7 +193,7 @@ class ContrasenaTest(Carpetas):
 
     def test_se_anota_si_volvio_a_entrar(self):
         """Si la rechazó, no se prueba de nuevo con la misma."""
-        con = base(self)
+        con = base_vacia(self)
         self.guardada(con)
         rechazada = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Clave"}}
         data = zonaprop.save(con, "Matías", rechazada)
@@ -211,7 +209,7 @@ class ContrasenaTest(Carpetas):
         Si no, la cuenta queda como estaba (o desconectada, si era la
         primera vez).
         """
-        con = base(self)
+        con = base_vacia(self)
         no = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Datos"}}
         self.chrome("Camila")
         data = zonaprop._store_result(con, "Camila", no, was_connected=False)
@@ -233,19 +231,14 @@ class ContrasenaTest(Carpetas):
 
     def test_guardar_desde_la_pagina(self):
         """El flujo: lo cifrado llega en una variable de entorno."""
-        con = base(self)
+        con = base_vacia(self)
         secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
         dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
         si = {**LEIDOS, "login": {"estado": "ok"}, "email": "camila@x.com"}
-        with (
-            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
-            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
-            mock.patch.object(zonaprop, "load_config", return_value={}),
-            mock.patch.object(zonaprop, "store", new=mock.AsyncMock(return_value=si)) as store,
-            mock.patch.dict(
-                "os.environ", {"JACARANDA_PERFIL": "Camila", "JACARANDA_CUENTA": "xyz"}
-            ),
-        ):
+        store = mock.AsyncMock(return_value=si)
+        self.con_la_base(con, store=store)
+        pedido = {"JACARANDA_PERFIL": "Camila", "JACARANDA_CUENTA": "xyz"}
+        with mock.patch.dict("os.environ", pedido):
             self.assertEqual(zonaprop.run("guardar"), 0)
             store.assert_awaited_once_with({}, mock.ANY, "Camila", "xyz")
             # sin perfil o sin lo cifrado, no
@@ -256,7 +249,7 @@ class ContrasenaTest(Carpetas):
 
     def test_la_busqueda_vuelve_a_entrar_sola(self):
         """Cada cuenta, con su contraseña (si la tiene)."""
-        con = base(self)
+        con = base_vacia(self)
         secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
         dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
         self.guardada(con)
@@ -284,7 +277,7 @@ class SumarTest(unittest.TestCase):
 
     def test_suma_los_que_la_busqueda_no_trae(self):
         """Los de otro barrio o fuera del rango, con su ficha."""
-        con = base(self)
+        con = base_vacia(self)
         # el primero ya lo trajo la búsqueda en su barrio
         dbm.upsert_list_item(con, 1, {**FAVORITOS[0], "lat": -34.56}, seg="Coghlan")
         con.commit()
@@ -315,7 +308,7 @@ class SumarTest(unittest.TestCase):
 
     def test_vuelve_uno_que_habia_salido_y_no_los_que_ya_no_estan(self):
         """Vuelve uno que salió de la búsqueda; uno finalizado, no."""
-        con = base(self)
+        con = base_vacia(self)
         # salió de la búsqueda (subió de precio) pero sigue publicado
         dbm.upsert_list_item(con, 1, FAVORITOS[0], seg="Coghlan")
         con.execute("UPDATE listings SET active=0, gone_at='2026-12-10' WHERE uid='zo:60000001'")
@@ -327,7 +320,7 @@ class SumarTest(unittest.TestCase):
 
     def test_una_unidad_fuera_del_rango_que_es_favorito_sigue(self):
         """Una unidad favorita fuera del rango no se da de baja."""
-        con = base(self)
+        con = base_vacia(self)
         dev = {"source": "zonaprop", "id": "9", "kind": "DEVELOPMENT", "price": 100000}
         dbm.upsert_list_item(con, 1, dev, seg="Saavedra")
         unidad = {**FAVORITOS[1], "price": 150000}
@@ -356,27 +349,12 @@ class SumarTest(unittest.TestCase):
         self.assertEqual(aviso(con, "zo:55000002")["parent"], "zo:9")
 
 
-class SinCerrar:
-    """La conexión de la prueba, para quien la cierra al terminar."""
-
-    def __init__(self, con):
-        """con: la base de la prueba."""
-        self.con = con
-
-    def __getattr__(self, name):
-        """Lo mismo que la conexión."""
-        return getattr(self.con, name)
-
-    def close(self):
-        """No la cierra (la prueba sigue usándola)."""
-
-
 class DesconectadaTest(Carpetas):
     """Después de «Desconectar» no se lee más, aunque quede algo."""
 
     def test_no_se_lee_si_se_desconecto(self):
         """En Windows puede quedar algún archivo del perfil."""
-        con = base(self)
+        con = base_vacia(self)
         zonaprop.save(con, "Matías", LEIDOS)
         self.chrome("Matías")
         self.assertTrue(zonaprop.connected(con, "Matías"))
@@ -384,37 +362,14 @@ class DesconectadaTest(Carpetas):
             zonaprop.forget(con, "Matías")
         self.assertTrue(zonaprop.account_dir("Matías").exists())
         self.assertFalse(zonaprop.connected(con, "Matías"))
-        with (
-            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
-            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
-            mock.patch.object(zonaprop, "has_key", return_value=True),
-            mock.patch.object(zonaprop, "read") as leer,
-        ):
-            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)  # sin abrir Chrome
-            self.assertEqual(zonaprop.run("leer", perfil=""), 1)
-            leer.assert_not_called()
+        leer = mock.AsyncMock()
+        self.con_la_base(con, read=leer)
+        self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)  # sin abrir Chrome
+        self.assertEqual(zonaprop.run("leer", perfil=""), 1)
+        leer.assert_not_called()
         # volver a entrar la vuelve a conectar
         zonaprop.save(con, "Matías", LEIDOS)
         self.assertTrue(zonaprop.connected(con, "Matías"))
-
-
-class GitHubFalso:
-    """Lo mínimo de la API de GitHub para publicar (con lo pedido)."""
-
-    def __init__(self, publicado=None):
-        """publicado: el árbol de «publicado» (None si no hay)."""
-        self.publicado, self.pedidos = publicado, []
-
-    def call(self, method, path, body=None, **_kw):
-        """Responde como GitHub (y anota el pedido)."""
-        self.pedidos.append((method, path.split("?")[0], body))
-        if method == "GET" and path.startswith("/git/trees/"):
-            if self.publicado is None:
-                raise GitHubError(404, "no hay")
-            return self.publicado
-        if path == "/git/blobs":
-            return {"sha": f"blob{len(self.pedidos)}"}
-        return {"sha": "nuevo"}
 
 
 class PublicarTest(unittest.TestCase):
@@ -453,7 +408,7 @@ class PublicarTest(unittest.TestCase):
 
     def test_solo_meta_sobre_lo_publicado(self):
         """Sube meta.json y arma el árbol sobre el anterior."""
-        gh = GitHubFalso({"sha": "arbol-viejo", "tree": [{"type": "blob", "sha": "x"}]})
+        gh = GitHubPublicado({"sha": "arbol-viejo", "tree": [{"type": "blob", "sha": "x"}]})
         with mock.patch.object(estado.eventos, "add") as anotar:
             estado.publish(gh, lambda *_: None, only_meta=True)
         cuanto = anotar.call_args.args[1]
@@ -471,7 +426,7 @@ class PublicarTest(unittest.TestCase):
         """A la vez, sin pasar el límite de GitHub; cada uno su sha."""
         ahora, juntos, empezo = [0], [0], []
 
-        class Lento(GitHubFalso):
+        class Lento(GitHubPublicado):
             def call(self, method, path, body=None, **mas):
                 if path != "/git/blobs":
                     return super().call(method, path, body, **mas)
@@ -514,7 +469,7 @@ class PublicarTest(unittest.TestCase):
             return out
 
         paths = ("fotos/ar-1.json.gz", "fotos/zo-2.json.gz", "fichas/00.json.gz")
-        gh = GitHubFalso(
+        gh = GitHubPublicado(
             {"sha": "a", "tree": [{"type": "blob", "sha": p, "path": p} for p in paths]}
         )
         with mock.patch.object(estado.publicar, "publish_meta", side_effect=con_fotos):
@@ -527,14 +482,14 @@ class PublicarTest(unittest.TestCase):
 
     def test_si_no_hay_nada_publicado_publica_todo(self):
         """La primera vez no hay sobre qué: va todo."""
-        gh = GitHubFalso(None)
+        gh = GitHubPublicado(None)
         estado.publish(gh, lambda *_: None, only_meta=True)
         tree = next(p[2] for p in gh.pedidos if p[1] == "/git/trees")
         self.assertNotIn("base_tree", tree)
         self.assertEqual(len(tree["tree"]), 3)
         # lo que ya está publicado (mismo sha) no se vuelve a subir
         meta = estado.publicar.blob_sha(b"meta.json")
-        gh = GitHubFalso({"sha": "a", "tree": [{"type": "blob", "path": "m", "sha": meta}]})
+        gh = GitHubPublicado({"sha": "a", "tree": [{"type": "blob", "path": "m", "sha": meta}]})
         estado.publish(gh, lambda *_: None)
         self.assertEqual(len([p for p in gh.pedidos if p[1] == "/git/blobs"]), 2)
 
@@ -544,7 +499,7 @@ class DiagnosticoTest(unittest.TestCase):
 
     def test_resumen(self):
         """Avisos, búsquedas, marcas y favoritos de Zonaprop."""
-        con = base(self)
+        con = base_vacia(self)
         dbm.upsert_list_item(con, 1, FAVORITOS[0], seg="Coghlan")
         zonaprop.add_missing(con, 1, FAVORITOS)
         con.execute(
@@ -571,55 +526,6 @@ class DiagnosticoTest(unittest.TestCase):
         self.assertIn("Zonaprop (Matías): ok · 3 favoritos", texto)
         self.assertIn("Zonaprop: 1 sumados a la búsqueda · clave de la PC: no", texto)
         self.assertRegex(texto, r"^Programa .* · Python 3\.")
-
-
-class PaginaFalsa:
-    """Una pestaña de Chrome que responde lo que se le diga."""
-
-    def __init__(self, respuestas):
-        """respuestas: {función: [lo que devuelve cada vez, …]}."""
-        self.respuestas, self.llamadas, self.url = respuestas, [], None
-
-    async def goto(self, url, **_):
-        """Va a una dirección."""
-        self.url = url
-
-    async def evaluate(self, js, args=None):
-        """Corre una función de cuenta.js (o la de los favoritos)."""
-        fn = next(
-            k
-            for k in self.respuestas
-            if f"__JZ.{k}(" in js or (k == "favoritos" and "favorites" in js)
-        )
-        self.llamadas.append((fn, args))
-        r = self.respuestas[fn].pop(0)
-        if isinstance(r, Exception):
-            raise r
-        return r
-
-    async def close(self):
-        """Cierra la pestaña."""
-
-
-class ChromeFalso:
-    """En lugar de scrape.Browser: una pestaña y nada más."""
-
-    def __init__(self, pagina):
-        """pagina: la PaginaFalsa."""
-        self.ctx = mock.Mock(pages=[pagina])
-        self.ctx.new_page = mock.AsyncMock(return_value=pagina)
-        self.ctx.route = mock.AsyncMock()
-
-    def __call__(self, *_a, **_k):
-        """Como Browser(cfg, log, profile=…)."""
-        return self
-
-    async def __aenter__(self):
-        """Abre el navegador."""
-        return self
-
-    async def __aexit__(self, *_):
-        """Lo cierra."""
 
 
 class EntrarSolaTest(Carpetas):
@@ -680,7 +586,7 @@ class PedidosTest(Carpetas):
 
     def pedir(self, accion, perfil="Matías", clave=True, **hace):
         """Corre un pedido; hace: qué devuelve cada paso."""
-        self.con = getattr(self, "con", None) or base(self)
+        self.con = getattr(self, "con", None) or base_vacia(self)
         self.logs = []
         pasos = {k: mock.AsyncMock(side_effect=[v]) for k, v in hace.items()}
         pasos.setdefault("read", mock.AsyncMock(side_effect=AssertionError("no toca leer")))
@@ -722,22 +628,16 @@ class PedidosTest(Carpetas):
     def test_guardar_y_que_no_la_acepte(self):
         """La primera vez no queda conectada, y se dice por qué."""
         no = {"status": "sin-sesion", "login": {"estado": "rechazada", "error": "Datos mal"}}
+        self.con = base_vacia(self)
+        self.con_la_base(self.con, store=mock.AsyncMock(return_value=no))
         with mock.patch.dict("os.environ", {"JACARANDA_CUENTA": "x"}):
-            self.con = base(self)
-            with (
-                mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(self.con)),
-                mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
-                mock.patch.object(zonaprop, "load_config", return_value={}),
-                mock.patch.object(zonaprop, "has_key", return_value=True),
-                mock.patch.object(zonaprop, "store", new=mock.AsyncMock(return_value=no)),
-            ):
-                self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
-                self.assertEqual(self.cuenta()["estado"], "desconectada")
-                self.assertEqual(self.cuenta()["intento"]["error"], "Datos mal")
-                # ya conectada: sigue igual, con el intento anotado
-                self.chrome("Matías")
-                zonaprop.save(self.con, "Matías", LEIDOS)
-                self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
+            self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
+            self.assertEqual(self.cuenta()["estado"], "desconectada")
+            self.assertEqual(self.cuenta()["intento"]["error"], "Datos mal")
+            # ya conectada: sigue igual, con el intento anotado
+            self.chrome("Matías")
+            zonaprop.save(self.con, "Matías", LEIDOS)
+            self.assertEqual(zonaprop.run("guardar", "Matías"), 1)
         self.assertEqual(self.cuenta()["estado"], "ok")
         self.assertEqual(self.cuenta()["intento"]["resultado"], "rechazada")
 
@@ -771,7 +671,7 @@ class PedidosTest(Carpetas):
 
     def test_en_la_busqueda_un_error_no_la_frena(self):
         """Se anota en la cuenta y sigue con la otra."""
-        con = base(self)
+        con = base_vacia(self)
         for perfil in ("Camila", "Matías"):
             zonaprop.save(con, perfil, LEIDOS)
             self.chrome(perfil)
@@ -834,7 +734,7 @@ class DosTareasTest(Carpetas):
 
     def test_la_busqueda_saltea_la_cuenta_ocupada(self):
         """Si otra tarea la está leyendo, la búsqueda sigue."""
-        con = base(self)
+        con = base_vacia(self)
         secretos.save(zonaprop.KEY_NAME, "Jacarandá", "privada")
         dbm.meta_set(con, zonaprop.KEY_META, {"kty": "RSA"})
         zonaprop.save(con, "Matías", LEIDOS)
@@ -853,30 +753,24 @@ class DosTareasTest(Carpetas):
 
     def test_leer_ahora_aunque_haya_fallado_hace_poco(self):
         """A mano prueba la contraseña guardada igual."""
-        con = base(self)
+        con = base_vacia(self)
         secretos.save("Zonaprop/Matías", "m@x.com", "clave")
         zonaprop.save(con, "Matías", LEIDOS, guardada=True)
         data = {**zonaprop._cuentas(con)["Matías"]}
         data["auto"] = {"resultado": "error", "fecha": zonaprop.now_iso()}
         zonaprop._put(con, "Matías", data)
         leer = mock.AsyncMock(return_value=LEIDOS)
-        with (
-            mock.patch.object(zonaprop.dbm, "connect", return_value=SinCerrar(con)),
-            mock.patch.object(zonaprop, "Log", return_value=lambda *_: None),
-            mock.patch.object(zonaprop, "load_config", return_value={}),
-            mock.patch.object(zonaprop, "has_key", return_value=True),
-            mock.patch.object(zonaprop, "read", new=leer),
-        ):
-            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 0)
-            self.assertEqual(leer.await_args.args[3], ("m@x.com", "clave"))
-            # la automática (todas las cuentas) respeta la espera
-            data["auto"] = {"resultado": "error", "fecha": zonaprop.now_iso()}
-            zonaprop._put(con, "Matías", data)
-            self.assertEqual(zonaprop.run("leer", perfil=""), 0)
-            self.assertIsNone(leer.await_args.args[3])
-            # si la cuenta está ocupada, se dice por qué
-            leer.side_effect = candado.BusyError("zonaprop-matias")
-            self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)
+        self.con_la_base(con, read=leer)
+        self.assertEqual(zonaprop.run("leer", perfil="Matías"), 0)
+        self.assertEqual(leer.await_args.args[3], ("m@x.com", "clave"))
+        # la automática (todas las cuentas) respeta la espera
+        data["auto"] = {"resultado": "error", "fecha": zonaprop.now_iso()}
+        zonaprop._put(con, "Matías", data)
+        self.assertEqual(zonaprop.run("leer", perfil=""), 0)
+        self.assertIsNone(leer.await_args.args[3])
+        # si la cuenta está ocupada, se dice por qué
+        leer.side_effect = candado.BusyError("zonaprop-matias")
+        self.assertEqual(zonaprop.run("leer", perfil="Matías"), 1)
         self.assertIn("otra tarea de la PC", zonaprop._cuentas(con)["Matías"]["error"])
 
     def test_publicar_espera_a_la_otra(self):
@@ -894,7 +788,7 @@ class DosTareasTest(Carpetas):
             mock.patch.object(estado, "_publish", return_value=True) as publicar,
         ):
             (self.tmp / "buscador.db").write_bytes(b"")
-            self.assertTrue(estado.publish(GitHubFalso(), print, only_meta=True))
+            self.assertTrue(estado.publish(GitHubPublicado(), print, only_meta=True))
         self.assertEqual(tomados, ["publicar"])
         publicar.assert_called_once()
 

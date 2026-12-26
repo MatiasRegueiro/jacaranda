@@ -16,6 +16,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
+from apoyo import GitHubFalso
+
 from jacaranda import db as dbm
 from jacaranda import estado, gh, progreso
 
@@ -143,22 +145,6 @@ class ClienteTest(unittest.TestCase):
         redir = urllib.error.HTTPError("u", 302, "Found", {"Location": "http://x/f"}, None)
         with self.opener(redir), self.assertRaises(gh.GitHubError):
             self.client.download_asset(7, "/tmp/no-se-usa")  # noqa: S108
-
-
-class GitHubFalso:
-    """La API con respuestas armadas por cada prueba (y lo pedido)."""
-
-    def __init__(self, responder):
-        """responder(método, ruta, cuerpo) → respuesta (o excepción)."""
-        self.responder, self.pedidos = responder, []
-
-    def call(self, method, path, body=None, **_kw):
-        """Como GitHub.call."""
-        self.pedidos.append((method, path, body))
-        r = self.responder(method, path, body)
-        if isinstance(r, Exception):
-            raise r
-        return r
 
 
 class ProgresoTest(unittest.TestCase):

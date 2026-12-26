@@ -20,6 +20,7 @@ from unittest import mock
 from jacaranda import __main__ as comandos
 from jacaranda import candado, common, diagnostico, eventos, fotos, geo, historia, scrape
 from jacaranda import db as dbm
+from jacaranda.lugares import COMUNA_DE
 
 BARRIOS = [
     {"nombre": "Palermo", "zonaprop": "1", "cabaprop": [47]},
@@ -581,7 +582,7 @@ class CorridaTest(unittest.TestCase):
 
     def test_lo_ultimo_de_toda_la_ciudad(self):
         """La rápida no va barrio por barrio."""
-        otros = [b for b in geo.COMUNA_DE if b not in ("Palermo", "Balvanera")]
+        otros = [b for b in COMUNA_DE if b not in ("Palermo", "Balvanera")]
         ciudad = [*BARRIOS, *({"nombre": b, "zonaprop": b} for b in otros)]
         partido = {"nombre": "San Isidro", "partido": True, "zonaprop": "9"}
         av = self.portales.avisos

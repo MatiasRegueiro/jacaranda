@@ -13,10 +13,9 @@ import json
 import shutil
 
 from .common import to_float
-from .geom import gkba_to_lnglat, polygons
+from .geom import LAT0, LAT1, LON0, LON1, gkba_to_lnglat, polygons
 
-# La misma zona que las demás grillas (capas.py); cada celda, unos 2 m
-LON0, LON1, LAT0, LAT1 = -58.535, -58.330, -34.708, -34.525
+# Cada celda, unos 2 m
 DLON, DLAT = 0.0000218, 0.000018
 W, H = round((LON1 - LON0) / DLON), round((LAT1 - LAT0) / DLAT)
 LADO = 512

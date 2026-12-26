@@ -42,7 +42,8 @@ from .common import (
     miles,
     now_iso,
 )
-from .normalize import FEATURES
+from .lugares import COMUNA_DE, is_partido
+from .normalizar.caracteristicas import FEATURES
 
 BUCKETS = 64
 # Lo que se publica entero (una vez por día; las fichas, cada tanto)
@@ -112,13 +113,11 @@ def meta(con, cfg):
     return {
         "features": [{"key": k, "label": lbl, "group": g} for k, lbl, g, *_ in FEATURES],
         "nombre": cfg.get("nombre") or "Jacarandá",
-        "comunas": geo.COMUNA_DE,
+        "comunas": COMUNA_DE,
         "barrios": [b["nombre"] for b in barrios if not b.get("resto") and not b.get("partido")],
         "barrios_resto": [b["nombre"] for b in barrios if b.get("resto")],
         # partidos del Gran Buenos Aires (sus límites, en geo.py)
-        "partidos": [
-            b["nombre"] for b in barrios if b.get("partido") and geo.is_partido(b["nombre"])
-        ],
+        "partidos": [b["nombre"] for b in barrios if b.get("partido") and is_partido(b["nombre"])],
         "sources": {s: SOURCE_LABEL[s] for s in SOURCES},
         "portales": {s: (cfg.get("portales") or {}).get(s, True) for s in SOURCES},
         "last_ok": dict(last_ok) if last_ok else None,

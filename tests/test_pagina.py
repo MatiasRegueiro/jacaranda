@@ -9,7 +9,6 @@ import gzip
 import io
 import json
 import re
-import sqlite3
 import tempfile
 import unittest
 from collections import Counter
@@ -18,50 +17,15 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
+from apoyo import GRUPOS, base_con_avisos, base_vacia
+
 from jacaranda import common, geo, lista, palabras, publicar, zonaprop
 from jacaranda import db as dbm
 from jacaranda.__main__ import main
-from jacaranda.normalize import FEATURES, normalize
+from jacaranda.lista import clean_address, short_address
+from jacaranda.lugares import COMUNA_DE
+from jacaranda.normalizar.caracteristicas import FEATURES
 from jacaranda.rebuild import NORM_VERSION, rebuild
-
-AVISOS = json.loads((Path(__file__).parent / "datos" / "avisos.json").read_text("utf-8"))
-GRUPOS = {
-    "zo:59428722": "me:MLA1847954027",
-    "me:MLA1847954027": "me:MLA1847954027",
-    "ar:20436126": "ar:20436126",
-    "ca:6aa315a33e6a16a1804ba38d": "ar:20436126",
-}
-
-
-def base(con=None):
-    """Una base con los cuatro avisos normalizados y agrupados."""
-    con = con or sqlite3.connect(":memory:")
-    con.row_factory = sqlite3.Row
-    con.executescript(dbm.SCHEMA)
-    hace = (dbm.now() - timedelta(days=3)).isoformat(timespec="seconds")
-    for uid, a in AVISOS.items():
-        n = normalize(a["source"], a["list"], a["detail"], 1450)
-        con.execute(
-            "INSERT INTO listings(uid, source, source_id, url, list_json, detail_json, "
-            "detail_at, norm_json, cluster, first_seen, first_run) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,1)",
-            (
-                uid,
-                a["source"],
-                uid.split(":", 1)[1],
-                a["list"]["url"],
-                json.dumps(a["list"]),
-                a["detail"] and json.dumps(a["detail"]),
-                a["detail"] and hace,
-                json.dumps(n),
-                GRUPOS[uid],
-                hace,
-            ),
-        )
-    con.execute("INSERT INTO prices VALUES('zo:59428722', '2026-11-01', 75000, 'USD')")
-    con.execute("INSERT INTO prices VALUES('zo:59428722', '2026-12-01', 69900, 'USD')")
-    con.commit()
-    return con
 
 
 class ReconstruirTest(unittest.TestCase):
@@ -69,7 +33,7 @@ class ReconstruirTest(unittest.TestCase):
 
     def test_normaliza_y_agrupa(self):
         """Normaliza todo y junta los avisos de cada departamento."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         con.execute("UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=1")
         log = []
@@ -95,7 +59,7 @@ class ListaTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         """Arma la lista una vez."""
-        con = base()
+        con = base_con_avisos()
         items, cls.textos = lista.build(con)
         con.close()
         cls.items = {it["id"]: it for it in items}
@@ -165,7 +129,7 @@ class ListaTest(unittest.TestCase):
         it = self.items["me:MLA1847954027"]
         self.assertEqual((it["dr"], it["pp"]), (6.8, 75000))
         # si en otro portal siempre estuvo más barato, no bajó
-        con = base()
+        con = base_con_avisos(self)
         r = con.execute("SELECT uid, norm_json FROM listings WHERE uid LIKE 'zo:%'").fetchone()
         otro = {**json.loads(r[1]), "price_usd": 66000}
         con.execute(
@@ -222,7 +186,7 @@ class ListaTest(unittest.TestCase):
 
     def test_publicado_antes_de_lo_que_dice(self):
         """Si ya se lo conocía, la fecha del portal es otra."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         con.execute(
             "UPDATE listings SET first_seen='2026-10-05T10:00:00', "
@@ -236,7 +200,7 @@ class FichaTest(unittest.TestCase):
 
     def test_avisos_con_historial(self):
         """Los avisos del grupo, cada uno con su historial."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         fichas = {}
         lista.build(con, ficha=fichas.__setitem__)
@@ -259,7 +223,7 @@ class FichasParaBajarTest(unittest.TestCase):
 
     def test_orden(self):
         """Únicas primero; con ficha en otro portal, si hay tiempo."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         ca = "ca:6aa315a33e6a16a1804ba38d"
         # Cabaprop no tiene ficha, pero su departamento sí (Argenprop)
@@ -273,7 +237,7 @@ class FichasParaBajarTest(unittest.TestCase):
 
     def test_las_que_tienen_pocas_fotos(self):
         """Se renuevan antes, si el departamento está solo ahí."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         ar = "ar:20436126"
         con.execute("UPDATE listings SET detail_at=?", (dbm.now_iso(),))  # (recién bajadas)
@@ -286,10 +250,7 @@ class FichasParaBajarTest(unittest.TestCase):
 
     def test_cuales_se_renuevan(self):
         """Las marcadas, las que cambiaron y las viejas."""
-        con = sqlite3.connect(":memory:")
-        con.row_factory = sqlite3.Row
-        con.executescript(dbm.SCHEMA)
-        self.addCleanup(con.close)
+        con = base_vacia(self)
         hoy = datetime(2026, 12, 26, 9)
         self.enterContext(mock.patch.object(dbm, "now", return_value=hoy))
         base_ = {"source": "zonaprop", "price": 90000, "currency": "USD", "photos": ["a.jpg?v=1"]}
@@ -333,7 +294,7 @@ class FichasParaBajarTest(unittest.TestCase):
 
     def test_a_quien_no_le_hacen_falta_todas_las_fotos(self):
         """Si otro portal ya las tiene, alcanza con las primeras."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         ar, ca = "ar:20436126", "ca:6aa315a33e6a16a1804ba38d"
         self.assertEqual(dbm.photos_elsewhere(con, [ar]), set())  # (Cabaprop, sin ficha)
@@ -345,7 +306,7 @@ class FichasParaBajarTest(unittest.TestCase):
 
     def test_se_vuelven_a_probar_las_que_fallaron(self):
         """Tres errores seguidos y no se pide más, hasta otra semana."""
-        con = base()
+        con = base_con_avisos(self)
         self.addCleanup(con.close)
         con.execute("UPDATE listings SET cluster=uid")
         for _ in range(dbm.MAX_TRIES):
@@ -385,7 +346,7 @@ class PublicarTest(unittest.TestCase):
         """La lista, las fichas, las palabras y meta.json."""
         carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         db = carpeta / "buscador.db"
-        con = base(sqlite3.connect(db))
+        con = base_con_avisos(self, db)
         zonaprop.save(
             con, "Ana", {"status": "ok", "items": [{"id": "59428722", "kind": "PROPERTY"}]}
         )
@@ -413,7 +374,7 @@ class PublicarTest(unittest.TestCase):
             # los 48 de la Ciudad, cada uno en una sola lista
             ciudad = meta["barrios"] + meta["barrios_resto"]
             self.assertEqual(len(ciudad), len(set(ciudad)))
-            self.assertLessEqual(set(geo.COMUNA_DE), set(ciudad))
+            self.assertLessEqual(set(COMUNA_DE), set(ciudad))
             self.assertFalse(set(meta["partidos"]) & set(ciudad))
             cuenta = meta["zonaprop"]["cuentas"]["Ana"]
             self.assertEqual(cuenta["favoritos"][0]["uid"], "zo:59428722")
@@ -440,7 +401,7 @@ class PublicarTest(unittest.TestCase):
         """Entre una publicación entera y otra, van los cambios."""
         carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
         db = carpeta / "buscador.db"
-        con = base(sqlite3.connect(db))
+        con = base_con_avisos(self, db)
         self.addCleanup(con.close)
         self.enterContext(mock.patch.object(dbm, "DB_PATH", db))
         self.enterContext(mock.patch.object(geo, "GEO_DIR", carpeta / "geo"))
@@ -545,7 +506,7 @@ class GuiasTest(unittest.TestCase):
         cuerpo = guias.split("const COMUNAS = [", 1)[1].split("];", 1)[0]
         filas = re.findall(r"'([^']+)'", cuerpo)
         de_la_ayuda = {b: n for n, fila in enumerate(filas, 1) for b in fila.split(", ")}
-        self.assertEqual(de_la_ayuda, geo.COMUNA_DE)
+        self.assertEqual(de_la_ayuda, COMUNA_DE)
 
 
 class CompararTest(unittest.TestCase):
@@ -554,7 +515,7 @@ class CompararTest(unittest.TestCase):
     def correr(self, *avisos):
         """Corre el comando y devuelve (código, salida)."""
         carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        base(sqlite3.connect(carpeta / "buscador.db")).close()
+        base_con_avisos(self, carpeta / "buscador.db").close()
         out = io.StringIO()
         with mock.patch.object(dbm, "DB_PATH", carpeta / "buscador.db"), redirect_stdout(out):
             code = main(["comparar", *avisos])
@@ -581,6 +542,105 @@ class CompararTest(unittest.TestCase):
         code, out = self.correr("zo:1")
         self.assertEqual(code, 1)
         self.assertIn("no está en la base", out)
+
+
+class FichaBucketTest(unittest.TestCase):
+    """El archivo de fichas coincide con el de la página."""
+
+    def test_valores_conocidos(self):
+        """Los mismos valores que grupoDeFicha (datos.test.js)."""
+        casos = {"a": "2c", "b": "25", "zo:1": "3f", "ar:123": "10", "me:MLA1": "0c"}
+        for cid, esperado in casos.items():
+            self.assertEqual(publicar.ficha_bucket(cid), esperado)
+
+
+class PalabrasTest(unittest.TestCase):
+    """Índice para buscar por palabra."""
+
+    def test_sin_tildes_ni_repetidas(self):
+        """Cada palabra una vez, en minúsculas y sin tildes."""
+        self.assertEqual(palabras.words("Balcón BALCON terraza"), {"balcon", "terraza"})
+
+    def test_el_que_lee_la_pagina(self):
+        """tests/datos/buscar.bin: lo prueba también datos.test.js."""
+        textos = {f"zo:{n}": f"Aviso numero{n}" for n in range(1, 301)}
+        textos["zo:1"] += " Balcón c/consumo $ 45.000"
+        textos["zo:300"] += " SUM, balcones"
+        archivo = Path(__file__).parent / "datos" / "buscar.bin"
+        self.assertEqual(palabras.index(textos), archivo.read_bytes())
+
+
+class MetrosTest(unittest.TestCase):
+    """Los cubiertos no pueden ser más que los totales."""
+
+    def metros(self, *avisos):
+        """Lo que se muestra, con (cubiertos, totales) de cada aviso."""
+        recs = [(None, {"sup_cubierta": c, "sup_total": t}) for c, t in avisos]
+        cubiertos, totales = (
+            next((n[k] for _, n in recs if n[k]), None) for k in ("sup_cubierta", "sup_total")
+        )
+        return lista._metros(recs, cubiertos, totales)
+
+    def test_los_que_cierran_quedan(self):
+        """Aunque falte uno de los dos."""
+        self.assertEqual(self.metros((40, 45)), (40, 45))
+        self.assertEqual(self.metros((40, None), (38, 50)), (40, 50))
+        self.assertEqual(self.metros((None, 45)), (None, 45))
+        self.assertEqual(self.metros((40, None)), (40, None))
+
+    def test_cada_uno_de_un_portal(self):
+        """Por el redondeo, los dos iguales; si no, los del mismo."""
+        self.assertEqual(self.metros((40.4, None), (None, 40)), (40.4, 40.4))
+        self.assertEqual(self.metros((60, None), (None, 45), (42, 45)), (42, 45))
+        self.assertEqual(self.metros((60, None), (None, 45)), (60, None))
+
+
+class DireccionTest(unittest.TestCase):
+    """Cómo queda la dirección en la tarjeta."""
+
+    def test_direccion_corta(self):
+        """Sin la ciudad, el país, el código postal ni el barrio."""
+        casos = [
+            (
+                "Luis Viale 717, C1416 Villa Crespo, Cdad. Autónoma de Buenos Aires",
+                "Luis Viale 717",
+            ),
+            ("Hidalgo al 1700 Villa Crespo Caba", "Hidalgo al 1700"),
+            ("Cabrera al 3300, Palermo - Caba", "Cabrera al 3300"),
+            ("11 De Septiembre De 1888 3300", "11 De Septiembre De 1888 3300"),
+            ("Muñiz 559 Depto 7 B", "Muñiz 559 Depto 7 B"),
+            ("Saavedra", "Saavedra"),  # una calle, en otro barrio
+            ("Capital Federal", None),
+            ("0", None),
+        ]
+        for addr, esperada in casos:
+            self.assertEqual(short_address(addr, "Villa Crespo"), esperada, addr)
+
+    def test_titulo_en_la_direccion(self):
+        """La calle, sin el título del aviso ni las de los costados."""
+        casos = [
+            ("Venta Departamento Monoambientes Balcon Parrilla Nuñez, Vilela 2400", "Vilela 2400"),
+            ("Departamento en Venta en Libertad al 1100 - 3er Piso", "Libertad al 1100"),
+            ("Av. Cramer 3087 - 2°B Monoambiente Contrafrente", "Av. Cramer 3087"),
+            ("Guatemala 4500 Piso 8 Frente con Balcon", "Guatemala 4500 Piso 8"),
+            ("Lavalle y Uruguay - 1 amb - Apto profesional - Venta", "Lavalle y Uruguay"),
+            ("Venta SAN Cristobal Monoambiente A Estrenar al 500", None),
+            ("Departamento en venta en Balvanera capital federal 2100", None),
+            ("2 Ambientes - UF 105 - Frente", None),
+            ("PEREZ, ROQUE 3100. Entre Ibera y Tamborini, Jose P.", "ROQUE PEREZ 3100"),
+            ("CABILDO, AVDA. 522. Entre Maure y Gorostiaga", "AV. CABILDO 522"),
+            ("PTE, LUIS S. PEÑA 300", "PTE LUIS S. PEÑA 300"),
+            ("LE BRETON, TOMAS 5000, Piso 5", "TOMAS LE BRETON 5000, Piso 5"),
+            # sin altura, las calles de los costados son lo que hay
+            ("Humboldt entre Costa Rica y El Salvador", "Humboldt entre Costa Rica y El Salvador"),
+            # estas ya están bien
+            ("3 de Febrero 1200", "3 de Febrero 1200"),
+            ("Dorrego 2080 Piso 10 Departamento D", "Dorrego 2080 Piso 10 Departamento D"),
+            ("Luis Viale 717, C1416 Villa Crespo", "Luis Viale 717, C1416 Villa Crespo"),
+            ("", None),
+        ]
+        for addr, esperada in casos:
+            self.assertEqual(clean_address(addr), esperada, addr)
 
 
 if __name__ == "__main__":

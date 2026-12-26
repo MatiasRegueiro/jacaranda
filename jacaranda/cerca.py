@@ -19,8 +19,7 @@ import io
 import json
 import re
 
-from . import geo
-from .common import to_float
+from .common import fold, to_float
 from .geom import (
     Cells,
     Shape,
@@ -110,7 +109,7 @@ _LINEA_TREN = {"san martin": "San Martín", "tren de la costa": "Tren de la Cost
 
 
 def _corredor(calle):
-    key = re.sub(r"[^a-z ]", "", geo.fold(calle)).replace(" av", "").strip()
+    key = re.sub(r"[^a-z ]", "", fold(calle)).replace(" av", "").strip()
     key = re.sub(r"\s+", " ", key)
     return _CORREDOR.get(key) or nice(key)
 
@@ -148,7 +147,7 @@ def build_estaciones(subte, premetro, metrobus, trenes):
             add("m", *key, lng, lat)
     for row in _rows(trenes):
         p = wkt_point(row.get("geometry"))
-        linea = geo.fold((row.get("linea") or "").split(",")[0])
+        linea = fold((row.get("linea") or "").split(",")[0]).strip()
         if p and linea:
             add("t", _LINEA_TREN.get(linea) or nice(linea), nice(row.get("nombre")), *p)
     return out
@@ -199,7 +198,7 @@ def build_verdes(text):
     """
     out = []
     for row in _rows(text):
-        kind = _VERDES.get(geo.fold(row.get("clasificac")))
+        kind = _VERDES.get(fold(row.get("clasificac")).strip())
         try:
             area = float(row.get("area") or 0)
         except ValueError:
@@ -230,7 +229,7 @@ _COMUN = re.compile(r"adultos|especial|superior|formacion|complementari|artistic
 
 def _niveles(text):
     out = ""
-    for part in re.split(r"[,|]", geo.fold(text)):
+    for part in re.split(r"[,|]", fold(text)):
         if _COMUN.search(part):
             continue
         out += "".join(k for k, rx in _NIVELES if rx.search(part) and k not in out)
@@ -266,7 +265,7 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
         e["v"] = "".join(k for k in "ips" if k in e["v"] + niveles)
 
     for row in _rows(caba, delimiter=";"):
-        if geo.fold(row.get("estado_loc_desc")) not in ("activo", ""):
+        if fold(row.get("estado_loc_desc")).strip() not in ("activo", ""):
             continue
         x, y = to_float(row.get("point_x")), to_float(row.get("point_y"))
         if not x or not y:
@@ -275,18 +274,18 @@ def build_escuelas(caba, pba, partidos=("Vicente López", "San Isidro")):
         add(
             row.get("nombre_est"),
             _niveles(row.get("Oferta_CABA")),
-            "estatal" in geo.fold(row.get("sector_desc")),
+            "estatal" in fold(row.get("sector_desc")),
             lng,
             lat,
         )
-    wanted = {geo.fold(p) for p in partidos}
+    wanted = {fold(p) for p in partidos}
     for row in _rows(pba):
-        if geo.fold(row.get("municipio_nombre")) not in wanted:
+        if fold(row.get("municipio_nombre")).strip() not in wanted:
             continue
         add(
             row.get("establecimiento_nombre"),
             _niveles(f"{row.get('nivel')} {row.get('modalidad')}"),
-            "estatal" in geo.fold(row.get("sector")),
+            "estatal" in fold(row.get("sector")),
             to_float(row.get("longitud")),
             to_float(row.get("latitud")),
         )
@@ -302,7 +301,7 @@ def build_jacarandas(*texts):
     for text in texts:
         for row in _rows(text):
             name = row.get("nombre_cientifico") or row.get("nombre_cie") or ""
-            if not geo.fold(name).startswith("jacaranda"):
+            if not fold(name).strip().startswith("jacaranda"):
                 continue
             lng, lat = to_float(row.get("long")), to_float(row.get("lat"))
             if lng and lat and in_area(lng, lat):

@@ -1,7 +1,7 @@
 """Pruebas de cómo se interpreta lo que dice cada aviso.
 
 Los textos son como los que escriben las inmobiliarias; cada caso cuida
-una regla de jacaranda/normalize.py que ya se equivocó alguna vez o que
+una regla de jacaranda/normalizar/ que ya se equivocó alguna vez o que
 es fácil de romper.
 """
 
@@ -9,14 +9,22 @@ import unittest
 from datetime import datetime
 from unittest import mock
 
+from apoyo import AVISOS
+
 from jacaranda import common
-from jacaranda import normalize as nz
+from jacaranda.common import fold
+from jacaranda.normalizar import normalize, obra
+from jacaranda.normalizar.caracteristicas import dice_cochera
+from jacaranda.normalizar.disposicion import norm_disposicion, norm_orientacion
+from jacaranda.normalizar.obra import detect_obra_desc
+from jacaranda.normalizar.precio import anticipo_plan, detect_anticipo
+from jacaranda.normalizar.texto import intval, num, plain_text
 
 
 def leer(source="zonaprop", det=None, **lst):
     """Un aviso normalizado, con lo que haga falta del listado."""
     base = {"title": "Departamento en venta", "price": 90000, "currency": "USD"}
-    return nz.normalize(source, {**base, **lst}, det, 1500)
+    return normalize(source, {**base, **lst}, det, 1500)
 
 
 class NumerosTest(unittest.TestCase):
@@ -37,9 +45,9 @@ class NumerosTest(unittest.TestCase):
             float("nan"): None,
         }
         for texto, n in casos.items():
-            self.assertEqual(nz.num(texto), n, texto)
-        self.assertEqual(nz.intval("2,6"), 3)
-        self.assertIsNone(nz.intval("sin dato"))
+            self.assertEqual(num(texto), n, texto)
+        self.assertEqual(intval("2,6"), 3)
+        self.assertIsNone(intval("sin dato"))
         self.assertEqual((common.to_float("1,5"), common.to_float("x")), (1.5, None))
         self.assertEqual((common.miles(1234567), common.miles(None)), ("1.234.567", "0"))
 
@@ -55,7 +63,7 @@ class NumerosTest(unittest.TestCase):
             "interna": None,
             "": None,
         }.items():
-            self.assertEqual(nz.norm_orientacion(texto), o, texto)
+            self.assertEqual(norm_orientacion(texto), o, texto)
         for texto, d in {
             "Contrafrente": "Contrafrente",
             "Al frente": "Frente",
@@ -65,11 +73,11 @@ class NumerosTest(unittest.TestCase):
             "otra": None,
             None: None,
         }.items():
-            self.assertEqual(nz.norm_disposicion(texto), d, texto)
+            self.assertEqual(norm_disposicion(texto), d, texto)
 
     def test_antiguedad(self):
         """Años, el año de construcción, a estrenar y en obra."""
-        with mock.patch.object(nz, "now_local", return_value=datetime(2026, 12, 1)):
+        with mock.patch.object(obra, "now_local", return_value=datetime(2026, 12, 1)):
             for texto, sale in {
                 "30 años": (30, None),
                 "1986": (40, None),
@@ -80,7 +88,7 @@ class NumerosTest(unittest.TestCase):
                 "sin dato": (None, None),
                 None: (None, None),
             }.items():
-                self.assertEqual(nz.parse_antiguedad(texto), sale, texto)
+                self.assertEqual(obra.parse_antiguedad(texto), sale, texto)
 
 
 class TextosTest(unittest.TestCase):
@@ -254,7 +262,7 @@ class TextosTest(unittest.TestCase):
             ("Cámaras en palieres y cocheras.", None),
             ("El edificio cuenta con cochera de cortesía.", None),
         ):
-            self.assertEqual(nz.dice_cochera(nz.fold(texto)), v, texto)
+            self.assertEqual(dice_cochera(common.fold(texto)), v, texto)
 
     def test_reservado(self):
         """Si lo dice con todas las letras al empezar."""
@@ -294,7 +302,7 @@ class TextosTest(unittest.TestCase):
             ({"ambientes": 1}, "Monoambiente"),
         ):
             self.assertEqual(leer(**datos)["subtipo"], tipo, datos)
-        self.assertEqual(nz.detect_subtipo("Penthouse", "", "", 3), "Penthouse")
+        self.assertEqual(obra.detect_subtipo("Penthouse", "", "", 3), "Penthouse")
 
     def test_ambientes_del_texto(self):
         """El título primero; no cuenta una lista de unidades."""
@@ -342,7 +350,7 @@ class TextosTest(unittest.TestCase):
 
     def test_a_estrenar_que_no_es(self):
         """Los años en 0 que quedan si nadie los carga."""
-        with mock.patch.object(nz, "now_local", return_value=datetime(2026, 12, 1)):
+        with mock.patch.object(obra, "now_local", return_value=datetime(2026, 12, 1)):
             for texto, anios in {
                 "Excelente a estrenar, 30 años de garantía": 0,
                 "Edificio de 40 años, muy luminoso": 40,
@@ -473,6 +481,48 @@ class TextosTest(unittest.TestCase):
             self.assertEqual(leer(**datos)["estado_venta"], estado, datos)
         self.assertTrue(leer(title="Se alquila 2 ambientes")["alquiler"])
 
+    def test_entrega_futura(self):
+        """Todavía no está terminado: lo dice la descripción."""
+        aviso = {"source": "argenprop", "id": "1", "price": 74900, "currency": "USD"}
+        aviso.update(title="Monoambiente en Palermo financiado", ambientes=1)
+        aviso["description"] = "Nuevo desarrollo en Palermo. Entrega 2029. Smile Córdoba"
+        self.assertTrue(normalize("argenprop", aviso, {})["entrega_futura"])
+        aviso["description"] = "Monoambiente a estrenar con renta opcional. Muy luminoso."
+        self.assertFalse(normalize("argenprop", aviso, {})["entrega_futura"])
+
+    def test_estrenar_que_es_pozo(self):
+        """Pozo, obra o entrega futura; no lo ya entregado."""
+        ahora = datetime(2026, 12, 8)
+
+        def obra(texto):
+            return detect_obra_desc(texto, fold(texto), "", now=ahora)
+
+        self.assertTrue(obra("Fecha de inicio de la obra mayo del 2027"))
+        self.assertTrue(obra("Venta - monoambiente con balcón - pozo - Palermo"))
+        self.assertTrue(obra("Saldo en 30 cuotas en pesos ajustables por índice CAC"))
+        self.assertTrue(obra("Próximo a entregarse, junio 2027"))
+        self.assertIsNone(obra("Entrega inmediata. Saldo en 12 cuotas ajustadas por CAC"))
+        self.assertIsNone(obra("Edificio en obra con entrega en enero 2026"))
+        self.assertIsNone(obra("Living luminoso con pozo de aire y luz"))
+        # la aclaración legal que algunas inmobiliarias ponen en todos
+        self.assertIsNone(
+            obra("En el caso de tratarse de un inmueble en construcción, la fecha de entrega")
+        )
+
+    def test_descripcion_en_html(self):
+        """Sin etiquetas, con los saltos y sin el botón "Ver datos"."""
+        html = (
+            "<p>URBA <b>ZAPIOLA</b></p><div>Estado: EN POZO<div>Entrega: 2028</div>"
+            "<div><br></div></div><p>Expensas&nbsp; $<span class='descripcionDatos"
+            "Anunciante'><button href='#'>Ver datos</button></span>aprox.</p>"
+        )
+        self.assertEqual(
+            plain_text(html),
+            "URBA ZAPIOLA\nEstado: EN POZO\nEntrega: 2028\n\nExpensas $[dato oculto] aprox.",
+        )
+        self.assertEqual(plain_text("Sup. < 50 m² y > 30"), "Sup. < 50 m² y > 30")
+        self.assertEqual(plain_text("Oficina: Ver datos"), "Oficina: [dato oculto]")
+
 
 class PreciosTest(unittest.TestCase):
     """Precios en pesos, dudosos, expensas y superficies."""
@@ -496,6 +546,81 @@ class PreciosTest(unittest.TestCase):
         # 10 m² justos es un dato de relleno, no la superficie cubierta
         n = leer(sup_total=10, sup_cubierta=36)
         self.assertEqual((n["sup_total"], n["sup_cubierta"]), (None, 36))
+
+    def test_anticipo_con_valor_total(self):
+        """Toma el total, no el "valor final" de otro renglón."""
+        texto = fold(
+            "Valor total con cochera descubierta es de U$S 163.000\n"
+            "Gastos de escrituración 7 % del valor final\n"
+            "FINANCIACION; ANTICIPO 55.000 U$S +CUOTAS AJUSTABLES AL CAC"
+        )
+        self.assertEqual(detect_anticipo(55000, texto), (163000, False))
+        # el precio publicado es el total
+        self.assertIsNone(detect_anticipo(163000, texto))
+        ingreso = fold(
+            "Ingreso con 15.000 dólares y el saldo en hasta 150 cuotas de 1.000 dólares"
+        )
+        self.assertEqual(detect_anticipo(15000, ingreso), (165000, True))
+        valor = fold("Empezá a pagar en 2027. Valor de la unidad: USD 95.946. Reserva: USD 10.000")
+        self.assertIsNone(detect_anticipo(95946, valor))
+        # el precio publicado es el anticipo y no dice el total
+        cuotas = fold("--VALOR DE ANTICIPO PUBLICADO + 84 CUOTAS FIJAS EN DOLARES--")
+        self.assertEqual(detect_anticipo(95000, cuotas)[0], 0)
+
+    def test_que_monto_es_el_anticipo(self):
+        """El que está pegado a la palabra (y no el saldo)."""
+        casos = [
+            ("Anticipo de USD 30.000 y saldo en cuotas", 30000, (0, False)),
+            ("Anticipo 30%: USD 30.000 a la firma", 30000, (100000, True)),
+            ("Se toma USD 30.000 de anticipo", 30000, (0, False)),
+            ("USD 30.000 como adelanto, resto a convenir", 30000, (0, False)),
+            # el precio publicado es el saldo o el total, no el anticipo
+            ("Anticipo a convenir y saldo de USD 30.000", 30000, None),
+            ("Anticipo USD 10.000. Total USD 30.000", 30000, None),
+            ("Anticipo USD 10.000", 30000, None),
+        ]
+        for texto, precio, espera in casos:
+            self.assertEqual(detect_anticipo(precio, fold(texto)), espera, texto)
+
+    def test_anticipo_mas_cuotas(self):
+        """El precio + N cuotas: es el anticipo, aunque no lo diga."""
+        # Ceretti 3153 (Argenprop y Mercado Libre; Zonaprop lista además
+        # otras dos unidades más grandes)
+        texto = fold(
+            "CERETTI 3153 UF 7 - A ESTRENAR\n"
+            "* 1° UF 7 - u$s 220.000 - 4 amb - 74 m² con 2 baños, balcón aterrazado\n"
+            "* 2° UF 9 - u$s 260.000 - 3 amb - 147 m² con terraza propia\n"
+            "FINANCIACION:\n"
+            "Opc. 1 u$s 110.000 + 24 cuotas de u$s 5.400 o 36 cuotas de u$s 3.800\n"
+            "Opc. 2 u$s 140.000 + 24 cuotas de u$s 4.100 o 36 cuotas de u$s 3.300"
+        )
+        # el precio de la unidad, en el renglón con su superficie
+        self.assertEqual(detect_anticipo(110000, texto, (74, 68)), (220000, False))
+        # sin la superficie, la opción más barata de las cuotas de ese
+        # renglón (no las de la opción 2)
+        self.assertEqual(detect_anticipo(110000, texto), (239600, True))
+        self.assertEqual(anticipo_plan(110000, texto), "24 cuotas de USD 5.400")
+        precio = fold("Precio: USD 110.000 + 24 cuotas de USD 5.400")
+        self.assertEqual(detect_anticipo(110000, precio), (239600, True))
+        # el precio publicado es el de contado
+        contado = fold("Contado USD 110.000 o financiado USD 60.000 + 24 cuotas de USD 2.500")
+        self.assertIsNone(detect_anticipo(110000, contado))
+        self.assertIsNone(detect_anticipo(110000, fold("Precio USD 110.000 + expensas")))
+
+    def test_anticipo_cuotas_que_suman_mucho(self):
+        """Las cuotas suman más del doble: lo publicado es anticipo."""
+        # Libertad 3300, Florida: publica USD 70.000
+        texto = fold(
+            "FECHA DE ENTREGA Y PÓSESION MARZO DEL 2026\n"
+            "FORMA DE PAGO: 160 CUOTAS DE 1650 DOLAES( LAS QUE SEAN ANTES DE LA POSESION "
+            "SERAN CUOTAS PURAS DE 1350 DOLARES)\n"
+            "GASTOS DE ESCRITURA ; 16.000 DOLARES QUE SE PAGAN LA MITAD A LA POSESION"
+        )
+        self.assertEqual(detect_anticipo(70000, texto), (334000, True))
+        self.assertEqual(anticipo_plan(70000, texto), "160 cuotas de USD 1.650")
+        # financiado al lado del contado (no llega al doble): precio
+        alt = fold("Contado USD 70.000. También en 60 cuotas de USD 1.500")
+        self.assertIsNone(detect_anticipo(70000, alt))
 
 
 class PortalesTest(unittest.TestCase):
@@ -584,6 +709,93 @@ class PortalesTest(unittest.TestCase):
             ml_barrio="Palermo",
         )
         self.assertEqual((n["barrio"], n["address"]), ("Palermo", "Gorriti 4000"))
+
+
+DOLAR = 1450
+
+
+def de_prueba(uid, ficha=True, **cambios):
+    """El aviso normalizado, con cambios en el listado."""
+    a = AVISOS[uid]
+    return normalize(a["source"], {**a["list"], **cambios}, ficha and a["detail"], DOLAR)
+
+
+class AvisosDePruebaTest(unittest.TestCase):
+    """Un aviso entero de cada portal (tests/datos/avisos.json)."""
+
+    def test_zonaprop(self):
+        """Ficha completa: ubicación exacta, orientación y expensas."""
+        n = de_prueba("zo:59428722")
+        self.assertEqual(n["address"], "Combate de Los Pozos 700")
+        self.assertEqual((n["barrio"], n["zona"]), ("Balvanera", "Congreso"))
+        self.assertEqual((n["price_usd"], n["expensas_ars"]), (69900, 176000))
+        self.assertEqual((n["ambientes"], n["dormitorios"], n["banos"]), (2, 1, 1))
+        self.assertEqual((n["sup_cubierta"], n["sup_total"]), (39, 49))
+        self.assertEqual((n["disposicion"], n["orientacion"]), ("Interno", "E"))
+        self.assertIsNotNone(n["lat"])
+        self.assertTrue(n["features"]["lavadero"])
+
+    def test_argenprop(self):
+        """La dirección con el piso, y el punto de la ficha."""
+        n = de_prueba("ar:20436126")
+        self.assertEqual(n["address"], "Avenida Entre Ríos 700, Piso 3")
+        self.assertEqual(
+            (n["barrio"], n["price_usd"], n["expensas_ars"]), ("Balvanera", 68000, 65000)
+        )
+        self.assertEqual((n["ambientes"], n["dormitorios"], n["sup_cubierta"]), (2, 1, 37))
+        self.assertIsNotNone(n["lat"])
+
+    def test_cabaprop(self):
+        """Solo listado (sin ficha): 0 baños es un dato sin cargar."""
+        n = de_prueba("ca:6aa315a33e6a16a1804ba38d")
+        self.assertEqual((n["address"], n["barrio"]), ("ENTRE RIOS 700", "Balvanera"))
+        self.assertEqual((n["price_usd"], n["ambientes"], n["dormitorios"]), (68000, 2, 1))
+        self.assertIsNone(n["banos"])
+        self.assertIsNone(n["lat"])
+
+    def test_mercadolibre(self):
+        """Solo listado: barrio y zona del portal."""
+        n = de_prueba("me:MLA1847954027")
+        self.assertEqual((n["barrio"], n["zona"]), ("Balvanera", "Congreso"))
+        self.assertEqual((n["price_usd"], n["ambientes"], n["sup_cubierta"]), (69900, 2, 39))
+
+    def test_fotos(self):
+        """Las de la ficha primero y las del listado después.
+
+        En los cuatro portales, sin repetir: si falta alguna, la
+        página muestra menos fotos y nada más lo dice.
+        """
+        for uid, cuantas in (
+            ("zo:59428722", 2),
+            ("ar:20436126", 5),
+            ("ca:6aa315a33e6a16a1804ba38d", 2),
+            ("me:MLA1847954027", 1),
+        ):
+            self.assertEqual(len(de_prueba(uid)["photos"]), cuantas, uid)
+        a = AVISOS["zo:59428722"]
+        lista, ficha = {**a["list"], "photos": ["b", "a", None]}, {**a["detail"]}
+        ficha["photos"] = ficha["gallery"] = ["c", "a"]
+        self.assertEqual(normalize("zonaprop", lista, ficha, DOLAR)["photos"], ["c", "a", "b"])
+
+    def test_precio_en_pesos(self):
+        """Un precio en pesos se pasa a dólares con el dólar del día."""
+        n = de_prueba("ar:20436126", price=98_600_000, currency="ARS")
+        self.assertEqual(n["price_usd"], 68000)
+
+    def test_datos_sin_cargar(self):
+        """Un 0 que es un dato sin cargar (baños, ambientes…)."""
+        n = de_prueba("ca:6aa315a33e6a16a1804ba38d", ambientes=2, dormitorios=0, banos=0)
+        self.assertEqual((n["ambientes"], n["dormitorios"], n["banos"]), (2, None, None))
+        mono = de_prueba("me:MLA1847954027", ambientes=1, dormitorios=0, title="Monoambiente")
+        self.assertEqual(mono["dormitorios"], 0)
+        # título armado por el portal con los datos vacíos
+        n = de_prueba("zo:59428722", False, ambientes=0, title="Departamento 0 Ambientes 1 Dorm.")
+        self.assertEqual(n["ambientes"], 2)  # sale de la descripción
+
+    def test_reservado(self):
+        """Lo que dice el título sobre la venta."""
+        n = de_prueba("me:MLA1847954027", title="RESERVADO - 2 ambientes en Congreso")
+        self.assertEqual(n["estado_venta"], "Reservado")
 
 
 if __name__ == "__main__":

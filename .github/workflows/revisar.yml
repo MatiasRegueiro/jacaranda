@@ -38,6 +38,15 @@ jobs:
           pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
           zizmor --offline .
           python -m unittest discover -s tests
+
+  pagina:
+    # El código de la página: eslint y sus pruebas, que no dependen de Python
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Página
         run: |
           npm ci --no-audit --no-fund
@@ -85,7 +94,7 @@ jobs:
 
   navegador:
     # La página de punta a punta en Chromium, con datos inventados
-    # (tests/test_navegador.py): entrar, la lista, el detalle, un filtro,
+    # (tests/test_navegador_*.py): entrar, la lista, la ficha, los filtros,
     # el mapa, los ajustes, el celular y las páginas que se abren sin entrar.
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -106,7 +115,7 @@ jobs:
           python -m patchright install --with-deps chromium
           # si falla, el final de la salida queda como aviso de la corrida
           # (se ve sin entrar a GitHub: los registros piden entrar)
-          python -m unittest discover -s tests -p test_navegador.py -v 2>&1 | tee salida.txt
+          python -m unittest discover -s tests -p "test_navegador_*.py" -v 2>&1 | tee salida.txt
           estado=${PIPESTATUS[0]}
           if [ "$estado" -ne 0 ]; then
             echo "::error title=Página en el navegador::$(tail -c 3000 salida.txt | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"

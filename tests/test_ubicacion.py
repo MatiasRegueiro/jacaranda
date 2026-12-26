@@ -9,7 +9,6 @@ Los límites son cuadrados inventados (no hace falta bajar los mapas):
 
 import json
 import os
-import sqlite3
 import tempfile
 import time
 import unittest
@@ -17,36 +16,11 @@ import urllib.parse
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import db as dbm
-from jacaranda import geo
+from apoyo import base_vacia, indice
+
+from jacaranda import geo, lugares
 from jacaranda import rebuild as rb
-
-
-def cuadrado(x0, y0, x1, y1):
-    """Un polígono GeoJSON rectangular (lng, lat)."""
-    ring = [[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]
-    return {"type": "Polygon", "coordinates": [ring]}
-
-
-BARRIOS = {
-    "PALERMO": cuadrado(-58.44, -34.59, -58.42, -34.57),
-    "RECOLETA": cuadrado(-58.42, -34.59, -58.40, -34.57),
-    "FLORES": cuadrado(-58.48, -34.64, -58.46, -34.62),
-}
-PARTIDOS = {"Vicente López": cuadrado(-58.50, -34.54, -58.46, -34.50)}
-
-
-def indice():
-    """Un geo.Index con los límites inventados."""
-    barrios = [{"properties": {"nombre": k}, "geometry": g} for k, g in BARRIOS.items()]
-    partidos = [{"properties": {"nam": k}, "geometry": g} for k, g in PARTIDOS.items()]
-    with (
-        tempfile.TemporaryDirectory() as carpeta,
-        mock.patch.object(geo, "GEO_DIR", Path(carpeta)),
-    ):
-        geo.save("barrios", json.dumps({"features": barrios}))
-        geo.save("partidos", json.dumps({"features": partidos}))
-        return geo.Index()
+from jacaranda.lugares import official_barrio, partido_locality
 
 
 def aviso(barrio, lat=None, lng=None, address="Gorriti 4000", **mas):
@@ -280,9 +254,7 @@ class DireccionesTest(unittest.TestCase):
 
     def setUp(self):
         """Tres avisos sin punto y uno que ya lo tiene."""
-        self.con = sqlite3.connect(":memory:")
-        self.addCleanup(self.con.close)
-        self.con.executescript(dbm.SCHEMA)
+        self.con = base_vacia(self)
         avisos = (
             ("zo:1", {"address": "Gorriti 4000", "barrio_aviso": "Palermo"}),
             ("zo:2", {"address": "Maipú 200", "barrio_aviso": "Vicente López"}),
@@ -348,7 +320,7 @@ class DireccionesTest(unittest.TestCase):
         partido = self.pedidos[-1]
         self.assertEqual(
             [(p["direccion"], p["provincia"], p["departamento"]) for p in partido],
-            [("Maipú 200", "06", geo.PARTIDOS["Vicente López"])],
+            [("Maipú 200", "06", lugares.PARTIDOS["Vicente López"])],
         )
         self.assertEqual(avance, [(3, 3)])
         self.assertIn("2 de 3 direcciones ubicadas", self.logs[-1])
@@ -372,6 +344,31 @@ class DireccionesTest(unittest.TestCase):
             self.assertEqual(geo.fill_geocache(self.con, self.logs.append), 0)
         self.assertEqual(self.ubicadas(), {})
         self.assertIn("No respondió ningún servicio", self.logs[-1])
+
+
+class BarriosTest(unittest.TestCase):
+    """Los nombres de barrios y localidades de los portales."""
+
+    def test_barrios(self):
+        """Como los escribe cada portal."""
+        casos = {
+            "Pompeya": "Nueva Pompeya",
+            "Paternal": "La Paternal",
+            "Boca": "La Boca",
+            "Villa Gral. Mitre": "Villa General Mitre",
+            "Flores Norte": "Flores",
+            "Floresta Sur": "Floresta",
+            "Palermo-Hollywood": "Palermo",
+            "Bocacalle": None,
+        }
+        for nombre, barrio in casos.items():
+            self.assertEqual(official_barrio(nombre), barrio, nombre)
+
+    def test_localidades(self):
+        """Con guiones y barras ("Munro-Este")."""
+        self.assertEqual(partido_locality("Munro-Este"), ("Vicente López", "Munro"))
+        self.assertEqual(partido_locality("Beccar-Vías/Rolon"), ("San Isidro", "Béccar"))
+        self.assertEqual(partido_locality("Villa Adelina"), (None, None))
 
 
 if __name__ == "__main__":

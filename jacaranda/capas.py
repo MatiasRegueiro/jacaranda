@@ -37,10 +37,14 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from . import alturas, cerca, geo, geom, obras
-from .common import now, now_iso, open_url, read_json, to_float, write_file, write_json
+from .common import fold, now, now_iso, open_url, read_json, to_float, write_file, write_json
 from .geom import (
     KX,
     KY,
+    LAT0,
+    LAT1,
+    LON0,
+    LON1,
     bbox,
     gkba_to_lnglat,
     in_polys,
@@ -120,7 +124,6 @@ CACHE_FILE = "entorno.json"
 
 # Grilla del mapa de ruido: celdas de ~20 m sobre toda la Ciudad (fila 0
 # = norte)
-LON0, LON1, LAT0, LAT1 = -58.535, -58.330, -34.708, -34.525
 DLON, DLAT = 0.00022, 0.00018
 W = round((LON1 - LON0) / DLON)
 H = round((LAT1 - LAT0) / DLAT)
@@ -186,7 +189,7 @@ def _download_file(url, dest, timeout=300, max_bytes=600_000_000):
     """Baja un archivo grande directo a disco (el de ruido, 100 MB)."""
     size = 0
     with (
-        open_url(url, headers={"User-Agent": geo.UA}, timeout=timeout) as r,
+        open_url(url, timeout=timeout) as r,
         Path(dest).open("wb") as f,
     ):
         while chunk := r.read(1 << 20):
@@ -222,7 +225,7 @@ def build_anegamiento(text):
         wkt = row.get("WKT") or row.get("wkt") or ""
         polys = wkt_polygons(wkt) if "POLYGON" in wkt.upper() else []
         if polys:
-            critico = "crit" in geo.fold(row.get("Clasif"))
+            critico = "crit" in fold(row.get("Clasif"))
             out.append({"p": rnd(polys), "b": rnd(bbox(polys)), "c": "c" if critico else "m"})
     return out
 
@@ -260,7 +263,7 @@ def boliches_activos(text, year=None):
     """
     year = year or now().year
     rows = list(csv.reader(io.StringIO(text), delimiter=";"))
-    head = [geo.fold(h) for h in rows[0]] if rows else []
+    head = [fold(h).strip() for h in rows[0]] if rows else []
 
     def col(*names):
         for nm in names:
@@ -281,14 +284,14 @@ def boliches_activos(text, year=None):
     for r in rows[1:]:
         if len(r) <= max(i_dom, i_num, i_est):
             continue
-        m = _ACTIVO.match(geo.fold(r[i_est]).strip())
+        m = _ACTIVO.match(fold(r[i_est]).strip())
         if not m or int(m.group(2)) < year - 1:
             continue
         num = re.match(r"\d+", r[i_num].strip())
         street = re.sub(r"\s+", " ", r[i_dom]).strip()
         street = re.sub(r"^(av|avda|avenida)\.?\s+", "", street, flags=re.IGNORECASE)
         street = re.sub(r"\s+s/n$", "", street, flags=re.IGNORECASE)
-        street = " ".join(_ERRATAS.get(geo.fold(w), w) for w in street.split())
+        street = " ".join(_ERRATAS.get(fold(w), w) for w in street.split())
         if not num or not street:
             continue
         cap = re.match(r"\d+", (r[i_cap] if i_cap is not None and i_cap < len(r) else "").strip())
@@ -492,7 +495,7 @@ def delitos_counts(text):
     counts = [0] * (DEL_W * DEL_H)
     years, total = {}, 0
     for row in csv.DictReader(io.StringIO(text)):
-        if geo.fold(row.get("tipo")) not in ("robo", "hurto"):
+        if fold(row.get("tipo")).strip() not in ("robo", "hurto"):
             continue
         lat, lng = to_float(row.get("latitud")), to_float(row.get("longitud"))
         if not lat or not lng:
@@ -747,7 +750,7 @@ def for_page():
     return {
         "riesgo": [x["p"] for x in capas.get("riesgo") or []],
         "anegamiento": [{"p": x["p"], "c": x["c"]} for x in capas.get("anegamiento") or []],
-        "arroyos": [x for x in capas.get("arroyos") or [] if geo.fold(x.get("t")) == "arroyo"],
+        "arroyos": [x for x in capas.get("arroyos") or [] if fold(x.get("t")).strip() == "arroyo"],
         "boliches": capas.get("boliches") or [],
         "ruido": {k: ruta(k + ".png").exists() for k in NOISE},
         "ruido_colores": data.get("ruido_colores") or {},
@@ -816,7 +819,7 @@ class Layers:
         self.cell = 0.0025
         self.segs = {}
         for a in capas.get("arroyos") or []:
-            if geo.fold(a.get("t")) != "arroyo":
+            if fold(a.get("t")).strip() != "arroyo":
                 continue
             for line in a["l"]:
                 for (ax, ay), (bx, by) in pairwise(line):

@@ -12,7 +12,7 @@ from html import unescape
 
 from . import db as dbm
 from .common import MESES, now_iso, read_url
-from .normalize import official_barrio
+from .lugares import official_barrio
 
 URL = "https://mudafy.com.ar/monitor-inmobiliario/caba"
 MIN_BARRIOS = 40  # de 48: con menos, la página cambió
