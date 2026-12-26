@@ -207,7 +207,7 @@ function marcarSecciones() {
     salto = performance.now();
     marcar();
   });
-  marcar();
+  new ResizeObserver(marcar).observe($('.settings'));  // (la página crece mientras llegan los datos)
 }
 
 function irALaSeccion() {

@@ -1154,6 +1154,10 @@ class NavegadorTest(unittest.TestCase):
         # la que se elige queda marcada, aunque no llegue arriba
         pg.click(".aj-nav a:has-text('Apariencia')")
         self.assertEqual(ev(pg, marcada), "Apariencia")
+        # y al llegar con un link, la del link
+        pg.goto(self.url + "ayuda/")
+        pg.goto(self.url + "ajustes/#cuenta")
+        esperar(pg, f"$('#ctaPersonas b') && {marcada} === 'Tu cuenta'", 10)
         self.assertEqual(errores, [])
 
     def test_menu_y_paginas(self):
