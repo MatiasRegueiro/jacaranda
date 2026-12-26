@@ -93,10 +93,10 @@ async function startUpdate() {
 // ----------------------------------------------------------------------------
 // Cerca de una dirección
 // ----------------------------------------------------------------------------
-// El buscador está en el panel y en el paso "¿Dónde?" del asistente: con el asistente abierto, se usa el suyo
+// El buscador está en los filtros y en el paso "¿Dónde?" del asistente: con el asistente abierto, se usa el suyo
 const nearEl = sel => (W_ACTIVE() && WZ.el.querySelector(sel)) || $(sel);
 
-// Algo cambió en "cerca de": se redibuja el panel (y el asistente, si está abierto), el mapa y la lista
+// Algo cambió en "cerca de": se redibujan los filtros (y el asistente, si está abierto), el mapa y la lista
 function nearChanged() {
   renderFilters();
   if (W_ACTIVE()) renderWizard(true);

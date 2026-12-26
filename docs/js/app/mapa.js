@@ -212,7 +212,7 @@ function stackPopupHTML(st) {
 }
 
 function popupHTML(x) {
-  return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}
+  return `<div class="pop">${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" data-de="${esc(x.id)}" alt="" referrerpolicy="no-referrer">` : ''}
     <div class="price">${priceHTML(x)}</div>
     <div>${esc([placeName(x), direccion(x)].filter(Boolean).join(', '))}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
     <div class="specs">${specsHTML(x)}</div>
@@ -248,7 +248,7 @@ async function toggleJacarandas(id) {
 // Pasa a una vista con mapa (si no se ve) y espera a que esté
 async function verMapa() {
   if (S.state.view === 'list' || !mapVisible()) {
-    S.state.view = innerWidth > 1200 ? 'split' : 'map';
+    S.state.view = enCelular.matches ? 'map' : 'split';
     applyView();
     saveState();
   }

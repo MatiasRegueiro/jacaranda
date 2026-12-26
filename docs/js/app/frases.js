@@ -60,6 +60,8 @@ const REGLAS_FRASE = [
   [new RegExp(`${HASTA} (\\d{2,3}) ?${EN_M2}`), m => metros(null, Number(m[1]), m[2])],
   [new RegExp(`(?:de )?(?:${DESDE} )?(\\d{2,3}) ?${EN_M2}(?: o mas)?`), m => metros(Number(m[1]), null, m[2])],
   [new RegExp(`(?:de )?${HASTA} (\\d{1,3}) anos(?: de antiguedad)?`), m => ({ txt: `hasta ${m[1]} años`, hacer: st => { st.antig = { min: null, max: Number(m[1]) }; } })],
+  // "entrega hasta marzo de 2027", "que se entregue en 03/2027", "posesión 2027"
+  [new RegExp(`(?:que )?(?:se )?(?:con )?(?:fecha de )?(?:entregas?|entreguen?|posesion)(?: estimada)?(?: (?:en|para))? ?(?:(${HASTA}|antes de|para antes de)|(${DESDE}|despues de))? ?(?:(${MESES.join('|')})|(\\d{1,2}) ?/)? ?(?:del? )?(20[2-4]\\d)`), m => entregaFrase(m)],
   [/(?:que no (?:sean?|esten?) (?:en|de) |sin |no en )(?:pozo|construccion)/, () => ({ txt: 'sin los de pozo', hacer: st => { st.tri[POZO_AN] = st.tri[DUDOSO_AN] = -1; } })],
   [/(?:en|de) (?:pozo|construccion)/, () => marcar(POZO_AN, 'en pozo o en construcción')],
   [/a estrenar/, () => marcar('an:A estrenar', 'a estrenar')],
@@ -83,6 +85,12 @@ const REGLAS_FRASE = [
   [/(?:con )?(?:orientacion|orientad[oa]s?|que mire|mirando|vista)(?: al?)? (norte|noreste|este|sudeste|sudoeste|sur|noroeste|oeste)/, m => marcar(`or:${RUMBOS[m[1]]}`, `orientación ${m[1]}`)],
   [/\b(duplex|triplex|loft|penthouse|ph|semipiso)s?/, m => marcar(`su:${TIPOS[m[1]]}`, TIPOS[m[1]])],
 ];
+function entregaFrase(m) {
+  const mes = m[3] ? MESES.indexOf(m[3]) + 1 : Number(m[4]) || null, dia = n => Number(m[5]) * 100 + n;
+  if (mes > 12) return null;
+  const r = m[1] ? { min: null, max: dia(mes || 12) } : m[2] ? { min: dia(mes || 1), max: null } : { min: dia(mes || 1), max: dia(mes || 12) };
+  return { txt: `entrega ${entregaRango({ entrega: r })}`, hacer: st => { st.entrega = r; } };
+}
 function gastoExpensas(m) { const v = enPlata(m[1], m[2]); return { txt: `expensas hasta $ ${fmt(v)}`, hacer: st => { st.expmax = v; } }; }
 const precio = (a, b) => ((a ?? b) < 10000 || (b ?? a) > 2e7 ? null : { txt: precioFrase(a, b), hacer: st => { st.price = { min: a, max: b }; } });
 

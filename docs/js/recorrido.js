@@ -5,17 +5,18 @@
 const TOUR = [
   { title: 'Bienvenida a Jacarandá', text: 'En un minuto te muestro dónde está cada cosa. Podés salir cuando quieras con “Saltar” y volver a verlo desde Ayuda (en el menú).' },
   { sel: '.search', title: 'Escribí lo que buscás', text: 'Por ejemplo, “3 ambientes en Palermo hasta 120 mil con balcón”: se pasa solo a los filtros. También busca una palabra o una dirección en los avisos.' },
-  { sel: '[data-showfilters]', title: 'Filtros', text: 'Acá elegís lo que buscás: precio, barrios, tamaño y lo que tiene que tener. Adentro, “Asistente” arma la búsqueda con unas pocas preguntas y “Mis filtros” los guarda con un nombre.' },
-  { sel: '.filters-tools', title: 'Asistente y Mis filtros', text: '“Asistente” arma la búsqueda con unas pocas preguntas. “Mis filtros” guarda los filtros de ahora con un nombre (podés tener varios) para volver a ellos con un clic.' },
-  { sel: '.fgroup[data-g=precio]', title: 'Precio y gastos', text: 'Hasta cuánto podés pagar, en dólares. También podés poner un tope de expensas o de precio por m².' },
-  { sel: '.fgroup[data-g=barrios]', title: 'Ubicación', text: 'Tocá un barrio para marcarlo. Cada toque lo cambia: 1 = obligatoria (solo muestra ese), 2 = deseable (los que la tienen suben en la lista), 3 = excluida. Así funcionan todas las opciones de los filtros. Abajo están el resto de los barrios, las comunas y la búsqueda “cerca de una dirección”.' },
-  { sel: '.fgroup[data-g=tamano]', title: 'Tamaño', text: 'Ambientes, dormitorios, baños y metros. Un 2 ambientes es living más un dormitorio.' },
-  { sel: '.fgroup[data-g=caract]', title: 'Características', text: 'Las más buscadas están a la vista; el resto, en “Más características”. Marcá como deseable lo que te gustaría tener: los que tengan más aparecen primero.' },
+  { sel: '[data-showfilters]', title: 'Filtros', text: 'Acá elegís lo que buscás: precio, barrios, tamaño y lo que tiene que tener. Se abren en una ventana; te muestro lo principal.' },
+  { filtros: true, sel: '.filters-tools', title: 'Asistente y Mis filtros', text: '“Asistente” arma la búsqueda con unas pocas preguntas. “Mis filtros” guarda los filtros de ahora con un nombre (podés tener varios) para volver a ellos con un clic.' },
+  { filtros: true, sel: '.fgroup[data-g=precio]', title: 'Precio y gastos', text: 'Hasta cuánto podés pagar, en dólares. También podés poner un tope de expensas o de precio por m².' },
+  { filtros: true, sel: '.fgroup[data-g=barrios]', title: 'Ubicación', text: 'Tocá un barrio para marcarlo. Cada toque lo cambia: 1 = obligatoria (solo muestra ese), 2 = deseable (los que la tienen suben en la lista), 3 = excluida. Así funcionan todas las opciones de los filtros. Abajo están el resto de los barrios, las comunas y la búsqueda “cerca de una dirección”.' },
+  { filtros: true, sel: '.fgroup[data-g=tamano]', title: 'Tamaño', text: 'Ambientes, dormitorios, baños y metros. Podés marcar varios seguidos: el 2 y el 4 es de 2 a 4. Un 2 ambientes es living más un dormitorio.' },
+  { filtros: true, sel: '.fgroup[data-g=caract]', title: 'Características', text: 'Las más buscadas están a la vista; el resto, en “Más características”. Marcá como deseable lo que te gustaría tener: los que tengan más aparecen primero.' },
+  { filtros: true, sel: '#verLista', title: 'Ver los departamentos', text: 'Cada cambio se aplica en el momento. Acá ves cuántos quedan; tocalo para volver a la lista.' },
   { sel: '#quick', title: 'Atajos', text: 'Lo más usado, a un toque: nuevos, bajaron de precio, más baratos que parecidos, apto crédito y con balcón.' },
   { sel: '.results-tools', title: 'Orden y vista', text: 'Elegí el orden de la lista y si querés ver la lista, el mapa o los dos. El signo de pregunta explica cómo se ordena.' },
   { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para abrir su ficha: todas las fotos, cómo es la zona, si el precio es razonable y tus notas.' },
   { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
-  { sel: '.gutter[data-gutter=map]', alt: '.gutter[data-gutter=filters]', title: 'Paneles a tu medida', text: 'Arrastrá los bordes entre los filtros, la lista y el mapa para hacerlos más anchos o más angostos. La flecha junto a “Filtros” los oculta para ganar lugar.' },
+  { sel: '.gutter', title: 'La lista y el mapa, a tu medida', text: 'Arrastrá este borde para darle más lugar a uno o al otro. Con doble clic vuelve a como estaba.' },
   { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. En Ajustes podés dejarlo programado para todos los días y cambiar el rango de precios que busca.' },
   { sel: '.menu-btn', title: 'Menú', text: 'Acá está todo lo demás: la ayuda, los ajustes, el estado de la búsqueda, en qué barrios te alcanza, el precio del m² por barrio, el crédito hipotecario y los gastos de compra y de venta. También el modo oscuro.' },
 ];
@@ -23,7 +24,7 @@ const TOUR = [
 const T = { i: 0, el: null, pasos: [], opened: [] };  // opened: secciones que abrió el recorrido (se vuelven a cerrar)
 const visible = el => el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
 
-const tourTarget = step => [step.sel, step.alt].filter(Boolean).flatMap(sel => $$(sel)).find(visible);
+const tourTarget = step => $$(step.sel).find(visible);
 
 function startTour(i = 0) {
   if (!T.el) {
@@ -52,11 +53,13 @@ function startTour(i = 0) {
 }
 
 function tourGo(i) {
-  // solo lo que está a la vista (en el celular no hay paneles, por ejemplo)
-  T.pasos = TOUR.filter(step => !step.sel || tourTarget(step));
+  // solo lo que está a la vista (en el celular no hay borde para arrastrar, por ejemplo) o adentro de los filtros
+  T.pasos = TOUR.filter(step => !step.sel || step.filtros || tourTarget(step));
   if (i >= T.pasos.length) { endTour(); return; }
   i = Math.max(0, i);
-  const step = T.pasos[i], target = step.sel ? tourTarget(step) : null;
+  const step = T.pasos[i];
+  if (step.filtros) abrirFiltros(); else cerrarFiltros();
+  const target = step.sel ? tourTarget(step) : null;
   if (target?.tagName === 'DETAILS' && !target.open) { target.open = true; T.opened.push(target); }
   target?.scrollIntoView({ block: 'nearest' });
   T.i = i;
@@ -99,6 +102,7 @@ function endTour() {
   window.removeEventListener('resize', T.onResize);
   irse(T.el);
   T.el = null;
+  cerrarFiltros();
   T.opened.forEach(d => { d.open = false; });
   T.opened = [];
   store('recorridoVisto', '1');

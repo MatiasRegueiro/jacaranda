@@ -20,9 +20,10 @@ const helpUso = () => `
     </ul>
     <p>Las opciones obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón.</p>
     <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
-    <p>Cada sección de los filtros se pliega y se despliega tocando su título. Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar” saca todos los filtros, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
+    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son.</p>
+    <p>Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
-    <p><b>✦ Asistente</b> (arriba de los filtros) arma la búsqueda paso a paso, en el mismo orden que el panel: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
+    <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
     <h3>Cuando un aviso no informa un dato</h3>
     <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. </p>
@@ -63,8 +64,8 @@ const helpLista = () => `
       <li>Para abrirla en otra pestaña: Ctrl + clic en la tarjeta (⌘ en Mac) o el botón del medio del mouse. Lo que marcás en una pestaña se ve en las demás.</li>
       <li><b>La zona</b> tiene su propio mapa: tocá un renglón de la lista de al lado para marcarlo. En “Capas del mapa” están las mismas que en el grande. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</li>
     </ul>
-    <h3>Paneles</h3>
-    <p>Arrastrá los bordes entre los filtros, la lista y el mapa para cambiar su ancho; con doble clic sobre un borde vuelve al ancho original. La flecha junto a “Filtros” oculta ese panel: para volver a verlo, tocá “Filtros” arriba de la lista (o arriba del mapa, si estás viendo solo el mapa). En la vista de solo mapa, los botones de arriba del mapa te devuelven a la lista.</p>`;
+    <h3>La lista y el mapa</h3>
+    <p>En la computadora, la lista ocupa dos tercios de la pantalla y el mapa el resto. Arrastrá el borde entre los dos para cambiarlo; con doble clic vuelve a como estaba. Con los tres botones de al lado del orden ves solo la lista, las dos cosas o solo el mapa.</p>`;
 
 function helpMarcas() {
   return `

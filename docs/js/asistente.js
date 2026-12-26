@@ -1,12 +1,12 @@
 'use strict';
 // El asistente que arma la búsqueda en pasos. Se abre solo la primera vez de cada perfil y después con el botón
 // "✦ Asistente" de los filtros. Cambia los filtros de verdad (la lista de atrás se actualiza y se ve cuántos quedan);
-// "Salir sin cambios" vuelve a como estaban. Usa las mismas piezas que el panel de filtros (app/filtros.js).
+// "Salir sin cambios" vuelve a como estaban. Usa las mismas piezas que la ventana de filtros (app/filtros.js).
 
 const WIZ_ANT = [['', 'No importa'], ['0', 'A estrenar'], ['10', 'Hasta 10 años'], ['20', 'Hasta 20 años'], ['50', 'Hasta 50 años']];
 const WIZ_POZO = 'an:En pozo o en construcción', WIZ_DUDOSO = 'an:A estrenar, pero parece pozo';
 
-// Los pasos siguen las secciones del panel de filtros (FILTER_GROUPS), en el mismo orden, y usan sus mismas piezas.
+// Los pasos siguen las secciones de los filtros (FILTER_GROUPS), en el mismo orden, y usan sus mismas piezas.
 // Ubicación y antigüedad tienen una versión más simple: los barrios se marcan o desmarcan, y los años son opciones.
 const WIZ_STEPS = [
   {
@@ -34,7 +34,7 @@ const WIZ_STEPS = [
   },
   {
     id: 'tamano', title: '¿De qué tamaño?',
-    lead: 'Un 2 ambientes es living más un dormitorio. Lo que no te importe, dejalo en “Mín.” y “Máx.”.',
+    lead: 'Un 2 ambientes es living más un dormitorio. Podés marcar varios seguidos: el 2 y el 4 es de 2 a 4. Lo que no te importe, dejalo sin marcar.',
     body: () => GROUP_BODY.tamano(),
   },
   {
@@ -77,7 +77,7 @@ const WIZ_STEPS = [
       return `<table class="wiz-sum"><tbody>${rows}</tbody></table>
         <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.presets.length ? '' : ' checked'}> <span>Guardarlos en <b>Mis filtros</b>, para volver a ellos con un clic</span></label>
         <label class="wiz-name">Con el nombre <input type="text" id="wizSaveName" maxlength="80" value="${esc(suggestPresetName())}" autocomplete="off"></label>
-        <p class="hint">Todo se puede ajustar después en el panel de filtros, o volviendo a abrir este asistente con <b>✦ Asistente</b>.</p>`;
+        <p class="hint">Todo se puede ajustar después con el botón <b>Filtros</b>. Ahí también está <b>✦ Asistente</b>, para volver a empezar.</p>`;
     },
   },
 ];
@@ -119,7 +119,7 @@ function openWizard(first = false) {
 
 // Cómo volver a encontrar un control después de redibujar
 const wizKey = e => (!e || !WZ.el?.contains(e) ? null : e.id ? '#' + e.id
-  : ['num', 'rng', 'bool', 'tri', 'wsel'].map(k => e.dataset?.[k] != null && `[data-${k}="${CSS.escape(e.dataset[k])}"]`).find(Boolean)
+  : ['num', 'cant', 'bool', 'tri', 'wsel'].map(k => e.dataset?.[k] != null && `[data-${k}="${CSS.escape(e.dataset[k])}"]`).find(Boolean)
   || (e.name ? `input[name="${e.name}"][value="${CSS.escape(e.value)}"]` : null));
 
 // keep: se redibuja el mismo paso (cambiaron los números o "cerca de"), sin cerrar lo desplegado ni perder el foco
@@ -173,7 +173,6 @@ function closeWizard(keep) {
     S.state = JSON.parse(WZ.snap);
     S.state.wiz = 1;  // ya lo vio: no vuelve a abrirse solo
     saveState();
-    computeCounts();  // por si cambió el radio de "Cerca" o "Contar la descripción"
   }
   store('asistenteVisto', '1');
   irse(WZ.el);
@@ -182,7 +181,7 @@ function closeWizard(keep) {
   renderFilters();
   renderNear(false);
   refresh();
-  if (keep) toast('Listo. Podés ajustar todo en el panel de filtros.');
+  if (keep) toast('Listo. Podés ajustar todo con el botón “Filtros”.');
   maybeStartTour();
 }
 
@@ -195,12 +194,14 @@ function wireWizard(el) {
     if (a === 'cancel') { closeWizard(false); return; }
     if (a === 'back') { WZ.i = Math.max(0, WZ.i - 1); renderWizard(); return; }
     if (a === 'next') { if (WZ.i === WIZ_STEPS.length - 1) closeWizard(true); else { WZ.i++; renderWizard(); } return; }
-    if (e.target.closest('#nearGo')) { searchNear(); return; }  // cerca de una dirección: lo mismo que en el panel
+    if (e.target.closest('#nearGo')) { searchNear(); return; }  // cerca de una dirección: lo mismo que en los filtros
     const nb = e.target.closest('[data-near]');
     if (nb) { applyNear(S._nearRes[+nb.dataset.near], nearEl('#nearQ').value.trim()); return; }
     if (e.target.closest('#nearClear')) { clearNear(); return; }
     const pr = e.target.closest('[data-near-r]');
     if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
+    const cant = e.target.closest('[data-cant]');
+    if (cant) { tocarCantidad(cant); wizRefresh(); return; }
     const sel = e.target.closest('[data-wsel]');  // barrios, comunas y zonas: se marcan o desmarcan, sin vueltas
     if (sel) {
       const k = sel.dataset.wsel, on = S.state.tri[k] !== 2;
@@ -232,7 +233,7 @@ function wireWizard(el) {
       $('#wizPozo').checked = wizPozoOn();
     } else if (t.id === 'wizPozo') wizSetPozo(t.checked);
     else if (t.id === 'wizDudoso') { if (t.checked) st.tri[WIZ_DUDOSO] = -1; else delete st.tri[WIZ_DUDOSO]; }
-    else {  // el resto, igual que en el panel
+    else {  // el resto, igual que en los filtros
       const r = readFilterInput(t, el);
       if (r === 'redraw') setTimeout(() => { if (WZ.el) renderWizard(true); });  // después de que el foco pasó al siguiente
       if (r) wizRefresh();

@@ -13,9 +13,10 @@ const S = {
 };
 const NUM = new Intl.NumberFormat("es-AR");
 const NOMBRES = ["NUMEROS", "N", "PLATA", "HASTA", "enNumero", "enPlata", "rangoTxt", "precioFrase", "marcar", "poneRango", "deCantidad", "CERCANIAS", "LUGARES_CERCA", "CERCA_OPTS", "cerca", "publicados", "RUMBOS", "TIPOS", "POZO_AN", "metros", "EN_M2", "REGLAS_FRASE",
-  "gastoExpensas", "precio", "OTRAS_PALABRAS", "RELLENO", "escRe", "lugaresDeFrase", "leerFrase", "esFrase", "tambienTexto", "fold", "lower1"];
+  "gastoExpensas", "entregaFrase", "entregaRango", "mesAnio", "precio", "OTRAS_PALABRAS", "RELLENO", "escRe", "lugaresDeFrase", "leerFrase", "esFrase", "tambienTexto", "fold", "lower1"];
 const f = cargar(NOMBRES, {
   S, fmt: (n) => NUM.format(Math.round(n)),
+  MESES: ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
   DIMS: { tp: { fmt: (v) => ({ s: "Subte", t: "Tren" })[v] }, pv: { fmt: () => "Plaza o parque" }, es: { fmt: (v) => ({ p: "Primaria" })[v] } },
 });
 // Los filtros que quedan, sin lo vacío
@@ -81,6 +82,18 @@ test("características: con, sin y si se puede", () => {
   assert.deepEqual(filtros("publicados esta semana"), { pub: 7 });
   assert.deepEqual(filtros("bajó de precio, más barato que parecidos"), { onlyDrop: true, onlyDeal: true });
   assert.deepEqual(filtros("contrafrente orientación norte"), { tri: { "di:Contrafrente": 2, "or:N": 2 } });
+});
+
+test("para cuándo se entrega", () => {
+  for (const [texto, min, max] of [
+    ["entrega hasta marzo de 2027", null, 202703], ["que se entregue antes de 03/2027", null, 202703], ["entrega marzo 2027", 202703, 202703], ["con entrega en 2027", 202701, 202712],
+    ["posesión desde junio 2028", 202806, null], ["entrega estimada para 12/2026", 202612, 202612], ["fecha de entrega: 2028", 202801, 202812],
+  ]) {
+    const r = filtros(texto);
+    assert.deepEqual([r.entrega.min ?? null, r.entrega.max ?? null, r.resto], [min, max, undefined], texto);
+  }
+  // no se confunde con la plata
+  assert.deepEqual(filtros("en construcción hasta 120 mil, entrega hasta 03/2027"), { tri: { "an:En pozo o en construcción": 2 }, price: { max: 120000 }, entrega: { max: 202703 } });
 });
 
 test("una frase larga, como la diría alguien", () => {

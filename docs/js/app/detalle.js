@@ -171,7 +171,7 @@ function fotosDe(x, det) {
     vistas.add(photoKey(p));
     fotos.push(p);
   }
-  return fotos;
+  return lasQueAndan(fotos);  // (fotos.js)
 }
 
 function galeriaHTML(fotos) {
@@ -191,8 +191,9 @@ function datosDe(x) {
   if (x.sc) d.push(['cubierta', `${fmt(x.sc)} m²`, 'cubiertos']);
   if (x.st && x.st !== x.sc) d.push(['total', `${fmt(x.st)} m²`, 'en total']);
   if (x.ba) d.push(['banos', varios(x.ba, 'baño', 'baños'), x.to ? varios(x.to, 'toilette', 'toilettes') : '']);
-  if (enObra(x)) d.push(['obra', x.eo, x.po ? `posesión: ${x.po}` : '']);
-  else if (x.an === 0) d.push(['antiguedad', 'A estrenar', '']);
+  const entrega = entregaDe(x) ? `entrega: ${lower1(x.po)}` : '';
+  if (enObra(x)) d.push(['obra', x.eo, entrega]);
+  else if (x.an === 0) d.push(['antiguedad', 'A estrenar', entrega]);
   else d.push(['antiguedad', ...(x.an == null ? ['Antigüedad', 'sin dato'] : [varios(x.an, 'año', 'años'), 'de antigüedad'])]);
   if (x.co) d.push(['cochera', varios(x.co, 'cochera', 'cocheras'), '']);
   if (x.di) d.push(['disposicion', x.di, 'disposición']);
@@ -206,7 +207,7 @@ function alertasDe(x) {
   const a = [];
   if (x.gn) a.push(['Ya no está publicado.', `Dejó de aparecer en los portales${x.gn !== '?' ? ` el ${dmy(x.gn)}` : ''}: se vendió, se reservó o lo sacaron. Queda acá porque es uno de tus favoritos.`]);
   if (x.ev) a.push([x.ev === 'Vendido' ? 'Dice que está vendido.' : 'Dice que está reservado.', 'El aviso sigue publicado: antes de ir, preguntá si está disponible.']);
-  if (entregaVencida(x)) a.push(['La fecha de entrega ya pasó.', `El aviso dice que la posesión era en ${esc(lower1(x.po).replace(' ', ' de '))}: puede estar terminado o atrasado. Preguntalo.`]);
+  if (entregaVencida(x)) a.push(['La fecha de entrega ya pasó.', `El aviso dice que era en ${esc(lower1(x.po).replace(' ', ' de '))}: puede estar terminado o atrasado. Preguntalo.`]);
   if (pozoDudoso(x)) a.push(['Puede no estar terminado.', `La descripción dice «${esc(x.ob)}». Confirmalo con la inmobiliaria.`]);
   if (x._q.length) a.push(['Para revisar.', x._q.length === 1 ? esc(x._q[0]) : `<ul>${x._q.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`]);
   return a;
@@ -462,7 +463,7 @@ function lightbox(i) {
     else if (!e.target.matches('img')) cerrar();
   });
   el.addEventListener('cancel', e => { e.preventDefault(); cerrar(); });  // Escape, o Atrás en el celular
-  el.addEventListener('close', () => el.remove());
+  el.addEventListener('close', () => { el.remove(); arreglarGaleria(); });
   pasarConFoto(aLaVista(chica(i)), () => { document.body.append(el); el.showModal(); ir(i, 'instant'); }, () => $$('.lb-foto img', el)[i], true);
 }
 

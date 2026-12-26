@@ -66,7 +66,7 @@ async function checkCode() {
 function defaultState() {
   return {
     price: { min: null, max: null }, m2max: null, expmax: null,
-    supc: { min: null, max: null }, supt: { min: null, max: null }, antig: { min: null, max: null },
+    supc: { min: null, max: null }, supt: { min: null, max: null }, antig: { min: null, max: null }, entrega: { min: null, max: null },
     tri: {}, pub: 0, onlyNew: false, onlyDrop: false, marks: 'all', hideDiscarded: true,
     unknown: false, useDesc: true, sort: 'score', sort2: '', view: 'split', q: '', inBounds: false,
     rng: { am: { min: null, max: null }, do: { min: null, max: null }, ba: { min: null, max: null }, co: { min: null, max: null } },
@@ -82,9 +82,18 @@ const ORIENT = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sudeste', S: 'Sur', 
 const ANT = ['En pozo o en construcción', 'A estrenar, pero parece pozo', 'A estrenar', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 a 50 años', 'Más de 50 años'];
 const ANT_TITLE = { 'A estrenar, pero parece pozo': 'El aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, construcción o una fecha de entrega futura' };
 const enObra = x => x.eo === 'En pozo' || x.eo === 'En construcción';
-// "Posesión: Diciembre 2025", y sigue en obra
-const entregaVencida = x => { const [mes, anio] = String(x.po || '').split(' '), d = enObra(x) && dataDate(`${anio ? mes : 'diciembre'} de ${anio || mes}`); return !!d && d < new Date(); };
 const pozoDudoso = x => !!x.ob && !enObra(x) && x.an === 0;  // x.ob: lo que dice la descripción
+// Para cuándo se entrega: x.po es "Marzo 2027" o, si no dice el mes, "2027" (cuenta como diciembre). En un número, para
+// comparar y para los filtros: 202703. null si está terminado o no lo dice
+function entregaDe(x) {
+  if (!x.po || !(enObra(x) || pozoDudoso(x))) return null;
+  const [mes, anio] = x.po.includes(' ') ? x.po.toLowerCase().split(' ') : ['diciembre', x.po];
+  return Number(anio) * 100 + MESES.indexOf(mes) + 1;
+}
+const mesAnio = n => `${String(n % 100).padStart(2, '0')}/${Math.floor(n / 100)}`;  // 202703: "03/2027"
+const entregaTxt = x => (x.po.includes(' ') ? mesAnio(entregaDe(x)) : x.po);
+const mesDeHoy = () => { const [a, m] = todayISO().split('-'); return Number(a) * 100 + Number(m); };
+const entregaVencida = x => enObra(x) && entregaDe(x) != null && entregaDe(x) < mesDeHoy();
 const antBucket = x => (enObra(x) ? ANT[0] : x.an == null ? null : x.an === 0 ? (x.ob ? ANT[1] : ANT[2])
   : x.an <= 5 ? ANT[3] : x.an <= 10 ? ANT[4] : x.an <= 20 ? ANT[5] : x.an <= 50 ? ANT[6] : ANT[7]);
 
@@ -106,10 +115,10 @@ const DIMS = {
 
 const cocheras = x => (x.co != null ? x.co : (x.f.cochera === 1 || (x.f.cochera === 2 && S.state.useDesc)) ? 1 : x.f.cochera === -1 ? 0 : null);
 const RANGES = {
-  am: { label: 'Ambientes', opts: [1, 2, 3, 4, 5, 6], fmt: v => (v === 1 ? '1 (mono)' : String(v)), get: x => x.am },
-  do: { label: 'Dormitorios', opts: [0, 1, 2, 3, 4, 5], get: x => x.do },
+  am: { label: 'Ambientes', opts: [1, 2, 3, 4, 5, 6], nombre: { 1: '1 (monoambiente)' }, get: x => x.am },
+  do: { label: 'Dormitorios', opts: [0, 1, 2, 3, 4, 5], nombre: { 0: '0 (monoambiente)' }, get: x => x.do },
   ba: { label: 'Baños', opts: [1, 2, 3, 4], get: x => x.ba },
-  co: { label: 'Cocheras', opts: [0, 1, 2, 3], get: cocheras },
+  co: { label: 'Cocheras', opts: [0, 1, 2, 3], nombre: { 0: '0 (sin cochera)' }, get: cocheras },
 };
 const distM = (a, b, c, d) => { const r = Math.PI / 180, x = (d - b) * r * Math.cos((a + c) / 2 * r), y = (c - a) * r; return Math.hypot(x, y) * 6371000; };
 const fmtDist = m => (m >= 1000 ? `${String(+(m / 1000).toFixed(1)).replace('.', ',')} km` : `${Math.round(m)} m`);
@@ -139,9 +148,8 @@ async function boot() {
   }
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
   if (!(await loadProfile(yo.perfil, yo.nombre, profileAhead))) return;
-  initFiltersPanel();
-  enCelular.addEventListener('change', initFiltersPanel);
-  initGutters();
+  enCelular.addEventListener('change', renderFilters);  // (en la compu, recuadros; en el celular, se pliegan)
+  initGutter();
   wireUI();
   wireExtras();
   initPestanias();
@@ -203,6 +211,7 @@ function normalizeState(saved) {
   st.supc = Object.assign({ min: null, max: null }, saved?.supc || {});
   st.supt = Object.assign({ min: null, max: null }, saved?.supt || {});
   st.antig = Object.assign({ min: null, max: null }, saved?.antig || {});
+  st.entrega = Object.assign({ min: null, max: null }, saved?.entrega || {});
   st.tri = saved?.tri || {};
   st.open = saved?.open || {};
   st.rng = Object.assign(base.rng, saved?.rng || {});

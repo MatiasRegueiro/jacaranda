@@ -1334,15 +1334,58 @@ def detect_estado_obra(flags, estado, desc_f, title_f):
     return "Terminado"
 
 
-_OBRA_FECHA = re.compile(
-    r"\b(?:entregas?|(?:proxim[oa]s? )?a entregar(?:se)?|entregarse|posesion|se entrega"
-    r"|fecha (?:estimada |prevista )?de (?:entrega|posesion)"
-    r"|(?:finalizacion|inicio|terminacion) de (?:la )?obra|fin de obra)"
-    r"\b[^.\n]{0,40}?\b(?:(?P<mes>" + _MES + r")"
-    r"|(?P<sem>1er|1°|primer|2do|2°|segundo) semestre"
-    r"|(?P<fin>fines|fin|principios|mediados) de)?"
-    r"\s*(?:de |del )?(?P<anio>20[2-4]\d)\b"
+# Cuándo se entrega: "marzo de 2027", "dic. 2027", "marzo-abril 2027",
+# "03/2027", "31/12/28", "01/27", "3º trimestre 2027", "fines de 2027" o
+# "2027"
+_MES_CORTO = {m[:3]: n for m, n in _MES_N.items()} | {"sept": 9}
+_MESES = rf"(?:{_MES}|(?:{'|'.join(sorted(_MES_CORTO, key=len, reverse=True))})\b\.?)"
+_CUANDO = (
+    r"(?:(?:(?P<mes>" + _MESES + r")(?:\s*(?:-|/|a|o|y|u)\s*(?P<mes2>" + _MESES + r"))?"
+    r"|(?P<tri>[1-4]|primer|segundo|tercer|cuarto|ultimo)(?:er|ro|do|to|°|º)?\.? ?trimestre"
+    r"|(?P<sem>[12]|primer|segundo)(?:er|do|°|º)?\.? ?semestre"
+    r"|(?P<fin>finales|fines|fin|principios|comienzos|primeros meses|mediados?))?"
+    r"[\s,/-]*(?:de |del )?(?:ano )?(?P<anio>20[2-4]\d)"
+    r"|(?:\d{1,2} ?[/-] ?)?(?P<num>0?[1-9]|1[0-2]) ?[/-] ?(?P<anio2>20[2-4]\d)"
+    r"|(?:\d{1,2}/)?(?P<num3>0?[1-9]|1[0-2])/(?P<anio3>2[5-9]|3\d)(?! ?(?:meses|cuotas|%|/)))\b"
 )
+_ENTREGA = (
+    r"entregas?|(?:proxim[oa]s? )?a entregar(?:se)?|entregarse|posesion|se entregan?"
+    r"|finalizacion|finaliza[nr]?|terminacion|fin(?:al)? de (?:la )?obra"
+    r"|fecha (?:estimada|aproximada|prevista)"
+)
+# (entre la palabra y la fecha no puede haber otra cosa: "30 % a la
+# entrega y cuotas hasta marzo de 2029")
+_OTRA_COSA = (
+    r"inicio|comienzo|cuotas?|saldo|cronograma|inmediata|financia\w*|renta|alquil\w*|contrato"
+)
+_HASTA_LA_FECHA = rf"\b(?:(?!\b(?:{_OTRA_COSA})\b)(?:aprox\.|est\.|[^.\n])){{0,60}}?\b"
+_ENTREGA_FECHA = re.compile(rf"\b(?:{_ENTREGA}){_HASTA_LA_FECHA}{_CUANDO}")
+_OBRA_FECHA = re.compile(rf"\b(?:{_ENTREGA}|inicio de (?:la )?obra){_HASTA_LA_FECHA}{_CUANDO}")
+
+
+def _cuando(m):
+    """(año, mes) de una fecha encontrada; el mes es None si no lo dice.
+
+    De un período va el último mes: en un trimestre, el tercero.
+    """
+    if m["anio2"]:
+        return int(m["anio2"]), int(m["num"])
+    if m["anio3"]:
+        return 2000 + int(m["anio3"]), int(m["num3"])
+    mes = None
+    if m["mes"]:
+        dice = (m["mes2"] or m["mes"]).rstrip(".")
+        mes = _MES_N.get(dice) or _MES_CORTO[dice]
+    elif m["tri"]:
+        cual = {"p": 1, "s": 2, "t": 3, "c": 4, "u": 4}
+        mes = 3 * (cual.get(m["tri"][0]) or int(m["tri"]))
+    elif m["sem"]:
+        mes = 6 if m["sem"][0] in "1p" else 12
+    elif m["fin"]:
+        mes = {"f": 12, "m": 6}.get(m["fin"][0], 3)
+    return int(m["anio"]), mes
+
+
 _OBRA_TXT = [
     r"\bpre ?-?venta\b",
     r"\b(en|desde el) pozo\b(?! de (aire|luz))",
@@ -1385,12 +1428,7 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
     t = _sin_aclaracion(title_f + " \n " + desc_f)
     found, past = None, False
     for m in _OBRA_FECHA.finditer(t):
-        year = int(m["anio"])
-        mes = _MES_N.get(m["mes"] or "")
-        if m["sem"]:
-            mes = 6 if m["sem"][0] in "1p" else 12
-        elif m["fin"]:
-            mes = {"fines": 12, "fin": 12, "principios": 3, "mediados": 6}[m["fin"]]
+        year, mes = _cuando(m)
         if year > now.year or (year == now.year and mes and mes > now.month):
             found = m
             break
@@ -1410,18 +1448,17 @@ def detect_obra_desc(desc, desc_f, title_f, now=None):
     return snippet.capitalize() if snippet.isupper() else snippet[:1].upper() + snippet[1:]
 
 
-def detect_posesion(flags, desc_f):
-    """Fecha o momento de la posesión, si lo dice."""
-    for f in flags or []:
-        m = re.search(rf"({_MES})\s+(?:de\s+)?(20\d\d)", fold(f))
-        if m:
-            return f"{m.group(1).capitalize()} {m.group(2)}"
-    m = re.search(
-        rf"(entrega|posesion)[^.\n]{{0,30}}?\b({_MES})?\s*(?:de\s*)?(20[2-4]\d)\b", desc_f
-    )
-    if m:
-        return (f"{m.group(2).capitalize()} " if m.group(2) else "") + m.group(3)
-    return None
+def detect_posesion(flags, text):
+    """Para cuándo se entrega ("Marzo 2027" o "2027"), si lo dice.
+
+    Manda lo que cargó el portal; en el texto, una fecha con el mes.
+    """
+    fechas = [m for f in flags or [] if (m := re.search(rf"\b{_CUANDO}", fold(f)))]
+    fechas = [_cuando(m) for m in fechas or _ENTREGA_FECHA.finditer(text)]
+    if not fechas:
+        return None
+    anio, mes = next((f for f in fechas if f[1]), fechas[0])
+    return f"{MESES[mes - 1].capitalize()} {anio}" if mes else str(anio)
 
 
 # ----------------------------------------------------------------------
@@ -1979,7 +2016,6 @@ def _set_age(r, title_f, desc_f):
     r["estado_obra"] = estado_ant or detect_estado_obra(
         flags, r.pop("_estado", None), desc_f, title_f
     )
-    r["posesion"] = detect_posesion(flags, desc_f) if r["estado_obra"] != "Terminado" else None
     futura = (
         detect_obra_desc(r.get("description"), desc_f, title_f) if antig in (None, 0, 1) else None
     )
@@ -1992,6 +2028,8 @@ def _set_age(r, title_f, desc_f):
     # entrega futura: se avisa (no se cambia el dato)
     en_obra = r["estado_obra"] == "Terminado" and (antig == 0 or con_fecha)
     r["obra_desc"] = futura if en_obra else None
+    dice = r["estado_obra"] != "Terminado" or (en_obra and con_fecha)
+    r["posesion"] = detect_posesion(flags, title_f + " \n " + desc_f) if dice else None
     # Todavía no está terminado (para no juntarlo con uno que sí, en
     # duplicados): lo dice el portal o la descripción ("Entrega 2029")
     r["entrega_futura"] = r["estado_obra"] in ("En pozo", "En construcción") or bool(futura)

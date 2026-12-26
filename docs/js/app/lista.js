@@ -137,7 +137,7 @@ function specsHTML(x) {
   if (x.do > 0 && x.am !== 1) s.push(['dormitorios', `<b>${x.do}</b> dorm.`]);
   if (x.ba != null) s.push(['banos', `<b>${x.ba}</b> baño${x.ba > 1 ? 's' : ''}${x.to ? ' + toilette' : ''}`]);
   if (x.sc || x.st) s.push([x.sc ? 'cubierta' : 'total', `<b>${fmt(x.sc || x.st)}</b> m² ${x.sc ? 'cub.' : 'tot.'}${x.sc && x.st && x.st > x.sc + 1 ? ` <span class="dim">(${fmt(x.st)} tot.)</span>` : ''}`]);
-  if (enObra(x)) s.push(['obra', `<b>${esc(x.eo)}</b>`]);
+  if (enObra(x)) s.push(['obra', `<b>${esc(x.eo)}</b>${entregaDe(x) ? ` <span title="Entrega estimada">(${entregaTxt(x)})</span>` : ''}`]);
   else if (x.an != null) s.push(['antiguedad', x.an === 0 ? `<b>A estrenar</b>${pozoDudoso(x) ? ` <em class="obra-q" title="La descripción dice: «${esc(x.ob)}»">¿en pozo?</em>` : ''}` : `<b>${x.an}</b> año${x.an === 1 ? '' : 's'}`]);
   if (x.co >= 1 || x.f.cochera === 1) s.push(['cochera', `<b>${x.co > 1 ? x.co + ' cocheras' : 'Cochera'}</b>`]);
   if (x.di) s.push(['disposicion', esc(x.di)]);
@@ -355,7 +355,7 @@ function renderCompareBar() {
   document.body.classList.toggle('has-compare', xs.length > 0);
   if (!xs.length) return;
   bar.innerHTML = `<div class="cmp-items">${xs.map(x => `<div class="cmp-item" title="${esc(tidy(x.t))}">
-      ${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
+      ${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" data-de="${esc(x.id)}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
       <span><b>${priceHTML(x)}</b><br>${esc(x.b || '')}</span>
       <button data-uncmp="${esc(x.id)}" aria-label="Sacar de la comparación">×</button></div>`).join('')}
       ${xs.length === 1 ? '<span class="cmp-hint">Agregá otro con “Comparar”</span>' : ''}</div>
@@ -402,7 +402,7 @@ function compareHTML() {
   return `<h2 class="m-title">Comparar</h2>
     <p class="m-lead">En verde, el mejor valor de cada fila.</p>
     <div class="cmp-wrap"><table class="cmp-table">
-      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver la ficha</button></th>`).join('')}</tr></thead>
+      <thead><tr><th></th>${xs.map(x => `<th>${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" data-de="${esc(x.id)}" alt="" referrerpolicy="no-referrer">` : ''}<button class="link" data-open="${esc(x.id)}">Ver la ficha</button></th>`).join('')}</tr></thead>
       <tbody>
       ${rows.map(([label, val, show, low]) => {
         const b = val ? best(xs.map(val), low) : null;

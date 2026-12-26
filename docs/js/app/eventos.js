@@ -1,6 +1,6 @@
 'use strict';
 
-// Vista (lista, mapa o las dos), paneles con ancho ajustable y eventos de la página.
+// Vista (lista, mapa o las dos), el ancho del mapa y eventos de la página.
 
 // ----------------------------------------------------------------------------
 // Vista
@@ -18,66 +18,47 @@ function applyView() {
 }
 
 // ----------------------------------------------------------------------------
-// Paneles con ancho ajustable (se arrastran los bordes; doble clic vuelve al original)
+// El borde entre la lista y el mapa: se arrastra (o se mueve con las flechas); con doble clic, el mapa vuelve a un tercio
 // ----------------------------------------------------------------------------
-function initGutters() {
-  const layout = $('#layout');
-  const KEYS = ['fw', 'mw'];  // ancho de filtros y de mapa
-  const get = k => parseInt(layout.style.getPropertyValue('--' + k), 10) || null;
-  const setVar = (k, px) => layout.style.setProperty('--' + k, px + 'px');
-  const clamp = (k, v) => {
-    const W = layout.clientWidth;
-    if (k === 'fw') return Math.round(Math.min(Math.max(v, 220), Math.max(220, Math.min(520, W - 420))));
-    return Math.round(Math.min(Math.max(v, 280), Math.max(280, W - $('.filters').offsetWidth - 14 - 340)));
-  };
-  const save = () => store('anchos', JSON.stringify(Object.fromEntries(KEYS.filter(get).map(k => [k, get(k)]))));
-  try { const saved = JSON.parse(store('anchos') || '{}'); for (const k of KEYS) if (saved[k]) setVar(k, saved[k]); } catch (e) { /* valor viejo */ }
+function initGutter() {
+  const layout = $('#layout'), borde = $('.gutter');
+  const elegido = () => parseInt(layout.style.getPropertyValue('--mw'), 10) || null;
+  const poner = px => layout.style.setProperty('--mw', `${Math.round(Math.min(Math.max(px, 280), Math.max(280, layout.clientWidth - 7 - 340)))}px`);
+  const guardar = () => store('anchoMapa', String(elegido() || ''));
+  if (Number(store('anchoMapa'))) poner(Number(store('anchoMapa')));
 
-  for (const g of $$('.gutter')) {
-    const k = g.dataset.gutter === 'filters' ? 'fw' : 'mw';
-    const moveTo = x => {
-      const r = layout.getBoundingClientRect();
-      setVar(k, clamp(k, k === 'fw' ? x - r.left : r.right - x));
+  borde.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    borde.setPointerCapture(e.pointerId);
+    borde.classList.add('dragging');
+    document.body.classList.add('resizing');
+    const mover = ev => poner(layout.getBoundingClientRect().right - ev.clientX);
+    const soltar = () => {
+      borde.removeEventListener('pointermove', mover);
+      borde.removeEventListener('pointerup', soltar);
+      borde.removeEventListener('pointercancel', soltar);
+      borde.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      guardar();
     };
-    g.addEventListener('pointerdown', e => {
-      e.preventDefault();
-      g.setPointerCapture(e.pointerId);
-      g.classList.add('dragging');
-      document.body.classList.add('resizing');
-      const move = ev => moveTo(ev.clientX);
-      const up = () => {
-        g.removeEventListener('pointermove', move);
-        g.removeEventListener('pointerup', up);
-        g.removeEventListener('pointercancel', up);
-        g.classList.remove('dragging');
-        document.body.classList.remove('resizing');
-        save();
-      };
-      g.addEventListener('pointermove', move);
-      g.addEventListener('pointerup', up);
-      g.addEventListener('pointercancel', up);
-    });
-    g.addEventListener('dblclick', () => { layout.style.removeProperty('--' + k); save(); });
-    g.addEventListener('keydown', e => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const cur = k === 'fw' ? $('.filters').offsetWidth : $('.mapwrap').offsetWidth;
-      const step = (e.key === 'ArrowRight' ? 20 : -20) * (k === 'fw' ? 1 : -1);  // el mapa crece hacia la izquierda
-      setVar(k, clamp(k, cur + step));
-      save();
-    });
-  }
-  window.addEventListener('resize', debounce(() => { for (const k of KEYS) if (get(k)) setVar(k, clamp(k, get(k))); abrirMapa().catch(() => {}); }, 200));
+    borde.addEventListener('pointermove', mover);
+    borde.addEventListener('pointerup', soltar);
+    borde.addEventListener('pointercancel', soltar);
+  });
+  borde.addEventListener('dblclick', () => { layout.style.removeProperty('--mw'); guardar(); });
+  borde.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    poner($('.mapwrap').offsetWidth + (e.key === 'ArrowLeft' ? 20 : -20));  // (el mapa crece hacia la izquierda)
+    guardar();
+  });
+  window.addEventListener('resize', debounce(() => { if (elegido()) poner(elegido()); abrirMapa().catch(() => {}); }, 200));
 }
 
 // ----------------------------------------------------------------------------
 // Eventos
 // ----------------------------------------------------------------------------
 function wireUI() {
-  // Fotos que el portal ya borró: en vez del ícono de imagen rota, "Foto no disponible" (los eventos de error y
-  // carga de las imágenes no suben: se escuchan en la captura)
-  document.addEventListener('error', e => { if (e.target instanceof HTMLImageElement) e.target.classList.add('broken'); }, true);
-  document.addEventListener('load', e => { if (e.target instanceof HTMLImageElement) e.target.classList.remove('broken'); }, true);
   const changed = () => { saveState(); refresh(); };
 
   $('#filterBody').addEventListener('click', e => {
@@ -88,6 +69,10 @@ function wireUI() {
     if (e.target.closest('#nearClear')) { clearNear(); return; }
     const pr = e.target.closest('[data-near-r]');
     if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
+    const cant = e.target.closest('[data-cant]');
+    if (cant) { tocarCantidad(cant); changed(); return; }
+    const q = e.target.closest('[data-quitar]');
+    if (q) { quitarFiltros(partesDe(q.dataset.quitar)); $(`#filters [data-g="${q.dataset.quitar}"]`).querySelector('button, input')?.focus(); return; }
     const b = e.target.closest('[data-tri]');
     if (!b) return;
     const k = b.dataset.tri;
@@ -126,10 +111,15 @@ function wireUI() {
     if (d) { S.state.open[d.dataset.g] = d.open; saveState(); }
   }, true);
 
-  // (en el celular, los filtros suben y bajan: estilos.css)
-  const filtros = ocultar => { const cambiar = () => { setFiltersHidden(ocultar); $('#filters').scrollTop = 0; }; if (enCelular.matches) cambiar(); else transicion(cambiar); };
-  for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', () => filtros(true));
-  for (const b of $$('[data-showfilters]')) b.addEventListener('click', () => filtros(false));
+  const quitarFiltros = partes => {
+    for (const p of partes) p.clear();
+    renderFilters();
+    changed();
+    if (partes.length > 1) toast(`Se quitaron ${partes.length} filtros`, 3000);
+  };
+  for (const b of $$('#hideFilters, #verLista')) b.addEventListener('click', cerrarFiltros);
+  for (const b of $$('[data-showfilters]')) b.addEventListener('click', () => abrirFiltros());
+  $('#filters').addEventListener('click', e => { if (e.target.id === 'filters') cerrarFiltros(); });  // (al tocar afuera)
   $('#resetFilters').addEventListener('click', () => {
     const keep = { view: S.state.view, sort: S.state.sort, sort2: S.state.sort2, open: S.state.open, compare: S.state.compare, mapa: S.state.mapa,
       presets: S.state.presets, wiz: S.state.wiz };  // "Limpiar todo" no borra los filtros guardados
@@ -156,18 +146,16 @@ function wireUI() {
       $(`#activeFilters [data-agroup="${CSS.escape(k)}"]`)?.focus();
       return;
     }
-    const gone = c ? [renderActive.parts[+c.dataset.clear]]
-      : all ? renderActive.parts.filter(p => all.dataset.aclear === '*' || p.group === all.dataset.aclear) : [];
+    const cambiar = e.target.closest('[data-acambiar]');
+    if (cambiar) { renderActive.open = null; renderActive(); abrirFiltros(cambiar.dataset.acambiar); return; }
+    const gone = c ? [renderActive.parts[+c.dataset.clear]] : all ? partesDe(all.dataset.aclear) : [];
     if (!gone.length) return;
     const inMenu = c?.closest('.ag-menu'), pos = inMenu ? [...inMenu.querySelectorAll('[data-clear]')].indexOf(c) : -1;
-    for (const p of gone) p.clear();
-    renderFilters();
-    changed();
+    quitarFiltros(gone);
     if (inMenu) {  // que el foco siga en el menú (o vuelva al grupo)
       const rest = $$('#agMenu [data-clear]');
       (rest[Math.min(pos, rest.length - 1)] || $(`#activeFilters [data-agroup="${CSS.escape(gone[0].group)}"]`))?.focus();
     }
-    if (all && gone.length > 1) toast(`Se quitaron ${gone.length} filtros`, 3000);
   });
 
   // La caja de buscar: lo que se reconoce se ofrece como filtros (frases.js); lo demás se busca en los avisos
@@ -275,7 +263,9 @@ function wireUI() {
       return;
     }
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
-    else if (!$('#modalBg').hidden) closeModal(); else volverDeLaFicha();
+    else if (!$('#modalBg').hidden) closeModal();
+    else if (filtrosAbiertos()) { e.preventDefault(); if ($('#presetMenu').open) $('#presetMenu').open = false; else cerrarFiltros(); }
+    else volverDeLaFicha();
   });
   wireFicha();
 

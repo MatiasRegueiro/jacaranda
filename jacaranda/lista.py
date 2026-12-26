@@ -424,6 +424,9 @@ def _item(cid, uids, recs, hist, base, gone):
         m["ambientes"] = max(votes, key=lambda k: (votes[k], k))
         agree = [n for _, n in recs if n.get("ambientes") == m["ambientes"]]
         m["dormitorios"], m["subtipo"] = pick("dormitorios", agree), pick("subtipo", agree)
+    # la fecha de entrega, de un aviso que diga el mes
+    entregas = [n["posesion"] for _, n in recs if n.get("posesion")]
+    m["posesion"] = next((e for e in entregas if " " in e), m["posesion"])
     # Un edificio en obra no tiene años: si un aviso dice que está en
     # construcción, o la descripción da una entrega, manda eso sobre el
     # "1 año" de otro portal
@@ -466,8 +469,10 @@ def _item(cid, uids, recs, hist, base, gone):
             aq.append(pn["anticipo_plan"])
     ventas = {n.get("estado_venta") for _, n in recs}
     sup = m.get("sup_cubierta") or m.get("sup_total")
-    photos = []  # las primeras fotos para la tarjeta; el detalle pide todas aparte
-    for _, n in recs:
+    # las primeras fotos para la tarjeta; el detalle pide todas aparte.
+    # Las de Mercado Libre, solo si no hay otras: a veces las rechaza
+    photos = []
+    for _, n in sorted(recs, key=lambda rn: rn[0]["source"] == "mercadolibre"):
         for p in n.get("photos") or []:
             if safe_url(p) and p not in photos and len(photos) < 4:
                 photos.append(p)

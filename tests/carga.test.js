@@ -79,7 +79,7 @@ const algo = new Proxy(function () {}, {
   set: () => true,
   has: () => true,
 });
-const contexto = () => new Proxy({ console, Math, JSON, Date, Object, Array, Set, Map, Promise, Intl, Number, String, RegExp, Symbol, Error, URL, URLSearchParams, structuredClone, setTimeout, clearTimeout }, {
+const contexto = () => new Proxy({ console, Math, JSON, Date, Object, Array, Set, WeakSet, Map, Promise, Intl, Number, String, RegExp, Symbol, Error, URL, URLSearchParams, structuredClone, setTimeout, clearTimeout }, {
   // solo lo que tiene un navegador: un nombre de otro script que todavía no se cargó tiene que fallar
   get: (o, k) => (k in o ? o[k] : NAVEGADOR.has(k) ? algo : undefined),
   has: (o, k) => k in o || NAVEGADOR.has(k),

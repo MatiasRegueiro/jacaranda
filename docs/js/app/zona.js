@@ -63,7 +63,7 @@ function botonDeZona() {
 }
 
 async function empezarZona() {
-  if (enCelular.matches) setFiltersHidden(true);
+  cerrarFiltros();
   const mapa = await verMapa();
   if (!mapa || $('#zonaAviso')) return;
   const { map } = mapa, lienzo = map.getCanvasContainer(), aviso = Object.assign(document.createElement('div'), { id: 'zonaAviso', className: 'zona-aviso' });

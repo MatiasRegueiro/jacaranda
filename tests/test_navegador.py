@@ -102,6 +102,21 @@ REVISAR_PAGINA = """(() => {
 })()"""
 
 
+PUNTO = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+
+
+def sin_internet(ruta):
+    """Lo que no es de GitHub: una foto de un punto, o nada.
+
+    Como en los portales, se ven pero no se pueden leer (para el PDF).
+    """
+    pedido = ruta.request
+    if pedido.resource_type == "image" and "origin" not in pedido.headers:
+        ruta.fulfill(body=PUNTO, content_type="image/gif")
+    else:
+        ruta.fulfill(status=204)
+
+
 def blob_sha(data):
     """El sha de git de un archivo."""
     return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest()
@@ -714,8 +729,8 @@ class NavegadorTest(unittest.TestCase):
             re.compile(rf"{self.url}acceso\.json(\?.*)?$"),
             lambda r: r.fulfill(body=self.gh.acceso, content_type="application/json"),
         )
-        # sin internet: ni fotos (y el mapa, de prueba)
-        ctx.route(re.compile(r"https://(?!api\.github\.com).*"), lambda r: r.fulfill(status=204))
+        # sin internet: las fotos son un punto (y el mapa, de prueba)
+        ctx.route(re.compile(r"https://(?!api\.github\.com).*"), sin_internet)
         ctx.route("https://tiles.openfreemap.org/**", mapa_de_prueba)
         return ctx
 
@@ -836,9 +851,11 @@ class NavegadorTest(unittest.TestCase):
         pg.keyboard.press("Escape")
         esperar(pg, "!fichaAbierta() && !$('#layout').inert", 5)
         antes = ev(pg, "S.filtered.length")
+        pg.click(".results [data-showfilters]")
         pg.fill("[data-num='price.max']", "60.000")
         pg.keyboard.press("Enter")
         esperar(pg, f"S.filtered.length < {antes}", 5)
+        pg.click("#verLista")
         pg.locator("[data-view='map']:visible").first.click()
         esperar(pg, "document.querySelector('#layout').dataset.view === 'map'", 5)
         self.assertEqual(errores, [])
@@ -880,9 +897,11 @@ class NavegadorTest(unittest.TestCase):
         otra.click("#ficha [data-mark=fav]")
         esperar(pg, f"!!$('.card[data-id=\"{cid}\"] .heart.on')", 5)
         # la otra no pisa los filtros que se cambiaron después
+        pg.click(".results [data-showfilters]")
         pg.fill("[data-num='price.max']", "90.000")
         pg.keyboard.press("Enter")
         esperar(otra, "PESTANIAS.otra?.price.max === 90000", 5)
+        pg.click("#hideFilters")
         otra.click("#ficha [data-cmp]")
         esperar(pg, f"S.state.compare.includes({json.dumps(cid)})", 5)
         self.assertTrue(pg.is_visible("#compareBar"))
@@ -901,10 +920,10 @@ class NavegadorTest(unittest.TestCase):
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         pg.click("#favBtn")
         pg.wait_for_selector(".empty h2:has-text('no tenés favoritos')")
-        self.assertFalse(pg.is_visible("#filters"))
+        self.assertFalse(pg.is_visible(".results [data-showfilters]"))
         self.assertFalse(pg.is_visible("[data-export]"))
         pg.click("[data-favexit]")
-        pg.wait_for_selector("#filters", state="visible")
+        pg.wait_for_selector(".results [data-showfilters]", state="visible")
         self.assertEqual(errores, [])
 
     def test_version_nueva(self):
@@ -1142,7 +1161,7 @@ class NavegadorTest(unittest.TestCase):
             ),
         )
         antes = ev(pg, "S.filtered.length")
-        ev(pg, "$('#nearQ').closest('details')?.setAttribute('open', '')")
+        ev(pg, "abrirFiltros('barrios')")
         pg.fill("#nearQ", "Thames 1500")
         pg.press("#nearQ", "Enter")
         esperar(pg, "S.state.near?.label === 'THAMES 1500'", 5)
@@ -1163,13 +1182,16 @@ class NavegadorTest(unittest.TestCase):
         pg.click(balcon)
         con_balcon = ev(pg, "S.filtered.length")
         self.assertNotEqual(con_balcon, antes)
+        pg.click(".results [data-showfilters]")
         pg.click("#presetMenu summary")
         pg.fill("#presetName", "Con balcón")
         pg.press("#presetName", "Enter")
         esperar(pg, "S.state.presets.length === 1", 5)
         self.assertEqual(pg.inner_text("#presetMenu summary"), "Con balcón")
+        pg.click("#hideFilters")
         pg.click(balcon)
         self.assertEqual(ev(pg, "S.filtered.length"), antes)
+        pg.click(".results [data-showfilters]")
         pg.click("#presetMenu summary")
         pg.click(".pm-name")
         self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
@@ -1184,6 +1206,7 @@ class NavegadorTest(unittest.TestCase):
             pg.wait_for_timeout(200)
         pg.reload()
         self.listo(pg)
+        pg.click(".results [data-showfilters]")
         self.assertEqual(pg.inner_text("#presetMenu summary"), "Balcones")
         pg.click("#presetMenu summary")
         pg.click("[data-preset=del]")
@@ -1647,13 +1670,151 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector(".lightbox", state="detached")
         self.assertEqual(errores, [])
 
+    def test_filtros_en_una_ventana(self):
+        """Se abren encima de la lista y se aplican en el momento."""
+        pg, errores = self.abrir(viewport={"width": 1500, "height": 900})
+        # la lista, dos tercios; el mapa, uno
+        self.assertAlmostEqual(ev(pg, "$('.results').offsetWidth / innerWidth"), 2 / 3, delta=0.01)
+        self.assertAlmostEqual(ev(pg, "$('.mapwrap').offsetWidth / innerWidth"), 1 / 3, delta=0.01)
+        abrir = ".results [data-showfilters]"
+        pg.click(abrir)
+        self.assertTrue(ev(pg, "$('#layout').inert && $('.top').inert"))
+        self.assertEqual(ev(pg, "$$('#filterBody section.fgroup').length"), 8)
+        self.assertEqual(ev(pg, "$('#filterBody').scrollWidth - $('#filterBody').clientWidth"), 0)
+        self.assertEqual(ev(pg, REVISAR_PAGINA), [])
+        # una cantidad o varias seguidas; al volver a tocarla, se saca
+        rango = "JSON.stringify(Object.values(S.state.rng.am))"
+        ambientes = pg.locator("[data-cant^='am.']")
+        pasos = [
+            (1, "[2,2]"),
+            (3, "[2,4]"),
+            (5, "[2,null]"),
+            (1, "[3,null]"),
+            (4, "[5,5]"),
+            (4, "[null,null]"),
+            (0, "[1,1]"),
+            (2, "[null,3]"),
+        ]
+        for i, queda in pasos:
+            ambientes.nth(i).click()
+            self.assertEqual(ev(pg, rango), queda, i)
+        self.assertEqual(
+            ev(pg, "$$(\"[data-cant^='am.'][aria-pressed=true]\").map(b => b.textContent).join()"),
+            "1,2,3",
+        )
+        n = ev(pg, "S.filtered.length")
+        self.assertIn(str(n), pg.inner_text("#verLista"))
+        self.assertTrue(ev(pg, "S.filtered.every(x => x.am <= 3)"))
+        pg.click("[data-quitar=tamano]")
+        self.assertEqual(ev(pg, rango), "[null,null]")
+        self.assertFalse(pg.is_visible("[data-quitar=tamano]"))
+        # la entrega: con el mes alcanza (el próximo); al revés, se dan
+        # vuelta; y sigue en la dirección
+        ev(
+            pg,
+            """void (() => {
+  S.items.forEach((x, i) => { if (i % 4 === 0) Object.assign(x, { eo: 'En pozo', an: 0 }); });
+  S.items.forEach((x, i) => { if (i % 8 === 0) x.po = 'Marzo 2031'; });
+  renderFilters();
+})()""",
+        )
+        pg.select_option("[data-entrega='max.mes']", "1")
+        anio = ev(pg, "Math.floor(S.state.entrega.max / 100)")
+        self.assertIn(anio - datetime.now().year, (0, 1))
+        pg.select_option("[data-entrega='max.anio']", "2031")
+        self.assertEqual(ev(pg, "S.filtered.length"), 0)
+        pg.select_option("[data-entrega='max.mes']", "3")
+        self.assertTrue(ev(pg, "S.filtered.length && S.filtered.every(x => x.po)"))
+        self.assertIn("entrega=-203103", pg.url)
+        self.assertIn("Entrega: hasta 03/2031", pg.inner_text("#activeFilters"))
+        pg.select_option("[data-entrega='min.anio']", "2031")
+        pg.select_option("[data-entrega='min.mes']", "9")
+        self.assertEqual(
+            ev(pg, "JSON.stringify(Object.values(S.state.entrega))"), "[203103,203109]"
+        )
+        pg.click("[data-quitar=antig]")
+        self.assertEqual(ev(pg, "$$('[data-entrega]').map(e => e.value).join('')"), "")
+        # Limpiar vuelve también a contar como al principio
+        ev(pg, "S.items.forEach(x => { x.f.balcon = 2; })")
+        ev(pg, "void (computeCounts(), renderFilters())")
+        cuenta = "$(\"[data-tri='f:balcon'] .n\").textContent"
+        self.assertEqual(ev(pg, cuenta), str(self.n))
+        ev(pg, "$('[data-bool=useDesc]').click()")
+        self.assertEqual(ev(pg, cuenta), "0")
+        pg.click("#resetFilters")
+        self.assertEqual(ev(pg, cuenta), str(self.n))
+        # Escape cierra primero el menú de adentro
+        pg.click("#presetMenu summary")
+        pg.keyboard.press("Escape")
+        self.assertEqual(ev(pg, "[filtrosAbiertos(), $('#presetMenu').open].join()"), "true,false")
+        pg.keyboard.press("Escape")
+        pg.wait_for_selector("#filters", state="hidden")
+        self.assertFalse(ev(pg, "$('#layout').inert || $('.top').inert"))
+        self.assertTrue(ev(pg, f"document.activeElement === $({json.dumps(abrir)})"))
+        # al tocar afuera, también
+        pg.click(abrir)
+        pg.mouse.click(8, 500)
+        pg.wait_for_selector("#filters", state="hidden")
+        # desde lo que está puesto se llega a su sección
+        ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
+        pg.locator("#activeFilters [data-agroup]").first.click()
+        pg.locator("#activeFilters [data-acambiar]").click()
+        self.assertTrue(ev(pg, "filtrosAbiertos() && !renderActive.open"))
+        # el asistente y el recorrido los cierran y los abren
+        pg.click("#wizardBtn")
+        self.assertEqual(ev(pg, "[filtrosAbiertos(), W_ACTIVE()].join()"), "false,true")
+        ev(pg, "closeWizard(false)")
+        ev(pg, "startTour()")
+        abiertos = []
+        while ev(pg, "!!T.el"):
+            abiertos.append(ev(pg, "filtrosAbiertos()"))
+            pg.click("[data-tnext]")
+        self.assertEqual((abiertos.count(True), abiertos[0], abiertos[-1]), (6, False, False))
+        self.assertFalse(ev(pg, "filtrosAbiertos()"))
+        self.assertEqual(errores, [])
+
+    def test_fotos_que_no_cargan(self):
+        """Se pasa a la siguiente o a las de otro portal."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.context.route("https://mal.test/**", lambda r: r.fulfill(status=403))
+        ev(
+            pg,
+            """void (() => {
+  const [a, b, c] = S.filtered;
+  a.ph = ['https://mal.test/1.jpg', 'https://bien.test/2.jpg'];
+  b.ph = ['https://mal.test/3.jpg', 'https://mal.test/4.jpg'];
+  c.ph = ['https://mal.test/5.jpg'];
+  b.s = [['mercadolibre', 'https://a.test/'], ['zonaprop', 'https://b.test/']];
+  c.s = [['mercadolibre', 'https://a.test/']];
+  J().ficha = async () => [{ photos: ['https://mal.test/3.jpg', 'https://bien.test/6.jpg'] }];
+  window.tres = [a, b, c].map(x => x.id);
+  for (const id of tres) rerenderCard(id);
+})()""",
+        )
+        foto = '$(`.card[data-id="${CSS.escape(tres[%d])}"] .ph img`)'
+        esperar(pg, foto % 0 + ".src.endsWith('/2.jpg')", 5)
+        esperar(pg, foto % 1 + ".src.endsWith('/6.jpg')", 5)
+        esperar(pg, foto % 2 + ".classList.contains('broken')", 5)
+        for i in (0, 1):
+            esperar(pg, foto % i + ".naturalWidth === 1", 5)
+            self.assertEqual(ev(pg, foto % i + ".className"), "")
+        # en la ficha, las que no cargan se sacan
+        ev(pg, "void openDetail(tres[1])")
+        pg.wait_for_selector(".d-fotos")
+        esperar(pg, "detailHTML.photos.join() === 'https://bien.test/6.jpg'", 5)
+        self.assertEqual(pg.locator(".d-fotos img").count(), 1)
+        self.assertEqual(errores, [])
+
     def test_menos_movimiento(self):
         """Si el sistema lo pide, nada se mueve."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860}, reduced_motion="reduce")
         se_mueve = "document.getAnimations().map(a => a.effect.target?.className)"
-        pg.hover(".gutter >> nth=0")
+        pg.hover(".gutter")
+        ev(pg, "abrirFiltros()")
         ev(pg, "$('.filters .more-b > summary').click()")
         self.assertEqual(ev(pg, se_mueve), [])
+        ev(pg, "cerrarFiltros()")
+        self.assertFalse(pg.is_visible("#filters"))
         pg.locator(".card .heart").first.click()
         pg.locator(".card [data-mark=discard]").nth(1).click()
         self.assertEqual(ev(pg, se_mueve), [])
@@ -1877,10 +2038,7 @@ class NavegadorTest(unittest.TestCase):
         # tampoco se ven mientras carga (la página, como llega)
         como_llega = (RAIZ / "docs/buscar/index.html").read_text(encoding="utf-8")
         self.assertIn('id="countLabel">Cargando…<', como_llega)
-        self.assertNotIn("data-filters", como_llega)
-        ev(pg, "delete $('#layout').dataset.filters")
-        self.assertFalse(pg.is_visible("#filters"))
-        ev(pg, "panelDeFiltros()")
+        self.assertIn('id="filters" hidden>', como_llega)
         # nada más ancho que la pantalla; en el mapa tampoco, con el
         # aviso de una capa que se ve de cerca y muchos sin ubicar
         self.assertLessEqual(ev(pg, "document.documentElement.scrollWidth"), 390)

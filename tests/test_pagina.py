@@ -194,6 +194,31 @@ class ListaTest(unittest.TestCase):
         ]
         self.assertEqual(lista._item("zo:1", ["zo:1"], recs, {}, {}, None)["ex"], 95000)
 
+    def test_fotos_de_mercado_libre_al_final(self):
+        """En la tarjeta, las suyas solo si no alcanzan las demás."""
+        recs = [
+            (
+                {"uid": u, "source": s, "url": "", "first_seen": "2026-12-01", "first_run": 1},
+                {"photos": [f"https://{s}.test/{i}.jpg" for i in range(n)]},
+            )
+            for u, s, n in (("me:1", "mercadolibre", 9), ("zo:1", "zonaprop", 3))
+        ]
+        ph = lista._item("me:1", ["me:1"], recs, {}, {}, None)["ph"]
+        self.assertEqual(ph[0], "https://zonaprop.test/0.jpg")
+        self.assertEqual(ph[3], "https://mercadolibre.test/0.jpg")
+
+    def test_entrega_con_el_mes(self):
+        """Si un aviso dice el año y otro el mes, va el mes."""
+        recs = [
+            (
+                {"uid": u, "source": s, "url": "", "first_seen": "2026-12-01", "first_run": 1},
+                {"estado_obra": "En construcción", "posesion": p},
+            )
+            for u, s, p in (("zo:1", "zonaprop", "2027"), ("ar:1", "argenprop", "Marzo 2027"))
+        ]
+        x = lista._item("zo:1", ["zo:1"], recs, {}, {}, None)
+        self.assertEqual((x["eo"], x["po"]), ("En construcción", "Marzo 2027"))
+
     def test_publicado_antes_de_lo_que_dice(self):
         """Si ya se lo conocía, la fecha del portal es otra."""
         con = base()

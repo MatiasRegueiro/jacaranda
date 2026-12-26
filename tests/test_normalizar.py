@@ -408,6 +408,33 @@ class TextosTest(unittest.TestCase):
             leer(description="En construcción finalizada en 2020.")["estado_obra"], "Terminado"
         )
 
+    def test_fecha_de_entrega(self):
+        """Cómo dicen para cuándo es (de un período, el fin)."""
+        for texto, cuando in {
+            "Entrega aprox. marzo 2028": "Marzo 2028",
+            "Entrega 07/2028": "Julio 2028",
+            "Posesión 31/12/28.": "Diciembre 2028",
+            "Finalización al día del 01/27": "Enero 2027",
+            "Entrega estimada Marzo-Abril de 2027": "Abril 2027",
+            "Entrega: 3º trimestre 2027": "Septiembre 2027",
+            "Entrega 1er. semestre 2029": "Junio 2029",
+            "Fin de obra mediados 2027": "Junio 2027",
+            "Finalización prevista para fines de 2027": "Diciembre 2027",
+            "Entrega dic. 2027, renta hasta 2029": "Diciembre 2027",
+            "Entrega 2027. Fecha de posesión: marzo 2027": "Marzo 2027",
+            "Entrega en 2029": "2029",
+            "Entrega: 24/26 meses": None,
+            "Inicio de obra: septiembre 2026": None,
+            "30 % a la entrega y cuotas hasta marzo 2029": None,
+        }.items():
+            n = leer(title="Departamento en construcción", description=texto)
+            self.assertEqual(n["posesion"], cuando, texto)
+        # uno terminado no tiene; un "a estrenar" con una entrega, sí
+        self.assertIsNone(leer(antiguedad_raw="10 años", description="Entrega 2030")["posesion"])
+        anio = datetime.now().year + 2
+        n = leer(title="2 amb a estrenar", description=f"Entrega estimada: marzo {anio}")
+        self.assertEqual((n["estado_obra"], n["posesion"]), ("Terminado", f"Marzo {anio}"))
+
     def test_un_anio_que_no_se_entrego(self):
         """Con «1 año» o sin dato, avisa si da una entrega futura."""
         anio = datetime.now().year + 2

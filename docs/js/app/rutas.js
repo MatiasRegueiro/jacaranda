@@ -118,8 +118,8 @@ function volverAlLugar() {
 // ----------------------------------------------------------------------------
 // Los filtros en la dirección: /buscar/?barrio=Palermo&barrio-deseable=Belgrano&con=balcon&sin=cochera&precio=-120000
 // Cada opción de una lista va sola, con el nombre de la lista (obligatoria), -deseable o -excluida detrás; las
-// características van como con, prefiero y sin. Los rangos, "desde-hasta" (cualquiera de los dos puede faltar). Solo
-// va lo que no está como viene.
+// características van como con, prefiero y sin. Los rangos, "desde-hasta" (cualquiera de los dos puede faltar; la
+// entrega, como 202701-202703). Solo va lo que no está como viene.
 // ----------------------------------------------------------------------------
 const DIM_PARAM = {
   b: 'barrio', zo: 'zona', cm: 'comuna', su: 'tipo', an: 'antiguedad', di: 'disposicion', or: 'orientacion',
@@ -136,7 +136,7 @@ const PARAM_DIM = Object.fromEntries(Object.keys(DIM_PARAM).flatMap(dim => [2, 1
 // [parámetro, clave en S.state, tipo]
 const FILTROS_URL = [
   ['precio', 'price', 'rango'], ['m2-hasta', 'm2max', 'num'], ['expensas-hasta', 'expmax', 'num'],
-  ['cubierta', 'supc', 'rango'], ['total', 'supt', 'rango'], ['anios', 'antig', 'rango'],
+  ['cubierta', 'supc', 'rango'], ['total', 'supt', 'rango'], ['anios', 'antig', 'rango'], ['entrega', 'entrega', 'rango'],
   ['ambientes', 'rng.am', 'rango'], ['dormitorios', 'rng.do', 'rango'], ['banos', 'rng.ba', 'rango'], ['cocheras', 'rng.co', 'rango'],
   ['publicado-hace', 'pub', 'num'], ['publicado-desde', 'pubFrom', 'texto'], ['nuevos', 'onlyNew', 'bool'], ['bajaron', 'onlyDrop', 'bool'],
   ['marcas', 'marks', 'texto'], ['ocultar-descartados', 'hideDiscarded', 'bool'], ['sin-dato', 'unknown', 'bool'],

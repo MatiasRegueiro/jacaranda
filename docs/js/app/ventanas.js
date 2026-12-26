@@ -117,7 +117,7 @@ function setFavView(on) {
 
 function wireExtras() {
   $('#favBtn').addEventListener('click', () => transicion(() => setFavView(!S.favView)));
-  $('#wizardBtn').addEventListener('click', () => openWizard(false));
+  $('#wizardBtn').addEventListener('click', () => { cerrarFiltros(); openWizard(false); });
   // en el menú, Favoritos y Buscador no hace falta que vuelvan a cargar la página
   $('#menu').addEventListener('click', e => {
     const a = e.target.closest('a[href="/favoritos/"], a[href="/buscar/"]');
