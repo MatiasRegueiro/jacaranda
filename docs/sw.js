@@ -1,0 +1,76 @@
+'use strict';
+// Guarda la página en el aparato, para que abra sin esperar a la red. Es un «service worker»: queda entre la página y la red.
+// Solo guarda lo público de este sitio (las páginas y su código, letras y dibujos). Los datos de los departamentos y la
+// sesión no pasan por acá.
+//
+// - Lo que lleva la huella en la dirección (juntos/buscador.js?v=…) no cambia nunca: se baja una sola vez.
+// - Cada página se muestra como quedó guardada y enseguida se fija si hay una nueva. Si hay, primero baja todo lo que usa y
+//   recién entonces la cambia (así nunca queda a medias) y le avisa a la página abierta, que ofrece recargar.
+
+const GUARDADO = 'jacaranda-pagina-1';  // (lo nombran también js/app/inicio.js y js/principal.js)
+const FIJO = /^\/(juntos|js|fuentes|vendor)\//;
+// Lo que nombra una página: su código, sus estilos y sus letras
+const usa = html => [...html.matchAll(/(?:src|href)="(\/(?:juntos|js|fuentes)\/[^"]+)"/g)].map(m => new URL(m[1], location.origin).href);
+
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith('jacaranda-pagina-') && k !== GUARDADO) await caches.delete(k);
+  await self.clients.claim();
+})()));
+
+self.addEventListener('fetch', e => {
+  const { request } = e, url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== location.origin) return;
+  if (request.mode === 'navigate') { if (url.pathname.endsWith('/')) e.respondWith(pagina(e, url.pathname)); }
+  else if (FIJO.test(url.pathname)) e.respondWith(fijo(request));
+});
+
+async function fijo(request) {
+  const denuevo = request.cache === 'reload' && !request.destination;  // (lo pide principal.js, si la página no arrancó)
+  const cache = await caches.open(GUARDADO), hay = denuevo ? null : await cache.match(request.url);
+  if (hay) return hay;
+  const res = await fetch(request);
+  if (await esEse(res, request.url)) await cache.put(request.url, res.clone()).catch(() => {});  // (sin lugar en el disco: se baja cada vez)
+  return res;
+}
+
+// ¿Es el que dice la huella? Recién publicado, el servidor puede dar por unos minutos el archivo de antes: ese no se guarda
+async function esEse(res, url) {
+  if (!res.ok) return false;
+  const v = new URL(url).searchParams.get('v');
+  if (!v) return true;
+  const huella = new Uint8Array(await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer()));
+  return [...huella.slice(0, 5)].map(b => b.toString(16).padStart(2, '0')).join('') === v;
+}
+
+async function pagina(e, ruta) {
+  const cache = await caches.open(GUARDADO), hay = await cache.match(ruta);
+  if (hay) {
+    e.waitUntil(revisar(cache, ruta, hay.clone(), e.resultingClientId).catch(() => {}));  // (sin conexión: queda para la próxima)
+    return hay;
+  }
+  const res = await fetch(e.request);
+  if (res.ok && !res.redirected) e.waitUntil(guardar(cache, ruta, res.clone()).catch(() => {}));
+  return res;
+}
+
+async function revisar(cache, ruta, hay, cliente) {
+  const res = await fetch(ruta, { cache: 'no-cache' });
+  if (!res.ok || res.redirected || await res.clone().text() === await hay.text()) return;
+  await guardar(cache, ruta, res);
+  (await self.clients.get(cliente))?.postMessage('version-nueva');
+}
+
+async function guardar(cache, ruta, res) {
+  for (const u of usa(await res.clone().text())) {
+    if (await cache.match(u)) continue;
+    const archivo = await fetch(u, { cache: 'no-cache' });
+    if (!await esEse(archivo, u)) throw new Error(u);  // (se intenta en la próxima visita)
+    await cache.put(u, archivo);
+  }
+  await cache.put(ruta, res);
+  // lo que ya no usa ninguna de las páginas guardadas
+  const guardados = await cache.keys(), usados = new Set();
+  for (const k of guardados) if (k.url.endsWith('/')) for (const u of usa(await (await cache.match(k)).text())) usados.add(u);
+  for (const k of guardados) if (k.url.includes('?v=') && !usados.has(k.url)) await cache.delete(k);
+}

@@ -28,6 +28,11 @@ export default [
     },
   },
   {
+    // lo que guarda la página en el aparato (service worker)
+    files: ["docs/sw.js"],
+    languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.serviceworker },
+  },
+  {
     // lo que corre en Chrome, en la PC de la búsqueda (lo cargan jacaranda/*.py)
     files: ["jacaranda/*.js"],
     languageOptions: { ecmaVersion: 2024, sourceType: "script", globals: globals.browser },

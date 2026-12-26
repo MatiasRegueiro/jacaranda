@@ -36,24 +36,31 @@ function diaDeLaBusqueda() {
 }
 
 // ----------------------------------------------------------------------------
-// Versión nueva de la página. Suele quedar abierta días enteros: cada tanto se fija si se publicó una versión nueva
-// y, si hay, ofrece recargarla. Cada archivo lleva la huella de su contenido en la dirección (herramientas/armar.mjs):
-// hay una nueva si la página publicada pide alguno que esta no cargó.
+// Versión nueva de la página. Al abrir, sw.js muestra la que quedó guardada y avisa si ya hay otra. Como suele quedar abierta
+// días enteros, además se fija cada tanto. Cada archivo lleva la huella de su contenido en la dirección
+// (herramientas/armar.mjs): hay una nueva si la página publicada pide alguno que esta no cargó.
 // ----------------------------------------------------------------------------
-const codigoDe = doc => [...doc.querySelectorAll('script[src], link[rel=stylesheet], link[rel=modulepreload]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(u => /^\/(js|css)\//.test(u));
+const codigoDe = doc => [...doc.querySelectorAll('script[src], link[rel=stylesheet]')].map(e => e.getAttribute('src') || e.getAttribute('href')).filter(u => /^\/(js|juntos)\//.test(u));
 const codigoPublicado = () => fetch(location.pathname, { cache: 'no-cache' }).then(async r => (r.ok ? codigoDe(new DOMParser().parseFromString(await r.text(), 'text/html')) : [])).catch(() => []);
 
 async function checkCode() {
   if (document.hidden || $('.update-bar') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;
   checkCode.at = Date.now();
   const cargado = new Set(codigoDe(document));
-  if ((await codigoPublicado()).every(u => cargado.has(u))) return;
+  if (!(await codigoPublicado()).every(u => cargado.has(u))) ofrecerVersionNueva();
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'version-nueva') ofrecerVersionNueva(); });
+
+function ofrecerVersionNueva() {
+  if ($('.update-bar')) return;
   const bar = document.createElement('div');
   bar.className = 'update-bar';
   bar.setAttribute('role', 'status');
   bar.innerHTML = 'Hay una versión nueva de Jacarandá. <button class="primary small">Recargar</button><button class="link" aria-label="Más tarde">Más tarde</button>';
   bar.querySelector('.primary').addEventListener('click', async () => {
-    await fetch(location.href, { cache: 'reload' }).catch(() => {});  // (si no, el navegador usaría la que guardó)
+    // (si no, se usaría la guardada: la de sw.js o la del navegador)
+    await caches.open('jacaranda-pagina-1').then(c => c.delete(location.pathname)).catch(() => {});
+    await fetch(location.href, { cache: 'reload' }).catch(() => {});
     location.reload();
   });
   bar.querySelector('.link').addEventListener('click', () => bar.remove());
@@ -134,13 +141,11 @@ function sinLista(html) {
 }
 
 async function boot() {
-  // La lista y el perfil se piden ya, junto con los datos generales (no dependen entre sí)
-  listingsAhead = J().lista().catch(() => null);
-  const yo = window.Jacaranda.sesion;
-  const profileAhead = J().cargarPerfil(yo.perfil, yo.nombre);
-  profileAhead.catch(() => {});  // si falla, lo informa loadProfile
+  // La lista, el perfil y los datos generales ya se pidieron mientras llegaba este código (js/principal.js)
+  const { sesion: yo, adelantado } = window.Jacaranda, profileAhead = adelantado.perfil;
+  listingsAhead = adelantado.lista.catch(() => null);
   try {
-    S.meta = await J().meta();
+    S.meta = await adelantado.meta;
     diaDeLaBusqueda();
   } catch (e) {
     sinLista(`<h2>No se pudieron leer los datos</h2><p>${esc(e.message)}</p>`);

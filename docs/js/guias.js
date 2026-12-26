@@ -20,8 +20,8 @@ const helpUso = () => `
     </ul>
     <p>Las opciones obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón.</p>
     <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
-    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. Lo que pusiste queda en un renglón arriba de la lista: tocalo para cambiarlo, o la × para sacarlo. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son; si además elegís años, ves los dos grupos.</p>
-    <p>Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
+    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son; si además elegís años, ves los dos grupos.</p>
+    <p>Arriba de la lista queda, en un renglón, lo que elegiste en cada sección: tocalo para cambiarlo, o la × para sacarlo. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
     <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
@@ -88,6 +88,9 @@ function helpMarcas() {
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>
     <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en la ficha (en “Más datos del aviso”). En ${helpLink('/ajustes/#vistos', 'Ajustes')} podés desmarcarlos todos.</p>
+    <h3>Como una aplicación</h3>
+    <p>Jacarandá se puede instalar: queda con su ícono y se abre en su propia ventana. En un celular con Android, en Chrome: menú ⋮, <b>Agregar a la pantalla principal</b>. En un iPhone, en Safari: Compartir, <b>Agregar a inicio</b>. En la compu, en Chrome o Edge: el ícono de instalar, a la derecha de la dirección.</p>
+    <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece abajo un aviso para recargar.</p>
     <h3>Personas</h3>
     <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
     <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink('/ajustes/#cuenta', 'Ajustes → Tu cuenta')}. Ahí también se cambia la contraseña. Para salir: el menú.</p>`;

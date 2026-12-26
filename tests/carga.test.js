@@ -1,5 +1,5 @@
 // Los scripts de la interfaz (los que no son módulos) comparten funciones y variables. Se revisan juntos, página por
-// página, en el orden en que los carga cada una: que no falte ni sobre nada entre archivos y que al cargarse no usen algo
+// página, en el orden en que los junta herramientas/armar.mjs para cada una: que no falte ni sobre nada entre archivos y que al cargarse no usen algo
 // que todavía no se declaró.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -7,8 +7,8 @@ import test from "node:test";
 import vm from "node:vm";
 import { Linter } from "eslint";
 import globals from "globals";
-import { armar } from "../herramientas/armar.mjs";
-import { PAGINAS } from "../herramientas/paginas.mjs";
+import { armar, donde } from "../herramientas/armar.mjs";
+import { PAGINAS, scriptsDe } from "../herramientas/paginas.mjs";
 
 const DOCS = new URL("../docs/", import.meta.url);
 const codigo = (ruta) => readFileSync(new URL(ruta, DOCS), "utf8");
@@ -16,9 +16,7 @@ const enlace = (p) => p.archivo ?? `${p.ruta ? `${p.ruta}/` : ""}index.html`;
 
 // Cada página con su HTML y sus scripts comunes propios, en orden (sin los módulos ni lo de vendor/)
 const SITIO = PAGINAS.map((p) => {
-  const html = codigo(enlace(p));
-  const scripts = [...html.matchAll(/<script(?![^>]*type="module")[^>]*src="\/(js\/[^"?]+)\?v=[0-9a-f]{10}"/g)].map((m) => m[1]);
-  return { ...p, nombre: enlace(p), html, scripts };
+  return { ...p, nombre: enlace(p), html: codigo(enlace(p)), scripts: ["js/tema.js", ...scriptsDe(p).map((s) => `js/${s}.js`)] };
 });
 const pagina = (ruta) => SITIO.find((p) => p.ruta === ruta);
 // una de cada juego de scripts (las copias del buscador y las páginas de barrio cargan lo mismo)
@@ -29,8 +27,23 @@ test("docs/ está al día (npm run armar) y no sobra ninguna página", () => {
   assert.deepEqual(armar().map((c) => c.ruta), []);
 });
 
-test("todas las páginas arrancan igual: tema, comunes y encabezado", () => {
-  for (const { nombre, scripts } of SITIO) assert.deepEqual(scripts.slice(0, 4), ["js/tema.js", "js/comun.js", "js/movimiento.js", "js/encabezado.js"], nombre);
+test("cada página pide solo tres o cuatro archivos, con su huella", () => {
+  for (const { nombre, pagina: suya, sesion, html } of SITIO) {
+    const pedidos = [...html.matchAll(/(?:src|href)="\/([\w-]+\/[\w-]+\.(?:js|css))\?v=[0-9a-f]{10}"/g)].map((m) => m[1]);
+    assert.deepEqual(pedidos, ["juntos/estilos.css", "js/tema.js", ...(sesion ? ["juntos/principal.js"] : []), `juntos/${suya}.js`], nombre);
+    assert.equal([...html.matchAll(/<script/g)].length, pedidos.length - 1, nombre);
+  }
+});
+
+test("de un error en el código achicado se llega a su renglón", () => {
+  const junto = codigo("juntos/buscador.js").split("\n");
+  for (const [texto, archivo] of [["Volviste a “", "docs/js/app/filtros.js"], ["No se pudo mostrar el mapa", "docs/js/app/mapa.js"]]) {
+    const renglon = junto.findIndex((l) => l.includes(texto));
+    const [ruta, n] = donde(`buscador.js:${renglon + 1}:${junto[renglon].indexOf(texto) + 1}`).split(":");
+    assert.equal(ruta, archivo);
+    assert.ok(readFileSync(new URL(`../${ruta}`, import.meta.url), "utf8").split("\n").slice(n - 3, n + 2).join().includes(texto), `${ruta}:${n}`);
+  }
+  assert.equal(donde("cualquiera"), "");
 });
 
 const NAVEGADOR = new Set(Object.keys(globals.browser));
@@ -64,7 +77,7 @@ test("no sobra nada: todo lo que se declara lo usa alguna página", () => {
 });
 
 test("no sobra ningún archivo de js/ ni de css/", () => {
-  const usados = new Set(SITIO.flatMap((p) => [...p.html.matchAll(/(?:src|href)="\/((?:js|css)\/[^"?]+)/g)].map((m) => m[1])));
+  const usados = new Set([...SITIO.flatMap((p) => p.scripts), "js/principal.js", "css/estilos.css"]);
   const todos = ["js", "css"].flatMap((c) => readdirSync(new URL(`${c}/`, DOCS), { recursive: true }).filter((f) => /\.(js|css)$/.test(f)).map((f) => `${c}/${f}`));
   // los que carga otro archivo (módulos y trabajadores): los nombra el que los usa
   const nombrados = todos.map(codigo).join("\n");
@@ -99,7 +112,7 @@ test("la política de seguridad de cada página: solo código propio y solo se c
     assert.match(html, /<meta name="robots" content="noindex, nofollow">/, nombre);
     // GitHub (la sesión y el token), solo en las que la usan
     assert.equal(csp.includes("api.github.com"), sesion !== undefined, nombre);
-    assert.equal(html.includes("js/principal.js"), sesion !== undefined, nombre);
+    assert.equal(html.includes("juntos/principal.js"), sesion !== undefined, nombre);
   }
 });
 

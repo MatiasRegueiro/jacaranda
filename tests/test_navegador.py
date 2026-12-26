@@ -419,9 +419,9 @@ def esperar(pg, expresion, segundos=30):
 class Servidor(http.server.ThreadingHTTPServer):
     """docs/ en un puerto libre de este equipo."""
 
-    def __init__(self):
+    def __init__(self, carpeta=RAIZ / "docs"):
         """Arranca en un hilo."""
-        manejador = functools.partial(Silencioso, directory=str(RAIZ / "docs"))
+        manejador = functools.partial(Silencioso, directory=str(carpeta))
         super().__init__(("127.0.0.1", 0), manejador)
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
@@ -745,6 +745,8 @@ class NavegadorTest(unittest.TestCase):
         """Un navegador nuevo, con GitHub de mentira y sin internet."""
         # la hora de acá (si no, de noche ya está en otro día)
         opciones.setdefault("timezone_id", "America/Argentina/Buenos_Aires")
+        # (lo que guarda la página en el aparato tiene su propia prueba)
+        opciones.setdefault("service_workers", "block")
         ctx = self.browser.new_context(**opciones)
         self.addCleanup(ctx.close)
         ctx.route("https://api.github.com/**", self.gh.responder)
@@ -965,10 +967,103 @@ class NavegadorTest(unittest.TestCase):
         )
         self.assertFalse(ev(pg, revisar))
         html = (RAIZ / "docs" / "buscar" / "index.html").read_text(encoding="utf-8")
-        nuevo = html.replace("/js/comun.js?v=", "/js/comun.js?v=0")
+        nuevo = html.replace("/juntos/buscador.js?v=", "/juntos/buscador.js?v=0")
         self.assertNotEqual(html, nuevo)
         pg.route("**/buscar/", lambda r: r.fulfill(body=nuevo, content_type="text/html"))
         self.assertTrue(ev(pg, revisar))
+        self.assertEqual(errores, [])
+
+    def test_pedidos_al_abrir(self):
+        """Los ajustes, una vez; la ficha, al quedarse en la tarjeta."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        self.gh.pedidos.clear()
+        pg.reload()
+        self.listo(pg)
+        pg.wait_for_timeout(1000)
+        ajustes = [p for p in self.gh.pedidos if p.endswith("/contents/datos/ajustes.json")]
+        self.assertEqual(len(ajustes), 1)
+        # al pasar de largo no se baja nada; al quedarse, su archivo
+        grupos = {x["path"]: x["sha"] for x in self.gh.arbol}
+        grupo = ev(
+            pg,
+            """(() => { let h = 0x811c9dc5;
+  const letras = new TextEncoder().encode(S.filtered[0].id);
+  for (const b of letras) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+  return (h % 64).toString(16).padStart(2, '0'); })()""",
+        )
+        pedido = f"GET /repos/{REPO}/git/blobs/{grupos[f'fichas/{grupo}.json.gz']}"
+        self.assertNotIn(pedido, self.gh.pedidos)
+        pg.locator(".card").first.hover()
+        pg.mouse.move(1200, 500)
+        pg.wait_for_timeout(400)
+        self.assertNotIn(pedido, self.gh.pedidos)
+        pg.locator(".card").first.hover()
+        pg.wait_for_timeout(600)
+        self.assertEqual(self.gh.pedidos.count(pedido), 1)
+        pg.locator(".card .title").first.click()
+        esperar(pg, "fichaAbierta()", 5)
+        self.assertEqual(self.gh.pedidos.count(pedido), 1)
+        self.assertEqual(errores, [])
+
+    def test_guardada_en_el_aparato(self):
+        """Abre sin red, y una versión nueva entra entera o no entra."""
+        docs = Path(self.enterContext(tempfile.TemporaryDirectory())) / "docs"
+        shutil.copytree(RAIZ / "docs", docs, ignore=shutil.ignore_patterns("vendor", "precios"))
+        servidor = Servidor(docs)
+        self.url = f"http://127.0.0.1:{servidor.server_address[1]}/"
+
+        def publicar_otra(pagina, viejo, nuevo, llega=True):
+            """Cambia el código de una página, con su huella."""
+            archivo, html = docs / "juntos" / f"{pagina}.js", docs / ruta[pagina] / "index.html"
+            codigo = archivo.read_text(encoding="utf-8")
+            self.assertIn(viejo, codigo)
+            codigo = codigo.replace(viejo, nuevo)
+            if llega:
+                archivo.write_text(codigo, encoding="utf-8")
+            huella = hashlib.sha256(codigo.encode()).hexdigest()[:10]
+            texto = html.read_text(encoding="utf-8")
+            texto = re.sub(rf"(/juntos/{pagina}\.js\?v=)\w+", rf"\g<1>{huella}", texto)
+            html.write_text(texto, encoding="utf-8")
+            return huella
+
+        ruta = {"ayuda": "ayuda", "buscador": "buscar"}
+        guardada = (
+            "caches.open('jacaranda-pagina-1').then(c => c.match('{}')).then(r => r?.text())"
+        )
+        pg, errores = self.abrir(service_workers="allow")
+        # la segunda vez, ya la da el aparato
+        pg.goto(self.url + "ayuda/")
+        pg.reload()
+        esperar(pg, guardada.format("/ayuda/"), 10)
+        # una nueva: se ve la guardada, y la próxima vez, la nueva
+        huella = publicar_otra("ayuda", '"use strict";', '"use strict";window.cual="Nueva";')
+        pg.reload()
+        self.assertIsNone(ev(pg, "window.cual ?? null"))
+        esperar(pg, guardada.format("/ayuda/") + f".then(t => t.includes('{huella}'))", 10)
+        pg.reload()
+        self.assertEqual(ev(pg, "window.cual"), "Nueva")
+        # si el servidor todavía da el código viejo, sigue la de antes
+        huella = publicar_otra("ayuda", '"Nueva"', '"Otra"', llega=False)
+        pg.reload()
+        pg.wait_for_timeout(800)
+        self.assertEqual(ev(pg, "window.cual"), "Nueva")
+        self.assertNotIn(huella, ev(pg, guardada.format("/ayuda/")))
+        # en el buscador, además avisa y se recarga con un toque
+        pg.goto(self.url + "buscar/")
+        self.listo(pg)
+        esperar(pg, guardada.format("/buscar/"), 10)
+        publicar_otra("buscador", "Todavía no hay avisos", "Todavía no hay nada")
+        pg.reload()
+        self.listo(pg)
+        pg.click(".update-bar .primary")
+        esperar(pg, "typeof renderList === 'function' && `${renderList}`.includes('hay nada')", 10)
+        self.listo(pg)
+        # sin red, abre igual
+        pg.wait_for_load_state("networkidle")
+        servidor.shutdown()
+        servidor.server_close()
+        pg.goto(self.url + "ayuda/")
+        esperar(pg, "$$('main h3').length > 3", 5)
         self.assertEqual(errores, [])
 
     def test_la_pc_que_busca(self):
@@ -1603,7 +1698,8 @@ class NavegadorTest(unittest.TestCase):
         ids = ev(pg, "S.filtered.slice(0, 40).map(x => x.id)")
         elegida = f".card[data-id='{ids[20]}']"
         orden = "$$('.card[data-id]').map(e => e.dataset.id)"
-        pg.locator(elegida).scroll_into_view_if_needed()
+        ev(pg, f"irALaTarjeta('{ids[20]}')")
+        pg.wait_for_timeout(700)
         antes = ev(pg, "$('.results').scrollTop")
         self.assertGreater(antes, 0)
         # las que siguen son las mismas tarjetas, no unas nuevas
@@ -1908,7 +2004,7 @@ class NavegadorTest(unittest.TestCase):
   S.items = Array.from({ length: 3000 }, (_, i) => {
     const x = base[i % base.length];
     const la = -34.6 + (i % 60) * 0.0003, lo = -58.45 + Math.floor(i / 60) * 0.0003;
-    return { ...x, id: 'x' + i, u: ['x' + i], la, lo };
+    return { ...x, id: 'x' + i, u: ['x' + i], la, lo, _k: undefined };
   });
   S.items[1].la = S.items[0].la;
   S.items[1].lo = S.items[0].lo;

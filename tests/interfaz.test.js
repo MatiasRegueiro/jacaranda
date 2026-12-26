@@ -22,7 +22,7 @@ function conZonaprop({ marcas = {}, aplicados = null, favoritos, estado = "ok", 
     marcar: (perfil, uid, cambios) => ({ ...S.marks[uid], ...cambios }),
     guardarZonaprop: (perfil, info) => guardado.push([perfil, info]),
   });
-  const f = cargar(["syncZonaprop", "markFor", "zpAccount"], {
+  const f = cargar(["syncZonaprop", "SIN_MARCAS", "markFor", "zpAccount"], {
     S, J, toast: (t) => avisos.push(t), setTimeout: (fn) => fn(), zpExpired: () => avisos.push("vencida"),
   });
   const favs = () => Object.entries(S.marks).filter(([, m]) => m.fav).map(([u]) => u).sort();
@@ -608,7 +608,7 @@ const ENTREGA = ["entregaDe", "entregaTxt", "entregaRango", "mesAnio", "MESES", 
 
 test("la entrega: solo los que están en obra, y se suma a los años", () => {
   const S = { state: { price: {}, noPrice: "show", unknown: false, supc: {}, supt: {}, antig: {}, entrega: {}, useDesc: true, rng: {}, tri: {}, marks: "all", hideDiscarded: true }, marks: {} };
-  const f = cargar(["evaluate", "compile", "markFor", "totalPrice", "inRange", "fmt", "NUM", "rangeTxt", "priceTxt", "lower1", "unkWhy", "antigWhy", ...ENTREGA, "dimShown", "dimWhy",
+  const f = cargar(["evaluate", "SIN_PUNTAJE", "compile", "SIN_MARCAS", "markFor", "totalPrice", "inRange", "fmt", "NUM", "rangeTxt", "priceTxt", "lower1", "unkWhy", "antigWhy", ...ENTREGA, "dimShown", "dimWhy",
     "listTxt", "listY", "RANGES", "cocheras", "DIMS", "ANT", "antBucket"], { S, ORIENT: {}, MODO: {}, NIVEL: {} });
   const obra = (po) => ({ u: ["a"], f: {}, eo: "En construcción", an: 0, po });
   const x = {
@@ -651,7 +651,7 @@ test("fuera de tus filtros: cada filtro que no cumple, con su valor", () => {
     },
     marks: {}, meta: { features: [{ key: "balcon", label: "Balcón" }, { key: "sum", label: "SUM" }, { key: "lavadero", label: "Lavadero" }] },
   };
-  const f = cargar(["evaluate", "compile", "markFor", "totalPrice", "inRange", "fmt", "NUM", "rangeTxt", "priceTxt", "lower1", "unkWhy",
+  const f = cargar(["evaluate", "SIN_PUNTAJE", "compile", "SIN_MARCAS", "markFor", "totalPrice", "inRange", "fmt", "NUM", "rangeTxt", "priceTxt", "lower1", "unkWhy",
     "antigWhy", ...ENTREGA, "dimShown", "dimWhy", "listTxt", "listY", "featLabel", "RANGES", "cocheras", "DIMS", "ANT", "antBucket"], {
     S, ORIENT: {}, MODO: {}, NIVEL: {},
   });

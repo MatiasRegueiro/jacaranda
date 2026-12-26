@@ -18,10 +18,9 @@ const UVA = ["https://api.bcra.gob.ar", "https://api.argentinadatos.com"];
 const MAPA = ["https://tiles.openfreemap.org", "https://server.arcgisonline.com", "blob:"];
 const DIRECCIONES = ["https://servicios.usig.buenosaires.gob.ar", "https://apis.datos.gob.ar", "https://nominatim.openstreetmap.org"];
 
-// Los módulos de la sesión: principal.js los importa; se piden todos juntos desde el principio (si no, cada archivo
-// espera al que lo nombra)
-const MODULOS = ["acceso", "cifrado", "cuenta", "datos", "github", "preferencias", "sesion", "texto"];
 const COMUNES = ["comun", "movimiento", "encabezado"];
+// Los scripts comunes de una página, en orden: armar.mjs los junta en docs/juntos/<pagina>.js
+export const scriptsDe = (p) => [...COMUNES, ...p.scripts];
 
 // Las copias del buscador: la misma página, con la dirección de una ficha o de Favoritos (ver js/app/rutas.js)
 const BUSCADOR = {
@@ -214,7 +213,7 @@ function cuerpo(p) {
 function politica(p) {
   const conectar = ["'self'", ...(p.conectar ?? [])].join(" ");
   const fotos = p.fotos ? "'self' https: data: blob:" : "'self' data:";
-  return `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src ${fotos}; connect-src ${conectar};${p.mapa ? " worker-src 'self';" : ""} manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests`;
+  return `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src ${fotos}; connect-src ${conectar}; worker-src 'self'; manifest-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'; upgrade-insecure-requests`;
 }
 
 // Qué toca cada página, para quien lea el código
@@ -229,7 +228,6 @@ export function html(p) {
   const actual = p.archivo ? null : p.ruta ? `/${p.ruta}/` : "/";
   const titulo = p.titulo === "Jacarandá" ? "Jacarandá" : `${p.titulo} · Jacarandá`;
   const conSesion = p.sesion !== undefined;
-  const scripts = [...COMUNES, ...p.scripts];
   const atributos = [`data-pagina="${p.pagina}"`, ...(p.vista ? [`data-vista="${p.vista}"`] : []), ...(p.barrio ? [`data-barrio="${p.barrio}"`] : []), ...(conSesion ? [`data-sesion="${p.sesion}"`] : [])].join(" ");
   return `<!doctype html>
 <!-- La arma npm run armar (herramientas/paginas.mjs): no la cambies acá -->
@@ -252,11 +250,12 @@ export function html(p) {
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 ${["instrument-sans-400", "instrument-sans-600", "young-serif-400"].map((f) => `<link rel="preload" href="/fuentes/${f}.woff2" as="font" type="font/woff2" crossorigin>`).join("\n")}
-${conSesion ? `${MODULOS.map((m) => `<link rel="modulepreload" href="/js/${m}.js">`).join("\n")}\n` : ""}<link rel="stylesheet" href="/css/estilos.css">
+<link rel="stylesheet" href="/juntos/estilos.css">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <script src="/js/tema.js"></script>
-${conSesion ? '<script type="module" src="/js/principal.js"></script>\n' : ""}${scripts.map((s) => `<script defer src="/js/${s}.js"></script>`).join("\n")}
+${conSesion ? '<script type="module" src="/juntos/principal.js"></script>\n' : ""}<script defer src="/juntos/${p.pagina}.js"></script>
 </head>
 <body${p.pagina === "buscador" ? "" : ` class="pub${p.pagina === "portada" ? " portada" : ""}"`}>
 ${p.sesion === "pedida" ? '<!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->\n<div class="puerta" id="puerta" role="alert" hidden></div>\n<div id="app" hidden>\n' : '<a class="pub-saltar" href="#contenido">Ir al contenido</a>\n'}${encabezado(p, actual)}

@@ -135,7 +135,7 @@ function startRename(row) {
 // orden (los que faltan, en undefined): así el navegador recorre los 30.000 en la mitad de tiempo.
 const CAMPOS = ['id', 'u', 's', 't', 'p', 'pc', 'ex', 'b', 'zo', 'cm', 'a', 'un', 'la', 'lo', 'am', 'do', 'ba', 'to', 'co', 'sc', 'st', 'an', 'di', 'or', 'su',
   'eo', 'po', 'ob', 'f', 'ph', 'pu', 'ft', 'nw', 'm2', 'aq', 'mo', 'ars', 'ev', 'alq', 'ot', 'dr', 'pp', 'ca', 'gn', 'tp', 'es', 'pv', 'ja', 'dl', 'rh', 'sa',
-  'rd', 'rn', 'ar', 'bo', 'fs', '_sk', '_ant', '_q', '_c', '_d'];
+  'rd', 'rn', 'ar', 'bo', 'fs', '_sk', '_ant', '_q', '_c', '_d', '_k'];
 const SIN_DATOS = Object.fromEntries(CAMPOS.map(k => [k, undefined]));
 function expandItems(items) {
   const keys = S.meta.features.map(f => f.key);
@@ -638,7 +638,7 @@ function evaluate(x, C, ctx, why) {
   }
   if (S.searchIds && !S.searchIds.has(x.id)) { if (!why) return null; why.push(`No dice “${st.q}”`); }
   if (ctx.bounds && (!hasSpot(x) || !enCaja(x.lo, x.la, ctx.bounds))) { if (!why) return null; why.push('No se ve en el mapa'); }
-  const mk = markFor(x);
+  const mk = ctx.marcados && !ctx.marcados.has(x) ? SIN_MARCAS : markFor(x);
   if (st.hideDiscarded && mk.discard && st.marks !== 'discard') { if (!why) return null; why.push('Lo descartaste'); }
   if (st.marks === 'visited' && !mk.visited) { if (!why) return null; why.push('No lo visitaste'); }
   if (st.marks === 'contacted' && !mk.contacted) { if (!why) return null; why.push('No lo contactaste'); }
@@ -684,19 +684,22 @@ function evaluate(x, C, ctx, why) {
     if (s === -1 && has) { if (!why) return null; why.push(`Tiene ${lower1(featLabel(key))} (lo sacaste)`); }
     if (s === 1) { max++; if (has) { score++; met.push(key); } else miss.push(key); }
   }
-  return { score, max, met, miss };
+  return max ? { score, max, met, miss } : SIN_PUNTAJE;
 }
+// (sin deseables, a todos les toca el mismo: son miles)
+const SIN_PUNTAJE = Object.freeze({ score: 0, max: 0, met: [], miss: [] });
 
 function refresh(keepScroll = false) {
   const C = compile();
   const ctx = {
+    marcados: conMarcas(),
     pubCut: S.state.pubFrom || (S.state.pub ? daysAgoISO(S.state.pub) : ''),
     // "Solo lo que se ve en el mapa" solo filtra si el mapa se ve (en pantallas angostas puede estar oculto)
     bounds: S.state.inBounds && mapShown() ? S.mapa.map.getBounds().toArray().flat() : null,  // [oeste, sur, este, norte]
   };
   const out = [];
   S.evals = new Map();
-  const poner = (x, ev) => { out.push(x); S.evals.set(x.id, ev || { score: 0, max: 0, met: [], miss: [] }); };
+  const poner = (x, ev) => { out.push(x); S.evals.set(x.id, ev || SIN_PUNTAJE); };
   if (S.simView) {  // los parecidos a uno (sin filtros, como los favoritos)
     for (const x of S.items) if (S.simView.ids.has(x.id)) poner(x, evaluate(x, C, ctx));
   } else if (S.favView) {  // solo favoritos, sin filtros: los que no los cumplen igual aparecen (con por qué)

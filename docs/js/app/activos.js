@@ -125,12 +125,13 @@ function renderActive() {
       return `<span class="chip puesto">${secciones[g] ? `<button type="button" class="p-ver" data-acambiar="${g}" title="${titulo}">${resumen}</button>` : `<span class="p-ver" title="${titulo}">${resumen}</span>`}<button type="button" class="p-x" data-aclear="${g}" aria-label="Quitar: ${resumen}" title="Quitar">×</button></span>`;
     };
     actualizar(caja, !grupos.length ? '' : `${grupos.map(uno).join('')}<button type="button" class="link p-mas" data-acambiar hidden></button>${puestos.length > 1 ? '<button type="button" class="link p-todos" data-aclear="*">Quitar todos</button>' : ''}`);
-    acomodarActivos();
+    requestAnimationFrame(acomodarActivos);  // (justo antes de que se vea: así la página se mide una sola vez)
   }
   renderPresetMenu();
 }
 
 // Los que no entran en el renglón van en «y 3 más», que abre los filtros
+// (también cuando cambia el ancho)
 function acomodarActivos() {
   const caja = $('#activeFilters'), mas = $('.p-mas', caja), chips = $$('.puesto', caja);
   if (!mas || !caja.offsetWidth) return;

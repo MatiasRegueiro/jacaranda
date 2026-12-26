@@ -7,6 +7,7 @@
 // llegó desde el mapa, por ejemplo), también para arriba
 // ----------------------------------------------------------------------------
 const PAGE = 40;
+const PRIMERAS = 18;  // las que se dibujan de entrada: llenan cualquier pantalla. El resto, apenas se vieron esas
 const BLOQUE = 60;  // un tramo empieza en 0, 60, 120…: entra justo con 1 a 6 tarjetas por renglón, y al sumar arriba ninguna cambia de columna
 const enRenglon = i => i - i % BLOQUE;
 
@@ -33,7 +34,8 @@ function renderList(desde = 0) {
     $('#more').textContent = '';
     return;
   }
-  sumarAbajo();
+  sumarAbajo(PRIMERAS);
+  requestAnimationFrame(() => setTimeout(alDesplazar));
 }
 
 const tarjetas = (a, b) => S.filtered.slice(a, b).map(x => card(x)).join('');
@@ -210,7 +212,7 @@ function specsHTML(x) {
 }
 
 function card(x, foto = 0) {
-  const ev = S.evals.get(x.id) || { score: 0, max: 0, met: [], miss: [] };
+  const ev = S.evals.get(x.id) || SIN_PUNTAJE;
   const mk = markFor(x);
   const ph = x.ph || [];
   const seen = isSeen(x);
@@ -358,7 +360,7 @@ const QUICK = [
 ];
 
 function renderQuick() {
-  if (S.favN == null) S.favN = [...S.items, ...(S.goneFavs || [])].reduce((n, x) => n + (markFor(x).fav ? 1 : 0), 0);  // se recalcula al cambiar las marcas
+  if (S.favN == null) S.favN = [...conMarcas()].filter(x => markFor(x).fav).length;  // se recalcula al cambiar las marcas
   guardar('favoritos', S.favN);
   mostrarFavoritos();
   const fb = $('#favBtn');

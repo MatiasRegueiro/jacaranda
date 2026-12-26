@@ -12,11 +12,11 @@
 // una vez por día; en el resto de las búsquedas, lo que cambió va en archivos
 // aparte (lista-cambios, buscar-cambios y fichas-cambios: ver cambios.py).
 
-import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=bb6e68049d";
-import { Indice, pedido } from "./indice.js?v=83813b132c";
-import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
-import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=f30ac7fcc7";
+import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js";
+import { Indice, pedido } from "./indice.js";
+import { leerPreferencia, guardarPreferencia } from "./preferencias.js";
+import { claveDeArchivo } from "./texto.js";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";
@@ -26,6 +26,7 @@ const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
 const SIN_SUBIR = "sin-subir:"; // preferencia (por perfil): los cambios que quedaron sin subir al salir de la página
 const MARCAS = ["fav", "discard", "visited", "contacted"];
+const FICHAS_EN_MEMORIA = 10; // archivos (cada uno, unos 3 MB ya abierto)
 const SHA = /^[0-9a-f]{40}$/;
 
 // La última versión publicada que se leyó (commit y { ruta: sha }) queda anotada en esta compu: al abrir la
@@ -99,6 +100,7 @@ export class Datos {
   #revisado = 0; // cuándo se revisó por última vez si hay una versión nueva
   #anotada = false; // se está usando la versión anotada en esta compu, todavía sin revisar
   #fichas = new Map(); // archivo de fichas → { id: ficha }
+  #adelantadas = new Set(); // sha de los archivos de fichas que ya se bajaron por las dudas
   #conCambios = null; // los departamentos con la ficha en fichas-cambios
   #paraBuscar = null; // [el índice, { id: palabras } de los que cambiaron]
   #colectivos = null; // las paradas de colectivo, cuando se piden
@@ -108,6 +110,7 @@ export class Datos {
   #sinSubir = new Set(); // nombres con cambios que todavía no llegaron a GitHub
   #guardando = Promise.resolve();
   #ultimaCorrida = null;
+  #vistos = null; // los ajustes, si se leyeron recién
 
   constructor({ github, repoDatos }) {
     this.#gh = github;
@@ -198,7 +201,7 @@ export class Datos {
 
   /** Datos generales, con el tope de precio al día. */
   async meta() {
-    const [meta, ajustes] = await Promise.all([this.#archivo("meta.json", { opcional: true }), this.#ajustes()]);
+    const [meta, ajustes] = await Promise.all([this.#archivo("meta.json", { opcional: true }), this.#ajustesVistos()]);
     const base = meta || {
       features: [],
       nombre: "Jacarandá",
@@ -225,10 +228,12 @@ export class Datos {
     const archivos = await this.#publicados();
     const sha = archivos?.["lista.json.gz"];
     if (!sha) return null;
+    const guardados = await this.#gh.guardados();
+    // la primera vez en esta compu hay que bajar la lista entera: se pide ya, a la vez que los cambios
+    if (!guardados.size) this.#gh.blob(this.#repo, sha).catch(() => {});
     const cambios = await this.#archivo("lista-cambios.json.gz", { opcional: true }).catch(() => null);
     this.#conCambios = Promise.resolve(new Set(cambios?.fichas ?? []));
     if (!cambios) return this.#archivo("lista.json.gz");
-    const guardados = await this.#gh.guardados();
     const shaViejo = guardados.has(sha) ? null : Object.keys(cambios.bases ?? {}).find((s) => guardados.has(s));
     if (shaViejo) {
       const vieja = await this.#gh.blob(this.#repo, shaViejo).then(deGzip).catch(() => null);
@@ -251,15 +256,26 @@ export class Datos {
     return this.#archivo("lista.json.gz");
   }
 
-  /** Un archivo de fichas, { id: ficha } (queda en la memoria). */
+  /** Un archivo de fichas, { id: ficha } (los últimos quedan en la memoria). */
   #grupo(ruta) {
-    if (!this.#fichas.has(ruta)) {
-      this.#fichas.set(ruta, this.#archivo(ruta, { opcional: true }).catch((error) => {
+    const pedido =
+      this.#fichas.get(ruta) ??
+      this.#archivo(ruta, { opcional: true }).catch((error) => {
         this.#fichas.delete(ruta);
         throw error;
-      }));
-    }
-    return this.#fichas.get(ruta);
+      });
+    this.#fichas.delete(ruta); // (el que se acaba de usar pasa al final)
+    this.#fichas.set(ruta, pedido);
+    if (this.#fichas.size > FICHAS_EN_MEMORIA) this.#fichas.delete(this.#fichas.keys().next().value);
+    return pedido;
+  }
+
+  /** Baja a esta compu el archivo con la ficha de un departamento, para cuando se la pida. */
+  async adelantarFicha(id) {
+    const sha = (await this.#publicados())?.[`fichas/${grupoDeFicha(id)}.json.gz`];
+    if (!sha || this.#adelantadas.has(sha)) return;
+    this.#adelantadas.add(sha);
+    await this.#gh.blob(this.#repo, sha).catch(() => this.#adelantadas.delete(sha));
   }
 
   /** Todos los avisos de un departamento, con su historial de precios. */
@@ -521,18 +537,33 @@ export class Datos {
     }
   }
 
+  /** Los ajustes para mostrarlos: si se leyeron recién (al abrir los miran varias partes de la página), esos mismos. */
+  #ajustesVistos() {
+    if (!this.#vistos || Date.now() - this.#vistos.cuando > 10_000) this.#vistos = { cuando: Date.now(), pedido: this.#ajustes() };
+    this.#vistos.pedido.catch(() => {
+      this.#vistos = null;
+    });
+    return this.#vistos.pedido;
+  }
+
+  async #guardarAjustes(nuevo, sha, mensaje) {
+    this.#vistos = null;
+    await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, mensaje);
+    this.#vistos = null; // (por si algo los leyó en el medio)
+  }
+
   /** Cambia el rango de precios de "Buscar novedades" (minimo: null o 0 para no tener piso). */
   async guardarRango(minimo, maximo) {
     const { contenido, sha } = await this.#ajustes();
     const nuevo = { ...contenido, precio_max_usd: maximo };
     if (minimo) nuevo.precio_min_usd = minimo;
     else delete nuevo.precio_min_usd;
-    await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, "Rango de precios");
+    await this.#guardarAjustes(nuevo, sha, "Rango de precios");
   }
 
   /** Búsqueda automática: { supported, enabled, hora } (hora de Buenos Aires). */
   async programa() {
-    return leerPrograma((await this.#ajustes()).contenido);
+    return leerPrograma((await this.#ajustesVistos()).contenido);
   }
 
   /**
@@ -544,7 +575,7 @@ export class Datos {
     if (!HORA.test(hora)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00.");
     const { contenido, sha } = await this.#ajustes();
     const nuevo = { ...contenido, programa: { activo: !!enabled, hora } };
-    await this.#gh.guardar(this.#repo, AJUSTES, nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
+    await this.#guardarAjustes(nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
     return leerPrograma(nuevo);
   }
 
@@ -560,7 +591,7 @@ export class Datos {
   /** Pide otra copia: la hace la PC al terminar la próxima búsqueda (ver jacaranda/estado.py). */
   async pedirCopia() {
     const { contenido, sha } = await this.#ajustes();
-    await this.#gh.guardar(this.#repo, AJUSTES, { ...contenido, copia: new Date().toISOString() }, sha, "Pedido de una copia de la base");
+    await this.#guardarAjustes({ ...contenido, copia: new Date().toISOString() }, sha, "Pedido de una copia de la base");
   }
 
   /**

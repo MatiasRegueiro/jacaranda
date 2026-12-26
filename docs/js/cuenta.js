@@ -19,10 +19,10 @@ import {
   validarNombreUsuario,
   validarToken,
   validarVencimiento,
-} from "./cifrado.js?v=bb6e68049d";
-import { GitHub } from "./github.js?v=f30ac7fcc7";
-import { guardarAcceso, leerAcceso } from "./sesion.js?v=0b85e418c3";
-import { claveDeArchivo } from "./texto.js?v=2353b9d319";
+} from "./cifrado.js";
+import { GitHub } from "./github.js";
+import { guardarAcceso, leerAcceso } from "./sesion.js";
+import { claveDeArchivo } from "./texto.js";
 
 // Los avisos y las preguntas de la página (comun.js)
 const preguntar = (...a) => globalThis.preguntar(...a);

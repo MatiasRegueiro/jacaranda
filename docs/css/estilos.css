@@ -417,7 +417,7 @@ button.p-ver:hover { background: var(--jaca-soft); color: var(--jaca-ink); }
 }
 .list { display: grid; gap: 10px; position: relative; isolation: isolate; }
 .card.se-va { position: absolute; z-index: -1; pointer-events: none; }  /* la que se descartó, mientras se apaga (moverLista) */
-.al-principio { position: sticky; top: 64px; z-index: 6; display: block; width: max-content; margin: 0 auto -34px; padding: 6px 16px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(20, 30, 25, .25); }
+.al-principio { position: sticky; bottom: calc(16px + var(--cmp-h, 0px)); z-index: 6; display: block; width: max-content; margin: 0 auto; padding: 6px 16px; border-radius: 99px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 600; box-shadow: 0 4px 14px rgba(20, 30, 25, .25); }
 .more { padding: 18px 0; text-align: center; color: var(--ink-3); }
 .empty { background: var(--surface); border: 1px dashed var(--line-2); border-radius: var(--radius); padding: 28px; text-align: center; color: var(--ink-2); }
 .empty h2 { font: 400 20px var(--serif); font-variant-numeric: lining-nums; color: var(--ink); margin: 0 0 6px; }
@@ -923,7 +923,6 @@ body.has-compare .results { padding-bottom: 110px; }
   .filters-tools { margin-left: auto; }
   .results { overflow: visible; }  /* (se desplaza la página) */
   .results-bar { position: static; }
-  .al-principio { top: 112px; }
   .card { scroll-margin-top: 112px; }
   .filters-cuerpo { display: block; padding: 0 16px 24px; }
   .filters-foot { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }

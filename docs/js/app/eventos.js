@@ -14,7 +14,7 @@ function applyView() {
   syncSort();
   $('#inBounds').checked = !!S.state.inBounds;
   marcarBase();
-  abrirMapa().catch(() => {});  // (si con esta vista se ve el mapa)
+  abrirMapa().then(mapa => { if (mapa) dibujarPuntos(); }).catch(() => {});  // (si con esta vista se ve el mapa)
 }
 
 // ----------------------------------------------------------------------------
@@ -222,6 +222,8 @@ function wireUI() {
     if (!c || (e.relatedTarget && c.contains(e.relatedTarget))) return;
     S.hoverId = c.dataset.id;
     updateHot();
+    // si el mouse se queda en una tarjeta, puede que la abra: se va bajando su ficha
+    setTimeout(() => { if (S.hoverId === c.dataset.id) adelantarFicha(c.dataset.id); }, 150);
   });
   $('#list').addEventListener('mouseout', e => {
     const c = e.target.closest('.card');

@@ -23,8 +23,8 @@ const isNewFor = x => x.nw && daysSince(x.fs) <= 3 && !isSeen(x);
 
 // Qué color le toca, de menos a más importante: común, visto, nuevo, bajó de precio, favorito
 const RANGO_PUNTO = ['base', 'seen', 'nw', 'drop', 'fav'];
-const rangoDe = x => (markFor(x).fav ? 4 : x.dr ? 3 : isNewFor(x) ? 2 : isSeen(x) ? 1 : 0);
-const spotKey = x => `${x.la},${x.lo}`;
+const rangoDe = (x, mk = markFor(x)) => (mk.fav ? 4 : x.dr ? 3 : isNewFor(x) ? 2 : isSeen(x) ? 1 : 0);
+const spotKey = x => (x._k ??= Math.round(x.la * 1e6) * 1e8 + Math.round(x.lo * 1e6));  // el lugar, en un número
 const byPrice = (a, b) => (a.p ?? Infinity) - (b.p ?? Infinity);
 
 function pinturaDePuntos() {
@@ -45,21 +45,23 @@ const CAPAS_DE_PUNTOS = () => [
 ];
 
 // "95 mil", "USD 1,2 M": el precio corto, al lado del punto
-const precioCorto = p => (p >= 1e6 ? `${dec((p / 1e6).toFixed(1).replace('.0', ''))} M` : `${fmt(p / 1000)} mil`);
+const precioCorto = p => (p >= 1e6 ? `${dec((p / 1e6).toFixed(1).replace('.0', ''))} M` : `${Math.round(p / 1000)} mil`);
 
 function rasgosDeDeptos() {
   const lugares = new Map();
   for (const x of S.filtered) if (hasSpot(x)) { const k = spotKey(x), l = lugares.get(k); if (l) l.push(x); else lugares.set(k, [x]); }
   S.lugares = [...lugares.values()];
+  const marcados = conMarcas(), marcasDe = x => (marcados.has(x) ? markFor(x) : SIN_MARCAS);
   return S.lugares.map((xs, i) => {
     const barato = xs.length > 1 ? xs.reduce((a, b) => (byPrice(a, b) <= 0 ? a : b)) : xs[0];
-    return punto(xs[0].lo, xs[0].la, { i, id: xs[0].id, n: xs.length, r: Math.max(...xs.map(rangoDe)), descartado: xs.every(x => markFor(x).discard), precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
+    return punto(xs[0].lo, xs[0].la, { i, id: xs[0].id, n: xs.length, r: Math.max(...xs.map(x => rangoDe(x, marcasDe(x)))), descartado: xs.every(x => marcasDe(x).discard), precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
   });
 }
 
 // Los departamentos de un punto del mapa. (El mapa se actualiza un momento después que la lista: si en el medio cambiaron los
 // filtros, en ese lugar puede haber otros)
 function lugarDe(f) {
+  dibujarPuntos();
   const xs = S.lugares[f.properties.i], id = f.properties.id;
   return xs?.[0].id === id ? xs : S.lugares.find(l => l.some(x => x.id === id)) || null;
 }
@@ -88,6 +90,7 @@ function abrirMapa() {
       tocables: { capas: ['deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: tocarPunto },
     });
     await S.mapa.listo;
+    redrawPoints.faltan = false;
     S.mapa.poner({ deptos: geojson(rasgosDeDeptos()), mirado: geojson([]), contorno: geojson([]), 'cerca-de': geojson([]) }, [
       { id: 'contorno-fondo', source: 'contorno', type: 'fill', debajo: true, paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.06 } },
       { id: 'contorno', source: 'contorno', type: 'line', paint: { 'line-color': '#7656c8', 'line-width': 2.5 } },
@@ -116,6 +119,7 @@ function abrirMapa() {
 
 // Dónde está el departamento de la lista más cercano al centro del mapa (o el centro, si no hay ninguno)
 function deptoCentral() {
+  dibujarPuntos();
   const { lng, lat } = S.mapa.map.getCenter(), lejos = ([x]) => Math.hypot((x.lo - lng) * 0.82, x.la - lat);
   const [x] = S.lugares.reduce((a, b) => (a && lejos(a) <= lejos(b) ? a : b), null) || [{ lo: lng, la: lat }];
   return [x.lo, x.la];
@@ -151,10 +155,18 @@ function puntoBajoElMouse(f) {
   return xs && stackTip(xs);
 }
 
-// Un aviso cambió de marca (favorito, visto, descartado): se vuelven a dibujar los puntos
+// Cambió la lista o la marca de un aviso (favorito, visto, descartado): se vuelven a dibujar los puntos. Un momento después
+// que la lista, que es lo que se está mirando; si el mapa no se ve, cuando se vea (applyView)
 function redrawPoints() {
-  S.mapa?.datos('deptos', rasgosDeDeptos());
+  redrawPoints.faltan = true;
   updateHot();
+  cancelAnimationFrame(redrawPoints.turno);
+  redrawPoints.turno = requestAnimationFrame(() => setTimeout(() => { if (mapShown()) dibujarPuntos(); }));
+}
+function dibujarPuntos() {
+  if (!redrawPoints.faltan || !S.mapa) return;
+  redrawPoints.faltan = false;
+  S.mapa.datos('deptos', rasgosDeDeptos());
 }
 function renderMarkers() { redrawPoints(); renderContornos(); }
 
@@ -210,6 +222,7 @@ function stackTip(st) {
 // stack: tocado en el mapa (si hay varios en ese punto, se listan todos)
 function openPointPopup(x, stack = false) {
   if (!x || !S.mapa || !hasSpot(x)) return;
+  dibujarPuntos();
   const k = spotKey(x), st = stack ? S.lugares.find(l => spotKey(l[0]) === k) || [x] : [x];
   S.mapa.ventana([x.lo, x.la], st.length > 1 ? stackPopupHTML(st) : popupHTML(x), () => { if (!fichaAbierta()) clearSelection(); });
 }

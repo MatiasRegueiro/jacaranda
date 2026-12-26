@@ -35,16 +35,21 @@ async function copiarTexto(texto, btn, aviso) {
 }
 
 // Las marcas de un departamento: las de todos sus avisos, juntas
+const SIN_MARCAS = Object.freeze({ fav: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: null });
 function markFor(x) {
-  const out = { fav: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: x.u[0] };
+  let out = SIN_MARCAS;
   for (const u of x.u) {
     const m = S.marks[u];
     if (!m) continue;
+    if (out === SIN_MARCAS) out = { ...SIN_MARCAS, uid: x.u[0] };
     for (const k of ['fav', 'discard', 'visited', 'contacted']) if (m[k]) out[k] = 1;
     if (m.note) { out.note = m.note; out.uid = u; }
   }
   return out;
 }
+
+// Los departamentos con alguna marca: son pocos. Para lo que recorre los 30.000, es mucho más rápido que preguntar por cada uno
+const conMarcas = () => new Set(Object.keys(S.marks).map(uid => S.byUid?.get(uid)).filter(Boolean));
 
 // Los que abriste. Se guardan todos los avisos del departamento y no solo el identificador del grupo, que cambia cuando
 // el mismo departamento aparece en otro portal.

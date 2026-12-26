@@ -10,6 +10,9 @@ const SITIO = (() => {
 // abrirlas (js/dia.js). Si no hay, las calculadoras usan sus valores de referencia.
 const DIA = { dolar: null, uva: null, fuente: '' };
 
+// La página queda guardada en el aparato y abre sin esperar a la red (sw.js)
+addEventListener('load', () => { navigator.serviceWorker?.register(`${SITIO}sw.js`).catch(() => {}); });
+
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -125,6 +128,7 @@ function keepError(msg, where = '') {
   const e = { at: new Date().toISOString().slice(0, 19), en: location.pathname, msg: String(msg).slice(0, 300), where };
   store(ERRORES, JSON.stringify([...leerErrores(), e].slice(-10)));
 }
-addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno || ''}`); });
+// (el código va junto y achicado: qué archivo y renglón es, lo dice «node herramientas/armar.mjs --donde»)
+addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno || ''}:${e.colno || ''}`); });
 // (si el fundido entre dos páginas no llega a hacerse, Chrome lo avisa como error: no lo es)
 addEventListener('unhandledrejection', e => { const msg = e.reason?.message || e.reason || 'promesa rechazada'; if (!/^Transition was /.test(msg)) keepError(msg); });

@@ -44,10 +44,17 @@ async function openDetail(id) {
     initDetailMap(x);
     fillTrend(x);  // el m² del barrio en el tiempo (se baja una sola vez)
     if (hasSpot(x) && mapShown()) S.mapa.ir([x.lo, x.la]);
+    adelantarFicha(S.filtered[S.filtered.findIndex(y => y.id === id) + 1]?.id);  // la de «Siguiente»
   });
 }
 
 openDetail.turno = 0;  // cambia al abrir otra y al cerrarla
+
+// Deja bajada una ficha antes de que se la pida. Solo donde hay mouse y no se pidió ahorrar datos: son unos 700 KB
+function adelantarFicha(id) {
+  if (!id || !matchMedia('(hover: hover)').matches || navigator.connection?.saveData) return;
+  J().adelantarFicha(id).catch(() => {});
+}
 
 // La foto de la tarjeta de un departamento, si se ve
 const seVe = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };

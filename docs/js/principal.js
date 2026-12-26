@@ -5,12 +5,12 @@
 // - "opcional" (páginas abiertas que suman tus datos): con o sin sesión, arranca.
 // Cada página espera a `Jacaranda.listo`, que da la sesión (o null).
 
-import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js?v=fd05fbf827";
-import { usuariosDe } from "./cifrado.js?v=bb6e68049d";
-import { Cuenta } from "./cuenta.js?v=6095eef0e2";
-import { Datos } from "./datos.js?v=9d4391dd9a";
-import { ErrorDeToken, GitHub } from "./github.js?v=f30ac7fcc7";
-import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js?v=0b85e418c3";
+import { mostrarAcceso, mostrarConfiguracion } from "./acceso.js";
+import { usuariosDe } from "./cifrado.js";
+import { Cuenta } from "./cuenta.js";
+import { Datos } from "./datos.js";
+import { ErrorDeToken, GitHub } from "./github.js";
+import { cerrarSesion, guardarSesion, leerAccesoPublicado, leerAviso, leerSesion } from "./sesion.js";
 
 const MODO = document.documentElement.dataset.sesion;
 const RAIZ = new URL("../", import.meta.url);
@@ -60,6 +60,11 @@ function entrar(sesion) {
     arrancar(sesion);
     return;
   }
+  if (document.documentElement.dataset.pagina === "buscador") {
+    // lo que el buscador pide primero, sin esperar a que llegue el resto de su código (boot, en app/inicio.js)
+    Jacaranda.adelantado = { lista: datos.lista(), perfil: datos.cargarPerfil(sesion.perfil, sesion.nombre), meta: datos.meta() };
+    for (const pedido of Object.values(Jacaranda.adelantado)) pedido.catch(() => {}); // (si algo falla, lo dice quien lo usa)
+  }
   interfazLista().then((lista) => {
     if (!lista) return;
     document.getElementById("app").hidden = false;
@@ -103,7 +108,8 @@ async function interfazLista() {
   } catch {
     // nada
   }
-  const urls = [...document.querySelectorAll("script[src], link[rel=stylesheet], link[rel=modulepreload]")].map((e) => e.src || e.href);
+  await globalThis.caches?.delete("jacaranda-pagina-1").catch(() => {}); // (lo que guardó sw.js)
+  const urls = [...document.querySelectorAll("script[src], link[rel=stylesheet]")].map((e) => e.src || e.href);
   await Promise.all(urls.map((u) => fetch(u, { cache: "reload" }).catch(() => {})));
   location.reload();
   return false;

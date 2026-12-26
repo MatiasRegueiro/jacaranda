@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Jacarandá",
+  "short_name": "Jacarandá",
+  "description": "Departamentos en venta en la Ciudad de Buenos Aires y la zona norte, de todos los portales en un solo lugar.",
+  "lang": "es-AR",
+  "start_url": "/buscar/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f5",
+  "theme_color": "#1e2b25",
+  "icons": [
+    { "src": "/icon.svg", "type": "image/svg+xml", "sizes": "any" },
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512" },
+    { "src": "/icon-512-borde.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+  ]
+}

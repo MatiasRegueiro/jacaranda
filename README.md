@@ -81,11 +81,19 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   movimiento. Lo que se redibuja seguido usa `actualizar`, que cambia solo lo
   distinto: con `innerHTML`, una barra salta y un círculo que gira vuelve a
   empezar.
+- **Abre rápido** (`docs/sw.js`): la página queda guardada en el aparato y abre
+  sin esperar a la red; mientras, se fija si hay una versión nueva, la baja
+  entera y ofrece recargar. Los datos se piden a la vez que el código
+  (`docs/js/principal.js`). También se puede instalar como una aplicación
+  (`docs/manifest.webmanifest`).
+- **La lista** (`docs/js/app/lista.js`) dibuja solo un tramo, el que se está
+  mirando: así se llega a cualquiera de los 30.000 (desde el mapa, por
+  ejemplo) sin dibujar los de antes.
 - **Los íconos** de cada dato y cada característica están en
   `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
   una característica nueva en `normalize.py` necesita el suyo.
 - **Se publica por partes**: la lista, las palabras para buscar y las fichas
-  (unos 55 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
+  (unos 75 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
   que cambió desde entonces (`jacaranda/cambios.py`). La página aplica esos
   cambios sobre lo que tiene guardado en vez de bajar todo.
 - **Cómo busca** (`jacaranda/scrape.py`): la primera búsqueda del día es
@@ -117,9 +125,9 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 
 | Carpeta | Qué hay |
 |---|---|
-| `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas; la interfaz, por tema, en `docs/js/app/`) |
+| `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas; la interfaz, por tema, en `docs/js/app/`). `docs/juntos/` no se edita: lo arma `npm run armar` |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
-| `herramientas/` | arma las páginas de `docs/`: el encabezado, el menú, los permisos y los scripts de cada una (`paginas.mjs`), y la versión de cada archivo (`armar.mjs`) |
+| `herramientas/` | arma las páginas de `docs/`: el encabezado, el menú, los permisos y los scripts de cada una (`paginas.mjs`), y junta y achica su código (`armar.mjs`) |
 | `tests/` | pruebas del buscador y de la página |
 | `instalar/` | instala el buscador en la PC de casa (una sola vez) |
 
@@ -285,9 +293,10 @@ npm ci && npm run lint && npm test
 Las páginas de `docs/` (los `.html`) no se editan: las arma `npm run armar`
 con `herramientas/paginas.mjs` (qué páginas hay, con qué scripts y permisos, y
 el menú) y `herramientas/plantillas/`. Hay que correrlo después de cambiar
-eso, un `.js` o un `.css`: además pone la huella de cada archivo en su
-dirección (`js/comun.js?v=…`), para que el navegador no mezcle un archivo
-nuevo con uno viejo que tenía guardado (`npm test` falla si quedó alguno sin
+eso, un `.js` o un `.css`: además junta y achica (con esbuild) los archivos de
+cada página en `docs/juntos/`, y pone la huella de cada uno en su dirección
+(`juntos/buscador.js?v=…`), para que el navegador no mezcle un archivo nuevo
+con uno viejo que tenía guardado (`npm test` falla si quedó alguno sin
 actualizar).
 
 La página de punta a punta, en Chromium y con datos inventados
@@ -347,6 +356,9 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 2. **Ajustes → Si algo no anda → Copiar el diagnóstico**: las versiones de la
    página y de los datos, los últimos errores de la página en ese navegador, las
    últimas corridas y el diagnóstico de la PC (sin contraseñas ni el token).
+   Los errores dicen un lugar del código achicado (`buscador.js:12:345`): qué
+   archivo y renglón es, lo dice `node herramientas/armar.mjs --donde` con ese
+   lugar, en la misma versión.
 3. El **diagnóstico de la PC** (`python -m jacaranda diagnostico`) dice si la base
    está sana, los avisos por portal, qué errores dan las fichas, el ritmo que
    aguanta cada portal, las últimas búsquedas, las marcas, las cuentas de
