@@ -287,6 +287,38 @@ class FiltrosTest(ConPagina):
         self.assertFalse(pg.is_visible("#frase"))
         self.assertEqual(errores, [])
 
+    def test_filtrar_todos_es_rapido(self):
+        """31.000 departamentos, con varios filtros y sin ninguno."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ev(
+            pg,
+            """void (() => {
+  const base = S.items;
+  S.items = Array.from({ length: 31000 }, (_, i) => {
+    const x = base[i % base.length];
+    return { ...x, id: 'x' + i, u: ['x' + i], p: x.p && x.p + i % 900, _k: undefined };
+  });
+  S.byId = new Map(S.items.map(x => [x.id, x]));
+})()""",
+        )
+        # (la primera vez arma lo que después reusa)
+        medir = """(() => {
+  const ms = [];
+  for (let i = 0; i < 6; i++) {
+    S.state.price.max = i % 2 ? 90000 : null;
+    S.state.tri = i % 2 ? { 'f:balcon': 1, 'b:Balvanera': 2 } : {};
+    const antes = performance.now();
+    refresh();
+    ms.push(performance.now() - antes);
+  }
+  return Math.max(...ms.slice(1));
+})()"""
+        tardo = ev(pg, medir)
+        # (en una compu común, unos 50 ms: si pasa de un segundo, algo
+        # se hace de más con cada departamento)
+        self.assertLess(tardo, 1000)
+        self.assertEqual(errores, [])
+
 
 if __name__ == "__main__":
     unittest.main()
