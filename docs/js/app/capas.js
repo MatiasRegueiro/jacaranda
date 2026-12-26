@@ -195,7 +195,7 @@ const CAPAS = {
     armar: () => capaDeGrilla('delitos'),
     async leyenda() {
       const { anio } = (await envData()).delitos || {}, colores = coloresDeRobos();
-      return [['', '', `Denunciados${anio ? ` en ${anio}` : ''} a menos de 300 m de cada lugar, comparados con el resto de la Ciudad. Tocá el mapa y te dice cómo es ese lugar.`],
+      return [['', '', `Denunciados${anio ? ` en ${anio}` : ''} a menos de 300 m, comparados con el resto de la Ciudad. Tocá un lugar y te dice cómo es.`],
         ...ROBOS.map(([cuantos, que], i) => ['zona', `rgba(${colores[i].join(',')},${OPACIDAD.delitos})`, `${cuantos}: ${que}`])];
     },
   },
