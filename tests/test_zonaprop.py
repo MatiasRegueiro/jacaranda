@@ -9,14 +9,17 @@ suman a la base y los que siguen aunque queden fuera del rango.
 
 import asyncio
 import contextlib
+import itertools
 import json
 import sqlite3
 import tempfile
+import time
 import unittest
+from base64 import b64decode
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import candado, diagnostico, estado, fotos, programa, secretos, zonaprop
+from jacaranda import candado, diagnostico, estado, fotos, secretos, zonaprop
 from jacaranda import db as dbm
 from jacaranda.gh import GitHubError
 from jacaranda.ventana import WINDOWS
@@ -460,6 +463,44 @@ class PublicarTest(unittest.TestCase):
         commit = next(p[2] for p in gh.pedidos if p[1] == "/git/commits")
         self.assertEqual(commit["parents"], [])  # sin historia, como siempre
 
+    def test_sube_de_a_tres(self):
+        """A la vez, sin pasar el límite de GitHub; cada uno su sha."""
+        ahora, juntos, empezo = [0], [0], []
+
+        class Lento(GitHubFalso):
+            def call(self, method, path, body=None, **mas):
+                if path != "/git/blobs":
+                    return super().call(method, path, body, **mas)
+                empezo.append(time.monotonic())
+                ahora[0] += 1
+                juntos[0] = max(juntos[0], ahora[0])
+                time.sleep(0.05)
+                ahora[0] -= 1
+                texto = b64decode(body["content"]).decode()
+                if texto == "7" and self.falla:
+                    raise GitHubError(500, "no")
+                return {"sha": f"sha-{texto}"}
+
+        gh = Lento()
+        gh.falla = False
+        carpeta = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        files = [carpeta / f"{i}.json" for i in range(20)]
+        for i, f in enumerate(files):
+            f.write_text(str(i))
+        with mock.patch.object(estado, "BLOB_PAUSE", 0.01):
+            shas = estado._upload(gh, files)
+        self.assertEqual(shas, [f"sha-{i}" for i in range(20)])
+        self.assertEqual(juntos[0], 3)
+        saltos = [b - a for a, b in itertools.pairwise(empezo)]
+        self.assertGreater(min(saltos), 0.005)
+        # si uno no se puede subir, no se publica (ni se sigue subiendo)
+        gh.falla = True
+        empezo.clear()
+        with self.assertRaises(GitHubError):
+            estado._upload(gh, files)
+        self.assertLess(len(empezo), 15)
+        self.assertEqual(estado._upload(gh, []), [])
+
     def test_saca_las_fotos_que_ya_no_van(self):
         """Con base_tree, las de los que dejaron de ser favoritos."""
 
@@ -852,74 +893,6 @@ class DosTareasTest(Carpetas):
             self.assertTrue(estado.publish(GitHubFalso(), print, only_meta=True))
         self.assertEqual(tomados, ["publicar"])
         publicar.assert_called_once()
-
-
-class ProgramaZonapropTest(Carpetas):
-    """La búsqueda automática pide leer los favoritos cada hora."""
-
-    def test_cuales_toca_leer(self):
-        """Las conectadas con la lectura vieja (y que pueden andar)."""
-        ahora = programa.datetime(2026, 12, 21, 12, 0)
-        hace = lambda m: (ahora - programa.timedelta(minutes=m)).isoformat()  # noqa: E731
-        cuentas = {
-            "vieja": {"estado": "ok", "fecha": hace(75)},
-            "nueva": {"estado": "ok", "fecha": hace(20)},
-            "vencida-sin-clave": {"estado": "sin-sesion", "fecha": hace(300)},
-            "vencida-con-clave": {"estado": "sin-sesion", "guardada": True, "fecha": hace(300)},
-            "rechazada": {
-                "estado": "sin-sesion",
-                "guardada": True,
-                "fecha": hace(300),
-                "auto": {"resultado": "rechazada"},
-            },
-            "con-error": {"estado": "error", "fecha": hace(61)},
-            "sin-fecha": {"estado": "ok"},
-        }
-        self.assertEqual(
-            programa.zonaprop_due(cuentas, ahora),
-            ["vieja", "vencida-con-clave", "con-error", "sin-fecha"],
-        )
-
-    def test_la_pide_si_la_pc_esta_libre(self):
-        """No si está buscando o ya hay una tarea de Zonaprop pedida."""
-        con = base(self)
-        zonaprop.save(con, "Matías", LEIDOS)
-        self.chrome("Matías")
-        data = {**zonaprop._cuentas(con)["Matías"], "fecha": "2026-01-01T09:00:00"}
-        zonaprop._put(con, "Matías", data)
-
-        class Corridas:
-            def __init__(self, ocupado=None):
-                self.ocupado, self.pedidos = ocupado, []
-
-            def call(self, method, path, body=None, **_kw):
-                self.pedidos.append((method, path, body))
-                if method == "GET":
-                    flujo = path.split("/")[3]
-                    st = "in_progress" if flujo == self.ocupado else "completed"
-                    return {"workflow_runs": [{"status": st}]}
-                return None
-
-        db = self.tmp / "buscador.db"
-        db.write_bytes(b"")
-        with (
-            mock.patch.object(programa, "DB_PATH", db),
-            mock.patch.object(programa.dbm, "connect", return_value=SinCerrar(con)),
-        ):
-            gh = Corridas()
-            self.assertTrue(programa.zonaprop(gh, lambda *_: None))
-            post = gh.pedidos[-1]
-            self.assertEqual(post[1], "/actions/workflows/zonaprop.yml/dispatches")
-            self.assertEqual(post[2]["inputs"], {"accion": "leer", "perfil": "", "cuenta": ""})
-            for ocupado in ("buscar.yml", "zonaprop.yml"):
-                gh = Corridas(ocupado)
-                self.assertFalse(programa.zonaprop(gh, lambda *_: None))
-                self.assertNotIn("POST", [m for m, *_ in gh.pedidos])
-            # recién leída: nada
-            zonaprop.save(con, "Matías", LEIDOS)
-            gh = Corridas()
-            self.assertFalse(programa.zonaprop(gh, lambda *_: None))
-            self.assertEqual(gh.pedidos, [])
 
 
 if __name__ == "__main__":

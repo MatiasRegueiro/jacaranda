@@ -126,7 +126,7 @@ function zpHTML() {
   const head = '<h2>Favoritos de Zonaprop</h2>';
   const tried = zpTried(z) ? `<p class="hint zp-warn">${zpTried(z)}</p>` : '';
   if (st === 'off') {
-    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Cada perfil conecta su propia cuenta; después se leen solos cada hora, al empezar cada búsqueda y al abrir Jacarandá.</p>
+    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Cada perfil conecta su propia cuenta; después se leen solos al empezar cada búsqueda y al abrir Jacarandá.</p>
       ${tried}${zpFormHTML(busy)}${zpRunHTML()}`;
   }
   const favs = z.favoritos || [], missing = S.byUid ? favs.filter(f => !S.byUid.has(f.uid)) : [];
@@ -139,7 +139,7 @@ function zpHTML() {
   const auto = z.auto || {};
   let state, form;
   if (st === 'ok') {
-    state = `<p class="hint">Conectado${who}: tus favoritos de allá pasan a los tuyos cada hora, al empezar cada búsqueda y al abrir Jacarandá.${z.guardada ? ' Si la sesión vence, la PC vuelve a entrar sola.' : ''}${last}</p>`;
+    state = `<p class="hint">Conectado${who}: tus favoritos de allá pasan a los tuyos al empezar cada búsqueda y al abrir Jacarandá.${z.guardada ? ' Si la sesión vence, la PC vuelve a entrar sola.' : ''}${last}</p>`;
     form = `<details class="more-b"${tried ? ' open' : ''}><summary>${z.guardada ? 'Cambiar el email o la contraseña' : 'Guardar el email y la contraseña, para que la PC vuelva a entrar sola'}</summary>${tried}${zpFormHTML(busy, 'Guardar')}</details>`;
   } else if (st === 'sin-sesion') {
     const why = z.guardada && auto.resultado === 'rechazada'
@@ -150,7 +150,7 @@ function zpHTML() {
     state = `<p class="hint zp-warn">${why}.</p>${tried}`;
     form = zpFormHTML(busy);
   } else {
-    state = `<p class="hint zp-warn">No se pudieron leer tus favoritos ${zpWhen(z.fecha)} (no se cambió nada); se reintenta en la próxima lectura (cada hora).${last}</p>`;
+    state = `<p class="hint zp-warn">No se pudieron leer tus favoritos ${zpWhen(z.fecha)} (no se cambió nada); se reintenta en la próxima lectura.${last}</p>`;
     form = z.guardada ? '' : `<details class="more-b"><summary>Guardar el email y la contraseña</summary>${tried}${zpFormHTML(busy, 'Guardar')}</details>`;
   }
   const read = st === 'sin-sesion' ? '' : btn('leer', 'Leer ahora');

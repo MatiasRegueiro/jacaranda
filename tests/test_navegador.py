@@ -545,10 +545,10 @@ class PortalesTest(unittest.TestCase):
         arg = {"s": scrape.CODES[src], "o": opts, "t": tareas, "c": 3, "g": 1}
         return corre("return await window.__BD.pages(a.s, a.o, a.t, a.c, a.g);", arg)
 
-    def fichas(self, corre, src, urls, gap=1):
+    def fichas(self, corre, src, urls, gap=1, pocas=()):
         """Lee fichas, como la búsqueda."""
-        arg = {"s": scrape.CODES[src], "u": urls, "c": 3, "g": gap}
-        return corre("return await window.__BD.details(a.s, a.u, a.c, a.g);", arg)
+        arg = {"s": scrape.CODES[src], "u": urls, "c": 3, "g": gap, "f": list(pocas)}
+        return corre("return await window.__BD.details(a.s, a.u, a.c, a.g, a.f);", arg)
 
     def test_listado_de_argenprop(self):
         """Sin redirecciones, y sin los avisos "sugeridos"."""
@@ -595,6 +595,12 @@ class PortalesTest(unittest.TestCase):
         self.assertEqual((falla["ok"], len(falla["gallery"]), falla["fotos_v"]), (True, 5, 1))
         self.assertIn("/aviso/gallerypartial?idAviso=1&tipo=fotos", pedidos)
         self.assertFalse(any("idAviso=2" in p for p in pedidos))
+        # las que ya están en otro portal no se piden
+        pedidos.clear()
+        una, otra = self.fichas(corre, "argenprop", ["/a--7", "/a--8"], pocas=[True, False])
+        self.assertEqual([len(una["gallery"]), una["fotos_v"]], [5, 1])
+        self.assertEqual([len(otra["gallery"]), otra["fotos_v"]], [12, 2])
+        self.assertEqual(sum("gallerypartial" in p for p in pedidos), 1)
         # la galería también espera su turno: dos fichas, cuatro pedidos
         t0 = time.monotonic()
         self.fichas(corre, "argenprop", ["/depto--7", "/depto--8"], gap=300)
@@ -1348,6 +1354,91 @@ class NavegadorTest(unittest.TestCase):
             self.assertEqual(boton.get_attribute("aria-pressed"), "false", capa)
         self.assertEqual(errores, [])
 
+    def test_robos_y_referencias(self):
+        """Los colores de los robos y qué dice de cada lugar."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        # una Ciudad partida en cinco franjas, de menos a más
+        ev(
+            pg,
+            """void (() => {
+  const clases = [[0, [254, 229, 217]], [25, [252, 174, 145]], [50, [251, 106, 74]],
+    [75, [222, 45, 38]], [90, [165, 15, 21]]];
+  const c = Object.assign(document.createElement('canvas'), { width: 50, height: 10 });
+  const x = c.getContext('2d');
+  clases.forEach(([, rgb], i) => { x.fillStyle = `rgb(${rgb})`; x.fillRect(i * 10, 0, 10, 10); });
+  const lugar = S.items.find(hasSpot);
+  S.envData = Promise.resolve({ delitos: { png: true, anio: '2025', clases },
+    grilla: { lon0: lugar.lo - 0.1, lon1: lugar.lo + 0.1, lat0: lugar.la - 0.1,
+      lat1: lugar.la + 0.1 } });
+  J().capaImagen = () => new Promise(r => c.toBlob(b => r(URL.createObjectURL(b))));
+  S.filtered = [];
+  redrawPoints();
+  S.mapa.map.jumpTo({ center: [lugar.lo, lugar.la], zoom: 11 });
+})()""",
+        )
+        self.alternar_capa(pg, "seguridad")
+        esperar(pg, "!!S.mapa.map.getLayer('e-delitos')", 10)
+        pg.keyboard.press("Escape")
+        caja = pg.locator("#map").bounding_box()
+        # al tocar de izquierda a derecha, cada vez más
+        dice = []
+        for parte in (0.15, 0.35, 0.5, 0.65, 0.85):
+            x = ev(
+                pg, f"S.mapa.map.project([S.mapa.map.getCenter().lng + {parte - 0.5} * 0.2, 0]).x"
+            )
+            pg.mouse.click(caja["x"] + x, caja["y"] + 330)
+            dice.append(pg.locator(".maplibregl-popup b").inner_text())
+            pg.click(".maplibregl-popup-close-button")
+        cuantos = ["Muy pocos", "Pocos", "Bastantes", "Muchos", "Muchísimos"]
+        self.assertEqual(dice, [f"{c} robos y hurtos" for c in cuantos])
+        # las referencias lo dicen con las mismas palabras, y al abrirse
+        # no aparece por un momento la barra para desplazarlas
+        barra = ev(
+            pg,
+            """new Promise(fin => {
+  const caja = $('.map-legend'), cuerpo = $('.refs-cuerpo'), t0 = performance.now();
+  const cerrada = caja.offsetHeight;
+  let hubo = false;
+  caja.open = true;
+  const mirar = () => {
+    // (en el primer cuadro todavía está cerrada y no se ve nada)
+    hubo ||= getComputedStyle(caja).overflowY !== 'hidden'
+      || (caja.offsetHeight > cerrada && cuerpo.scrollHeight > cuerpo.clientHeight);
+    if (performance.now() - t0 < 500) requestAnimationFrame(mirar); else fin(hubo);
+  };
+  mirar();
+})""",
+        )
+        self.assertFalse(barra)
+        textos = pg.locator("#mapRefs .lista span").all_inner_texts()
+        self.assertEqual([t.split(":")[0] for t in textos[1:]], cuantos)
+        self.assertIn("Denunciados en 2025", textos[0])
+        self.assertEqual(errores, [])
+
+    def test_busqueda_del_dia(self):
+        """Se pide sola al abrir por primera vez en el día."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pide = f"POST /repos/{REPO}/actions/workflows/buscar.yml/dispatches"
+        esperar(pg, "!!busquedaDelDia.vista", 10)
+        self.assertEqual(self.gh.pedidos.count(pide), 1)
+        self.assertIn("la búsqueda de hoy", pg.inner_text("#toast"))
+        # al volver a la pestaña o abrirla otra vez, no se repite
+        ev(pg, "document.dispatchEvent(new Event('visibilitychange'))")
+        self.gh.corridas = [self.corrida(1, "buscar", 0.1, status="queued", conclusion=None)]
+        ev(pg, "localStorage.removeItem('busquedaPedida')")
+        pg.reload()
+        self.listo(pg)
+        pg.wait_for_timeout(500)
+        self.assertEqual(self.gh.pedidos.count(pide), 1)
+        # quedó abierta de un día para el otro: se pide la del nuevo día
+        self.gh.corridas = []
+        ev(pg, "(busquedaDelDia.vista = '2026-01-01', 1)")
+        ev(pg, "document.dispatchEvent(new Event('visibilitychange'))")
+        esperar(pg, "busquedaDelDia.vista === todayISO() && S.searchAsked", 5)
+        self.assertEqual(self.gh.pedidos.count(pide), 2)
+        self.assertEqual(errores, [])
+
     def test_puntos_agrupados(self):
         """Con miles, de lejos se juntan; los favoritos, nunca."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
@@ -1730,9 +1821,19 @@ class NavegadorTest(unittest.TestCase):
         pg.click("#rango button")
         pg.wait_for_selector("text=desde la próxima búsqueda")
         self.assertEqual(ajustes(), {"precio_max_usd": 200000, "precio_min_usd": 50000})
-        pg.select_option("#schTime", "07:00")
-        pg.wait_for_selector("text=/Listo: (busca sola|la búsqueda automática)/")
-        self.assertEqual(ajustes()["programa"]["hora"], "07:00")
+        # si busca sola la primera vez que se abre en el día
+        self.assertTrue(pg.is_checked("#schOn"))
+        pg.click("#schOn")
+        pg.wait_for_selector("text=Listo: solo busca cuando tocás")
+        self.assertEqual(ajustes()["programa"], {"activo": False})
+        # las horas: de 24 o con a. m. y p. m.
+        self.assertEqual(ev(pg, "horaCorta(new Date(2026, 0, 1, 15, 5))"), "15:05")
+        pg.locator("label:has(input[name=horas][value='12'])").click()
+        self.assertEqual(
+            re.sub(r"\s", " ", ev(pg, "horaCorta(new Date(2026, 0, 1, 15, 5))")), "3:05 p. m."
+        )
+        pg.locator("label:has(input[name=horas][value='24'])").click()
+        self.assertEqual(ev(pg, "horaCorta(new Date(2026, 0, 1, 0, 5))"), "00:05")
         self.assertEqual(ajustes()["precio_max_usd"], 200000)  # (lo demás queda)
         # borrar todo: hay que escribirlo (y se puede cancelar)
         self.gh.pedidos.clear()

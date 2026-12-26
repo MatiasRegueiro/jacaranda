@@ -7,7 +7,7 @@ import { cargar, plano } from "./cargar.mjs";
 const esc = (s) => String(s ?? "").replace(/</g, "&lt;");
 const S = { meta: { sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", mercadolibre: "Mercado Libre" } } };
 const E = cargar(
-  ["TIPO", "RESULTADO", "EN_CURSO", "PIDIO", "FASE", "NO_ENTERO", "DE_GITHUB", "ms", "MINUTO", "unirEventos", "incompletos", "resultadoDe", "conProblemas", "pasaFiltro", "duracion", "tiempos",
+  ["TIPO", "RESULTADO", "EN_CURSO", "PIDIO", "FASE", "NO_ENTERO", "DE_GITHUB", "ms", "MINUTO", "DEL_DIA", "unirEventos", "incompletos", "resultadoDe", "conProblemas", "pasaFiltro", "duracion", "tiempos",
     "tardoHTML", "queHTML", "pasosHTML", "detalleHTML", "EVENTOS", "filaHTML", "tablaHTML", "portalesHTML", "nombreDelPortal", "novedadesHTML", "loQueTrajo"],
   { S, esc, safeUrl: (u) => u, fmt: String, whenText: (x) => `[${x}]`, listY: (l) => l.join(" y ") },
 );
@@ -107,6 +107,7 @@ test("el detalle: cada portal, lo que salió mal, los pasos y quién lo pidió",
   assert.match(html, /<li>Buscar: 30 min <span class="corrida mal">Falló acá<\/span><\/li><li>Diagnóstico: 4 s<\/li>/);
   assert.doesNotMatch(html, /Set up job|Publicar/);
   assert.match(html, /una persona, desde la página · En la PC: LA-PC · Versión del programa: 909885d/);
+  assert.match(E.detalleHTML(uno({ ...c, nombre: "Búsqueda del día" }), []), /la página, al abrirla por primera vez en el día/);
   assert.match(E.detalleHTML(uno(c), null), /todavía no publicó.*Cargando|Cargando.*todavía no publicó/s);
   assert.match(E.detalleHTML(uno(c), "No se pudieron leer: 404"), /No se pudieron leer: 404/);
   assert.match(E.filaHTML(uno(c, [pc])), /Bajar &lt;todo> <small>25 nuevos, 1 bajó de precio<\/small>/);

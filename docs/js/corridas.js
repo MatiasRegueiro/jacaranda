@@ -1,6 +1,6 @@
 'use strict';
-// Los eventos de la página de Estado: todo lo que corrió en la PC (búsquedas, controles automáticos y tareas de
-// Zonaprop) y los cambios de ajustes o del programa, con su resultado de verdad. GitHub sabe si el programa terminó sin
+// Los eventos de la página de Estado: todo lo que corrió en la PC (búsquedas y tareas de Zonaprop; hasta diciembre de 2026,
+// también un control que se fijaba si tocaba buscar) y los cambios de ajustes o del programa, con su resultado de verdad. GitHub sabe si el programa terminó sin
 // errores; si un portal quedó por la mitad lo anota la PC (ver jacaranda/eventos.py). Acá se juntan.
 
 const TIPO = { 'buscar.yml': 'buscar', 'programa.yml': 'programa', 'zonaprop.yml': 'zonaprop' };
@@ -10,9 +10,10 @@ const RESULTADO = {
 };
 const EN_CURSO = { queued: 'Esperando a la PC', waiting: 'Esperando a la PC', pending: 'Esperando a la PC', requested: 'Pedida', in_progress: 'En curso' };
 const PIDIO = { buscar: 'Pidió la búsqueda', zonaprop: 'Pidió leer los favoritos' };
-const FILTROS = [['todo', 'Todo'], ['buscar', 'Búsquedas'], ['programa', 'Control automático'], ['zonaprop', 'Zonaprop'], ['cambio', 'Cambios'], ['mal', 'Con problemas']];
+const FILTROS = [['todo', 'Todo'], ['buscar', 'Búsquedas'], ['zonaprop', 'Zonaprop'], ['cambio', 'Cambios'], ['mal', 'Con problemas']];
 const ms = iso => (iso ? Date.parse(iso) : NaN);
 const MINUTO = 60000;
+const DEL_DIA = 'Búsqueda del día';  // (el nombre que le pone buscar.yml a la que pide la página al abrirse)
 
 /**
  * Una sola lista, de lo más nuevo a lo más viejo: [{ id, tipo, cuando, c, pc, pidio, x }]. c: la corrida en GitHub; pc: lo
@@ -111,7 +112,7 @@ function detalleHTML(e, pasos) {
   if (pc?.registro?.length) bloque('Registro de la PC', lineas(pc.registro));
   bloque('Pasos', typeof pasos === 'string' ? `<p class="hint">${esc(pasos)}</p>` : pasos ? pasosHTML(pasos) : '<p class="hint">Cargando…</p>');
   const datos = [
-    ['Lo pidió', c.sola ? 'la PC o GitHub, sin que nadie tocara nada' : 'una persona, desde la página'],
+    ['Lo pidió', c.nombre === DEL_DIA ? 'la página, al abrirla por primera vez en el día' : c.sola ? 'la PC o GitHub, sin que nadie tocara nada' : 'una persona, desde la página'],
     espera && ['Esperó a la PC', duracion(espera)],
     pc?.pc && ['En la PC', pc.pc],
     pc?.version && ['Versión del programa', pc.version],
@@ -223,4 +224,4 @@ function cablearEventos(caja) {
 const eventosHTML = () => `<section id="eventos"><h2>Eventos</h2>
       <div class="radios" role="radiogroup" aria-label="Qué eventos mostrar">${FILTROS.map(([v, t]) => `<label><input type="radio" name="evTipo" value="${v}"${v === EVENTOS.filtro ? ' checked' : ''}><span class="chip">${t}</span></label>`).join('')}</div>
       <div class="cmp-wrap" id="evTabla"><p class="hint">Cargando…</p></div>
-      <p class="hint">El control automático corre varias veces por día: se fija si toca buscar o leer los favoritos de Zonaprop. Si la PC de casa está apagada, lo pedido queda «Esperando a la PC» hasta 24 horas.</p></section>`;
+      <p class="hint">La primera vez que se abre Jacarandá en el día empieza una búsqueda; los favoritos de Zonaprop se leen con cada una y al abrir la página. Si la PC de casa está apagada, lo pedido queda «Esperando a la PC» hasta 24 horas.</p></section>`;

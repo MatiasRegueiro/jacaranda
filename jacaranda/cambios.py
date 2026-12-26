@@ -3,13 +3,15 @@
 Lo publicado pesa unos 55 MB (la lista, 7; las palabras para buscar, 4;
 las fichas, 40) y en cada búsqueda cambia un poco: los nuevos, los que
 bajaron de precio, los que se dieron de baja. Una vez por día se
-publica todo (la base); las demás, solo lo que cambió desde la base, en
-archivos aparte: así se publica en segundos y la página, que ya tiene
-guardada la lista de la última vez, baja solo lo distinto.
+publican la lista y las palabras enteras (la base); las demás, solo lo
+que cambió desde la base, en archivos aparte: así se publica en segundos
+y la página, que ya tiene guardada la lista de la última vez, baja solo
+lo distinto. Las fichas enteras, que son 64 archivos, se suben recién
+cuando cambiaron unas cuantas (FICHAS_MUCHO).
 
 - lista-cambios.json.gz: los renglones que cambiaron o se sacaron desde
   la base (y desde las anteriores, para el que no entró ayer), y de qué
-  departamentos cambió la ficha.
+  departamentos cambió la ficha desde que se subieron enteras.
 - fichas-cambios/X.json.gz y buscar-cambios.json.gz: esas fichas y las
   palabras.
 - lista-huellas.json.gz y base-huellas.json.gz (solo para el motor):
@@ -31,6 +33,8 @@ from collections import Counter
 
 BASES = 3  # listas enteras que cubre lista-cambios.json.gz (la de hoy, la de ayer…)
 MUCHO = 0.35  # si cambió más que esta parte, conviene publicar todo
+# …y las fichas enteras, si desde que se subieron cambió más que esta
+FICHAS_MUCHO = 0.2
 PREFIJO_MIN = 200  # veces que tiene que repetirse un principio para ir a la tabla
 PREFIJOS_MAX = 60
 

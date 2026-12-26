@@ -12,8 +12,9 @@ import re
 import sqlite3
 import tempfile
 import unittest
+from collections import Counter
 from contextlib import redirect_stdout
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -262,7 +263,7 @@ class FichasParaBajarTest(unittest.TestCase):
         self.addCleanup(con.close)
         ca = "ca:6aa315a33e6a16a1804ba38d"
         # Cabaprop no tiene ficha, pero su departamento sí (Argenprop)
-        self.assertEqual(self.plan(con, "cabaprop"), [[], [], [ca], []])
+        self.assertEqual(self.plan(con, "cabaprop"), [[], [], [], [ca]])
         # recién apareció: no espera
         con.execute("UPDATE listings SET first_run=7 WHERE uid=?", (ca,))
         self.assertEqual(self.plan(con, "cabaprop", run_id=7), [[], [ca], [], []])
@@ -282,6 +283,65 @@ class FichasParaBajarTest(unittest.TestCase):
         self.assertEqual(self.plan(con, "argenprop"), [[], [], [ar], []])
         dbm.save_detail(con, ar, {"ok": True, "gallery": [], "fotos_v": 2})
         self.assertEqual(self.plan(con, "argenprop"), nada)
+
+    def test_cuales_se_renuevan(self):
+        """Las marcadas, las que cambiaron y las viejas."""
+        con = sqlite3.connect(":memory:")
+        con.row_factory = sqlite3.Row
+        con.executescript(dbm.SCHEMA)
+        self.addCleanup(con.close)
+        hoy = datetime(2026, 12, 26, 9)
+        self.enterContext(mock.patch.object(dbm, "now", return_value=hoy))
+        base_ = {"source": "zonaprop", "price": 90000, "currency": "USD", "photos": ["a.jpg?v=1"]}
+
+        def alta(i, hace, **mas):
+            item = {**base_, "id": str(i), "url": f"https://portal.test/{i}", **mas}
+            dbm.upsert_list_item(con, 1, item)
+            dbm.save_detail(con, f"zo:{i}", {"ok": True})
+            con.execute(
+                "UPDATE listings SET detail_at=?, cluster=uid WHERE uid=?",
+                ((hoy - timedelta(days=hace)).isoformat(timespec="seconds"), f"zo:{i}"),
+            )
+            return item
+
+        items = {i: alta(i, 5) for i in range(1, 9)}
+        alta(9, 31)
+        plan = lambda: self.plan(con, "zonaprop", refresh_days=30)[2]  # noqa: E731
+        self.assertEqual(plan(), ["zo:9"])
+        # el precio, cuándo vence una foto o un dato que antes no se
+        # guardaba no hacen que haya que abrirla otra vez
+        dbm.upsert_list_item(con, 2, {**items[1], "price": 80000})
+        dbm.upsert_list_item(con, 2, {**items[2], "photos": ["a.jpg?v=2"], "nuevo": 1})
+        self.assertEqual(plan(), ["zo:9"])
+        dbm.upsert_list_item(con, 2, {**items[3], "photos": ["b.jpg", "a.jpg"]})
+        dbm.sync_marks(con, {"Ana": {"zo:4": {"fav": True}, "zo:5": {"visited": True}}})
+        self.assertEqual(plan(), ["zo:4", "zo:3", "zo:9"])
+        # (los demás avisos del departamento del favorito, también)
+        con.execute("UPDATE listings SET cluster='zo:4' WHERE uid='zo:6'")
+        self.assertEqual(plan(), ["zo:4", "zo:6", "zo:3", "zo:9"])
+        # al bajarla queda al día
+        dbm.save_detail(con, "zo:3", {"ok": True})
+        self.assertNotIn("zo:3", plan())
+
+    def test_no_vencen_todas_el_mismo_dia(self):
+        """Entre los 15 y los 30 días, siempre el mismo cada aviso."""
+        dias = [dbm._due(f"zo:{i}", 30) for i in range(3000)]
+        self.assertEqual(dias[:9], [dbm._due(f"zo:{i}", 30) for i in range(9)])
+        self.assertTrue(all(15 <= d <= 30 for d in dias))
+        por_dia = Counter(int(d) for d in dias)
+        self.assertLess(max(por_dia.values()), 300)  # (parejo: unas 200)
+
+    def test_a_quien_no_le_hacen_falta_todas_las_fotos(self):
+        """Si otro portal ya las tiene, alcanza con las primeras."""
+        con = base()
+        self.addCleanup(con.close)
+        ar, ca = "ar:20436126", "ca:6aa315a33e6a16a1804ba38d"
+        self.assertEqual(dbm.photos_elsewhere(con, [ar]), set())  # (Cabaprop, sin ficha)
+        dbm.save_detail(con, ca, {"ok": True})
+        self.assertEqual(dbm.photos_elsewhere(con, [ar]), {ar})
+        # la de Mercado Libre puede haber venido con pocas
+        con.execute("UPDATE listings SET source='mercadolibre' WHERE uid=?", (ca,))
+        self.assertEqual(dbm.photos_elsewhere(con, [ar]), set())
 
     def test_se_vuelven_a_probar_las_que_fallaron(self):
         """Tres errores seguidos y no se pide más, hasta otra semana."""
@@ -386,6 +446,7 @@ class PublicarTest(unittest.TestCase):
         self.enterContext(mock.patch.object(geo, "GEO_DIR", carpeta / "geo"))
         # (de dos departamentos, uno es la mitad)
         self.enterContext(mock.patch.object(publicar.cambios, "MUCHO", 0.6))
+        self.enterContext(mock.patch.object(publicar.cambios, "FICHAS_MUCHO", 0.6))
         shas, archivos, logs = {}, {}, []
 
         def publica(nombre, whole=False):
@@ -432,17 +493,30 @@ class PublicarTest(unittest.TestCase):
         dice = archivos["buscar-cambios.json.gz"]["palabras"]
         self.assertIn("piscina", dice["ar:20436126"])
         self.assertIn("1 de 2 departamentos", "".join(logs))
-        # una vez por día, todo (la de ayer sirve, con los cambios)
-        publica("4", whole=True)
+        # una vez por día, la lista y las palabras enteras (la de ayer
+        # sirve, con los cambios); las fichas siguen siendo las mismas
+        nuevos = publica("4", whole=True)
+        self.assertLessEqual({"lista.json.gz", "buscar.bin.gz"}, set(nuevos))
+        self.assertFalse(any(p.startswith("fichas/") for p in nuevos))
+        self.assertTrue(any(p.startswith("fichas/") for p in shas))
         hubo = archivos["lista-cambios.json.gz"]
         self.assertEqual(hubo["bases"], {entera: 1, shas["lista.json.gz"]: 4})
-        self.assertEqual((len(hubo["pone"]), hubo["fichas"]), (1, []))
+        self.assertEqual((len(hubo["pone"]), hubo["fichas"]), (1, ["ar:20436126"]))
+        self.assertIn(f"fichas-cambios/{grupo}.json.gz", shas)
+        # sin nada nuevo, al rato, tampoco se pierden
+        self.assertFalse({"lista.json.gz", "buscar.bin.gz"} & set(publica("5")))
+        self.assertEqual(archivos["lista-cambios.json.gz"]["fichas"], ["ar:20436126"])
+        # si cambiaron muchas, se suben todas
+        with mock.patch.object(publicar.cambios, "FICHAS_MUCHO", 0.4):
+            nuevos = publica("6", whole=True)
+        self.assertTrue(any(p.startswith("fichas/") for p in nuevos))
+        self.assertEqual(archivos["lista-cambios.json.gz"]["fichas"], [])
         self.assertFalse(any(p.startswith("fichas-cambios") for p in shas))
-        # y si cambió casi todo, también
+        # y si cambió casi todo, aunque no toque
         with mock.patch.object(publicar.cambios, "MUCHO", 0.4):
             con.execute("UPDATE listings SET norm_json=json_set(norm_json, '$.title', 'Otro')")
             con.commit()
-            self.assertIn("lista.json.gz", publica("5"))
+            self.assertIn("lista.json.gz", publica("7"))
 
 
 class IconosTest(unittest.TestCase):

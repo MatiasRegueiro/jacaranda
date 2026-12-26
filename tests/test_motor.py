@@ -4,11 +4,11 @@ import json
 import sqlite3
 import typing
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from jacaranda import db as dbm
-from jacaranda import dedup, lista, palabras, perfiles, programa, publicar
+from jacaranda import dedup, lista, palabras, perfiles, publicar
 from jacaranda.lista import clean_address, short_address
 from jacaranda.normalize import (
     anticipo_plan,
@@ -70,47 +70,6 @@ class MarcasTest(unittest.TestCase):
         self.assertEqual(set(res), {"zo:123", "ar:1"})
         self.assertEqual(res["zo:123"]["note"], "linda")
         self.assertEqual(len(res["ar:1"]["note"]), perfiles.MAX_NOTE)
-
-
-class ProgramaTest(unittest.TestCase):
-    """Búsqueda automática."""
-
-    def test_hora_elegida(self):
-        """La hora de los ajustes (las 9 si falta o está mal)."""
-        self.assertEqual(programa.schedule({}), (True, 9, 0))
-        ajustes = {"programa": {"activo": False, "hora": "21:30"}}
-        self.assertEqual(programa.schedule(ajustes), (False, 21, 30))
-        self.assertEqual(programa.schedule({"programa": {"hora": "25:00"}}), (True, 9, 0))
-
-    def test_ultima_hora_programada(self):
-        """Antes de la hora de hoy, la última fue la de ayer."""
-        antes = datetime(2026, 12, 3, 8, 59)
-        despues = datetime(2026, 12, 3, 9, 1)
-        self.assertEqual(programa.last_slot(antes, 9, 0), datetime(2026, 12, 2, 9, 0))
-        self.assertEqual(programa.last_slot(despues, 9, 0), datetime(2026, 12, 3, 9, 0))
-
-    def test_lanza_solo_si_no_hubo_busqueda(self):
-        """Si ya hubo una búsqueda desde esa hora, no lanza otra."""
-
-        class Fake:
-            def __init__(self, runs):
-                self.runs, self.dispatched = runs, False
-
-            def call(self, method, _path, _body=None, **_kw):
-                if method == "POST":
-                    self.dispatched = True
-                    return None
-                return {"workflow_runs": self.runs}
-
-        ahora = programa.now()
-        reciente = (ahora.replace(microsecond=0) + programa.timedelta(hours=3)).isoformat() + "Z"
-        hace_dias = "2020-01-01T12:00:00Z"
-        ajustes = {"programa": {"activo": True, "hora": f"{ahora:%H}:00"}}
-        f = Fake([{"created_at": reciente}])
-        self.assertFalse(programa.run(f, ajustes, log=lambda *_: None))
-        f = Fake([{"created_at": hace_dias}])
-        self.assertTrue(programa.run(f, ajustes, log=lambda *_: None))
-        self.assertTrue(f.dispatched)
 
 
 class NormalizarTest(unittest.TestCase):
@@ -301,7 +260,7 @@ class BaseTest(unittest.TestCase):
         self.addCleanup(con.close)
         con.row_factory = sqlite3.Row
         con.executescript(dbm.SCHEMA)
-        hace = (dbm.now() - programa.timedelta(days=2)).isoformat(timespec="seconds")
+        hace = (dbm.now() - timedelta(days=2)).isoformat(timespec="seconds")
         con.execute(
             "INSERT INTO listings(uid, source, source_id, active, detail_error, gone_at) "
             "VALUES('zo:1', 'zonaprop', '1', 0, 'baja', ?)",
@@ -310,14 +269,14 @@ class BaseTest(unittest.TestCase):
         item = {"source": "zonaprop", "id": "1", "price": 90000, "currency": "USD"}
         self.assertIsNone(dbm.upsert_list_item(con, 5, item))
         self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 0)
-        viejo = (dbm.now() - programa.timedelta(days=10)).isoformat(timespec="seconds")
+        viejo = (dbm.now() - timedelta(days=10)).isoformat(timespec="seconds")
         con.execute("UPDATE listings SET gone_at=?", (viejo,))
         self.assertEqual(dbm.upsert_list_item(con, 6, item), "revisar")
         self.assertEqual(con.execute("SELECT active FROM listings").fetchone()[0], 1)
 
     def test_dias_del_calendario(self):
         """Ayer a cualquier hora es un día."""
-        ayer = (dbm.now() - programa.timedelta(days=1)).replace(hour=23, minute=59)
+        ayer = (dbm.now() - timedelta(days=1)).replace(hour=23, minute=59)
         self.assertEqual(dbm.days_since(ayer.isoformat(), calendar=True), 1)
         self.assertEqual(dbm.days_since("no es fecha", calendar=True), 9999)
 
@@ -651,6 +610,29 @@ class DuplicadosTest(unittest.TestCase):
         # un punto mal puesto (no cae en el barrio que dice el aviso)
         ap["barrio_aviso"] = "Recoleta"
         self.assertEqual(len(set(juntar([zp, ap]).values())), 1)
+
+
+class MetrosTest(unittest.TestCase):
+    """Los cubiertos no pueden ser más que los totales."""
+
+    def metros(self, *avisos):
+        """Lo que se muestra, con (cubiertos, totales) de cada aviso."""
+        recs = [(None, {"sup_cubierta": c, "sup_total": t}) for c, t in avisos]
+        primero = lambda k: next((n[k] for _, n in recs if n[k]), None)  # noqa: E731
+        return lista._metros(recs, primero("sup_cubierta"), primero("sup_total"))
+
+    def test_los_que_cierran_quedan(self):
+        """Aunque falte uno de los dos."""
+        self.assertEqual(self.metros((40, 45)), (40, 45))
+        self.assertEqual(self.metros((40, None), (38, 50)), (40, 50))
+        self.assertEqual(self.metros((None, 45)), (None, 45))
+        self.assertEqual(self.metros((40, None)), (40, None))
+
+    def test_cada_uno_de_un_portal(self):
+        """Por el redondeo, los dos iguales; si no, los del mismo."""
+        self.assertEqual(self.metros((40.4, None), (None, 40)), (40.4, 40.4))
+        self.assertEqual(self.metros((60, None), (None, 45), (42, 45)), (42, 45))
+        self.assertEqual(self.metros((60, None), (None, 45)), (60, None))
 
 
 class BarriosTest(unittest.TestCase):

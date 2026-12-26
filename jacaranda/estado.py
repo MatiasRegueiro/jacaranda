@@ -6,7 +6,7 @@
   pide desde Ajustes («copia» en datos/ajustes.json: cuándo se pidió).
 - publicar: arma los archivos de la página y los deja en la rama
   «publicado», en un solo commit sin historia (así el repositorio no
-  crece con cada búsqueda). Una vez por día, todo; si no, lo que cambió.
+  crece con cada búsqueda). Se suben solo los que cambiaron.
 
 Todo con la API de GitHub: anda igual en Windows y en Linux, sin git.
 """
@@ -15,9 +15,11 @@ import gzip
 import json
 import tarfile
 import tempfile
+import threading
 import time
 from base64 import b64decode, b64encode
 from compression import zstd
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -37,7 +39,9 @@ ZSTD = {
     zstd.CompressionParameter.window_log: 27,
     zstd.CompressionParameter.enable_long_distance_matching: 1,
 }
-# GitHub limita los pedidos que crean contenido (unos 80 por minuto)
+# Cuántos archivos se suben a la vez, y segundos entre que empieza uno y
+# el siguiente: GitHub acepta unos 80 pedidos de estos por minuto
+BLOBS_AT_ONCE = 3
 BLOB_PAUSE = 0.8
 # lo más que se espera a que otra tarea de la PC termine de publicar
 PUBLISH_WAIT = 900
@@ -184,6 +188,25 @@ def publish(gh, log=print, only_meta=False, whole=False):
         return _publish(gh, log, only_meta, whole)
 
 
+def _upload(gh, files):
+    """Sube esos archivos, de a varios. Devuelve el sha de cada uno."""
+    turn = threading.Lock()
+    after = 0.0
+
+    def one(path):
+        nonlocal after
+        content = b64encode(path.read_bytes()).decode()
+        with turn:  # (esperan su turno de a uno)
+            time.sleep(max(0, after - time.monotonic()))
+            after = time.monotonic() + BLOB_PAUSE
+        body = {"content": content, "encoding": "base64"}
+        return gh.call("POST", "/git/blobs", body)["sha"]
+
+    with ThreadPoolExecutor(BLOBS_AT_ONCE) as pool:
+        # (si uno falla, los que no empezaron no se suben)
+        return list(pool.map(one, files))
+
+
 def _publish(gh, log, only_meta, whole):
     t0 = time.monotonic()
     with tempfile.TemporaryDirectory() as tmp:
@@ -204,21 +227,19 @@ def _publish(gh, log, only_meta, whole):
         entries = [
             {"path": p, "mode": "100644", "type": "blob", "sha": actual["shas"][p]} for p in keep
         ]
-        sent = size = 0
-        for f in sorted(p for p in out.rglob("*") if p.is_file()):
-            data = f.read_bytes()
-            sha = publicar.blob_sha(data)
-            if sha not in have:
-                started = time.monotonic()
-                res = gh.call(
-                    "POST",
-                    "/git/blobs",
-                    {"content": b64encode(data).decode(), "encoding": "base64"},
-                )
-                sha, sent, size = res["sha"], sent + 1, size + len(data)
-                time.sleep(max(0, BLOB_PAUSE - (time.monotonic() - started)))
-            path = f.relative_to(out).as_posix()
-            entries.append({"path": path, "mode": "100644", "type": "blob", "sha": sha})
+        files = {f: publicar.blob_sha(f.read_bytes()) for f in out.rglob("*") if f.is_file()}
+        new = sorted(f for f, sha in files.items() if sha not in have)
+        size = sum(f.stat().st_size for f in new)
+        files.update(zip(new, _upload(gh, new), strict=True))
+        entries += [
+            {
+                "path": f.relative_to(out).as_posix(),
+                "mode": "100644",
+                "type": "blob",
+                "sha": sha,
+            }
+            for f, sha in sorted(files.items())
+        ]
     # (con base_tree, lo que no se manda queda como estaba: las fotos de
     # los que ya no son favoritos se sacan con sha vacío)
     base = {"base_tree": current["sha"]} if only_meta else {}
@@ -244,9 +265,9 @@ def _publish(gh, log, only_meta, whole):
     mb = f"{size / 1e6:.1f}".replace(".", ",")
     secs = round(time.monotonic() - t0)
     what = (
-        f"solo los favoritos; subidos {sent}, {mb} MB"
+        f"solo los favoritos; subidos {len(new)}, {mb} MB"
         if only_meta
-        else f"{len(entries)} archivos; subidos {sent}, {mb} MB"
+        else f"{len(entries)} archivos; subidos {len(new)}, {mb} MB"
     )
     log(f"Publicado para la página ({what}) en {secs} s.")
     return True

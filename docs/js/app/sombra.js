@@ -70,7 +70,7 @@ async function alturasDe(x) {
 // ----------------------------------------------------------------------------
 // En la ficha
 // ----------------------------------------------------------------------------
-const horaTxt = h => { const min = Math.round(h * 60); return `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`; };
+const horaTxt = h => horaCorta(new Date(2000, 0, 1, 0, Math.round(h * 60)));
 const UN_DIA = 7000;  // lo que tarda «Ver pasar el día», en milisegundos
 
 async function iniciarSombra(x, mapa) {

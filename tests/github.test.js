@@ -299,22 +299,28 @@ test("el rango de precios y la búsqueda automática se guardan en los ajustes",
   ({ d, guardados } = conAjustes());
   await d.guardarRango(60000, 120000);
   assert.deepEqual(guardados[0].contenido, { precio_max_usd: 120000, precio_min_usd: 60000 });
-  assert.deepEqual({ ...(await d.guardarPrograma(false, "21:30")) }, { supported: true, enabled: false, hora: "21:30" });
-  await assert.rejects(d.guardarPrograma(true, "25:00"), /09:00/);
+  assert.deepEqual({ ...(await d.guardarPrograma(false)) }, { supported: true, enabled: false });
+  assert.deepEqual(guardados.at(-1).contenido.programa, { activo: false });
 });
 
-test("si la búsqueda de todos los días no se hizo, se pide (una vez)", async () => {
-  const ahora = Date.UTC(2026, 11, 20, 15); // 12:00 en Buenos Aires: las 09:00 ya pasaron hace 3 horas
-  const vieja = { id: 1, estado: "completed", creada: "2026-12-19T12:05:00Z" };
-  let { d, lanzados } = conAjustes({ programa: { activo: true, hora: "09:00" } }, { corridas: [vieja] });
-  assert.equal(await d.buscarSiFalta(ahora), true);
-  assert.deepEqual(lanzados, [{ completa: "false", borrar: "nada" }]);
-  // ya se hizo hoy, o hay una en curso, o está apagada: no
-  const hoy = { id: 2, estado: "completed", creada: "2026-12-20T12:10:00Z" };
-  for (const [ajustes, corridas] of [[{}, [hoy]], [{}, [{ ...vieja, estado: "queued" }]], [{ programa: { activo: false } }, [vieja]]]) {
-    ({ d, lanzados } = conAjustes(ajustes, { corridas }));
-    assert.equal(await d.buscarSiFalta(ahora), false);
-    assert.equal(lanzados.length, 0);
+test("la búsqueda del día se pide la primera vez que se abre la página, y otra vez solo si falló", async () => {
+  const ahora = Date.UTC(2026, 11, 20, 3, 30); // 00:30 en Buenos Aires: recién empezó el 20
+  const corrida = (creada, resultado = "success", estado = "completed") => ({ id: 1, creada, resultado, estado });
+  const ayer = corrida("2026-12-20T02:50:00Z"), hoy = (resultado) => corrida("2026-12-20T03:10:00Z", resultado);
+  const casos = [
+    [{}, [ayer], true],
+    [{ programa: { activo: true, hora: "09:00" } }, [], true], // (la hora ya no cuenta)
+    [{}, [hoy("success"), ayer], false],
+    [{}, [hoy("failure"), ayer], true],
+    [{}, [hoy("failure"), hoy("cancelled")], false], // alguien la detuvo
+    [{}, [hoy("failure"), hoy("timed_out"), hoy("failure")], false], // ya se probó bastante
+    [{}, [corrida("2026-12-19T12:00:00Z", null, "queued")], false], // esperando a que se prenda la PC
+    [{ programa: { activo: false } }, [ayer], false],
+  ];
+  for (const [i, [ajustes, corridas, pide]] of casos.entries()) {
+    const { d, lanzados } = conAjustes(ajustes, { corridas });
+    assert.equal(await d.buscarSiFalta(ahora), pide, `caso ${i}`);
+    assert.deepEqual(lanzados, pide ? [{ completa: "false", borrar: "nada", sola: "true" }] : [], `caso ${i}`);
   }
 });
 

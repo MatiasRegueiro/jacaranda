@@ -15,10 +15,9 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
                                    ▼
                      repositorio privado «jacaranda-datos»
                        ├─ datos/perfiles/*.json   filtros, favoritos y notas (los escribe la página)
-                       ├─ datos/ajustes.json      rango de precios y hora de la búsqueda automática
+                       ├─ datos/ajustes.json      rango de precios y si busca sola cada día
                        ├─ rama «publicado»        la lista, las fichas y el mapa (los escribe la búsqueda)
-                       └─ GitHub Actions          la búsqueda (buscar.yml); cada 15 min, si toca
-                                                  la automática (programa.yml); las cuentas de
+                       └─ GitHub Actions          la búsqueda (buscar.yml) y las cuentas de
                                                   Zonaprop (zonaprop.yml); GitHub se las pasa a…
                                    │
                                    ▼
@@ -27,8 +26,8 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 ```
 
 - **Sin servidor propio y gratis**: GitHub guarda la página y los datos y
-  organiza las búsquedas (todos los días a la hora elegida, o cuando tocás
-  «Buscar novedades»).
+  organiza las búsquedas (la primera vez que alguien abre la página en el día,
+  o cuando tocás «Buscar novedades»).
 - **La búsqueda corre en la PC de casa**: Zonaprop, Argenprop y Mercado Libre
   no dejan buscar desde los servidores de GitHub (se probó: solo anda
   Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y
@@ -92,20 +91,22 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Los íconos** de cada dato y cada característica están en
   `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
   una característica nueva en `normalize.py` necesita el suyo.
-- **Se publica por partes**: la lista, las palabras para buscar y las fichas
-  (unos 75 MB) se suben enteras una vez por día; en las demás búsquedas, solo lo
-  que cambió desde entonces (`jacaranda/cambios.py`). La página aplica esos
-  cambios sobre lo que tiene guardado en vez de bajar todo.
+- **Se publica por partes**: la lista y las palabras para buscar se suben enteras
+  una vez por día, y las fichas (64 archivos) cuando cambió más de la quinta
+  parte; si no, solo lo que cambió desde entonces (`jacaranda/cambios.py`). La
+  página aplica esos cambios sobre lo que tiene guardado en vez de bajar todo.
 - **Cómo busca** (`jacaranda/scrape.py`): la primera búsqueda del día es
-  completa (lee todos los listados, publica lo nuevo y después renueva fichas
-  viejas); las demás leen solo lo último de cada portal. Si un portal deja de
+  completa (lee todos los listados, publica lo nuevo y después renueva fichas);
+  las demás leen solo lo último de cada portal. Una ficha se renueva si el aviso
+  cambió en el listado o, si no, entre los 15 y los 30 días; las de tus
+  favoritos, todos los días. Si un portal deja de
   traer un dato, lo dicen el registro y la página de Estado
   (`jacaranda/control.py`).
 - **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
   la PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás
   allá se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada
-  búsqueda, cada hora (los pide la búsqueda automática) y al abrir la página
-  si hace más de media hora que no se leen. El email y la
+  búsqueda y al abrir la página si hace más de media hora que no se leen. El
+  email y la
   contraseña se cifran en el navegador con la clave pública de la PC y la PC
   los guarda en el Administrador de credenciales de Windows, para volver a
   entrar sola cuando vence la sesión (también se puede entrar a mano, en un
@@ -213,7 +214,8 @@ token. Las demás solo pueden cambiar su contraseña.
 
 - **Buscar novedades** (arriba a la derecha): la hace la PC de casa y tarda
   unos minutos. Se puede cerrar la página.
-- **Búsqueda automática**: en **Ajustes**, la hora de todos los días.
+- **Búsqueda del día**: arranca sola la primera vez que alguien abre la página en
+  el día. Se apaga en **Ajustes**.
 - **Perfiles**: cada persona entra en el suyo. Filtros, favoritos y notas se guardan solos en unos
   segundos y se ven desde cualquier compu. Si dos personas cambian algo a la
   vez, se combinan.
@@ -249,12 +251,12 @@ token. Las demás solo pueden cambiar su contraseña.
   **no** tiene permiso para cambiar los flujos de GitHub Actions: lo que corre
   en la PC de casa no se puede cambiar desde la página.
 - La PC corre una versión fija del programa: los flujos de `jacaranda-datos`
-  bajan este repositorio en un commit determinado (`ref:` en `buscar.yml`,
-  `programa.yml` y `zonaprop.yml`). Un cambio en el código no llega a la PC hasta que se
+  bajan este repositorio en un commit determinado (`ref:` en `buscar.yml` y
+  `zonaprop.yml`). Un cambio en el código no llega a la PC hasta que se
   actualiza ese commit (ver «Para programar»).
-- Las búsquedas solo se pueden lanzar a mano o a la hora programada (nunca
-  desde pedidos de cambios de otras personas), en un repositorio privado, y
-  las opciones llegan como variables, no como código.
+- Las búsquedas solo se pueden lanzar desde la página o a mano (nunca desde
+  pedidos de cambios de otras personas), en un repositorio privado, y las
+  opciones llegan como variables, no como código.
 - Las cuentas de Zonaprop quedan solo en la PC de casa: cada una con su perfil
   de Chrome (que no va en la copia de la base) y, si se guardaron, su email y
   su contraseña en el Administrador de credenciales de Windows («Jacarandá/
@@ -351,7 +353,7 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 ### Para encontrar un error
 
 1. **Estado de la búsqueda → Eventos** (`/estado/`): todo lo que corrió en la PC
-   (búsquedas, controles automáticos, tareas de Zonaprop) y los cambios de
+   (búsquedas y tareas de Zonaprop) y los cambios de
    ajustes o del programa, con el filtro «Con problemas». **Detalle** muestra
    cómo quedó cada portal, lo que salió mal según el registro, los pasos y la
    versión del programa; **Copiar el detalle** lo deja listo para mandar. El
@@ -375,6 +377,6 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`
-reemplazá el commit de `JACARANDA_VERSION` (en `.github/workflows/buscar.yml`,
-`programa.yml` y `zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se
-publican solos.
+reemplazá el commit de `JACARANDA_VERSION` (en `.github/workflows/buscar.yml` y
+`zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se publican
+solos.

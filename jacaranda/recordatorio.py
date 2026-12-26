@@ -74,7 +74,10 @@ def vencidos(hoy=None):
             _json("docs/datos/precios-m2.json").get("fecha"),
             45,
             "docs/datos/precios-m2.json",
-            "Pasar los valores del último informe de mercado de Mudafy (link en «url»).",
+            (
+                "Pasar los valores del monitor de Mudafy (link en «url»). El que entró ya los ve"
+                " al día: los lee la búsqueda (jacaranda/mercado.py)."
+            ),
         ),
     ]
     for que, cuando, dias, donde, como in datos:

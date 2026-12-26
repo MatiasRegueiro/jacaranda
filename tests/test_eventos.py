@@ -67,7 +67,7 @@ class EventosTest(ConBase):
         datetime.fromisoformat(uno["inicio"])  # (con zona horaria)
         self.assertIsNotNone(datetime.fromisoformat(uno["fin"]).tzinfo)
         # lo de una corrida no pasa a la siguiente
-        with eventos.record("programa"):
+        with eventos.record("zonaprop"):
             pass
         self.assertNotIn("registro", self.leer()[0])
 
@@ -82,7 +82,7 @@ class EventosTest(ConBase):
 
     def test_sin_base_no_la_crea(self):
         """Una vacía haría que no se traiga la copia de GitHub."""
-        with eventos.record("programa"):
+        with eventos.record("zonaprop"):
             eventos.note("nada")
         self.assertFalse(dbm.DB_PATH.exists())
 
@@ -92,7 +92,7 @@ class EventosTest(ConBase):
         ocupada = mock.patch.object(
             dbm, "connect", side_effect=sqlite3.OperationalError("database is locked")
         )
-        with ocupada, eventos.record("programa"):
+        with ocupada, eventos.record("zonaprop"):
             eventos.note("nada")
         self.assertEqual(self.leer(), [])
         eventos.note("suelto")  # (sin una corrida, no hace nada)
@@ -106,9 +106,9 @@ class EventosTest(ConBase):
             con.execute("INSERT INTO events(kind, started) VALUES('buscar', ?)", (hace,))
         con.commit()
         con.close()
-        with eventos.record("programa"):
+        with eventos.record("zonaprop"):
             pass
-        self.assertEqual([e["tipo"] for e in self.leer()], ["programa", "buscar"])
+        self.assertEqual([e["tipo"] for e in self.leer()], ["zonaprop", "buscar"])
 
     def test_las_busquedas_de_antes(self):
         """Las que ya estaban en la base también tienen resultado."""
@@ -185,33 +185,6 @@ class RegistroTest(ConBase):
 class ComandosTest(ConBase):
     """Lo que anota cada comando."""
 
-    def programa(self, busca, favoritos):
-        """Una revisión de la búsqueda automática."""
-
-        def corre(_gh, _ajustes=None, log=print):
-            log("Ya hubo una búsqueda: no hace falta otra.")
-            return busca
-
-        with (
-            mock.patch.object(comandos.gh, "from_env", return_value=mock.Mock()),
-            mock.patch.object(comandos.programa, "run", side_effect=corre),
-            mock.patch.object(comandos.programa, "zonaprop", side_effect=[favoritos]),
-        ):
-            sale = comandos.main(["programa"])
-        return sale, self.leer()[0]
-
-    def test_la_busqueda_automatica(self):
-        """Si no tocaba, si la pidió o si pidió los favoritos."""
-        self.crear()
-        sale, evento = self.programa(busca=False, favoritos=False)
-        self.assertEqual((sale, evento["resultado"]), (0, "nada"))
-        self.assertIn("no hace falta otra", evento["registro"][0])
-        self.assertEqual(self.programa(True, None)[1]["resultado"], "busqueda")
-        self.assertEqual(self.programa(False, True)[1]["resultado"], "zonaprop")
-        sale, evento = self.programa(False, OSError("sin internet"))
-        self.assertEqual((sale, evento["resultado"]), (0, "error"))
-        self.assertIn("sin internet", evento["avisos"][0])
-
     def test_segun_como_sale(self):
         """Un comando que devuelve 1 no terminó bien."""
         self.crear()
@@ -277,8 +250,7 @@ class ComandosTest(ConBase):
             self.assertEqual(comandos.main(["estado", "publicar", "--solo-meta"]), 0)
             estado.publish.assert_called_once_with("github", mock.ANY, only_meta=True)
             cliente.return_value = None
-            for pedido in (["estado", "traer"], ["programa"]):
-                self.assertEqual(comandos.main(pedido), 2)
+            self.assertEqual(comandos.main(["estado", "traer"]), 2)
             self.assertEqual(estado.traer.call_count, 1)
 
     def test_sin_base(self):

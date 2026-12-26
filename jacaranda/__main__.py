@@ -3,7 +3,6 @@
     python -m jacaranda buscar [--completa] [--borrar QUÉ]
     python -m jacaranda estado {traer,guardar,publicar} [--cada-dias N]
                                [--solo-meta]
-    python -m jacaranda programa
     python -m jacaranda publicar CARPETA
     python -m jacaranda comparar AVISO [AVISO ...]
     python -m jacaranda zonaprop {entrar,guardar,leer,salir,clave}
@@ -11,10 +10,10 @@
     python -m jacaranda diagnostico
 
 «buscar» recorre los portales y deja todo listo; «estado» trae o guarda
-la base en GitHub y publica los archivos de la página; «programa» lanza
-la búsqueda automática si toca; «publicar» solo los arma en una
-carpeta; «comparar» explica por qué unos avisos se juntan o no (para
-depurar; AVISO es el uid, como zo:60147074, o el link del aviso);
+la base en GitHub y publica los archivos de la página; «publicar» solo
+los arma en una carpeta; «comparar» explica por qué unos avisos se
+juntan o no (para depurar; AVISO es el uid, como zo:60147074, o el link
+del aviso);
 «zonaprop» conecta la cuenta de Zonaprop de un perfil (con el email y
 la contraseña que manda la página, o abriendo Chrome en la PC), lee los
 favoritos o la desconecta (ver zonaprop.py); «diagnostico»
@@ -42,8 +41,8 @@ from . import (
     gh,
     historia,
     indices,
+    mercado,
     perfiles,
-    programa,
     progreso,
     publicar,
     retirados,
@@ -58,7 +57,9 @@ from .rebuild import Memory, needs_rebuild, rebuild
 
 # El registro en el que escribe cada comando (los demás, en el de la
 # búsqueda)
-LOG_NAME = {"programa": "programa", "zonaprop": "zonaprop", "diagnostico": "diagnostico"}
+LOG_NAME = {"zonaprop": "zonaprop", "diagnostico": "diagnostico"}
+# Cada cuántos días se borra lo que Chrome guardó de los portales
+CHROME_DAYS = 7
 # Qué borrar antes de buscar (lo elige la página)
 BORRAR = ("fichas", "todo", "precio")
 
@@ -81,7 +82,11 @@ def _after(log, mem):
             changed |= bool(geo.Index() and geo.fill_geocache(con, log, limit=1500, budget=120))
         except Exception as e:
             log(f"  (no pude ubicar más direcciones: {e})")
-        for task in (lambda: indices.update(con, log), lambda: historia.ensure(log)):
+        for task in (
+            lambda: indices.update(con, log),
+            lambda: mercado.update(con, log),
+            lambda: historia.ensure(log),
+        ):
             try:
                 task()
             except Exception as e:
@@ -161,7 +166,12 @@ def cmd_buscar(args):
         elif args.borrar:
             log(f"Borrando lo bajado ({'todo' if args.borrar == 'todo' else 'las fichas'})…")
             dbm.clear_downloads(con, everything=args.borrar == "todo")
-        cm.tidy(everything=args.borrar == "todo", log=log)
+        # lo que guarda Chrome de los portales no para de crecer
+        week = dbm.days_since(dbm.meta_get(con, "chrome_limpio")) >= CHROME_DAYS
+        cm.tidy(everything=week or args.borrar == "todo", log=log)
+        if week:
+            dbm.meta_set(con, "chrome_limpio", cm.now_iso())
+            con.commit()
         if perfiles.all_read():  # (si no, podría borrar un favorito)
             retirados.clean(con, log)
         if needs_rebuild(con) and con.execute("SELECT 1 FROM listings LIMIT 1").fetchone():
@@ -230,28 +240,6 @@ def cmd_estado(args):
         estado.guardar(client, log, every_days=args.cada_dias)
     else:
         estado.publish(client, log, only_meta=args.solo_meta)
-    return 0
-
-
-def cmd_programa(_args):
-    """Lanza la búsqueda automática si toca (corre cada 15 minutos).
-
-    Si no toca, pide leer los favoritos de Zonaprop si hace rato que
-    no se leen.
-    """
-    log = cm.Log("programa")
-    client = gh.from_env()
-    if not client:
-        log("Falta GITHUB_TOKEN y GITHUB_REPOSITORY (corre dentro de GitHub Actions).")
-        return 2
-    if programa.run(client, cm.settings(), log):
-        eventos.note("busqueda")
-        return 0
-    try:
-        eventos.note("zonaprop" if programa.zonaprop(client, log) else "nada")
-    except Exception as e:  # (no frena la búsqueda automática)
-        log(f"No pude pedir los favoritos de Zonaprop: {e}")
-        eventos.note("error")
     return 0
 
 
@@ -374,9 +362,6 @@ def main(argv=None):
         help="publicar solo los favoritos de Zonaprop y sus fotos",
     )
     e.set_defaults(fn=cmd_estado)
-    sub.add_parser("programa", help="lanzar la búsqueda automática si toca").set_defaults(
-        fn=cmd_programa
-    )
     p = sub.add_parser("publicar", help="armar los archivos de la página")
     p.add_argument("carpeta")
     p.set_defaults(fn=cmd_publicar)

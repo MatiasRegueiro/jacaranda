@@ -75,6 +75,20 @@ async function pollStatus() {
   pollStatus.t = setTimeout(pollStatus, st.running ? 10000 : 60000);
 }
 
+// La búsqueda del día se pide sola la primera vez que se abre la página (o que se vuelve a ella, si quedó abierta desde ayer)
+async function busquedaDelDia() {
+  const hoy = todayISO();
+  if (busquedaDelDia.vista === hoy || Date.now() - (Number(store('busquedaPedida')) || 0) < 10 * 60000) return;  // (o la pidió recién otra pestaña)
+  busquedaDelDia.vista = hoy;
+  try {
+    if (!(await J().buscarSiFalta())) return;
+  } catch (e) { busquedaDelDia.vista = ''; return; }  // (sin conexión: al volver a la página se prueba de nuevo)
+  store('busquedaPedida', String(Date.now()));
+  S.searchAsked = true;  // (la búsqueda lee los favoritos de Zonaprop al empezar: no hace falta pedirlos aparte)
+  toast('Empezó la búsqueda de hoy.');
+  pollStatus();
+}
+
 async function startUpdate() {
   try {
     const r = await J().buscarNovedades();

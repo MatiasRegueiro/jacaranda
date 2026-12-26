@@ -52,7 +52,7 @@ const helpLista = () => `
       <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
     </ul>
     <h3>El mapa</h3>
-    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, seguridad y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
+    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, robos y hurtos, y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
     <ul class="steps">
       <li><b>Dibujar una zona:</b> tocá el botón y marcá el contorno con el mouse o el dedo. Quedan solo los departamentos de adentro, y se guarda con Mis filtros y en el link.</li>
       <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
@@ -82,7 +82,7 @@ function helpMarcas() {
     <p>Las fotos del PDF las baja la PC de casa cuando lee tus favoritos de Zonaprop y al terminar cada búsqueda. Si recién marcaste uno, puede salir con menos fotos: descargalo de nuevo en unos minutos.</p>
     <h3>Favoritos de Zonaprop</h3>
     <p>Los departamentos que guardás en tu cuenta de Zonaprop pueden pasar solos a tus favoritos de Jacarandá. Cada perfil conecta su propia cuenta, una vez, en ${helpLink('/ajustes/#zonaprop', 'Ajustes → Favoritos de Zonaprop')}: escribís tu email y tu contraseña de Zonaprop y tocás <b>Conectar</b>. Se cifran en tu navegador con una clave que solo tiene la PC de casa, y la PC los guarda en el Administrador de credenciales de Windows (ni GitHub ni Jacarandá pueden leerlos); así, cuando la sesión de Zonaprop vence, la PC vuelve a entrar sola. Si entrás a Zonaprop con Google o Facebook, tocá <b>Conectá desde la PC de casa</b>: se abre Chrome en esa PC y entrás ahí (de esa forma, cuando la sesión vence hay que volver a entrar).</p>
-    <p>Desde entonces, la PC lee tus favoritos cada hora, al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
+    <p>Desde entonces, la PC lee tus favoritos al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
     <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va. Si la sesión vence y la PC no puede volver a entrar (por ejemplo, porque cambiaste la contraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
     <h3>Notas, visitas y descartados</h3>
     <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
@@ -98,6 +98,8 @@ function helpMarcas() {
 }
 
 const helpNovedades = () => `
+    <h3>Cuándo busca</h3>
+    <p>La primera vez que alguien abre Jacarandá en el día, y cada vez que tocás “Buscar novedades”. Si la del día falla, la vuelve a intentar cuando se abre la página otra vez. Que busque sola se puede apagar en ${helpLink('/ajustes/#busqueda', 'Ajustes')}.</p>
     <h3>Cómo busca</h3>
     <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop es solo de la Ciudad), en el rango de precios que elegiste en ${helpLink('/ajustes/#busqueda', 'Ajustes')} (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portales no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
     <p>Si un portal pide confirmar que no sos un robot, espera un minuto y medio; si no pasa sola, ese portal queda para la próxima búsqueda.</p>
@@ -114,11 +116,11 @@ const helpNovedades = () => `
     <h3>Qué cuenta como nuevo</h3>
     <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque ampliaste el rango de precios ni lo que se baja después de “Borrar todo”. Tampoco un aviso que la inmobiliaria borró y volvió a cargar con otro número (mismo texto, lugar y tamaño): conserva desde cuándo está y sus precios anteriores, así que si vuelve más barato figura que bajó.</p>
     <h3>Búsqueda completa</h3>
-    <p>La primera búsqueda de cada día es completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Primero deja en la lista lo nuevo; después, hasta 12 minutos más, completa las fichas que faltan (las de departamentos que ya tienen una en otro portal) y renueva las de más de una semana. Si un aviso no aparece pero el barrio casi se leyó entero, abre su ficha para confirmar que se finalizó. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
+    <p>La primera búsqueda de cada día es completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Primero deja en la lista lo nuevo. Después abre de nuevo las fichas de tus favoritos, las de los avisos que cambiaron en el listado y las que tienen entre 15 y 30 días, hasta 12 minutos por portal; si termina antes de los 3, usa lo que queda para completar las de departamentos que ya tienen una en otro portal. Si un aviso no aparece pero el barrio casi se leyó entero, abre su ficha para confirmar que se finalizó. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
     <h3>En Ajustes</h3>
     <ul class="steps">
       <li>El rango de precios de lo que se busca: desde (opcional) y hasta cuántos dólares.</li>
-      <li>La búsqueda automática: que busque sola todos los días a la hora que elijas, sin tener la página abierta (la PC de casa tiene que estar prendida).</li>
+      <li>Si busca sola la primera vez que se abre Jacarandá en el día, o solo cuando tocás “Buscar novedades”.</li>
       <li>Hacer una búsqueda completa cuando quieras.</li>
       <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
       <li>Conectar tu cuenta de Zonaprop (cada perfil la suya), para que pasen tus favoritos de allá (ver ${helpLink('#marcas', 'Favoritos y perfiles')}).</li>
@@ -286,7 +288,7 @@ const helpEntorno = () => `
       <li>Salen del <b>Mapa del Delito</b> de la Ciudad: los robos (con violencia) y los hurtos (sin violencia) denunciados en el último año publicado, con el lugar donde pasaron.
         Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
       <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
-      <li>En el mapa, la capa <b>Seguridad</b> pinta la Ciudad de claro (menos) a oscuro (más).</li>
+      <li>En el mapa, la capa <b>Robos y hurtos</b> pinta cada lugar según cómo se compara con el resto de la Ciudad: de azul, los que tienen menos que la mitad; de amarillo a rojo, los que tienen más. Tocá un lugar y te lo dice.</li>
     </ul>
 
     <h3>Inundación</h3>

@@ -44,7 +44,7 @@ abrirPagina(async caja => {
       <div class="barrio-cab">
         <div>
           <p class="barrio-m2">${r.m2 ? `<b>USD ${fmt(r.m2)}</b> por m²` : '<b>Sin dato</b> del m²'}</p>
-          <p>${r.m2 ? `Es la mediana de los departamentos publicados en ${esc(BARRIO)}: ${contra(r.m2, c.m2)} la de toda la Ciudad (USD ${fmt(c.m2)}), el ${puesto}º más caro de ${orden.length} barrios.${r.avisos < 100 ? ' Hay menos de 100 avisos, así que el valor es menos representativo.' : ''}` : `El informe no tiene datos suficientes de ${esc(BARRIO)}.`}</p>
+          <p>${r.m2 ? `Es la mediana de los departamentos publicados en ${esc(BARRIO)}: ${contra(r.m2, c.m2)} la de toda la Ciudad (USD ${fmt(c.m2)}), el ${puesto}º más caro de ${orden.length} barrios.${r.avisos < 100 ? ' Hay menos de 100 avisos, así que el valor es menos representativo.' : ''}` : `No hay datos suficientes de ${esc(BARRIO)}.`}</p>
           <div class="facts">
             ${r.precio ? `<div><b>USD ${fmt(r.precio)}</b><span>precio típico; la mitad pide entre ${fmt(r.p25)} y ${fmt(r.p75)}</span></div>` : ''}
             ${r.venta2 ? `<div><b>USD ${fmt(r.venta2)}</b><span>un 2 ambientes típico</span></div>` : ''}
@@ -65,7 +65,7 @@ abrirPagina(async caja => {
       <h2>${esc(BARRIO)} y sus vecinos</h2>
       ${vecinosHTML(yo, de)}
       <p class="hint">Son precios <b>publicados</b>: las ventas se cierran, en mediana, un ${dec(Math.abs(c.cierre))} % por debajo.</p>
-      <p class="src">Fuentes: <a href="${esc(safeUrl(M2.ref.url))}" target="_blank" rel="noopener">${esc(M2.ref.fuente)}, ${esc(M2.ref.titulo)}</a> (mediana, precio típico y alquiler) e Instituto de Estadística y Censos de la Ciudad (promedio por tamaño y evolución).${staleHTML(M2.ref.fecha)}</p>
+      <p class="src">Fuentes: ${fuenteM2()} para la mediana, el precio típico y el alquiler, e Instituto de Estadística y Censos de la Ciudad (promedio por tamaño y evolución).${staleHTML(M2.ref.fecha)}</p>
     </div>`;
   evDraw();
   wireEvol();

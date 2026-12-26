@@ -11,7 +11,8 @@ los lee con el token de GitHub de cada persona:
   64 archivos según su número (ver ficha_bucket).
 - lista-cambios.json.gz, buscar-cambios.json.gz y fichas-cambios/X: lo
   que cambió desde que se publicaron los tres anteriores (ver
-  cambios.py). Los tres se arman de nuevo una vez por día.
+  cambios.py). Los dos primeros se arman de nuevo una vez por día; las
+  fichas, cuando cambiaron muchas.
 - lista-huellas.json.gz y base-huellas.json.gz: para armar los
   anteriores la próxima vez.
 - evolucion.json.gz: el m² por barrio a lo largo del tiempo.
@@ -42,7 +43,7 @@ from .common import (
 from .normalize import FEATURES
 
 BUCKETS = 64
-# Lo que se publica entero una vez por día
+# Lo que se publica entero (una vez por día; las fichas, cada tanto)
 BASE = ("lista.json.gz", "buscar.bin.gz", "base-huellas.json.gz", "fichas/")
 # Subir si cambia la forma de las fichas o de las palabras
 FORMATO = 2
@@ -131,6 +132,8 @@ def meta(con, cfg):
         # año del mapa del delito (de cuándo son los robos y hurtos)
         "delitos_anio": capas.delitos_anio(),
         "uva": dbm.meta_get(con, "uva") or None,
+        # el m² de cada barrio, al día (ver mercado.py)
+        "m2_mercado": dbm.meta_get(con, "m2_mercado") or None,
         # tus favoritos de Zonaprop (la página los pasa a tu perfil)
         "zonaprop": zonaprop.for_page(con),
     }
@@ -182,7 +185,17 @@ def _base_ok(actual):
         and shas.get("lista.json.gz") in huellas["bases"].values()
         and base.get("lista") == shas.get("lista.json.gz")
         and "buscar.bin.gz" in shas
-        and sum(p.startswith("fichas/") for p in shas) == base.get("grupos")
+        and _fichas_ok(actual)
+    )
+
+
+def _fichas_ok(actual):
+    """Si las fichas publicadas sirven para mandar solo los cambios."""
+    base = actual["base"]
+    return bool(
+        isinstance(base, dict)
+        and base.get("formato") == FORMATO
+        and sum(p.startswith("fichas/") for p in actual["shas"]) == base.get("grupos")
     )
 
 
@@ -190,9 +203,10 @@ def publish(out, log=print, actual=None, whole=True):
     """Escribe los archivos en la carpeta out (se borra antes).
 
     actual: lo que está publicado ahora (las "huellas", la "base" y los
-    "shas": ver estado.py). whole: publicar todo; si no, de la lista,
-    las palabras y las fichas, solo lo que cambió (si se puede y no es
-    demasiado).
+    "shas": ver estado.py). whole: publicar la lista y las palabras
+    enteras; si no, solo lo que cambió (si se puede y no es demasiado).
+    Las fichas, enteras solo si cambiaron muchas desde la última vez
+    que se subieron así.
     Devuelve qué archivos de los publicados tienen que quedar.
     """
     out = Path(out)
@@ -222,18 +236,24 @@ def publish(out, log=print, actual=None, whole=True):
             "f": {c: cambios.huella(t) for c, t in fichas.items()},
             "b": {c: cambios.huella(t) for c, t in texts.items()},
         }
-        whole = whole or not _base_ok(actual)
+
+        def distintas(k):
+            return [c for c, x in base[k].items() if actual["base"][k].get(c) != x]
+
+        nuevas = {"f": [], "b": []}
+        enteras = not _fichas_ok(actual)  # las fichas
+        if not enteras:
+            nuevas["f"] = distintas("f")
+            enteras = len(nuevas["f"]) > cambios.FICHAS_MUCHO * len(items)
+        whole = whole or enteras or not _base_ok(actual)
         if not whole:
             sha = actual["shas"]["lista.json.gz"]
             desde = next(int(v) for v, s in huellas["bases"].items() if s == sha)
-            nuevas = {
-                k: [c for c, x in base[k].items() if actual["base"][k].get(c) != x]
-                for k in ("f", "b")
-            }
+            nuevas["b"] = distintas("b")
             n = max(cambios.cambiados(huellas, desde), len(nuevas["f"]))
             whole = n > cambios.MUCHO * len(items)
         if whole:
-            nuevas = {"f": [], "b": []}
+            nuevas["b"] = []
             _write(
                 out / "lista.json.gz",
                 {
@@ -248,20 +268,25 @@ def publish(out, log=print, actual=None, whole=True):
             sha = blob_sha((out / "lista.json.gz").read_bytes())
             huellas["bases"][str(huellas["ver"])] = sha
             (out / "buscar.bin.gz").write_bytes(gzip.compress(palabras.index(texts), 6, mtime=0))
-            groups = {}
-            for c, t in fichas.items():
-                groups.setdefault(ficha_bucket(c), {})[c] = t
-            for name, parts in groups.items():
-                _write_parts(out / "fichas" / f"{name}.json.gz", parts)
-            base.update(lista=sha, grupos=len(groups))
+            if enteras:
+                nuevas["f"] = []
+                groups = {}
+                for c, t in fichas.items():
+                    groups.setdefault(ficha_bucket(c), {})[c] = t
+                for name, parts in groups.items():
+                    _write_parts(out / "fichas" / f"{name}.json.gz", parts)
+                base["grupos"] = len(groups)
+            else:  # (siguen siendo las que se subieron la otra vez)
+                base.update(f=actual["base"]["f"], grupos=actual["base"]["grupos"])
+            base["lista"] = sha
             _write(out / "base-huellas.json.gz", base, gz=True)
-        else:
-            changed = {}
-            for c in nuevas["f"]:
-                # (de a 16: uno por la última letra del grupo entero)
-                changed.setdefault(ficha_bucket(c)[-1], {})[c] = fichas[c]
-            for name, parts in changed.items():
-                _write_parts(out / "fichas-cambios" / f"{name}.json.gz", parts)
+        changed = {}
+        for c in nuevas["f"]:
+            # (de a 16: uno por la última letra del grupo entero)
+            changed.setdefault(ficha_bucket(c)[-1], {})[c] = fichas[c]
+        for name, parts in changed.items():
+            _write_parts(out / "fichas-cambios" / f"{name}.json.gz", parts)
+        if not whole:
             words = {c: " ".join(sorted(palabras.words(texts[c]))) for c in nuevas["b"]}
             _write(out / "buscar-cambios.json.gz", {"palabras": words}, gz=True)
         hubo = cambios.armar(items, entorno, huellas, cambios.elegir_bases(huellas, sha))
@@ -308,4 +333,6 @@ def publish(out, log=print, actual=None, whole=True):
     size = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
     mb = f"{size:.1f}".replace(".", ",")
     log(f"  Para publicar: {miles(len(items))} departamentos, {mb} MB")
-    return () if whole else tuple(p for p in actual["shas"] if p.startswith(BASE))
+    # de lo que ya está publicado, lo que no se armó de nuevo
+    stay = () if enteras else ("fichas/",) if whole else BASE
+    return tuple(p for p in actual["shas"] if stay and p.startswith(stay))

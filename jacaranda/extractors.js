@@ -352,8 +352,8 @@
     return out;
   };
 
-  // slot: espera su turno (la galería es otro pedido)
-  ap.detail = async (url, slot) => {
+  // slot: espera su turno (la galería es otro pedido); pocas: alcanza con las fotos que trae la página
+  ap.detail = async (url, slot, pocas) => {
     let r;
     try { r = await getText(url); } catch (e) { return { error: 'fetch ' + e.message }; }
     if (r.status === 404 || r.status === 410) return { error: 'gone', gone: true };
@@ -389,7 +389,7 @@
     const id = (url.match(/--(\d+)/) || [])[1];
     if (gallery.length && id && /Ver\s+\d+\s+fotos?\s+m[aá]s/i.test(h)) {
       todas = false;
-      try {
+      if (!pocas) try {
         if (slot) await slot();
         const g = await getText('/aviso/gallerypartial?idAviso=' + id + '&tipo=fotos');
         const fotos = g.status === 200 ? ap.fotos(g.text, folder) : [];
@@ -670,9 +670,9 @@
     try { return await BD[src].list(opts[tasks[k][0]], tasks[k][1]); } catch (e) { return { error: 'js ' + e.message }; }
   });
 
-  // Varias fichas.
-  BD.details = (src, urls, conc, gap) => pool(urls.length, conc, gap, async (k, slot) => {
-    try { return await BD[src].detail(urls[k], slot); } catch (e) { return { error: 'js ' + e.message }; }
+  // Varias fichas. pocas: de cuáles no hacen falta todas las fotos (ver ap.detail).
+  BD.details = (src, urls, conc, gap, pocas) => pool(urls.length, conc, gap, async (k, slot) => {
+    try { return await BD[src].detail(urls[k], slot, !!(pocas && pocas[k])); } catch (e) { return { error: 'js ' + e.message }; }
   });
 
   window.__BD = BD;

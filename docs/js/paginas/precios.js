@@ -11,6 +11,7 @@ abrirPagina(async caja => {
   if (!(await window.Jacaranda.listo)) return;
   try {
     const { datos } = window.Jacaranda, [meta, { items }] = await Promise.all([datos.meta(), datos.lista()]);
+    recordarMercado(meta);
     busqueda = { mias: new Set([...meta.barrios, ...meta.partidos]), avisos: items.filter(x => !x.gn), partidos: meta.partidos };
     dibujar();
   } catch (e) {

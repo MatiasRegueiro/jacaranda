@@ -21,13 +21,13 @@
 <link rel="preload" href="/fuentes/instrument-sans-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/instrument-sans-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fuentes/young-serif-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/juntos/estilos.css?v=a039a72076">
+<link rel="stylesheet" href="/juntos/estilos.css?v=3b0ddac3cd">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <script src="/js/tema.js?v=ac3225d209"></script>
-<script type="module" src="/juntos/principal.js?v=ccc37a6dd8"></script>
-<script defer src="/juntos/buscador.js?v=a75b61205f"></script>
+<script type="module" src="/juntos/principal.js?v=be07930439"></script>
+<script defer src="/juntos/buscador.js?v=ea7fa79b62"></script>
 </head>
 <body>
 <!-- Si algo impide arrancar (por ejemplo, la página quedó a medias), el aviso va acá -->
@@ -160,6 +160,8 @@
     </div>
     <details class="map-legend">
       <summary>Referencias</summary>
+      <div class="refs-cuerpo">
+      <div class="mapa-refs" id="mapRefs"></div>
       <div class="ref-capa">
         <span><i class="dot d-base"></i>Departamento</span>
         <span><i class="dot d-new"></i>Nuevo</span>
@@ -170,7 +172,7 @@
         <span><i class="dot d-stack"></i>Varios en el mismo lugar</span>
         <span id="refGrupos" hidden><i class="d-grupo">9</i>Cuántos hay en la zona: tocalo para acercar</span>
       </div>
-      <div class="mapa-refs" id="mapRefs"></div>
+      </div>
     </details>
     <div class="map-base seg" id="mapBase" role="group" aria-label="Mapa de fondo">
       <button type="button" data-base="Calles">Mapa</button><button type="button" data-base="Satélite">Satélite</button>

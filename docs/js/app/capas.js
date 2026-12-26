@@ -1,7 +1,7 @@
 'use strict';
 
 // Las capas del entorno, iguales en el mapa grande y en el de cada ficha: transporte, escuelas, verde, compras y comida,
-// salud, agua, ruido, seguridad y los límites. Cada botón de la barra prende o apaga una; abajo, las referencias.
+// salud, agua, ruido, robos y los límites. Cada botón de la barra prende o apaga una; abajo, las referencias.
 // Los datos son los oficiales que publica la búsqueda (capas.json; ver capas.py) y, los comercios, la salud y las
 // paradas de colectivo, los de OpenStreetMap que ya vienen con el mapa.
 
@@ -31,18 +31,26 @@ const comercios = (id, rubros) => ({ id, source: 'calles', 'source-layer': 'poi'
   },
   paint: { 'text-color': RUBROS[rubros[0]][1], 'text-halo-color': '#fff', 'text-halo-width': 1.4 } });
 
-// En el modo oscuro, el ruido se aclara (el más alto es azul oscuro: no se veía) y en los robos lo que resalta es donde hay
-// más, como en el claro. De menos a más, un color por clase.
-const ROBOS_OSCURO = [[58, 38, 46], [104, 44, 52], [154, 52, 52], [212, 74, 54], [255, 138, 92]];
-const OSCURAS = new Map();  // la imagen publicada → la recoloreada
+// En el modo oscuro, el ruido se aclara (el más alto es azul oscuro: no se veía)
 const aclarar = c => (isDark() ? c.map(v => Math.round(80 + v * 175 / 255)) : c);
-const colorDeClase = (clases, i) => (isDark() ? ROBOS_OSCURO[i] : clases[i][1]);
 
-// La imagen de una capa con otros colores (de: [r, g, b] de cada uno; a: los nuevos)
+// Robos y hurtos: cada lugar, comparado con el resto de la Ciudad. Azul, menos que en la mitad; de amarillo a rojo, más.
+// (los colores de lado a lado se distinguen también con daltonismo; los de la imagen publicada eran cinco rojos)
+const ROBOS = [  // [cuántos, cómo se dice en las referencias, y al tocar un lugar]
+  ['Muy pocos', 'el 25 % con menos', 'Está en el 25 % de la Ciudad con menos'], ['Pocos', 'menos que en la mitad', 'Menos que en la mitad de la Ciudad'],
+  ['Bastantes', 'más que en la mitad', 'Más que en la mitad de la Ciudad'], ['Muchos', 'más que en el 75 %', 'Más que en el 75 % de la Ciudad'],
+  ['Muchísimos', 'el 10 % con más', 'Está en el 10 % de la Ciudad con más'],
+];
+const COLOR_ROBOS = { claro: [[43, 123, 186], [156, 203, 230], [251, 210, 106], [240, 127, 53], [179, 18, 58]], oscuro: [[42, 120, 194], [122, 184, 222], [240, 207, 85], [240, 125, 43], [216, 31, 74]] };
+const coloresDeRobos = () => COLOR_ROBOS[isDark() ? 'oscuro' : 'claro'];
+const OPACIDAD = { delitos: 0.65, ruido: 0.65 };
+
+// La imagen de una capa con otros colores (de: [r, g, b] de cada clase; a: los nuevos) y qué clase tiene cada punto
+// (0: nada; 1 en adelante, en el orden de los colores)
 async function recolorear(url, de, a) {
   const img = await createImageBitmap(await (await fetch(url)).blob()), lienzo = new OffscreenCanvas(img.width, img.height), ctx = lienzo.getContext('2d');
   ctx.drawImage(img, 0, 0);
-  const datos = ctx.getImageData(0, 0, img.width, img.height), px = datos.data;
+  const datos = ctx.getImageData(0, 0, img.width, img.height), px = datos.data, clases = new Uint8Array(px.length / 4);
   // (con transparencia, el navegador redondea los colores: se elige el más parecido)
   for (let i = 0; i < px.length; i += 4) {
     if (!px[i + 3]) continue;
@@ -50,22 +58,33 @@ async function recolorear(url, de, a) {
     let k = 0;
     for (let j = 1; j < de.length; j++) if (lejos(de[j]) < lejos(de[k])) k = j;
     [px[i], px[i + 1], px[i + 2]] = a[k];
+    px[i + 3] = 255;
+    clases[i / 4] = k + 1;
   }
   ctx.putImageData(datos, 0, 0);
-  return URL.createObjectURL(await lienzo.convertToBlob());
+  return { url: URL.createObjectURL(await lienzo.convertToBlob()), clases, ancho: img.width, alto: img.height };
 }
+const RECOLOREADAS = new Map();  // "claro|blob:…" → la imagen con los colores de ese modo
 
-async function capaDeGrilla(kind, opacidad) {
-  const d = await envData(), g = d.grilla, hay = kind === 'delitos' ? d.delitos?.png : d.ruido?.[kind];
-  let url = hay && g ? await J().capaImagen(kind) : null;
+async function capaDeGrilla(kind) {
+  const d = await envData(), g = d.grilla, robos = kind === 'delitos', hay = robos ? d.delitos?.png : d.ruido?.[kind];
+  let url = hay && g ? await J().capaImagen(kind) : null, leer = null;
   if (!url) throw sinDatos();
-  if (isDark() && kind === 'delitos') {
-    if (!OSCURAS.has(url)) OSCURAS.set(url, recolorear(url, d.delitos.clases.map(c => c[1]), ROBOS_OSCURO));
-    url = await OSCURAS.get(url);
+  if (robos) {
+    const clave = `${isDark()}|${url}`;
+    if (!RECOLOREADAS.has(clave)) RECOLOREADAS.set(clave, recolorear(url, d.delitos.clases.map(c => c[1]), coloresDeRobos()));
+    const { url: nueva, clases, ancho, alto } = await RECOLOREADAS.get(clave);
+    url = nueva;
+    // cuánto hay en ese lugar, al tocar el mapa
+    leer = ({ lng, lat }) => {
+      const x = Math.floor((lng - g.lon0) / (g.lon1 - g.lon0) * ancho), y = Math.floor((g.lat1 - lat) / (g.lat1 - g.lat0) * alto), k = x >= 0 && x < ancho && y >= 0 && y < alto ? clases[y * ancho + x] : 0;
+      return k ? `<b>${ROBOS[k - 1][0]} robos y hurtos</b><br>${ROBOS[k - 1][2]}${d.delitos.anio ? `, en ${esc(d.delitos.anio)}` : ''}` : '';
+    };
   }
   return {
     fuentes: { [`e-${kind}`]: { type: 'image', url, coordinates: [[g.lon0, g.lat1], [g.lon1, g.lat1], [g.lon1, g.lat0], [g.lon0, g.lat0]] } },
-    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': opacidad, 'raster-brightness-min': isDark() && kind !== 'delitos' ? 80 / 255 : 0 } }],
+    capas: [{ id: `e-${kind}`, source: `e-${kind}`, type: 'raster', debajo: true, paint: { 'raster-opacity': OPACIDAD[robos ? kind : 'ruido'], 'raster-brightness-min': isDark() && !robos ? 80 / 255 : 0 } }],
+    leer,
   };
 }
 
@@ -87,7 +106,8 @@ async function capaDeLimites(kind) {
   };
 }
 
-// Cada capa: qué fuentes y capas del mapa suma, sus referencias ([dibujo, color, texto]) y desde qué zoom se ve, si no es siempre
+// Cada capa: qué fuentes y capas del mapa suma, sus referencias ([dibujo, color, texto]; lista: una por renglón), desde qué
+// zoom se ve, si no es siempre, y qué dice de un lugar que se toca (leer)
 const CAPAS = {
   transporte: {
     nombre: 'Transporte', icono: 'bus',
@@ -159,7 +179,7 @@ const CAPAS = {
   ruido: {
     nombre: 'Ruido', icono: 'parlante', variantes: [['ruido_diurno', 'De día'], ['ruido_nocturno', 'De noche']],
     async armar(variante) {
-      const { fuentes, capas } = await capaDeGrilla(variante, 0.65), d = await envData();
+      const { fuentes, capas } = await capaDeGrilla(variante), d = await envData();
       const boliches = (d.boliches || []).map(b => punto(b.lo, b.la, { color: '#c2185b', tip: `<b>${esc(b.n)}</b><br>${esc(b.d)}${b.cap ? `<br>Capacidad: ${fmt(b.cap)} personas` : ''}` }));
       return { fuentes: { ...fuentes, 'e-boliches': geojson(boliches) }, capas: [...capas, puntos('e-boliches', 'e-boliches', 6)] };
     },
@@ -171,11 +191,12 @@ const CAPAS = {
     },
   },
   seguridad: {
-    nombre: 'Seguridad', icono: 'escudo',
-    armar: () => capaDeGrilla('delitos', 0.55),
+    nombre: 'Robos y hurtos', icono: 'escudo', lista: true,
+    armar: () => capaDeGrilla('delitos'),
     async leyenda() {
-      const d = (await envData()).delitos || {}, cl = d.clases || [];
-      return [['', '', `Robos y hurtos denunciados${d.anio ? ` en ${d.anio}` : ''}, a 300 m a la redonda:`], ...cl.map(([p], i) => ['zona', `rgb(${colorDeClase(cl, i).join(',')})`, !i ? `el ${cl[1][0]} % de la Ciudad con menos` : i < cl.length - 1 ? `del ${p} al ${cl[i + 1][0]} %` : `el ${100 - p} % con más`])];
+      const { anio } = (await envData()).delitos || {}, colores = coloresDeRobos();
+      return [['', '', `Denunciados${anio ? ` en ${anio}` : ''} a menos de 300 m de cada lugar, comparados con el resto de la Ciudad. Tocá el mapa y te dice cómo es ese lugar.`],
+        ...ROBOS.map(([cuantos, que], i) => ['zona', `rgba(${colores[i].join(',')},${OPACIDAD.delitos})`, `${cuantos}: ${que}`])];
     },
   },
   limites: {
@@ -225,9 +246,10 @@ class Capas {
     this.#pedidas.set(k, pedido);
     this.#boton(k, true);
     try {
-      const [{ fuentes, capas }] = await Promise.all([CAPAS[k].armar(variante), this.#m.listo]);
+      const [{ fuentes, capas, leer }] = await Promise.all([CAPAS[k].armar(variante), this.#m.listo]);
       if (this.#pedidas.get(k) !== pedido) return;  // mientras se bajaba, se apagó o se cambió
       this.#m.poner(fuentes, capas);
+      if (leer) this.#m.lecturas.set(k, leer);
       this.#puestas.set(k, { ids: capas.map(c => c.id), fuentes: Object.keys(fuentes) });
       this.#leyenda();
       this.#avisar();
@@ -243,6 +265,7 @@ class Capas {
     this.#pedidas.delete(k);
     const p = this.#puestas.get(k);
     if (p) this.#m.sacar(p.ids, p.fuentes);
+    this.#m.lecturas.delete(k);
     this.#puestas.delete(k);
     this.#boton(k, false);
     this.#leyenda();
@@ -278,7 +301,7 @@ class Capas {
     const partes = await Promise.all(puestas.map(async k => {
       const c = CAPAS[k], refs = await c.leyenda(this.#de(k));
       const variantes = c.variantes ? `<span class="ref-var">${c.variantes.map(([v, t]) => `<button type="button" class="link" data-variante="${k}|${v}" aria-pressed="${v === this.#de(k)}">${t}</button>`).join('')}</span>` : '';
-      return `<div class="ref-capa"><b>${c.nombre}</b>${variantes}${refs.map(([t, color, txt]) => `<span>${DIBUJO[t](color)}${esc(txt)}</span>`).join('')}</div>`;
+      return `<div class="ref-capa${c.lista ? ' lista' : ''}"><b>${c.nombre}</b>${variantes}${refs.map(([t, color, txt]) => `<span>${DIBUJO[t](color)}${esc(txt)}</span>`).join('')}</div>`;
     }));
     if (this.turno === turno) this.leyenda.innerHTML = partes.join('');
   }

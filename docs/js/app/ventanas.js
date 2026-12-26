@@ -97,7 +97,7 @@ function zpFavRefresh() {
 
 // Al abrir Jacarandá: si tus favoritos de Zonaprop se leyeron hace más de media hora, se vuelven a leer solos (la
 // PC de casa tarda unos 30 segundos); así lo que guardaste o sacaste allá aparece enseguida. No mientras busca
-// (la búsqueda los lee al empezar) ni si ya se pidió hace poco (desde otra pestaña o la búsqueda automática).
+// (la búsqueda los lee al empezar) ni si ya se pidió hace poco (desde otra pestaña).
 const ZP_STALE_MIN = 30;
 async function zpOnOpen() {
   const z = zpAccount();

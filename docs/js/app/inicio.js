@@ -160,7 +160,7 @@ async function boot() {
   initPestanias();
   addEventListener('jacaranda:tema', restyleMap);
   // Al volver a la pestaña se fija si hay novedades (y si hay una versión nueva de la página)
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pollStatus(); checkCode(); busquedaDelDia(); } });
   setTimeout(checkCode, 5000);
   setInterval(checkCode, 15 * 60000);
   try {
@@ -170,13 +170,7 @@ async function boot() {
   }
   updateStatus();
   pollStatus();
-  // Si GitHub no lanzó la búsqueda de todos los días, la pide la página
-  J().buscarSiFalta().then(ok => {
-    if (!ok) return;
-    S.searchAsked = true;  // (la búsqueda lee los favoritos de Zonaprop al empezar: no hace falta pedirlos aparte)
-    toast('Empezó la búsqueda de todos los días, que todavía no se había hecho.');
-    pollStatus();
-  }).catch(() => {});
+  busquedaDelDia();
   // Lo que pide la dirección: una ficha, Favoritos o los filtros de un link (rutas.js). ?recorrido (desde Ayuda) lo
   // muestra; si no, la primera vez, el asistente o el recorrido.
   const recorrido = new URLSearchParams(location.search).has('recorrido');

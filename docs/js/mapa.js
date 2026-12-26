@@ -155,6 +155,7 @@ class Mapa {
   #sobre = null;  // sobre qué está el mouse: lo que dice el cartelito
   #fallas = 0;
   #conTip = new Set();  // las capas con cartelito
+  lecturas = new Map();  // capa → qué dice de un lugar cualquiera (html, o '' si nada)
 
   // tocables: capas de la página que se pueden tocar: { capas: [...], alPasar(rasgo|null), alTocar(rasgo) }; lo que
   // devuelve alPasar va en el cartelito
@@ -248,8 +249,8 @@ class Mapa {
   #alTocar(e) {
     const t = this.tocables, f = t && this.#enElPunto(e, t.capas);
     if (f) { this.tip(null); t.alTocar(f); return; }
-    const otro = this.#enElPunto(e, this.#conTip);
-    if (otro) this.ventana(otro.geometry.type === 'Point' ? otro.geometry.coordinates : e.lngLat, textoDelRasgo(otro));
+    const otro = this.#enElPunto(e, this.#conTip), dice = otro ? textoDelRasgo(otro) : [...this.lecturas.values()].map(leer => leer(e.lngLat)).filter(Boolean).join('<br>');
+    if (dice) this.ventana(otro?.geometry.type === 'Point' ? otro.geometry.coordinates : e.lngLat, dice);
   }
 
   // El cartelito que sigue al mouse

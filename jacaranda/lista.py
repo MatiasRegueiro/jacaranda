@@ -407,6 +407,22 @@ def _unidad(recs, address):
     return dichas[-1]
 
 
+def _metros(recs, sc, st):
+    """Los metros cubiertos y totales que van juntos.
+
+    Cada uno sale del primer aviso que lo dice: en uno pueden ser 65
+    cubiertos y en el de otro portal 63 en total. Si la diferencia es
+    por el redondeo, valen los cubiertos; si no, los dos de un mismo
+    aviso; y si ninguno dice los dos, no se sabe el total.
+    """
+    if not sc or not st or sc <= st:
+        return sc, st
+    if sc <= st * 1.05:
+        return sc, sc
+    pairs = [(n.get("sup_cubierta"), n.get("sup_total")) for _, n in recs]
+    return next(((c, t) for c, t in pairs if c and t and c <= t), (sc, None))
+
+
 def _item(cid, uids, recs, hist, base, gone):
     """Un departamento para la página, con claves cortas.
 
@@ -468,6 +484,7 @@ def _item(cid, uids, recs, hist, base, gone):
         if pn.get("anticipo_plan"):  # "+ 24 cuotas de USD 5.400"
             aq.append(pn["anticipo_plan"])
     ventas = {n.get("estado_venta") for _, n in recs}
+    m["sup_cubierta"], m["sup_total"] = _metros(recs, m.get("sup_cubierta"), m.get("sup_total"))
     sup = m.get("sup_cubierta") or m.get("sup_total")
     # las primeras fotos para la tarjeta; el detalle pide todas aparte.
     # Las de Mercado Libre, solo si no hay otras: a veces las rechaza

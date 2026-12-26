@@ -17,7 +17,18 @@ from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
-from jacaranda import common, control, dedup, dolar, historia, indices, scrape
+from jacaranda import (
+    common,
+    control,
+    dedup,
+    dolar,
+    geo,
+    historia,
+    indices,
+    mercado,
+    publicar,
+    scrape,
+)
 from jacaranda import db as dbm
 
 
@@ -491,6 +502,80 @@ def planilla(filas):
             f"<worksheet {ns}><sheetData>{''.join(xml_rows)}</sheetData></worksheet>",
         )
     return out.getvalue()
+
+
+def pagina_del_monitor(cambio=None):
+    """Lo que hace falta del monitor de Mudafy, con sus etiquetas."""
+    barrios = [*geo.COMUNA_DE]
+    barrios[barrios.index("Núñez")] = "Nuñez"  # (lo escriben así)
+    filas = "".join(
+        f'<tr id="caba-{i}"><th scope="row" class="px-3">{b}</th>'
+        f'<td class="px-3">USD {1 + i // 10}.{100 + i}</td><td>USD 1{i:02d}.500</td>'
+        f"<td>1.{i:03d}</td>"
+        '<td><a href="/venta">Ver propiedades</a></td></tr>'
+        for i, b in enumerate(barrios)
+    )
+    html = (
+        '<script type="application/ld+json">{"@type":"Dataset","dateModified":"2026-12-26"}'
+        "</script><dl><dt>Precio del m&sup2;</dt><dd>USD 2.682</dd><dd>+1,8% en el último mes"
+        "</dd><dt>Precio típico</dt><dd>USD 155.000</dd><dd>La mitad se publica entre USD 105.000 "
+        "y USD 258.000</dd><dt>Publicaciones analizadas</dt><dd>70.140</dd></dl>"
+        "<dl><dt>1 ambiente</dt><dd><span>USD 98.000</span><span>USD 2.857/m²</span></dd>"
+        "<dt>2 ambientes</dt><dd><span>USD 127.000</span><span>USD 2.764/m²</span></dd></dl>"
+        f"<table><tbody>{filas}</tbody></table>"
+    )
+    return html.replace(*cambio) if cambio else html
+
+
+class MercadoTest(unittest.TestCase):
+    """El precio del m² por barrio, del monitor de Mudafy."""
+
+    def test_lee_la_pagina(self):
+        """La fecha, la Ciudad, por ambientes y los 48 barrios."""
+        r = mercado.parse(pagina_del_monitor())
+        self.assertEqual(r["fecha"], "26 de diciembre de 2026")
+        caba = {"m2": 2682, "precio": 155000, "p25": 105000, "p75": 258000, "avisos": 70140}
+        self.assertEqual(r["caba"], caba)
+        self.assertEqual(
+            r["por_ambientes"],
+            [{"amb": 1, "precio": 98000, "m2": 2857}, {"amb": 2, "precio": 127000, "m2": 2764}],
+        )
+        self.assertEqual(set(r["barrios"]), set(geo.COMUNA_DE))
+        i = [*geo.COMUNA_DE].index("Núñez")
+        self.assertEqual(
+            r["barrios"]["Núñez"], [1000 * (1 + i // 10) + 100 + i, 100500 + i * 1000, 1000 + i]
+        )
+
+    def test_si_la_pagina_cambia_no_se_toca_nada(self):
+        """Faltan datos, o los números son de otra cosa."""
+        for cambio in (
+            ("dateModified", "fecha"),
+            ("Precio típico", "Mediana"),
+            ('<th scope="row" class="px-3">', "<th>Barrio de "),
+            ("USD 1.1", "USD 45.1"),
+        ):
+            with self.assertRaises(ValueError, msg=cambio):
+                mercado.parse(pagina_del_monitor(cambio))
+
+    def test_una_vez_por_dia(self):
+        """Si falla, quedan los de antes."""
+        con = sqlite3.connect(":memory:")
+        self.addCleanup(con.close)
+        con.row_factory = sqlite3.Row
+        con.executescript(dbm.SCHEMA)
+        logs = []
+        with mock.patch.object(mercado, "read_url", side_effect=OSError("sin red")):
+            self.assertEqual(mercado.update(con, logs.append), {})
+        self.assertIn("sin red", logs[0])
+        page = pagina_del_monitor().encode()
+        with mock.patch.object(mercado, "read_url", return_value=page) as pide:
+            hoy = mercado.update(con, logs.append)
+            self.assertEqual(hoy, mercado.update(con, logs.append))
+            self.assertEqual(pide.call_count, 1)
+        self.assertEqual(publicar.meta(con, {})["m2_mercado"], hoy)
+        dbm.meta_set(con, "m2_mercado", {**hoy, "at": "2026-12-01T09:00:00"})
+        with mock.patch.object(mercado, "read_url", return_value=b"<p>En obras</p>"):
+            self.assertEqual(mercado.update(con, logs.append)["barrios"], hoy["barrios"])
 
 
 class SeriesTest(unittest.TestCase):

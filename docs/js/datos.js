@@ -5,7 +5,7 @@
 //   rama «progreso»    el avance de la búsqueda en curso
 //   rama main          datos/perfiles/*.json (filtros y marcas de cada
 //                      perfil, los escribe la página) y datos/ajustes.json
-//                      (rango de precios y hora de la búsqueda automática)
+//                      (rango de precios y si busca sola)
 //
 // Lo publicado se guarda en esta compu por su sha: solo se baja lo que cambió
 // desde la última vez. La lista, las palabras y las fichas se publican enteras
@@ -65,25 +65,20 @@ export function combinarMarcas(propias, ajenas) {
   return res;
 }
 
-const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Búsqueda automática guardada en los ajustes: { supported, enabled, hora }. */
+/** Si busca sola la primera vez que se abre la página en el día, según los ajustes: { supported, enabled }. */
 export function leerPrograma(ajustes) {
-  const p = ajustes?.programa;
-  const hora = HORA.test(p?.hora) ? p.hora : "09:00";
-  return { supported: true, enabled: p?.activo !== false, hora };
+  return { supported: true, enabled: ajustes?.programa?.activo !== false };
 }
 
-/** Milisegundos de la última vez que fue la hora "HH:MM" de Buenos Aires (UTC−3, sin horario de verano). */
-export function ultimaHora(hora, ahora = Date.now()) {
-  const [h, m] = hora.split(":").map(Number);
+/** Cuándo empezó el día en Buenos Aires (UTC−3, sin horario de verano), en milisegundos. */
+export function inicioDelDia(ahora = Date.now()) {
   const local = new Date(ahora - 3 * 3600_000); // la hora de Buenos Aires en los campos UTC
-  const hoy = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), h + 3, m);
-  return hoy <= ahora ? hoy : hoy - 86_400_000;
+  return Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 3);
 }
 
-// Margen para que la PC la lance sola antes que la página
-const MARGEN_PROGRAMA = 30 * 60_000;
+/** Las búsquedas que no llegaron a hacerse, y hasta cuántas en el día se vuelven a pedir solas. */
+const FALLIDA = new Set(["failure", "timed_out", "startup_failure"]);
+const INTENTOS_POR_DIA = 3;
 
 /** De { id: "sus palabras" }, los que dicen todas las de `incluir` y ninguna de `excluir`. */
 export function queDicen(palabras, { incluir, excluir }) {
@@ -561,21 +556,16 @@ export class Datos {
     await this.#guardarAjustes(nuevo, sha, "Rango de precios");
   }
 
-  /** Búsqueda automática: { supported, enabled, hora } (hora de Buenos Aires). */
+  /** Si busca sola la primera vez que se abre la página en el día: { supported, enabled }. */
   async programa() {
     return leerPrograma((await this.#ajustesVistos()).contenido);
   }
 
-  /**
-   * Cambia la búsqueda automática. Se guarda en los ajustes (y no en el
-   * flujo de GitHub): así el token no necesita permiso para cambiar lo que
-   * corre en la PC. Cada 15 minutos, la PC se fija si toca buscar.
-   */
-  async guardarPrograma(enabled, hora) {
-    if (!HORA.test(hora)) throw new ErrorDeGitHub("La hora tiene que ser como 09:00.");
+  /** Cambia si busca sola (es para todas las personas: se guarda en los ajustes). */
+  async guardarPrograma(enabled) {
     const { contenido, sha } = await this.#ajustes();
-    const nuevo = { ...contenido, programa: { activo: !!enabled, hora } };
-    await this.#guardarAjustes(nuevo, sha, enabled ? `Búsqueda automática a las ${hora}` : "Sin búsqueda automática");
+    const nuevo = { ...contenido, programa: { activo: !!enabled } };
+    await this.#guardarAjustes(nuevo, sha, enabled ? "Busca sola al abrir la página" : "No busca sola");
     return leerPrograma(nuevo);
   }
 
@@ -637,16 +627,16 @@ export class Datos {
   }
 
   /**
-   * Si la búsqueda de todos los días no se hizo, la pide y devuelve true. La pide la PC (programa.yml), pero
-   * GitHub lanza las tareas programadas cuando puede: a veces con horas de atraso o nunca.
+   * La búsqueda del día: si hoy todavía no hubo ninguna, la pide y devuelve true. Si las de hoy fallaron, la vuelve a
+   * pedir (hasta INTENTOS_POR_DIA veces); si alguien la detuvo, no.
    */
   async buscarSiFalta(ahora = Date.now()) {
-    const { enabled, hora } = await this.programa();
-    const desde = ultimaHora(hora, ahora);
-    if (!enabled || ahora - desde < MARGEN_PROGRAMA) return false;
-    const [run] = await this.#gh.corridas(this.#repo, 1);
-    if (run && (run.estado !== "completed" || Date.parse(run.creada) >= desde)) return false;
-    await this.#gh.lanzar(this.#repo, { completa: "false", borrar: "nada" });
+    if (!(await this.programa()).enabled) return false;
+    const corridas = await this.#gh.corridas(this.#repo, 10);
+    if (corridas.some((c) => c.estado !== "completed")) return false; // hay una andando o esperando a la PC
+    const deHoy = corridas.filter((c) => Date.parse(c.creada) >= inicioDelDia(ahora));
+    if (deHoy.length >= INTENTOS_POR_DIA || deHoy.some((c) => !FALLIDA.has(c.resultado))) return false;
+    await this.#gh.lanzar(this.#repo, { completa: "false", borrar: "nada", sola: "true" });
     this.#ultimaCorrida = null;
     return true;
   }

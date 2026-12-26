@@ -7,16 +7,8 @@ const AJ = { lista: false, registro: null };
 
 const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['pc', 'La PC que busca'], ['diag', 'Si algo no anda']];
 
-function horarioHTML(p) {
-  if (!p.supported) return '<p class="hint">No se pudo leer la búsqueda automática.</p>';
-  const horas = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
-  const hora = `${(p.hora || '09:00').slice(0, 2)}:00`;
-  return `<div class="sch-time">
-      <label class="toggle big"><input type="checkbox" id="schOn"${p.enabled ? ' checked' : ''}> Buscar sola todos los días a las</label>
-      <select id="schTime" aria-label="Hora de la búsqueda automática">${horas.map(v => `<option${v === hora ? ' selected' : ''}>${v}</option>`).join('')}</select>
-    </div>
-    <p class="hint">Busca la PC de casa: tiene que estar prendida (si a esa hora estaba apagada, busca apenas se prende). No hace falta tener esta página abierta.</p>`;
-}
+const solaHTML = p => (p.supported ? `<label class="toggle big"><input type="checkbox" id="schOn"${p.enabled ? ' checked' : ''}> Buscar sola la primera vez que se abre Jacarandá en el día</label>
+    <p class="hint">Las demás veces, busca cuando tocás “Buscar novedades”. Busca la PC de casa: si está apagada, empieza apenas se prende. Podés cerrar la página mientras tanto.</p>` : '<p class="hint">No se pudo leer si busca sola.</p>');
 
 function busquedaHTML() {
   const ultima = S.meta.completa?.ultima;
@@ -27,7 +19,7 @@ function busquedaHTML() {
       <button class="primary" type="submit">Guardar</button>
     </form>
     <p class="hint">Es lo que busca en los portales, para todos los perfiles: los 48 barrios de la Ciudad${S.meta.partidos?.length ? `, ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista, usá el filtro de precio del buscador.</p>
-    <div id="schBox">${horarioHTML(S.sched)}</div>
+    <div id="schBox">${solaHTML(S.sched)}</div>
     <div class="row-btns"><button class="ghost" id="fullSearch">Hacer una búsqueda completa ahora</button></div>
     <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así saca los avisos que ya no están y ve los cambios de precio, y al final renueva fichas viejas. Las demás leen solo lo nuevo y tardan mucho menos. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
     <details class="more-b">
@@ -49,8 +41,12 @@ function vistosHTML() {
 }
 
 const aparienciaHTML = () => `<h2>Apariencia</h2>
+    <h3>Colores</h3>
     <div class="radios" role="radiogroup" aria-label="Modo claro u oscuro">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
-    <p class="hint">También se cambia desde el menú. Se recuerda en este navegador.</p>`;
+    <p class="hint">También se cambia desde el menú.</p>
+    <h3>Horas</h3>
+    <div class="radios" role="radiogroup" aria-label="Formato de las horas">${[['24', 'De 24 horas'], ['12', 'Con a. m. y p. m.']].map(([v, l]) => `<label><input type="radio" name="horas" value="${v}"${(store('horas') || '24') === v ? ' checked' : ''}><span class="chip">${l} (${horaCorta(new Date(2000, 0, 1, 15, 30), v === '12')})</span></label>`).join('')}</div>
+    <p class="hint">Las dos cosas se recuerdan en este navegador.</p>`;
 
 // Para una PC nueva o recién formateada: el instalador (herramientas/armar.mjs lo arma con lo de instalar/) y los pasos
 const pcHTML = () => `<h2>La PC que busca</h2>
@@ -127,11 +123,11 @@ async function guardarRango() {
   toast(`Listo: busca departamentos ${capRange(min, max)}, desde la próxima búsqueda.`, 6000);
 }
 
-async function guardarHorario() {
-  const activa = $('#schOn').checked, hora = $('#schTime').value;
-  const r = await attempt(async () => ({ sched: await J().guardarPrograma(activa, hora) }));
-  if (r.ok) S.sched = r.sched;
-  toast(!r.ok ? `No se pudo guardar: ${r.error}` : activa ? `Listo: busca sola todos los días a las ${hora}.` : 'Listo: la búsqueda automática quedó apagada.', 4500);
+async function guardarSola() {
+  const activa = $('#schOn').checked;
+  const r = await attempt(async () => ({ sched: await J().guardarPrograma(activa) }));
+  if (r.ok) S.sched = r.sched; else $('#schOn').checked = !activa;
+  toast(!r.ok ? `No se pudo guardar: ${r.error}` : activa ? 'Listo: busca la primera vez que se abre Jacarandá en el día.' : 'Listo: solo busca cuando tocás “Buscar novedades”.', 4500);
 }
 
 // Cuántos departamentos de la lista cuestan menos del mínimo o más del máximo (sin favoritos ni notas)
@@ -180,8 +176,9 @@ function wireAjustes(caja) {
     if (e.target.id === 'rango') { e.preventDefault(); guardarRango(); }
   });
   caja.addEventListener('change', e => {
-    if (e.target.id === 'schOn' || e.target.id === 'schTime') guardarHorario();
+    if (e.target.id === 'schOn') guardarSola();
     else if (e.target.name === 'tema') setTheme(e.target.value);
+    else if (e.target.name === 'horas') store('horas', e.target.value);
   });
   marcarSecciones();
 }

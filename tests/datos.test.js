@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { combinarMarcas, grupoDeFicha, leerPrograma, queDicen, ultimaHora } from "../docs/js/datos.js";
+import { combinarMarcas, grupoDeFicha, leerPrograma, queDicen, inicioDelDia } from "../docs/js/datos.js";
 import { Indice, pedido } from "../docs/js/indice.js";
 import { claveDeArchivo } from "../docs/js/texto.js";
 
@@ -41,10 +41,9 @@ test("la clave de un perfil es como slugify en Python", () => {
   assert.equal(claveDeArchivo("  Ñandú Pérez "), "nandu-perez");
 });
 
-test("la búsqueda automática se lee de los ajustes", () => {
-  assert.deepEqual(leerPrograma({}), { supported: true, enabled: true, hora: "09:00" });
-  assert.deepEqual(leerPrograma({ programa: { activo: false, hora: "21:30" } }), { supported: true, enabled: false, hora: "21:30" });
-  assert.deepEqual(leerPrograma({ programa: { hora: "25:00" } }), { supported: true, enabled: true, hora: "09:00" });
+test("si busca sola se lee de los ajustes", () => {
+  for (const ajustes of [{}, null, { programa: { activo: true, hora: "09:00" } }]) assert.deepEqual(leerPrograma(ajustes), { supported: true, enabled: true });
+  assert.deepEqual(leerPrograma({ programa: { activo: false } }), { supported: true, enabled: false });
 });
 
 test("al combinar marcas gana la cambiada más tarde", () => {
@@ -56,13 +55,12 @@ test("al combinar marcas gana la cambiada más tarde", () => {
   assert.ok(res["zo:3"]);
 });
 
-test("la última hora programada es la de Buenos Aires", () => {
-  // 11/12/2026 08:00 en Buenos Aires = 11:00 UTC: las 09:00 de hoy todavía no llegaron
-  assert.equal(new Date(ultimaHora("09:00", Date.UTC(2026, 11, 11, 11))).toISOString(), "2026-12-10T12:00:00.000Z");
-  // a las 09:30 de Buenos Aires ya pasaron
-  assert.equal(new Date(ultimaHora("09:00", Date.UTC(2026, 11, 11, 12, 30))).toISOString(), "2026-12-11T12:00:00.000Z");
-  // 22:00 en Buenos Aires ya es el día siguiente en UTC
-  assert.equal(new Date(ultimaHora("21:30", Date.UTC(2026, 11, 12, 1))).toISOString(), "2026-12-12T00:30:00.000Z");
+test("el día empieza a la medianoche de Buenos Aires", () => {
+  const empieza = (...a) => new Date(inicioDelDia(Date.UTC(...a))).toISOString();
+  assert.equal(empieza(2026, 11, 11, 11), "2026-12-11T03:00:00.000Z");
+  // las 22:00 de Buenos Aires ya son del día siguiente en UTC
+  assert.equal(empieza(2026, 11, 12, 1), "2026-12-11T03:00:00.000Z");
+  assert.equal(empieza(2026, 11, 12, 3), "2026-12-12T03:00:00.000Z");
 });
 
 test("las direcciones acortadas se arman como en cambios.py", async () => {

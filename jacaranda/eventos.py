@@ -2,10 +2,9 @@
 
 GitHub solo sabe si el programa terminó sin errores: una búsqueda en la
 que Mercado Libre dejó de contestar por la mitad también le figura como
-«terminó bien». Acá queda cómo salió de verdad cada búsqueda, cada
-revisión de la búsqueda automática (programa.py) y cada tarea de
-Zonaprop: el resultado, cómo quedó cada portal y lo que salió mal, con
-el número de la corrida de GitHub para juntarlos en la página.
+«terminó bien». Acá queda cómo salió de verdad cada búsqueda y cada
+tarea de Zonaprop: el resultado, cómo quedó cada portal y lo que salió
+mal, con el número de la corrida de GitHub para juntarlos en la página.
 
     with eventos.record("buscar"):
         eventos.note("parcial", portales={…})
@@ -25,7 +24,7 @@ from datetime import timedelta
 from . import common
 from . import db as dbm
 
-KINDS = ("buscar", "programa", "zonaprop")
+KINDS = ("buscar", "zonaprop")
 PUBLISH = 250  # los que se publican (los más nuevos)
 
 _current = None  # el de esta corrida

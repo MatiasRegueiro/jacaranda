@@ -8,7 +8,8 @@ const FASE = {
 const TERMINADA = new Set(['listo', 'incompleto', 'error', 'detenido']);
 const NO_ENTERO = new Set(['incompleto', 'error']);  // el portal no se leyó entero
 const minsTxt = s => (s == null ? '' : s < 60 ? 'menos de un minuto' : `~${Math.round(s / 60)} min`);
-const horaCorta = d => d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// Las horas van de 0 a 24 (15:30) o, si se elige en Ajustes, con a. m. y p. m. (3:30 p. m.). Se recuerda en este navegador
+const horaCorta = (d, de12 = store('horas') === '12') => d.toLocaleTimeString('es-AR', de12 ? { hour: 'numeric', minute: '2-digit', hourCycle: 'h12' } : { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const nombreDelPortal = s => S.meta?.sources?.[s] || s;
 
 // "hoy 09:12", "ayer 21:30" o la fecha (en la hora de acá, aunque venga en la de Greenwich, como las de GitHub)

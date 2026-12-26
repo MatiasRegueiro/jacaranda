@@ -6,9 +6,9 @@ servidor de cada portal), achicadas: seis distintas por departamento.
 Quedan en la carpeta de datos y se publican en fotos/ con lo demás, en
 el repositorio privado.
 
-Se bajan una vez: al leer los favoritos de Zonaprop (cada hora y al
-abrir la página) y al terminar cada búsqueda, solo las que faltan. Las
-de los que dejan de ser favoritos se borran.
+Se bajan una vez: al leer los favoritos de Zonaprop (lo pide la página
+al abrirse) y al terminar cada búsqueda, solo las que faltan. Las de los
+que dejan de ser favoritos se borran.
 """
 
 import asyncio

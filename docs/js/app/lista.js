@@ -312,7 +312,7 @@ async function setMark(x, key, value) {
   renderQuick();
 }
 
-// Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda, cada hora y al abrir; ver
+// Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda y al abrir; ver
 // jacaranda/zonaprop.py): se marcan los que guardaste allá desde la última lectura y se desmarcan los que sacaste.
 // Solo con una lectura completa (si la sesión venció o falló, no se toca nada). Lo que hagas en Jacarandá no cambia
 // Zonaprop: si sacás de favoritos uno que sigue guardado allá, no vuelve.

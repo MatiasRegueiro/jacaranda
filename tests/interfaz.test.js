@@ -241,12 +241,15 @@ test("si falla, se marca el paso y se dice qué hacer", () => {
 
 test("de cuándo es una búsqueda, en la hora de acá y con 24 horas", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 22, 9, 30) });
-  const { whenText } = cargar(["whenText", "horaCorta", "daysSince", "isoDate"], { Date });
+  const { whenText } = cargar(["whenText", "horaCorta", "daysSince", "isoDate"], { Date, store: () => null });
   assert.equal(whenText("2026-12-22T09:06:00"), "hoy 09:06");
   assert.equal(whenText("2026-12-21T19:51:07"), "ayer 19:51");
   // GitHub la da en la hora de Greenwich: anoche a las 23:25 de acá ya era el día siguiente
   assert.equal(whenText(new Date(2026, 11, 21, 23, 25).toISOString()), "ayer 23:25");
   assert.equal(whenText("2026-12-20T19:05:00"), "20/12/2026 19:05");
+  // o con a. m. y p. m., si se elige en Ajustes
+  const { horaCorta } = cargar(["horaCorta"], { Date, store: () => "12" });
+  assert.equal(horaCorta(new Date(2026, 11, 20, 19, 5)).replaceAll(/\s/g, " "), "7:05 p. m.");
   assert.equal(whenText(null), "nunca");
 });
 
@@ -849,7 +852,7 @@ test("qué trajo una búsqueda", () => {
 test("cómo va una búsqueda: cada portal, cuánto falta y cuándo termina", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-24T12:00:00Z") });
   const f = cargar(["avanceHTML", "resumenHTML", "cerrando", "TERMINADA", "NO_ENTERO", "FASE", "minsTxt", "horaCorta", "nombreDelPortal", "loQueTrajo", "novedadesHTML", "fmt", "NUM"],
-    { Intl, Date, S: { meta: { sources: { zonaprop: "Zonaprop", mercadolibre: "Mercado Libre" } } }, esc: String, dec: String });
+    { Intl, Date, store: () => null, S: { meta: { sources: { zonaprop: "Zonaprop", mercadolibre: "Mercado Libre" } } }, esc: String, dec: String });
   const zp = { fase: "fichas", hechas: 50, total: 200, eta: 600, mensaje: "Fichas: 50 de 200" }, ml = { fase: "fichas", hechas: 10, total: 40, eta: 60 };
   const avance = (portals, mas = {}) => f.avanceHTML({ portals, ...mas }).html;
   const hora = f.horaCorta(new Date(Date.now() + 600000));

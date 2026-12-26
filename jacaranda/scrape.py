@@ -103,8 +103,9 @@ REDIRECT = "redirección"
 FAILED_PART, FAILED_MIN = 0.2, 10
 # Subir cuando cambia qué cuenta como un pedido: se olvida lo aprendido
 RATE_VERSION = 2
-# Pedidos por ficha (en Argenprop, las fotos van aparte)
-DETAIL_REQUESTS = {"argenprop": 2}
+# Portales con el resto de las fotos en otro pedido: si el departamento
+# ya las tiene en otro portal, no se piden
+PHOTOS_APART = {"argenprop"}
 # avisos máximos que deja recorrer por búsqueda
 CAP = {
     "zonaprop": 5400,
@@ -121,15 +122,18 @@ BOGUS = (
 QUICK_PAGES = {"zonaprop": 30, "argenprop": 25, "cabaprop": 8, "mercadolibre": 10}
 # Cabaprop se lee por tramos de precio (de 5.000 dólares)
 BAND, BAND_KEY = 5000, "Ciudad · desde USD "
-# Fichas que se vuelven a bajar: las de más de una semana, las más
-# viejas primero. Así se renuevan fotos y datos y se ven los avisos
-# finalizados que el portal todavía muestra en sus listados (la ficha
-# responde 410).
-REFRESH_DAYS = 7
-# Lo que no apura (verificar avisos que faltan, completar y renovar
-# fichas) se hace una vez por día, después de publicar lo nuevo, hasta
-# 12 minutos por portal (los cuatro a la vez)
+# A lo sumo a los cuántos días se vuelve a bajar una ficha que no cambió
+# en el listado (ver db.details_plan). Así se renuevan los datos que
+# solo están ahí y se ven los avisos finalizados que el portal todavía
+# muestra en sus listados (la ficha responde 410).
+REFRESH_DAYS = 30
+# Lo que no apura se hace una vez por día, después de publicar lo nuevo,
+# con los cuatro portales a la vez: verificar los avisos que faltan y
+# renovar fichas, hasta 12 minutos por portal
 REST_SECONDS = 720
+# …y completar las de los departamentos que ya tienen una en otro
+# portal, solo si lo anterior terminó antes de estos segundos
+FILL_SECONDS = 180
 
 
 class Stop(Exception):  # noqa: N818 (no es un error: es la forma de cortar la búsqueda)
@@ -529,11 +533,15 @@ class Portal:
         res = await self.details([self.good])
         return bool(res and res[0].get("ok"))
 
-    async def details(self, urls):
-        """Pide esas fichas al portal: lo que contestó cada una."""
+    async def details(self, urls, few=()):
+        """Pide esas fichas al portal: lo que contestó cada una.
+
+        few: de cuáles alcanza con las fotos que vienen en la ficha (ver
+        PHOTOS_APART).
+        """
         res = await self.call(
-            "return await window.__BD.details(a.s, a.u, a.c, a.g);",
-            {"s": self.code, "u": urls, "c": self.conc, "g": self.gap()},
+            "return await window.__BD.details(a.s, a.u, a.c, a.g, a.f);",
+            {"s": self.code, "u": urls, "c": self.conc, "g": self.gap(), "f": list(few)},
         )
         res = res if isinstance(res, list) else []
         res = [r if isinstance(r, dict) else {"error": "page"} for r in res]
@@ -1167,7 +1175,7 @@ class Portal:
         # para saber qué avisos son el mismo departamento en otro portal
         await self.shared.recluster(self.log)
         new, now, _, _ = self.plan()
-        per_min = int(self.rate * 60 / DETAIL_REQUESTS.get(self.src, 1))
+        per_min = int(self.rate * 60)
         now = now[:per_min]
         # (en la completa, los que faltaron se verifican después)
         check = [] if self.rest else self.missing(max(5, per_min // 2))
@@ -1180,38 +1188,52 @@ class Portal:
         )
 
     async def run_rest(self):
-        """Lo que no apura, con un tiempo máximo (REST_SECONDS).
+        """Lo que no apura, con un tiempo máximo.
 
-        Verifica los avisos que faltaron en el listado, baja las fichas
-        que faltan (aunque su departamento tenga una de otro portal) y
-        renueva las más viejas.
+        Hasta REST_SECONDS: verifica los avisos que faltaron en el
+        listado y renueva las fichas que conviene. Si eso terminó antes
+        de FILL_SECONDS, hasta entonces completa las que faltan de los
+        departamentos que ya tienen una de otro portal.
         """
         dbm.meta_set(self.con, f"repaso_{self.src}", dbm.now_iso())
         self.con.commit()
+        start = time.monotonic()
         check = self.missing(VERIFY_MAX)
-        new, now, fill, old = self.plan()
-        planned = [*new, *now, *fill, *old]
+        new, now, renew, fill = self.plan()
+        planned = [*new, *now, *renew]
         uids = {u for u, _ in check}
         todo = check + [t for t in planned if t[0] not in uids]
         if todo:
             await self.get_details(
                 todo,
                 check=uids,
-                wanted={u for u, _ in now + fill},
+                wanted={u for u, _ in now},
                 planned={u for u, _ in planned},
-                deadline=time.monotonic() + REST_SECONDS,
+                deadline=start + REST_SECONDS,
+            )
+        # (una que se abrió recién para verificarla no se pide otra vez)
+        fill = [t for t in fill if t[0] not in uids]
+        if fill and time.monotonic() < start + FILL_SECONDS:
+            await self.get_details(
+                fill,
+                wanted={u for u, _ in fill},
+                planned={u for u, _ in fill},
+                deadline=start + FILL_SECONDS,
+                fill=True,
             )
 
-    async def get_details(self, todo, check=(), wanted=(), planned=(), deadline=None):
+    async def get_details(self, todo, check=(), wanted=(), planned=(), deadline=None, fill=False):
         """Baja fichas, en lotes de unos 8 segundos.
 
         check: avisos que se abren solo para ver si siguen publicados;
         planned: los que además necesitan la ficha; wanted: se piden
         aunque otro portal ya tenga la de ese departamento.
         deadline: hasta cuándo (lo que falte queda para otra búsqueda).
+        fill: son las que ya tienen una en otro portal.
         """
         fase = "repaso" if deadline else "fichas"
-        what = "Renovando fichas" if deadline else "Fichas"
+        doing, goal = ("Completando", "completar") if fill else ("Renovando", "renovar")
+        what = f"{doing} fichas" if deadline else "Fichas"
         total = len(todo)
         if not total:
             self.prog.portal(
@@ -1221,7 +1243,7 @@ class Portal:
         self.log(
             f"{self.label}: {plural(total, 'ficha', 'fichas')} "
             + (
-                f"para renovar (hasta {round(REST_SECONDS / 60)} min)"
+                f"para {goal} (hasta {max(0, round((deadline - time.monotonic()) / 60))} min)"
                 if deadline
                 else "para bajar"
             )
@@ -1260,7 +1282,13 @@ class Portal:
                     dbm.drop_stale_details(self.con, list(covered))
             chunk = [c for c in block if c[0] not in covered]
             if chunk:
-                res = await self.paced(len(chunk), self.details([u for _, u in chunk]))
+                have = (
+                    dbm.photos_elsewhere(self.con, [u for u, _ in chunk])
+                    if self.src in PHOTOS_APART
+                    else ()
+                )
+                few = [u in have for u, _ in chunk]
+                res = await self.paced(len(chunk), self.details([u for _, u in chunk], few))
                 self.good = next(
                     (u for (_, u), r in zip(chunk, res, strict=True) if r.get("ok")), self.good
                 )

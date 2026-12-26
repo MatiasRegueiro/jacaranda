@@ -439,7 +439,7 @@ const GROUP_BODY = {
       ${bloque('gorro', 'Escuelas', dimChips('es'))}
       ${bloque('arbol', 'Verde', dimChips('pv'))}</div>` : ''}
     ${bloque('parlante', 'Ruido en la calle, de día', `${radios('maxNoise', NOISE_OPTS, st.maxNoise || 0)}<div class="radios">${evitar('noBoliche', 'Sin boliches a menos de 300 m')}</div>`)}
-    ${S.meta.delitos_anio ? bloque('escudo', 'Seguridad', `<p class="hint">Robos y hurtos denunciados en ${S.meta.delitos_anio} a 300 m a la redonda, comparados con el resto de la Ciudad.</p>${radios('maxCrime', CRIME_OPTS, st.maxCrime || 0)}`) : ''}
+    ${S.meta.delitos_anio ? bloque('escudo', 'Robos y hurtos', `<p class="hint">Los denunciados en ${S.meta.delitos_anio} a 300 m a la redonda, comparados con el resto de la Ciudad.</p>${radios('maxCrime', CRIME_OPTS, st.maxCrime || 0)}`) : ''}
     ${bloque('gota', 'Inundación', `<div class="radios">${evitar('avoidFlood', 'Evitar zonas inundables')}</div>`)}
     <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <a href="/ayuda/#entorno">Qué miden</a>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`;
   },

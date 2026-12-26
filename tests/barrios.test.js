@@ -99,3 +99,23 @@ test("el link al buscador lleva los mismos filtros", () => {
   const f = alcanza({ ambientes: 2, metros: 40, estado: "e" }), q = new URL(f.linkAlBuscador("Villa Crespo", 92000), "https://x").searchParams;
   assert.deepEqual(Object.fromEntries(q), { barrio: "Villa Crespo", precio: "-92000", ambientes: "2-2", cubierta: "40-", anios: "0-0" });
 });
+
+test("los precios que leyó la búsqueda, encima de los que trae la página", () => {
+  const guardado = {}, M2 = { ref: null };
+  const { mercadoAlDia, recordarMercado } = cargar(["mercadoAlDia", "recordarMercado", "MESES", "dataDate"], { M2, store: (k, v) => { guardado[k] = v; } });
+  const hoy = { fecha: "3 de enero de 2030", caba: { m2: 2700 }, por_ambientes: [], barrios: { Palermo: [3600, 215000, 11000] } };
+  const r = mercadoAlDia(INFORME, hoy), de = (x, b) => x.barrios.find((y) => y.barrio === b);
+  assert.equal(r.fecha, "3 de enero de 2030");
+  assert.deepEqual([r.caba.m2, r.caba.anios2, r.por_ambientes.length], [2700, INFORME.caba.anios2, 4]);
+  assert.deepEqual(plano(de(r, "Palermo")), { ...de(INFORME, "Palermo"), m2: 3600, precio: 215000, avisos: 11000 });
+  assert.deepEqual(plano(de(r, "Boedo")), de(INFORME, "Boedo"));  // (ese día no estaba)
+  // sin nada, o más viejos que los de la página: quedan estos
+  assert.equal(mercadoAlDia(INFORME, null), INFORME);
+  assert.equal(mercadoAlDia(INFORME, { ...hoy, fecha: "2 de diciembre de 2026" }), INFORME);
+  // al leer tus datos quedan para la próxima página
+  M2.ref = INFORME;
+  recordarMercado({});
+  assert.deepEqual(guardado, {});
+  recordarMercado({ m2_mercado: hoy });
+  assert.deepEqual([JSON.parse(guardado.m2Mercado).fecha, M2.ref.fecha], ["3 de enero de 2030", "3 de enero de 2030"]);
+});

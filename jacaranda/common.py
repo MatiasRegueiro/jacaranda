@@ -150,8 +150,8 @@ def tidy(everything=False, log=print):
     Borra archivos a medio escribir (*.tmp, de una búsqueda que se
     cortó), los registros de más de LOG_DAYS días, los del runner de
     GitHub de más de DIAG_DAYS y, con everything, lo que el navegador
-    guardó de los portales. No hay otra búsqueda corriendo (GitHub las
-    pone en fila). Devuelve los MB liberados.
+    guardó de los portales (menos las cookies). No hay otra búsqueda
+    corriendo (GitHub las pone en fila). Devuelve los MB liberados.
     """
     freed = 0
 

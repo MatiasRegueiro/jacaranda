@@ -579,14 +579,17 @@ button.p-ver:hover { background: var(--jaca-soft); color: var(--jaca-ink); }
 .map-tools > :not(.map-count) { flex: none; }
 .map-count span { white-space: nowrap; }
 .map-count { font-size: 13px; line-height: 1.25; color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
-.map-legend { position: absolute; bottom: calc(10px + var(--cmp-h, 0px)); left: 10px; z-index: 3; max-width: min(300px, calc(100% - 210px)); max-height: 60%; overflow-y: auto; background: var(--glass); border: 1px solid var(--line-2); border-radius: 10px; font-size: 13px; color: var(--ink-2); }
+.map-legend { position: absolute; bottom: calc(10px + var(--cmp-h, 0px)); left: 10px; z-index: 3; max-width: min(300px, calc(100% - 210px)); overflow: hidden; background: var(--glass); border: 1px solid var(--line-2); border-radius: 10px; font-size: 13px; color: var(--ink-2); }
 .map-legend > summary { cursor: pointer; padding: 5px 11px; font-weight: 600; color: var(--ink); }
-.map-legend > .ref-capa { padding: 2px 11px 8px; }
+.refs-cuerpo { max-height: min(56vh, 460px); overflow-y: auto; }  /* (se desplaza lo de adentro: si lo hiciera el recuadro, al abrirse se vería la barra) */
+.refs-cuerpo > .ref-capa { padding: 2px 11px 8px; }
 .ref-capa { display: flex; flex-wrap: wrap; gap: 3px 12px; }
 .ref-capa > b { flex-basis: 100%; color: var(--ink); font-weight: 600; }
+.ref-capa.lista > span { flex-basis: 100%; }
+.lista .ref-zona { width: 22px; height: 14px; }
 .ref-capa > span { display: inline-flex; align-items: center; gap: 5px; }
 .mapa-refs { display: grid; gap: 8px; font-size: 13px; color: var(--ink-2); }
-.map-legend .mapa-refs:not(:empty) { padding: 8px 11px; border-top: 1px solid var(--line-2); }
+.map-legend .mapa-refs:not(:empty) { padding: 2px 11px 9px; margin-bottom: 7px; border-bottom: 1px solid var(--line-2); }
 .ref-punto { width: 11px; height: 11px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px var(--field-line); }
 .ref-punto.aro { background: #fff; border: 2.5px solid; box-shadow: none; }
 .ref-zona { width: 14px; height: 11px; border-radius: 3px; flex: none; }
@@ -603,7 +606,7 @@ button.p-ver:hover { background: var(--jaca-soft); color: var(--jaca-ink); }
 .d-seen { background: var(--seen); }
 .d-hot { background: var(--hot); }
 .d-stack { background: var(--ink); box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--ink); opacity: .85; }
-.d-grupo { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 11px var(--sans); }
+.d-grupo { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--ink); color: var(--paper); font: 700 11px var(--sans); }
 /* Las ventanitas de MapLibre, con los colores de acá */
 .maplibregl-map { font: 13px/1.4 var(--sans) !important; }
 .maplibregl-popup-content { padding: 11px 13px !important; border-radius: 10px !important; background: var(--surface) !important; color: var(--ink); box-shadow: 0 4px 16px rgba(0, 0, 0, .22) !important; }
@@ -863,7 +866,6 @@ body.has-compare .results { padding-bottom: 110px; }
 .gloss dd { margin: 0; color: var(--ink-2); }
 .settings { display: grid; gap: 14px; }
 #schBox { display: grid; gap: 8px; }
-.sch-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
 .settings .row-btns .small { padding: 8px 14px; font-size: inherit; }  /* todos los botones de Ajustes, del mismo tamaño */
 /* Ajustes → Tu cuenta y Personas */
 .cuenta-form { display: grid; gap: 4px; width: min(340px, 100%); }

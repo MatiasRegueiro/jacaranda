@@ -419,9 +419,51 @@ class CorridaTest(unittest.TestCase):
         self.portales.avisos["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 41)]
         self.buscar()
         with mock.patch.object(scrape, "REST_SECONDS", -1):
-            fin, registro = self.buscar(horas=24 * 8)  # (hay que renovar las 40)
+            fin, registro = self.buscar(horas=24 * 30)  # (hay que renovar las 40)
         self.assertEqual(fin, "ok", registro)
         self.assertIn("40 fichas quedan para otra búsqueda", registro)
+
+    def test_que_fichas_se_renuevan(self):
+        """Al otro día, la que cambió y la del favorito."""
+        self.solo("zonaprop")
+        av = self.portales.avisos
+        av["zonaprop", "Palermo"] = [aviso(i) for i in range(1, 11)]
+        self.buscar()
+        con = dbm.connect()
+        dbm.sync_marks(con, {"Ana": {"zo:3": {"fav": True}}})
+        con.close()
+        av["zonaprop", "Palermo"][0] = aviso(1, 85000)  # (el precio lo dice el listado)
+        av["zonaprop", "Palermo"][1] = aviso(2, title="Departamento con cochera")
+        visto = dict(self.consulta("SELECT uid, detail_at FROM listings"))
+        fin, registro = self.buscar(horas=24)
+        self.assertEqual(fin, "ok", registro)
+        self.assertIn("2 fichas para renovar (hasta 12 min)", registro)
+        ahora = self.consulta("SELECT uid, detail_at FROM listings ORDER BY uid")
+        self.assertEqual([u for u, at in ahora if visto[u] != at], ["zo:2", "zo:3"])
+        # más tarde, en el mismo día, ninguna
+        self.portales.pedidos.clear()
+        self.buscar()
+        self.assertFalse([p for p in self.portales.pedidos if p[1] == "fichas"])
+
+    def test_completar_no_alarga_la_busqueda(self):
+        """Las que ya están en otro portal, solo si sobra tiempo."""
+        av = self.portales.avisos
+        texto = "Luminoso dos ambientes al frente con balcón corrido y vista abierta. " * 3
+        av["zonaprop", "Palermo"] = [aviso(i, description=texto) for i in range(1, 6)]
+        av["cabaprop", "Palermo"] = [aviso(i, description=texto) for i in range(1, 6)]
+        self.buscar()
+        con = dbm.connect()
+        sin = "UPDATE listings SET detail_at=NULL WHERE source='cabaprop'"
+        con.execute(sin)
+        con.commit()
+        con.close()
+        faltan = "SELECT COUNT(*) FROM listings WHERE detail_at IS NULL"
+        with mock.patch.object(scrape, "FILL_SECONDS", -1):
+            fin, registro = self.buscar(horas=24)
+        self.assertEqual((fin, self.consulta(faltan)), ("ok", [(5,)]), registro)
+        fin, registro = self.buscar(horas=24)
+        self.assertEqual((fin, self.consulta(faltan)), ("ok", [(0,)]), registro)
+        self.assertIn("5 fichas para completar (hasta 3 min)", registro)
 
     def test_si_no_se_pueden_contar_las_novedades(self):
         """Se suman las de cada portal, sin las que no son portales."""
@@ -576,8 +618,8 @@ class CorridaTest(unittest.TestCase):
             paso.append((datos["state"], [p for p in self.portales.pedidos if p[1] == "fichas"]))
 
         self.portales.pedidos.clear()
-        # a los 8 días hay que renovar las seis viejas
-        fin, registro = self.buscar(horas=24 * 8, on_news=publicar)
+        # a los 30 días hay que renovar las seis viejas
+        fin, registro = self.buscar(horas=24 * 30, on_news=publicar)
         self.assertEqual(fin, "ok", registro)
         self.assertEqual((len(paso), paso[0][0]), (1, "corriendo"))
         self.assertEqual(paso[0][1][0], ("zonaprop", "fichas", 1))  # primero la nueva
@@ -684,6 +726,7 @@ class CorridaTest(unittest.TestCase):
             mock.patch.object(comandos.perfiles, "marks_by_profile", return_value=marcas or {}),
             mock.patch.object(comandos, "update_dolar", return_value={}),
             mock.patch.object(comandos.indices, "update", **nada),
+            mock.patch.object(comandos.mercado, "update", **nada),
             mock.patch.object(comandos.historia, "ensure", **nada),
             mock.patch.object(comandos.capas, "ensure", **nada),
             mock.patch.object(comandos.cm, "progress_hook", None),
@@ -699,6 +742,14 @@ class CorridaTest(unittest.TestCase):
         if aviso_a_la_pagina.call_args:
             self.ultimo = aviso_a_la_pagina.call_args.args[0]
         return sale, paso
+
+    def test_limpia_el_chrome_una_vez_por_semana(self):
+        """Lo que guardó de los portales, no las sesiones."""
+        with mock.patch.object(comandos.cm, "tidy") as ordenar:
+            for horas, limpia in ((0, True), (24, False), (24 * 5, False), (24 * 2, True)):
+                self.hora += timedelta(hours=horas)
+                self.assertEqual(self.comando()[0], 0)
+                self.assertEqual(ordenar.call_args.kwargs["everything"], limpia, horas)
 
     def test_avisa_que_termino_cuando_los_datos_ya_estan(self):
         """La página se actualiza al ver "terminado": va al final."""
