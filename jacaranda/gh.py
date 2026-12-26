@@ -58,6 +58,7 @@ class GitHub:
     def __init__(self, repo, token):
         """Repositorio ("dueño/nombre") y token."""
         self.repo, self.token = repo, token
+        self.retries = 0  # cuántos pedidos hubo que repetir
 
     def _headers(self, extra=None):
         return {
@@ -106,6 +107,7 @@ class GitHub:
                 pause = None if wait is None else _wait_for(e, wait)
                 if pause is None:
                     raise
+                self.retries += 1
                 time.sleep(pause)
         raise AssertionError  # (el último intento devuelve o falla)
 

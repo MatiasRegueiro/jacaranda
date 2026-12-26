@@ -5,6 +5,7 @@ import {
   administrador,
   crearAcceso,
   esAdministrador,
+  esCorta,
   nombreVisible,
   validarContrasenia,
   validarNombreUsuario,
@@ -12,6 +13,7 @@ import {
   validarVencimiento,
 } from "./cifrado.js";
 import { ErrorDeToken, GitHub, NoEncontrado, validarRepo } from "./github.js";
+import { guardarPreferencia } from "./preferencias.js";
 import { guardarAcceso } from "./sesion.js";
 import { ErrorDeValidacion, claveDeArchivo, limpiar, sinTildes } from "./texto.js";
 
@@ -63,6 +65,7 @@ export function mostrarAcceso(acceso, alEntrar, mensaje = "") {
     try {
       const { usuario, token } = await abrirAcceso(acceso, nombre.value, contrasenia.value);
       ocultarPuerta();
+      guardarPreferencia("claveCorta", esCorta(contrasenia.value) || undefined); // (el buscador avisa que conviene cambiarla)
       alEntrar(sesionDe(acceso, usuario, token));
     } catch (error) {
       mostrarError(formulario, error.message);

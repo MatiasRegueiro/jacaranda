@@ -99,6 +99,7 @@ export class Datos {
   #conCambios = null; // los departamentos con la ficha en fichas-cambios
   #paraBuscar = null; // [el índice, { id: palabras } de los que cambiaron]
   #colectivos = null; // las paradas de colectivo, cuando se piden
+  #obras = null; // los edificios en construcción, cuando se piden
   #imagenes = new Map(); // sha → dirección (blob:) de una capa del mapa
   #perfiles = new Map(); // nombre → { clave, sha, datos }
   #pendientes = new Map(); // nombre → temporizador de guardado
@@ -331,6 +332,15 @@ export class Datos {
       throw error;
     });
     return this.#colectivos;
+  }
+
+  /** Los edificios en construcción: [[lat, lng, por dónde va, m², empezó, última novedad, dirección, parada], ...] (ver obras.py). */
+  obras() {
+    this.#obras ||= this.#archivo("obras.json.gz", { opcional: true }).then((d) => d || []).catch((error) => {
+      this.#obras = null;
+      throw error;
+    });
+    return this.#obras;
   }
 
   /** La altura de los edificios de un cuadrado de la Ciudad ("5_7"), un byte por celda (ver alturas.py). */

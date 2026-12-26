@@ -88,7 +88,7 @@ test("cambiar el token no obliga a cambiar contraseñas; sumar y quitar personas
 test("validaciones de nombre, contraseña y token", () => {
   assert.equal(validarNombreUsuario(" Matías  "), "Matías");
   assert.throws(() => validarNombreUsuario("<script>"), /solo puede tener/);
-  assert.throws(() => validarContrasenia("corta"), /al menos 10/);
+  assert.throws(() => validarContrasenia("corta"), /al menos 14/);
   assert.throws(() => validarContrasenia("mate con tostadas", "mate con tostada"), /no coinciden/);
   assert.equal(validarToken(` ${TOKEN} `), TOKEN);
   assert.throws(() => validarToken("hola"), /token/);

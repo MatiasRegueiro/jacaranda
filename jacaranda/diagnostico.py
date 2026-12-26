@@ -6,12 +6,13 @@ Cuántos avisos hay por portal (activos, dados de baja, sin ficha, con
 error y por qué), las últimas corridas, las marcas de cada perfil, los
 favoritos de Zonaprop, las versiones (programa, normalización, datos),
 el tamaño de la base y de los perfiles del navegador y el lugar en el
-disco. Solo lee: no cambia nada. Corre al final de cada búsqueda: queda
-en el registro de GitHub Actions y se publica con los eventos, así está
-en lo que copia Ajustes → Si algo no anda.
+disco. Solo lee: no cambia nada. Corre al final de cada búsqueda y se
+publica con los eventos, así está en lo que copia Ajustes → Si algo no
+anda.
 """
 
 import json
+import math
 import os
 import platform
 import shutil
@@ -64,6 +65,30 @@ def _version(package):
         return "no está"
 
 
+def _pending(con):
+    """Las fichas que quedan por bajar en cada portal, y cuánto falta.
+
+    Las que apuran (nuevas o para renovar) se bajan en la búsqueda
+    siguiente; las que ya tienen una en otro portal, de a poco: los días
+    salen de cuántas completó la última búsqueda completa.
+    """
+    out = []
+    pace = dbm.meta_get(con, "completadas") or {}
+    for s in SOURCES:
+        new, just, renew, fill = dbm.details_plan(
+            con, s, only_with_price=True, refresh_days=dbm.REFRESH_DAYS
+        )
+        line = (
+            f"  {SOURCE_LABEL[s]}: {miles(len(new) + len(just))} nuevas · {miles(len(renew))} "
+            f"para renovar · {miles(len(fill))} para completar"
+        )
+        if fill and pace.get(s):
+            days = math.ceil(len(fill) / pace[s])
+            line += ", unos " + miles(days) + " días" if days > 1 else ", un día"
+        out.append(line)
+    return out
+
+
 def report(con):
     """Las líneas del resumen."""
     out = []
@@ -108,6 +133,8 @@ def report(con):
         "Pedidos por segundo que aguanta: "
         + ", ".join(f"{SOURCE_LABEL[s]} {dec(v) if v else '—'}" for s, v in rates)
     )
+    add("Fichas por bajar:")
+    out.extend(_pending(con))
     units = con.execute("SELECT COUNT(*), SUM(active) FROM listings WHERE parent IS NOT NULL")
     n_units, live_units = units.fetchone()
     favs = con.execute(

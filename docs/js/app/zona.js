@@ -43,7 +43,7 @@ function dibujarZona(encuadrar = !!S.state.zona) {
   if (!S.mapa.map.getSource('zona')) {
     S.mapa.poner({ zona: geojson([]) }, [
       { id: 'zona-fondo', source: 'zona', type: 'fill', debajo: true, paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.1 } },
-      { id: 'zona', source: 'zona', type: 'line', layout: { 'line-join': 'round' }, paint: { 'line-color': '#7656c8', 'line-width': 3 } },
+      ...lineaConBorde('zona', 'zona', 3),
     ]);
   }
   S.mapa.datos('zona', rasgo ? [rasgo] : []);

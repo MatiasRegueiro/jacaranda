@@ -454,7 +454,11 @@ class PublicarTest(unittest.TestCase):
     def test_solo_meta_sobre_lo_publicado(self):
         """Sube meta.json y arma el árbol sobre el anterior."""
         gh = GitHubFalso({"sha": "arbol-viejo", "tree": [{"type": "blob", "sha": "x"}]})
-        estado.publish(gh, lambda *_: None, only_meta=True)
+        with mock.patch.object(estado.eventos, "add") as anotar:
+            estado.publish(gh, lambda *_: None, only_meta=True)
+        cuanto = anotar.call_args.args[1]
+        self.assertEqual((cuanto["archivos"], cuanto["repetidos"]), (1, 0))
+        self.assertTrue(cuanto["favoritos"])
         blobs = [p for p in gh.pedidos if p[1] == "/git/blobs"]
         tree = next(p[2] for p in gh.pedidos if p[1] == "/git/trees")
         self.assertEqual(len(blobs), 1)

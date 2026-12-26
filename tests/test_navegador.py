@@ -235,6 +235,10 @@ def publicado(carpeta):
         entorno["alturas"] = alturas.armar(tejido, out / "alturas", capas.tramos)
     (out / "capas.json").write_text(json.dumps(entorno))
     escribir_gz(out / "colectivos.json.gz", [[x["la"] + 0.001, x["lo"], [60, 152]]])
+    # un edificio en obra a media cuadra y un terreno demolido a dos
+    en_obra = [x["la"] + 0.0005, x["lo"], 3, 2672, "2026-03", "2026-08", "Acevedo 479", 0]
+    lote = [x["la"] + 0.0012, x["lo"], 0, None, "2026-02", "2026-06", "Av. Santa Fe 3383", 0]
+    escribir_gz(out / "obras.json.gz", [en_obra, lote])
     return out, len(items)
 
 
@@ -1100,6 +1104,7 @@ class NavegadorTest(unittest.TestCase):
         pg.reload()
         esperar(pg, guardada.format("/ayuda/"), 10)
         # una nueva: se ve la guardada, y la próxima vez, la nueva
+        pg.wait_for_timeout(500)  # (que termine de fijarse si había otra)
         huella = publicar_otra("ayuda", '"use strict";', '"use strict";window.cual="Nueva";')
         pg.reload()
         self.assertIsNone(ev(pg, "window.cual ?? null"))
@@ -1352,6 +1357,118 @@ class NavegadorTest(unittest.TestCase):
                 continue
             self.alternar_capa(pg, capa)
             self.assertEqual(boton.get_attribute("aria-pressed"), "false", capa)
+        self.assertEqual(errores, [])
+
+    def test_nombres_de_los_barrios(self):
+        """De lejos, solo los de los elegidos, y todos."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        fondo = """(() => { const l = S.mapa.map.getLayer('barrio');
+          return [l.minzoom, JSON.stringify(l.filter)]; })()"""
+        self.assertEqual(ev(pg, fondo)[0], 11)
+        # (tres cuadrados: los límites de prueba no están publicados)
+        ev(
+            pg,
+            """void (() => {
+  const de = (nombre, i) => ({ type: 'Feature', properties: { nombre },
+    geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
+      .map(([x, y]) => [-58.45 + (x + i) * 0.02, -34.6 + y * 0.02])] } });
+  geoDe.pedidos = { partidos: [], comunas: [],
+    barrios: ['Palermo', 'Villa Santa Rita', 'Boedo'].map(de) };
+  S.meta.comunas = { Boedo: 5 };
+  J().geo = async k => ({ features: geoDe.pedidos[k] });
+  for (const k of ['b:Palermo', 'b:Villa Santa Rita', 'cm:5']) S.state.tri[k] = 2;
+  renderContornos();
+})()""",
+        )
+        esperar(pg, "renderContornos.nombres?.length === 3", 5)
+        desde, filtro = ev(pg, fondo)
+        self.assertEqual(desde, 13.5)
+        for n in ("Palermo", "Villa Santa Rita", "Santa Rita", "Boedo"):
+            self.assertIn(f'"{n}"', filtro)
+        # con la capa «Límites» los escribe ella, y al sacarla vuelve
+        self.alternar_capa(pg, "limites")
+        esperar(pg, "!!S.mapa.map.getLayer('e-barrios-n')", 5)
+        self.assertEqual(ev(pg, fondo)[0], 15.5)  # (nunca)
+        self.assertIn("Palermo", ev(pg, "JSON.stringify(S.mapa.map.getFilter('e-barrios-n'))"))
+        self.alternar_capa(pg, "limites")
+        self.assertEqual(ev(pg, fondo)[0], 13.5)
+        # al pasar a la foto satelital sigue igual, y sin barrios, como
+        # al principio
+        pg.click("#mapBase [data-base='Satélite']")
+        esperar(pg, "!!S.mapa.map.getLayer('foto') && !!S.mapa.map.getLayer('contorno-n')", 10)
+        self.assertEqual(ev(pg, fondo)[0], 13.5)
+        ev(pg, "void (S.state.tri = {}, renderContornos())")
+        esperar(pg, "S.mapa.map.getLayer('barrio').minzoom === 11", 5)
+        self.assertEqual(errores, [])
+
+    def test_al_salir_no_queda_nada_personal(self):
+        """Ni lo visto, ni los gastos, ni el ingreso; sí el tema."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        # entró con una contraseña corta: se le avisa
+        self.assertIsNone(ev(pg, "guardado('claveCorta')"))
+        self.assertGreater(ev(pg, "guardado('apertura').segundos"), 0)
+        ev(
+            pg,
+            """void (store('credito', '{"ingreso": 1}'), store('gastos', '{}'),
+  store('tema', 'dark'), store('horas', '12'), store('vistos:Matías', '["a"]'),
+  guardar('claveCorta', true))""",
+        )
+        pg.reload()
+        self.listo(pg)
+        aviso = pg.locator(".update-bar")
+        aviso.wait_for()
+        self.assertIn("Tu contraseña es corta", aviso.inner_text())
+        aviso.locator("button").click()
+        self.assertIsNone(ev(pg, "guardado('claveCorta')"))
+        pg.click(".menu-btn")
+        pg.click("#salirBtn")
+        pg.wait_for_selector("#formAcceso")
+        quedan = set(ev(pg, "Object.keys(localStorage)"))
+        self.assertLessEqual({"tema", "horas"}, quedan)
+        self.assertLessEqual(quedan, {"tema", "horas", "recorridoVisto", "asistenteVisto"})
+        self.assertEqual(errores, [])
+
+    def test_obras_y_street_view(self):
+        """La capa de las obras, el orden del menú y ver la calle."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        nombres = [n.strip() for n in pg.locator("#mapBar [data-capa]").all_text_contents()]
+        self.assertEqual(nombres, sorted(nombres, key=str.casefold))
+        self.assertIn("Obras", nombres)
+        self.alternar_capa(pg, "obras")
+        esperar(pg, "!!S.mapa.map.getLayer('e-obras')", 10)
+        pg.keyboard.press("Escape")
+        ev(
+            pg,
+            """void (S.filtered = [], redrawPoints(), J().obras().then(o =>
+  S.mapa.map.jumpTo({ center: [o[0][1], o[0][0]], zoom: 16 })))""",
+        )
+        esperar(pg, "S.mapa.map.loaded() && S.mapa.map.getZoom() === 16", 10)
+        caja = pg.locator("#map").bounding_box()
+        medio = caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2
+        pg.mouse.click(*medio)
+        cartel = pg.locator(".maplibregl-popup:not(.mapa-tip)").inner_text()
+        for t in ("Acevedo 479", "2.672 m²", "levantando los pisos", "Empezó en marzo de 2026"):
+            self.assertIn(t, cartel)
+        pg.click(".maplibregl-popup-close-button")
+        # ver la calle: se elige un lugar y se abre en otra pestaña
+        pg.click(".ver-calle")
+        self.assertIn("Tocá un lugar", pg.inner_text("#zonaAviso"))
+        pg.keyboard.press("Escape")
+        self.assertEqual(pg.locator("#zonaAviso").count(), 0)
+        # (sin abrirla: acá no hay internet)
+        ev(pg, "void (HTMLAnchorElement.prototype.click = function () { window.abre = this; })")
+        pg.click(".ver-calle")
+        pg.mouse.click(*medio)
+        esperar(pg, "!!window.abre", 5)
+        lugar = ev(pg, "J().obras().then(o => o[0].slice(0, 2))")
+        self.assertEqual(ev(pg, "[abre.target, abre.rel]"), ["_blank", "noopener noreferrer"])
+        direccion = ev(pg, "abre.href")
+        self.assertIn("map_action=pano&viewpoint=", direccion)
+        la, lo = (float(v) for v in direccion.split("viewpoint=")[1].split(","))
+        self.assertLess(abs(la - lugar[0]) + abs(lo - lugar[1]), 0.0002)
+        self.assertEqual(pg.locator("#zonaAviso, .maplibregl-popup:not(.mapa-tip)").count(), 0)
         self.assertEqual(errores, [])
 
     def test_robos_y_referencias(self):
@@ -2422,7 +2539,8 @@ class NavegadorTest(unittest.TestCase):
         ev(pg, f"openDetail({json.dumps(x)})")
         pg.wait_for_selector("#cercaLista [data-lugar]")
         lista = pg.inner_text("#cercaLista")
-        for t in ("Supermercado", "Farmacia", "Colectivos 60, 152"):
+        obra = "Edificio nuevo de 2.672 m² Acevedo 479: están levantando los pisos"
+        for t in ("Supermercado", "Farmacia", "Colectivos 60, 152", obra):
             self.assertIn(t, re.sub(r"\s+", " ", lista))
         esperar(pg, "S.fichaCapas && S.fichaMapa.map.loaded()")
         pg.locator("#cercaLista [data-lugar]").first.click()

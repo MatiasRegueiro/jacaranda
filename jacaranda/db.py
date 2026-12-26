@@ -480,6 +480,13 @@ def upsert_list_item(con, run_id, item, baseline=False, seg=None):
     return result
 
 
+# A lo sumo a los cuántos días se vuelve a bajar una ficha que no cambió
+# en el listado (ver details_plan). Así se renuevan los datos que
+# solo están ahí y se ven los avisos finalizados que el portal todavía
+# muestra en sus listados (la ficha responde 410).
+REFRESH_DAYS = 30
+
+
 def _due(uid, days):
     """A los cuántos días se renueva una ficha: entre days / 2 y days.
 

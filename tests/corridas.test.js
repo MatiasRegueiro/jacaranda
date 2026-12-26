@@ -9,7 +9,7 @@ const S = { meta: { sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", mer
 const E = cargar(
   ["TIPO", "RESULTADO", "EN_CURSO", "PIDIO", "FASE", "NO_ENTERO", "DE_GITHUB", "ms", "MINUTO", "DEL_DIA", "unirEventos", "incompletos", "resultadoDe", "conProblemas", "pasaFiltro", "duracion", "tiempos",
     "tardoHTML", "queHTML", "pasosHTML", "detalleHTML", "EVENTOS", "filaHTML", "tablaHTML", "portalesHTML", "nombreDelPortal", "novedadesHTML", "loQueTrajo"],
-  { S, esc, safeUrl: (u) => u, fmt: String, whenText: (x) => `[${x}]`, listY: (l) => l.join(" y ") },
+  { S, esc, safeUrl: (u) => u, fmt: String, dec: (v) => String(v).replace(".", ","), whenText: (x) => `[${x}]`, listY: (l) => l.join(" y ") },
 );
 
 let id = 0;
@@ -96,7 +96,8 @@ test("los filtros: por tipo, y los que tuvieron algún problema", () => {
 
 test("el detalle: cada portal, lo que salió mal, los pasos y quién lo pidió", () => {
   const c = corrida("buscar.yml", "2026-12-23T17:47:52Z", "2026-12-23T18:43:36Z", { nombre: "Bajar <todo>" });
-  const pc = { corrida: c.id, tipo: "buscar", inicio: "2026-12-23T14:48:10-03:00", resultado: "parcial", nuevos: 25, bajas_precio: 1, portales: { zonaprop: bien, mercadolibre: mal }, avisos: ["16:10 <b>sigue frenando"], version: "909885d", pc: "LA-PC" };
+  const pc = { corrida: c.id, tipo: "buscar", inicio: "2026-12-23T14:48:10-03:00", resultado: "parcial", nuevos: 25, bajas_precio: 1, portales: { zonaprop: bien, mercadolibre: mal }, avisos: ["16:10 <b>sigue frenando"], version: "909885d", pc: "LA-PC",
+    publicado: [{ archivos: 268, mb: 45.3, segundos: 70, repetidos: 2, favoritos: false }, { archivos: 1, mb: 0, segundos: 4, repetidos: 0, favoritos: true }] };
   const pasos = [
     { nombre: "Set up job", estado: "completed", resultado: "success" }, { nombre: "Buscar", estado: "completed", resultado: "failure", inicio: "2026-12-23T18:00:00Z", fin: "2026-12-23T18:30:00Z" },
     { nombre: "Publicar", estado: "completed", resultado: "skipped" }, { nombre: "Diagnóstico", estado: "completed", resultado: "success", inicio: "2026-12-23T18:30:00Z", fin: "2026-12-23T18:30:04Z" },
@@ -106,6 +107,7 @@ test("el detalle: cada portal, lo que salió mal, los pasos y quién lo pidió",
   assert.match(html, /16:10 &lt;b>sigue frenando/); // (todo lo que viene de afuera, escapado)
   assert.match(html, /<li>Buscar: 30 min <span class="corrida mal">Falló acá<\/span><\/li><li>Diagnóstico: 4 s<\/li>/);
   assert.doesNotMatch(html, /Set up job|Publicar/);
+  assert.match(html, /<li>268 archivos, 45,3 MB, en 70 s <span class="stale">\(hubo que repetir 2 pedidos\)<\/span><\/li><li>1 archivo, 0 MB, en 4 s<\/li>/);
   assert.match(html, /una persona, desde la página · En la PC: LA-PC · Versión del programa: 909885d/);
   assert.match(E.detalleHTML(uno({ ...c, nombre: "Búsqueda del día" }), []), /la página, al abrirla por primera vez en el día/);
   assert.match(E.detalleHTML(uno(c), null), /todavía no publicó.*Cargando|Cargando.*todavía no publicó/s);

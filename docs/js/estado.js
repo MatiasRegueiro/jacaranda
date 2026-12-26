@@ -5,7 +5,7 @@
 const DATOS = [
   ['estaciones', 'Subte, tren y Metrobús'], ['colectivos', 'Paradas de colectivo'], ['escuelas', 'Escuelas'], ['verdes', 'Plazas y parques'], ['riesgo', 'Riesgo de inundación'],
   ['anegamiento', 'Sitios de anegamiento'], ['arroyos', 'Arroyos entubados'], ['ruido_diurno', 'Ruido'], ['boliches', 'Boliches'],
-  ['delitos', 'Robos y hurtos'], ['alturas', 'Altura de los edificios'], ['jacarandas', 'Jacarandás'],
+  ['obras', 'Obras en construcción'], ['delitos', 'Robos y hurtos'], ['alturas', 'Altura de los edificios'], ['jacarandas', 'Jacarandás'],
 ];
 
 function datosHTML({ fechas = {}, errores = {} }) {

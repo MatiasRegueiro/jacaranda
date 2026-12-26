@@ -1,2 +1,8 @@
+# Las páginas piden no aparecer en los buscadores (<meta name="robots">). Para leer ese pedido, Google y Bing tienen que poder
+# entrar: https://developers.google.com/search/docs/crawling-indexing/block-indexing
+User-agent: Googlebot
+User-agent: Bingbot
+Disallow: /acceso.json
+
 User-agent: *
 Disallow: /

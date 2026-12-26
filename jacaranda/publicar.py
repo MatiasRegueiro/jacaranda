@@ -18,6 +18,8 @@ los lee con el token de GitHub de cada persona:
 - evolucion.json.gz: el m² por barrio a lo largo del tiempo.
 - capas.json y capas/*.png: riesgo hídrico, ruido, boliches y delitos.
 - jacarandas.json.gz: los jacarandás de la Ciudad (para el mapa).
+- colectivos.json.gz y obras.json.gz: las paradas y los edificios en
+  construcción.
 - geo/*.json: límites de barrios, comunas y partidos.
 - eventos.json.gz: lo que hizo la PC en cada corrida (ver eventos.py) y
   su diagnóstico, para la página de Estado.
@@ -317,7 +319,7 @@ def publish(out, log=print, actual=None, whole=True):
         con.close()
     fotos.publish(out)
     _write(out / "capas.json", capas.for_page())
-    for kind in ("jacarandas", "colectivos"):
+    for kind in ("jacarandas", "colectivos", "obras"):
         _write(out / f"{kind}.json.gz", capas.puntos(kind), gz=True)
     if capas.ruta("alturas").exists():
         shutil.copytree(capas.ruta("alturas"), out / "alturas")

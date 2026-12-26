@@ -65,14 +65,16 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   solo piden el dólar y la UVA del día (dolarapi.com y el Banco Central). Las
   de precios, si entraste en esa compu, suman los barrios y los avisos de tu
   búsqueda; las demás ni siquiera cargan la sesión. Quedan fuera de los
-  buscadores (`noindex`). Los datos que se cargan a mano (créditos de cada banco, m² de
+  buscadores (`noindex`; `robots.txt` deja entrar a Google y a Bing para que
+  lo lean). Los datos que se cargan a mano (créditos de cada banco, m² de
   referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
   por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
 - **El mapa** (`docs/js/mapa.js`) se dibuja con MapLibre sobre las calles y los
   comercios de OpenStreetMap, que sirve OpenFreeMap (gratis y sin clave; si no
   responde, se usa el de Esri). Encima van las capas oficiales que arma la
-  búsqueda (`jacaranda/capas.py`, `cerca.py` y, para la sombra,
-  `alturas.py`). Para actualizar MapLibre: `npm pack maplibre-gl`, los tres
+  búsqueda (`jacaranda/capas.py`, `cerca.py`, `obras.py` y, para la sombra,
+  `alturas.py`). Street View se abre en otra pestaña con un link de Google
+  Maps, que no pide clave (`docs/js/app/calle.js`). Para actualizar MapLibre: `npm pack maplibre-gl`, los tres
   archivos de `dist/` en una carpeta nueva de `docs/vendor/` y su nombre en
   `VENDOR` (`docs/js/mapa.js`).
 - **Lo que se mueve** (`docs/js/movimiento.js`): entre 0,15 y 0,25 segundos,
@@ -202,8 +204,8 @@ usan la misma base; un candado por cuenta y otro para publicar
 
 Abrí https://jacaranda.dev.ar. Como todavía no hay personas cargadas, aparece
 **Configurar Jacarandá**: tu usuario de GitHub (`MatiasRegueiro`), el token del
-paso 1 y, para cada persona, nombre, contraseña (al menos 10 caracteres: lo más
-fácil es una frase de tres o cuatro palabras) y su perfil (los que ya existen
+paso 1 y, para cada persona, nombre, contraseña (al menos 14 caracteres: lo más
+fácil es juntar cuatro palabras) y su perfil (los que ya existen
 aparecen en la lista).
 
 La primera persona **administra**: es la única que ve, en **Ajustes**, la
@@ -269,7 +271,8 @@ token. Las demás solo pueden cambiar su contraseña.
   pero no los datos. En cada compu, la sesión (con el token) queda cifrada con
   AES-GCM, con una clave que el navegador guarda aparte y no deja exportar
   (`docs/js/sesion.js`): el token no queda a la vista en el disco. «Salir»
-  borra la sesión y los datos que se habían guardado en esa compu.
+  borra la sesión, los datos que se habían guardado en esa compu y lo
+  personal: qué departamentos se abrieron, los gastos y el ingreso.
 - La página no carga código de otros sitios (las fuentes y MapLibre están en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
   GitHub, con los buscadores de direcciones de la Ciudad, de la Nación y de

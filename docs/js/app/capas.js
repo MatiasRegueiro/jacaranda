@@ -1,7 +1,7 @@
 'use strict';
 
 // Las capas del entorno, iguales en el mapa grande y en el de cada ficha: transporte, escuelas, verde, compras y comida,
-// salud, agua, ruido, robos y los límites. Cada botón de la barra prende o apaga una; abajo, las referencias.
+// salud, agua, ruido, robos, obras y los límites. Cada botón de la barra prende o apaga una; abajo, las referencias.
 // Los datos son los oficiales que publica la búsqueda (capas.json; ver capas.py) y, los comercios, la salud y las
 // paradas de colectivo, los de OpenStreetMap que ya vienen con el mapa.
 
@@ -88,6 +88,14 @@ async function capaDeGrilla(kind) {
   };
 }
 
+// Los límites (y lo que se marca en el mapa): una línea con un borde del color contrario, para que se vea también sobre los
+// robos y el ruido, que pintan todo
+const colorDeLimites = () => (isDark() ? { linea: '#c9baff', borde: '#0c110f' } : { linea: '#5636ad', borde: '#ffffff' });
+const lineaConBorde = (id, source, ancho, extra = {}) => {
+  const { linea, borde } = colorDeLimites(), capa = (k, color, width, opacidad) => ({ id: k, source, type: 'line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': color, 'line-width': width, 'line-opacity': opacidad }, ...extra });
+  return [capa(`${id}-borde`, borde, ancho + 3, 0.8), capa(id, linea, ancho, 1)];
+};
+
 async function capaDeLimites(kind) {
   const gj = await J().geo(kind);
   if (!gj) throw sinDatos();
@@ -95,16 +103,25 @@ async function capaDeLimites(kind) {
   // con los barrios van los partidos del Gran Buenos Aires (si no se pudieron bajar, quedan solo los barrios)
   const partidos = esBarrios ? await J().geo('partidos').catch(() => null) : null;
   const rasgos = [...gj.features, ...(partidos?.features || [])];
-  const nombres = rasgos.map(f => { const [o, s, e, n] = cajaDe(f.geometry.coordinates); return punto((o + e) / 2, (s + n) / 2, { nombre: esBarrios ? f.properties.nombre : `Comuna ${f.properties.comuna}` }); });
-  const color = isDark() ? '#b9a8ee' : '#6a4ec0';
+  const nombres = rasgos.map(f => punto(...centroDe(f.geometry), { nombre: esBarrios ? f.properties.nombre : `Comuna ${f.properties.comuna}` }));
+  const { linea, borde } = colorDeLimites();
   return {
     fuentes: { [`e-${kind}`]: geojson(rasgos), [`e-${kind}-n`]: geojson(nombres) },
     capas: [
-      { id: `e-${kind}`, source: `e-${kind}`, type: 'line', debajo: true, paint: { 'line-color': color, 'line-width': esBarrios ? 1.6 : 2.6, ...(esBarrios ? { 'line-dasharray': [3, 2] } : {}) } },
-      { id: `e-${kind}-n`, source: `e-${kind}-n`, type: 'symbol', layout: { 'text-field': ['get', 'nombre'], 'text-font': LETRA_FUERTE, 'text-size': 13 }, paint: { 'text-color': color, 'text-halo-color': isDark() ? '#121815' : '#fff', 'text-halo-width': 1.6 } },
+      { id: `e-${kind}-borde`, source: `e-${kind}`, type: 'line', debajo: true, paint: { 'line-color': borde, 'line-width': esBarrios ? 4 : 5.5, 'line-opacity': 0.8 } },
+      { id: `e-${kind}`, source: `e-${kind}`, type: 'line', debajo: true, paint: { 'line-color': linea, 'line-width': esBarrios ? 1.6 : 2.6, ...(esBarrios ? { 'line-dasharray': [3, 2] } : {}) } },
+      { id: `e-${kind}-n`, source: `e-${kind}-n`, type: 'symbol', layout: { 'text-field': ['get', 'nombre'], 'text-font': LETRA_FUERTE, 'text-size': 13, 'text-max-width': 6 }, paint: { 'text-color': linea, 'text-halo-color': borde, 'text-halo-width': 1.8 } },
     ],
   };
 }
+
+// Las obras: [lat, lng, por dónde va, m², empezó, última novedad, dirección, parada] (ver obras.py)
+const OBRA_COLOR = { lote: '#9c6b3f', empieza: '#d1495b', pisos: '#edae49', final: '#2f86d6', parada: '#7d8884' };
+const OBRA_FASE = ['Ya se demolió y todavía no empezó otra obra', 'Se está demoliendo', 'Excavación o cimientos', 'Están levantando los pisos', 'La estructura está: van las paredes y los caños', 'Terminaciones'];
+const colorDeObra = o => (o[7] ? OBRA_COLOR.parada : o[2] === 0 ? OBRA_COLOR.lote : o[2] < 3 ? OBRA_COLOR.empieza : o[2] === 3 ? OBRA_COLOR.pisos : OBRA_COLOR.final);
+const queObra = o => (o[2] === 0 ? 'Terreno demolido' : o[2] === 1 ? 'Demolición' : `Edificio nuevo${o[3] ? ` de ${fmt(o[3])} m²` : ''}`);
+const mesDe = ym => { const [a, m] = String(ym).split('-'); return `${MESES[m - 1]} de ${a}`; };
+const obraTip = o => `<b>${esc(o[6])}</b><br>${queObra(o)}<br>${o[7] ? 'Está parada o clausurada. ' : ''}${OBRA_FASE[o[2]]}.<br><span class="dim">${o[4] ? `Empezó en ${mesDe(o[4])}. ` : ''}Última novedad: ${mesDe(o[5])}.</span>`;
 
 // Cada capa: qué fuentes y capas del mapa suma, sus referencias ([dibujo, color, texto]; lista: una por renglón), desde qué
 // zoom se ve, si no es siempre, y qué dice de un lugar que se toca (leer)
@@ -199,6 +216,19 @@ const CAPAS = {
         ...ROBOS.map(([cuantos, que], i) => ['zona', `rgba(${colores[i].join(',')},${OPACIDAD.delitos})`, `${cuantos}: ${que}`])];
     },
   },
+  obras: {
+    nombre: 'Obras', icono: 'grua', lista: true,
+    async armar() {
+      const obras = await J().obras();
+      if (!obras.length) throw sinDatos();
+      return { fuentes: { 'e-obras': geojson(obras.map(o => punto(o[1], o[0], { color: colorDeObra(o), tip: obraTip(o) }))) }, capas: [{ ...puntos('e-obras', 'e-obras', 6),
+        // (son unas 3.500: de lejos, chicas y sin borde)
+        paint: { 'circle-radius': segunZoom(10, 1.6, 12.5, 2.8, 15, 6, 18, 10), 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': segunZoom(12, 0, 14, 1.5) } }] };
+    },
+    leyenda: () => [['', '', 'Edificios nuevos, según el registro de la Ciudad, que se actualiza todos los meses. Tocá uno y te dice por dónde va.'],
+      ['punto', OBRA_COLOR.lote, 'Terreno donde ya se demolió'], ['punto', OBRA_COLOR.empieza, 'Demolición, excavación o cimientos'], ['punto', OBRA_COLOR.pisos, 'Están levantando los pisos'],
+      ['punto', OBRA_COLOR.final, 'Paredes y terminaciones'], ['punto', OBRA_COLOR.parada, 'Parada o clausurada']],
+  },
   limites: {
     nombre: 'Límites', icono: 'limites', variantes: [['barrios', 'Barrios'], ['comunas', 'Comunas']],
     armar: variante => capaDeLimites(variante),
@@ -213,18 +243,19 @@ const DIBUJO = {
 };
 
 // Las capas de un mapa y sus referencias. memoria: { capas: [las prendidas], ruido, limites } (se guarda en el perfil); cual:
-// las que ofrece; aviso: dónde se dice que alguna se ve más de cerca; destino(): qué acercar. Los botones van todos a la
-// vista en la barra o, si hay dónde poner las prendidas (puestas), en un menú «Capas».
+// las que ofrece (van por orden alfabético); aviso: dónde se dice que alguna se ve más de cerca; destino(): qué acercar;
+// alCambiar(): se prendió o se apagó alguna. Los botones van todos a la vista en la barra o, si hay dónde poner las prendidas (puestas), en un menú «Capas».
 class Capas {
   #m;
   #puestas = new Map();  // capa → { ids, fuentes }
   #pedidas = new Map();
 
-  constructor(mapa, { barra, puestas = null, leyenda, aviso, destino, memoria, cual = Object.keys(CAPAS) }) {
+  constructor(mapa, { barra, puestas = null, leyenda, aviso, destino, memoria, cual = Object.keys(CAPAS), alCambiar = () => {} }) {
     this.#m = mapa;
-    Object.assign(this, { barra, puestas, leyenda, aviso, memoria, cual });
+    cual = [...cual].sort((a, b) => CAPAS[a].nombre.localeCompare(CAPAS[b].nombre, 'es'));
+    Object.assign(this, { barra, puestas, leyenda, aviso, memoria, cual, alCambiar });
     const botones = clase => cual.map(k => `<button type="button" class="${clase}" data-capa="${k}" data-keep aria-pressed="false">${icono(CAPAS[k].icono)}${CAPAS[k].nombre}</button>`).join('');
-    barra.innerHTML = puestas ? `<details class="menu capas-menu"><summary class="capa">${icono('capas')}Capas</summary><div class="menu-pop">${botones('capa-op')}</div></details>` : botones('capa');
+    barra.innerHTML = puestas ? `<details class="menu capas-menu"><summary class="capa">${icono('capas')}Capas</summary><div class="menu-pop" style="--filas:${Math.ceil(cual.length / 2)}">${botones('capa-op')}</div></details>` : botones('capa');
     for (const caja of [barra, puestas]) if (caja) caja.onclick = e => { const b = e.target.closest('[data-capa]'); if (b) this.alternar(b.dataset.capa); };
     leyenda.onclick = e => { const b = e.target.closest('[data-variante]'); if (b) this.#variante(...b.dataset.variante.split('|')); };
     aviso.onclick = e => { if (e.target.closest('button')) mapa.ir(destino(), DESDE_COMERCIOS + 1); };
@@ -233,6 +264,9 @@ class Capas {
   }
 
   #de(k) { return CAPAS[k].variantes ? this.memoria[k] || CAPAS[k].variantes[0][0] : undefined; }
+
+  // Si está puesta: cuál de sus variantes, o true
+  puesta(k) { return this.#puestas.has(k) && (this.#de(k) || true); }
 
   alternar(k) {
     if (this.memoria.capas.includes(k)) { this.memoria.capas = this.memoria.capas.filter(x => x !== k); this.#apagar(k); }
@@ -297,6 +331,7 @@ class Capas {
   }
 
   async #leyenda() {
+    this.alCambiar();
     const puestas = [...this.#puestas.keys()], turno = (this.turno = {});
     const partes = await Promise.all(puestas.map(async k => {
       const c = CAPAS[k], refs = await c.leyenda(this.#de(k));

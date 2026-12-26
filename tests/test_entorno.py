@@ -5,7 +5,7 @@ mismo formato que bajan capas.py y cerca.py: estaciones de subte,
 premetro, Metrobús y tren, espacios verdes, los padrones de escuelas
 de la Ciudad y de la Provincia, el mapa del delito y el arbolado (las
 paradas de colectivo y las alturas, inventadas con el formato que
-informa el catálogo).
+informa el catálogo) y las obras iniciadas.
 """
 
 import gzip
@@ -16,13 +16,13 @@ import math
 import sqlite3
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 from urllib.error import HTTPError
 
-from jacaranda import alturas, capas, cerca, common, geo
+from jacaranda import alturas, capas, cerca, common, geo, obras
 from jacaranda import db as dbm
 from jacaranda.geom import KX, KY, Cells, Shape, gkba_to_lnglat, in_polys, meters, simplify
 
@@ -145,6 +145,62 @@ class ArchivosTest(unittest.TestCase):
         fila = f'1,Tres de Febrero,,Palermo,14,,PARQUE,,,,,,,,,900000,1,,"POLYGON (({ring}))"'
         head = leer("verdes.csv").splitlines()[0]
         self.assertEqual(len(cerca.build_verdes(f"{head}\n{fila}")), 1)
+
+
+class ObrasTest(unittest.TestCase):
+    """Los edificios en construcción."""
+
+    def leer(self, hoy="2026-12-26", minimo=1):
+        """Las obras del archivo de prueba: {dirección: [los demás]}."""
+        with mock.patch.object(obras, "MIN_OBRAS", minimo):
+            return {o[6]: o[:6] + o[7:] for o in obras.build(leer("obras.csv"), hoy)}
+
+    def test_por_donde_va_cada_una(self):
+        """Según la última inspección; una por terreno."""
+        hay = self.leer()
+        self.assertEqual(
+            {d: (o[2], o[3], o[6]) for d, o in hay.items()},
+            {
+                "Paraguay 4021": (obras.FINAL, 1899, 0),  # (y no la demolición de antes)
+                "Acevedo 479": (obras.EMPIEZA, 2672, 0),
+                "Agente Ceferino Garcia 2185": (obras.PISOS, 246, 0),
+                "Nahuel Huapi 5212": (obras.PAREDES, 4386, 0),
+                "Holmberg 1764": (obras.EMPIEZA, 3050, 1),  # parada por la justicia
+                "Virrey Loreto 2899": (obras.LOTE, None, 0),
+                "Manuel Ugarte 3612": (obras.DEMOLICION, None, 0),
+            },
+        )
+        lat, lng, _, _, empezo, ultima, _ = hay["Paraguay 4021"]
+        self.assertEqual((empezo, ultima), ("2023-05", "2026-07"))
+        self.assertLess(meters(lng, lat, -58.4196, -34.5879), 300)
+
+    def test_las_que_quedaron_viejas(self):
+        """Sin novedades hace mucho, seguro ya terminaron."""
+        hay = self.leer("2027-08-01")
+        self.assertNotIn("Paraguay 4021", hay)  # (13 meses, y ya estaba terminando)
+        self.assertIn("Nahuel Huapi 5212", hay)
+        self.assertNotIn("Nahuel Huapi 5212", self.leer("2028-10-01"))
+
+    def test_si_cambia_el_archivo(self):
+        """Con muy pocas, o sin una columna, queda lo de antes."""
+        with self.assertRaisesRegex(ValueError, "solo 7"):
+            self.leer(minimo=1000)
+        with self.assertRaises(KeyError):
+            obras.build("calle,callenro\nX,1\n")
+
+    def test_nombres_de_calles(self):
+        """Como se dicen, y no como están en la guía."""
+        for escrita, dicha in (
+            ("SANTA FE AV.", "Av. Santa Fe"),
+            ("ALCORTA, AMANCIO AV.", "Av. Amancio Alcorta"),
+            ("BONORINO, ESTEBAN, CNEL. AV.", "Av. Cnel. Esteban Bonorino"),
+            ("PINO, Virrey del", "Virrey del Pino"),
+            ("GAINZA, MARTIN DE, GRAL.", "Gral. Martin de Gainza"),
+            ("24 DE NOVIEMBRE", "24 de Noviembre"),
+            ("O'HIGGINS", "O'Higgins"),
+            ("LA PAMPA", "La Pampa"),
+        ):
+            self.assertEqual(obras.calle(escrita), dicha)
 
 
 class CercaTest(unittest.TestCase):
@@ -308,6 +364,7 @@ class ActualizarTest(unittest.TestCase):
         "espacio_verde": "verdes.csv",
         "padron-establecimientos": "padron.csv",
         "pba.csv": "escuelas_pba.csv",
+        "obras_iniciadas": "obras.csv",
         "arbolado-publico-lineal": "arbolado.csv",
         "arbolado-en-espacios": "arbolado_ev.csv",
     }
@@ -371,6 +428,8 @@ class ActualizarTest(unittest.TestCase):
             mock.patch.object(capas, "_download_text", self.bajar),
             mock.patch.object(capas, "_download_file", self.bajar_archivo),
             mock.patch.object(cerca, "MIN_PARADAS", 2),
+            mock.patch.object(obras, "MIN_OBRAS", 2),
+            mock.patch.object(obras, "now", return_value=datetime(2026, 12, 26)),
             mock.patch.object(alturas, "MIN_EDIFICIOS", 2),
         ):
             return capas.ensure(None, log=lambda *_: None), json.loads(
@@ -382,7 +441,7 @@ class ActualizarTest(unittest.TestCase):
         changed, data = self.actualizar()
         self.assertTrue(changed)
         self.assertEqual(data["errores"], {})
-        for kind in ("estaciones", "verdes", "escuelas", "jacarandas"):
+        for kind in ("estaciones", "verdes", "escuelas", "jacarandas", "obras"):
             self.assertTrue(data["capas"][kind], kind)
         self.assertEqual(data["delitos"]["total"], 1200)
         self.assertEqual(data["versiones"]["delitos"], capas.VERSIONS["delitos"])

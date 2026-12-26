@@ -57,10 +57,13 @@ class EventosTest(ConBase):
             self.assertIsNone(self.leer()[0]["fin"])
             common.Log("zonaprop")("Zonaprop (Ana): 3 favoritos en la cuenta")
             eventos.note(algo=1)
+            eventos.add("publicado", {"archivos": 1})
+            eventos.add("publicado", {"archivos": 268})
             evento.result = "ok"
         (uno,) = self.leer()
         self.assertEqual((uno["corrida"], uno["tipo"], uno["pc"]), ("5", "zonaprop", "LA-PC"))
         self.assertEqual((uno["resultado"], uno["algo"]), ("ok", 1))
+        self.assertEqual([p["archivos"] for p in uno["publicado"]], [1, 268])
         self.assertIn("3 favoritos en la cuenta", uno["registro"][0])
         self.assertNotIn("avisos", uno)
         self.assertLessEqual(uno["inicio"], uno["fin"])
@@ -96,6 +99,7 @@ class EventosTest(ConBase):
             eventos.note("nada")
         self.assertEqual(self.leer(), [])
         eventos.note("suelto")  # (sin una corrida, no hace nada)
+        eventos.add("publicado", {})
 
     def test_se_guardan_90_dias(self):
         """Lo mismo que los registros."""

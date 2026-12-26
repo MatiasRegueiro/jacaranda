@@ -21,7 +21,9 @@ import { ErrorDeValidacion, LARGO, claveDeArchivo, limpiar, sinTildes, validarTe
 const ITERACIONES = 600_000;
 const ITERACIONES_MINIMAS = 100_000;
 const ITERACIONES_MAXIMAS = 5_000_000;
-const LARGO_MINIMO_CONTRASENIA = 10;
+// acceso.json es público: quien lo baje puede probar contraseñas sin límite. Con 14 caracteres (cuatro palabras al azar)
+// no le alcanza la vida.
+export const LARGO_MINIMO_CONTRASENIA = 14;
 const LARGO_MAXIMO_CONTRASENIA = 200;
 // Los tokens de GitHub son letras, números y guiones bajos ("github_pat_...").
 const TOKEN = /^[A-Za-z0-9_]{30,255}$/;
@@ -57,12 +59,15 @@ export function validarNombreUsuario(nombre) {
   return limpio;
 }
 
+/** Si es más corta que lo que se pide ahora (las de antes siguen andando). */
+export const esCorta = (contrasenia) => [...String(contrasenia ?? "")].length < LARGO_MINIMO_CONTRASENIA;
+
 export function validarContrasenia(contrasenia, repetida = contrasenia) {
   const texto = String(contrasenia ?? "");
-  if ([...texto].length < LARGO_MINIMO_CONTRASENIA) {
+  if (esCorta(texto)) {
     throw new ErrorDeValidacion(
       `La contraseña tiene que tener al menos ${LARGO_MINIMO_CONTRASENIA} caracteres. ` +
-        "Sirve una frase de tres o cuatro palabras fácil de recordar.",
+        "Lo más fácil es juntar cuatro palabras que no tengan que ver entre sí.",
     );
   }
   if (texto.length > LARGO_MAXIMO_CONTRASENIA) {

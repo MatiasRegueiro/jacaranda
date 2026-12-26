@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import cambios, candado, capas, publicar
+from . import cambios, candado, capas, eventos, publicar
 from . import db as dbm
 from .common import DATA, DB_PATH, now, settings
 from .gh import GitHubError
@@ -208,7 +208,7 @@ def _upload(gh, files):
 
 
 def _publish(gh, log, only_meta, whole):
-    t0 = time.monotonic()
+    t0, retries = time.monotonic(), getattr(gh, "retries", 0)
     with tempfile.TemporaryDirectory() as tmp:
         try:
             current = gh.call("GET", f"/git/trees/{BRANCH}?recursive=1")
@@ -269,5 +269,20 @@ def _publish(gh, log, only_meta, whole):
         if only_meta
         else f"{len(entries)} archivos; subidos {len(new)}, {mb} MB"
     )
-    log(f"Publicado para la página ({what}) en {secs} s.")
+    again = getattr(gh, "retries", 0) - retries
+    log(
+        f"Publicado para la página ({what}) en {secs} s"
+        + (f", con {again} pedidos repetidos" if again else "")
+        + "."
+    )
+    eventos.add(
+        "publicado",
+        {
+            "archivos": len(new),
+            "mb": round(size / 1e6, 1),
+            "segundos": secs,
+            "repetidos": again,
+            "favoritos": only_meta,
+        },
+    )
     return True

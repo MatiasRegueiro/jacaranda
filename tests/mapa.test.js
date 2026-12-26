@@ -185,3 +185,43 @@ test("cada rubro que se muestra tiene su ícono", () => {
   for (const [r, [i, color, nombre]] of Object.entries(RUBROS)) assert.ok(ICONOS[i] && /^#[0-9a-f]{6}$/.test(color) && nombre, r);
   for (const [, , subs] of CERCA_RUBROS) for (const s of subs) assert.ok(RUBROS[s], s);
 });
+
+test("el nombre de un barrio va cerca del medio, pero siempre adentro", () => {
+  const { centroDe } = cargar(["centroDe", "cajaDe"]);
+  const cuadrado = (x, y, l) => [[x, y], [x + l, y], [x + l, y + l], [x, y + l], [x, y]];
+  const cerca = ([x, y], [a, b]) => assert.ok(Math.hypot(x - a, y - b) < 0.0015, `${x}, ${y}`);
+  cerca(centroDe({ type: "Polygon", coordinates: [cuadrado(-58.4, -34.6, 0.02)] }), [-58.39, -34.59]);
+  // de varias partes, en la más grande
+  cerca(centroDe({ type: "MultiPolygon", coordinates: [[cuadrado(-58.5, -34.5, 0.001)], [cuadrado(-58.4, -34.6, 0.02)]] }), [-58.39, -34.59]);
+  // una U: el centro queda afuera
+  const u = [[0, 0], [9, 0], [9, 9], [6, 9], [6, 2], [3, 2], [3, 9], [0, 9], [0, 0]].map(([x, y]) => [-58.4 + x / 500, -34.6 + y / 500]);
+  const [x, y] = centroDe({ type: "Polygon", coordinates: [u] }), dx = (x + 58.4) * 500, dy = (y + 34.6) * 500;
+  assert.ok(dx > 0 && dx < 9 && dy > 0 && dy < 9 && (dy < 2 || dx < 3 || dx > 6), `${dx}, ${dy}`);
+});
+
+test("las obras: qué dice cada una y cuáles van en la ficha", () => {
+  const { obraTip, obrasCerca, colorDeObra, OBRA_COLOR } = cargar(
+    ["obraTip", "obrasCerca", "colorDeObra", "OBRA_COLOR", "OBRA_FASE", "queObra", "mesDe", "OBRA_CERCA", "esc", "fmt", "NUM", "MESES", "distM", "isPartido"],
+    { S: { meta: { partidos: ["Vicente López"] } } },
+  );
+  const x = { b: "Palermo", la: -34.59, lo: -58.41 }, edificio = [-34.5905, -58.41, 3, 2672, "2026-03", "2026-08", "Acevedo <479", 0];
+  const lote = [-34.589, -58.41, 0, null, null, "2026-06", "Av. Santa Fe 3383", 0], parada = [-34.6, -58.41, 4, 900, "2024-01", "2025-11", "Lejos 1", 1];
+  assert.equal(obraTip(edificio), '<b>Acevedo &lt;479</b><br>Edificio nuevo de 2.672 m²<br>Están levantando los pisos.<br><span class="dim">Empezó en marzo de 2026. Última novedad: agosto de 2026.</span>');
+  assert.match(obraTip(lote), /Terreno demolido<br>Ya se demolió y todavía no empezó otra obra\.<br><span class="dim">Última novedad: junio de 2026/);
+  assert.match(obraTip(parada), /Está parada o clausurada\. La estructura está/);
+  assert.deepEqual([edificio, lote, parada].map(colorDeObra), [OBRA_COLOR.pisos, OBRA_COLOR.lote, OBRA_COLOR.parada]);
+  const hay = plano(obrasCerca(x, [parada, lote, edificio]));
+  assert.deepEqual(hay.map(([que, d]) => [que, Math.round(d / 10) * 10]), [
+    ["Edificio nuevo de 2.672 m² <small>Acevedo &lt;479: están levantando los pisos</small>", 60], ["Terreno demolido <small>Av. Santa Fe 3383</small>", 110]]);
+  assert.deepEqual(plano(obrasCerca(x, [parada])), [["Ninguna obra a menos de 150 m"]]);
+  assert.deepEqual(plano(obrasCerca({ ...x, b: "Vicente López" }, [edificio])), []);  // (ahí no se sabe)
+  assert.deepEqual(plano(obrasCerca(x, [])), []);
+});
+
+test("el link a Street View lleva al lugar, si se sabe dónde es", () => {
+  const { linkCalle } = cargar(["linkCalle", "calleUrl", "hasSpot", "esc"]);
+  const link = linkCalle({ la: -34.5895123, lo: -58.41 });
+  assert.match(link, /href="https:\/\/www\.google\.com\/maps\/@\?api=1&amp;map_action=pano&amp;viewpoint=-34\.589512,-58\.410000"/);
+  assert.match(link, /target="_blank" rel="noopener noreferrer"/);
+  assert.equal(linkCalle({}), "");
+});

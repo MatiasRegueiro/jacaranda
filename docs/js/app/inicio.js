@@ -165,6 +165,8 @@ async function boot() {
   setInterval(checkCode, 15 * 60000);
   try {
     await loadData();
+    // cuánto tardó en este aparato, desde que se tocó el link (va en Ajustes → Si algo no anda)
+    if (document.visibilityState === 'visible') requestAnimationFrame(() => guardar('apertura', { fecha: new Date().toISOString(), segundos: Number((performance.now() / 1000).toFixed(1)), conexion: navigator.connection?.effectiveType || null }));
   } catch (e) {
     sinLista('<h2>No se pudo cargar la lista</h2><p>Se reintenta sola en unos segundos.</p>');
   }
@@ -176,7 +178,7 @@ async function boot() {
   const recorrido = new URLSearchParams(location.search).has('recorrido');
   await rutaInicial();
   if (S.avisoLink) toast(S.avisoLink, 7000);
-  avisoDelToken();
+  avisosDeLaCuenta();
   if (recorrido) startTour();
   else if (rutaDe().vista === 'buscar' && !S.filtrosDelLink && !maybeStartWizard()) maybeStartTour();
   setTimeout(zpOnOpen, 5000);

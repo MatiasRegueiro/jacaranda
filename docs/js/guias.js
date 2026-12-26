@@ -52,9 +52,10 @@ const helpLista = () => `
       <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
     </ul>
     <h3>El mapa</h3>
-    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, robos y hurtos, y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
+    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, robos y hurtos, obras en construcción y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la foto satelital.</p>
     <ul class="steps">
       <li><b>Dibujar una zona:</b> tocá el botón y marcá el contorno con el mouse o el dedo. Quedan solo los departamentos de adentro, y se guarda con Mis filtros y en el link.</li>
+      <li><b>Ver la calle:</b> tocá el muñequito, arriba del + y el −, y después un lugar del mapa: se abre Street View en otra pestaña, con la foto más cercana. También está en el cartelito de cada punto y en su ficha.</li>
       <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
       <li>Los barrios que marcás como obligatorios se ven con su contorno.</li>
     </ul>
@@ -94,7 +95,7 @@ function helpMarcas() {
     <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece abajo un aviso para recargar.</p>
     <h3>Personas</h3>
     <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
-    <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink('/ajustes/#cuenta', 'Ajustes → Tu cuenta')}. Ahí también se cambia la contraseña. Para salir: el menú.</p>`;
+    <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink('/ajustes/#cuenta', 'Ajustes → Tu cuenta')}. Ahí también se cambia la contraseña. Para salir: el menú. Al salir se borra de ese navegador todo lo tuyo: qué departamentos abriste, los gastos que cargaste y el ingreso de Créditos. Tus filtros y favoritos quedan guardados en tu cuenta.</p>`;
 }
 
 const helpNovedades = () => `
@@ -246,6 +247,7 @@ const ENV_SOURCES = [
   ['Padrón de establecimientos educativos', 'Ministerio de Educación de la Ciudad (los de Vicente López y San Isidro, de Datos Abiertos de la Provincia).', 'https://data.buenosaires.gob.ar/dataset/establecimientos-educativos'],
   ['Espacios verdes públicos', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/espacios-verdes'],
   ['Mapa del Delito', 'Ministerio de Seguridad.', 'https://data.buenosaires.gob.ar/dataset/delitos'],
+  ['Obras iniciadas', 'Agencia Gubernamental de Control.', 'https://data.buenosaires.gob.ar/dataset/obras-iniciadas'],
   ['Arbolado público', 'Censo del arbolado de veredas y espacios verdes. Ministerio de Espacio Público.', 'https://data.buenosaires.gob.ar/dataset/arbolado-publico-lineal'],
   ['Paradas de colectivo (2019)', 'Secretaría de Transporte.', 'https://data.buenosaires.gob.ar/dataset/colectivos-paradas'],
   ['Tejido urbano (altura de los edificios, hasta 2021)', 'Secretaría de Desarrollo Urbano.', 'https://data.buenosaires.gob.ar/dataset/tejido-urbano'],
@@ -289,6 +291,13 @@ const helpEntorno = () => `
         Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
       <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
       <li>En el mapa, la capa <b>Robos y hurtos</b> pinta cada lugar según cómo se compara con el resto de la Ciudad: de azul, los que tienen menos que la mitad; de amarillo a rojo, los que tienen más. Tocá un lugar y te lo dice.</li>
+    </ul>
+
+    <h3>Obras en construcción</h3>
+    <ul class="steps">
+      <li>La capa <b>Obras</b> marca los edificios nuevos que se están haciendo, las demoliciones y los terrenos donde ya se demolió. En la ficha, “Qué hay cerca” dice si hay alguna a menos de 150 m: sirve para saber si vas a tener ruido o si te pueden tapar la vista o el sol.</li>
+      <li>Sale del registro de <b>obras iniciadas</b> de la Ciudad, que se actualiza todos los meses. Por dónde va cada una se sabe por las inspecciones obligatorias: la losa sobre la planta baja, la última losa, las paredes y los caños. No están las refacciones ni las ampliaciones.</li>
+      <li>Muchas terminan y nunca piden la última inspección: si no hubo novedades en dos años (uno, si ya estaba en las terminaciones), no se muestra. Y un terreno demolido puede quedar vacío un buen tiempo.</li>
     </ul>
 
     <h3>Inundación</h3>

@@ -55,6 +55,14 @@ const numerosDeGrupos = () => (
   { id: 'grupos-n', source: 'juntos', type: 'symbol', filter: ['has', 'point_count'],
     layout: { 'text-field': ['number-format', ['get', 'cuantos'], { locale: 'es-AR' }], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': pal().ring } });
 
+// El contorno y el nombre de los barrios elegidos, y el círculo de «Cerca de»
+const CAPAS_DE_LINEAS = () => [
+  ...lineaConBorde('contorno', 'contorno', 2.5), ...lineaConBorde('cerca-de', 'cerca-de', 2, { filter: ['==', ['geometry-type'], 'Polygon'] }),
+  { id: 'contorno-n', source: 'contorno-n', type: 'symbol', maxzoom: 15.5, layout: { 'text-field': ['get', 'nombre'], 'text-font': LETRA_FUERTE, 'text-size': segunZoom(10, 10.5, 12, 12, 15, 15), 'text-max-width': 5, 'text-line-height': 1.05, 'text-padding': 1,
+    'text-variable-anchor': ['center', 'bottom', 'top', 'left', 'right'], 'text-radial-offset': 0.5, 'text-allow-overlap': ['step', ['zoom'], false, 11.5, true] },  // (de cerca, todos; de lejos, los que entran)
+    paint: { 'text-color': colorDeLimites().linea, 'text-halo-color': colorDeLimites().borde, 'text-halo-width': 1.8 } },
+];
+
 const CAPAS_DE_PUNTOS = () => [
   { id: 'grupos', source: 'juntos', type: 'circle', filter: ['has', 'point_count'],
     paint: { 'circle-radius': ['step', ['get', 'cuantos'], 14, 100, 18, 1000, 23, 5000, 29], 'circle-color': pal().base, 'circle-opacity': 0.88, 'circle-stroke-color': pal().ring, 'circle-stroke-width': 2 } },
@@ -128,15 +136,14 @@ function abrirMapa() {
     await S.mapa.listo;
     redrawPoints.faltan = false;
     const { juntos, deptos } = puntosDelMapa();
-    S.mapa.poner({ juntos: geojson(juntos, JUNTAR), deptos: geojson(deptos), mirado: geojson([]), contorno: geojson([]), 'cerca-de': geojson([]) }, [
+    S.mapa.poner({ juntos: geojson(juntos, JUNTAR), deptos: geojson(deptos), mirado: geojson([]), contorno: geojson([]), 'contorno-n': geojson([]), 'cerca-de': geojson([]) }, [
       { id: 'contorno-fondo', source: 'contorno', type: 'fill', debajo: true, paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.06 } },
-      { id: 'contorno', source: 'contorno', type: 'line', paint: { 'line-color': '#7656c8', 'line-width': 2.5 } },
-      { id: 'cerca-de', source: 'cerca-de', type: 'fill', debajo: true, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.08 } },
-      { id: 'cerca-de-borde', source: 'cerca-de', type: 'line', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#7656c8', 'line-width': 2 } },
-      ...CAPAS_DE_PUNTOS(),
+      { id: 'cerca-de-fondo', source: 'cerca-de', type: 'fill', debajo: true, filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#7656c8', 'fill-opacity': 0.08 } },
+      ...CAPAS_DE_LINEAS(), ...CAPAS_DE_PUNTOS(),
       { id: 'cerca-de-centro', source: 'cerca-de', type: 'circle', tip: true, filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 6, 'circle-color': '#b2462e', 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } },
     ]);
-    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), puestas: $('#mapPuestas'), leyenda: $('#mapRefs'), aviso: $('#mapLejos'), destino: deptoCentral, memoria });
+    S.capas = new Capas(S.mapa, { barra: $('#mapBar'), puestas: $('#mapPuestas'), leyenda: $('#mapRefs'), aviso: $('#mapLejos'), destino: deptoCentral, memoria, alCambiar: nombrarBarrios });
+    S.mapa.map.addControl(new BotonCalle(S.mapa), 'bottom-right');
     S.mapa.map.on('moveend', debounce(() => { if (S.state.inBounds) refresh(); }, 250));
     updateHot();
     renderNear(!!S.state.near);
@@ -176,7 +183,7 @@ function restyleMap() {
   S.pal = null;
   if (S.fichaMapa) initDetailMap(S.byId.get(S.selected));
   if (!S.mapa) return;
-  S.mapa.base(undefined, Object.fromEntries(CAPAS_DE_PUNTOS().map(c => [c.id, c.paint])));
+  S.mapa.base(undefined, Object.fromEntries([...CAPAS_DE_LINEAS(), ...CAPAS_DE_PUNTOS()].map(c => [c.id, c.paint])));
   S.capas?.rearmar();
 }
 
@@ -232,15 +239,31 @@ async function renderContornos() {
   const clave = elegidos.join('|');
   if (clave === renderContornos.clave) return;
   renderContornos.clave = clave;
-  const rasgos = [];
+  const rasgos = [], conNombre = [];
   if (elegidos.length) {
     const [barrios, partidos, comunas] = await Promise.all(['barrios', 'partidos', 'comunas'].map(geoDe));
     if (renderContornos.clave !== clave) return;
-    for (const f of [...barrios, ...partidos]) if (elegidos.includes(`b:${f.properties.nombre}`)) rasgos.push(f);
+    for (const f of [...barrios, ...partidos]) {
+      const { nombre } = f.properties, si = elegidos.includes(`b:${nombre}`);
+      if (si) rasgos.push(f);
+      if (si || elegidos.includes(`cm:${S.meta.comunas?.[nombre]}`)) conNombre.push(f);  // (de una comuna, los barrios que tiene)
+    }
     for (const f of comunas) if (elegidos.includes(`cm:${f.properties.comuna}`)) rasgos.push(f);
   }
   S.mapa.datos('contorno', rasgos);
+  S.mapa.datos('contorno-n', conNombre.map(f => punto(...centroDe(f.geometry), { nombre: f.properties.nombre })));
+  renderContornos.nombres = conNombre.map(f => f.properties.nombre);
+  nombrarBarrios();
   if (rasgos.length && !S.state.inBounds && !S.state.near && !S.state.zona) S.mapa.encuadrar(cajaDe(rasgos.map(f => f.geometry.coordinates)));
+}
+
+// Los nombres que se leen en el mapa: con barrios elegidos, los de esos siempre y los demás recién de cerca. Con la capa
+// «Límites», que escribe todos, el mapa de fondo no escribe ninguno
+function nombrarBarrios() {
+  if (!S.mapa?.map.getLayer('contorno-n')) return;
+  const elegidos = renderContornos.nombres || [], todos = S.capas?.puesta('limites') === 'barrios';
+  S.mapa.nombres({ sin: elegidos, desde: todos ? Infinity : elegidos.length ? 13.5 : 0 });
+  if (todos) S.mapa.map.setFilter('e-barrios-n', ['!', ['in', ['get', 'nombre'], ['literal', elegidos]]]);
 }
 
 // ----------------------------------------------------------------------------
@@ -272,7 +295,7 @@ function stackPopupHTML(st) {
       <span class="dim">${esc([y.am ? (y.am === 1 ? 'monoambiente' : y.am + ' amb.') : '', y.sc ? fmt(y.sc) + ' m²' : '', y.a !== x.a ? direccion(y) : piso(y)].filter(Boolean).join(' · '))}</span></button>`;
   }).join('');
   return `<div class="pop"><div><b>${st.length} departamentos en el mismo lugar</b></div>
-    <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${st.some(y => y.ca) ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
+    <div>${esc(placeName(x))}${x.a ? ', ' + esc(tidy(x.a)) : ''}${st.some(y => y.ca) ? ' <span class="dim">(ubicación aproximada)</span>' : ''} ${linkCalle(x)}</div>
     <div class="pop-list">${rows}</div></div>`;
 }
 
@@ -281,7 +304,7 @@ function popupHTML(x) {
     <div class="price">${priceHTML(x)}</div>
     <div>${esc([placeName(x), direccion(x)].filter(Boolean).join(', '))}${x.ca ? ' <span class="dim">(ubicación aproximada)</span>' : ''}</div>
     ${specsHTML(x)}
-    <button class="ghost small" data-open="${esc(x.id)}">Ver la ficha</button></div>`;
+    <div class="pop-pie"><button class="ghost small" data-open="${esc(x.id)}">Ver la ficha</button>${linkCalle(x)}</div></div>`;
 }
 
 function selectItem(id, fromMap) {

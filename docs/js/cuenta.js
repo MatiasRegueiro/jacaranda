@@ -11,6 +11,7 @@ import {
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
+  LARGO_MINIMO_CONTRASENIA,
   NUNCA,
   nombreVisible,
   perfilDe,
@@ -22,6 +23,7 @@ import {
   validarVencimiento,
 } from "./cifrado.js";
 import { GitHub } from "./github.js";
+import { guardarPreferencia } from "./preferencias.js";
 import { guardarAcceso, leerAcceso } from "./sesion.js";
 import { claveDeArchivo } from "./texto.js";
 
@@ -69,8 +71,9 @@ export class Cuenta {
       <div class="row-btns"><button class="ghost small" data-cuenta="clave">Cambiar mi contraseña</button><button class="ghost small" data-cuenta="salir">Salir</button></div>
       <form class="cuenta-form" id="ctaFormClave" hidden novalidate>
         ${CAMPO_CLAVE("ctaActual", "Contraseña actual")}
-        ${CAMPO_CLAVE("ctaNueva", "Contraseña nueva", "new-password")}
+        ${CAMPO_CLAVE("ctaNueva", `Contraseña nueva (mínimo ${LARGO_MINIMO_CONTRASENIA} caracteres)`, "new-password")}
         ${CAMPO_CLAVE("ctaRepetir", "Repetila", "new-password")}
+        <p class="hint">Lo más fácil y seguro es juntar cuatro palabras que no tengan que ver entre sí.</p>
         <button class="primary small" type="submit">Cambiar la contraseña</button>
       </form>
       <div id="ctaAdmin" hidden>
@@ -80,7 +83,7 @@ export class Cuenta {
           <summary>Sumar a una persona</summary>
           <form class="cuenta-form" id="ctaFormPersona" novalidate>
             <label for="ctaPersonaNombre">Nombre</label><input id="ctaPersonaNombre" autocomplete="off" maxlength="30">
-            ${CAMPO_CLAVE("ctaPersonaClave", "Su contraseña (mínimo 10 caracteres)", "new-password")}
+            ${CAMPO_CLAVE("ctaPersonaClave", `Su contraseña (mínimo ${LARGO_MINIMO_CONTRASENIA} caracteres)`, "new-password")}
             <label for="ctaPersonaPerfil">Perfil</label><select id="ctaPersonaPerfil"></select>
             ${CAMPO_CLAVE("ctaPersonaMia", "Tu contraseña, para confirmar")}
             <button class="primary small" type="submit">Sumar</button>
@@ -241,6 +244,7 @@ export class Cuenta {
       mensaje: `Cambio de contraseña de ${this.#sesion.nombre}`,
     });
     this.#caja.querySelector("#ctaFormClave").hidden = true;
+    guardarPreferencia("claveCorta", undefined);
     return "Listo: la próxima vez entrá con la contraseña nueva.";
   }
 

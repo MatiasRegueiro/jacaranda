@@ -122,11 +122,6 @@ BOGUS = (
 QUICK_PAGES = {"zonaprop": 30, "argenprop": 25, "cabaprop": 8, "mercadolibre": 10}
 # Cabaprop se lee por tramos de precio (de 5.000 dólares)
 BAND, BAND_KEY = 5000, "Ciudad · desde USD "
-# A lo sumo a los cuántos días se vuelve a bajar una ficha que no cambió
-# en el listado (ver db.details_plan). Así se renuevan los datos que
-# solo están ahí y se ven los avisos finalizados que el portal todavía
-# muestra en sus listados (la ficha responde 410).
-REFRESH_DAYS = 30
 # Lo que no apura se hace una vez por día, después de publicar lo nuevo,
 # con los cuatro portales a la vez: verificar los avisos que faltan y
 # renovar fichas, hasta 12 minutos por portal
@@ -1140,7 +1135,7 @@ class Portal:
     def plan(self):
         """Las fichas que hacen falta (ver details_plan)."""
         only_price = not self.cfg.get("fichas", {}).get("bajar_sin_precio", False)
-        return dbm.details_plan(self.con, self.src, self.run_id, only_price, REFRESH_DAYS)
+        return dbm.details_plan(self.con, self.src, self.run_id, only_price, dbm.REFRESH_DAYS)
 
     def missing(self, limit):
         """Los avisos para verificar: faltaron en el listado."""
@@ -1356,6 +1351,9 @@ class Portal:
                 "(cada una es un aviso)"
             )
         self.stats["bajas"] += finished
+        if fill:  # para saber en cuántos días se terminan (diagnostico.py)
+            pace = dbm.meta_get(self.con, "completadas") or {}
+            dbm.meta_set(self.con, "completadas", {**pace, self.src: done})
         self.stats["fichas"] += done
         self.stats["fichas_ok"] += ok
         self.stats["fichas_mal"] += len(failed)
@@ -1602,8 +1600,12 @@ async def ensure_geo(br, log):
             log(f"  No pude bajar los límites de {kind}: {e}")
 
 
-async def finish(con, run_id, log, prog, shared, stats, budget=240):
-    """Ordena lo que se leyó y cuenta las novedades (en stats)."""
+async def finish(con, run_id, log, prog, shared, stats, budget=240, final=True):
+    """Ordena lo que se leyó y cuenta las novedades (en stats).
+
+    final: también controla qué datos trajo cada portal (al final, con
+    todas las fichas bajadas).
+    """
     prog.set(mensaje="Ordenando y uniendo avisos…")
     stats.pop("sin_ordenar", None)
     try:
@@ -1626,11 +1628,12 @@ async def finish(con, run_id, log, prog, shared, stats, budget=240):
         sumados = stats.get("resumen", {}).get("unicos", sumados)
     stats["departamentos_nuevos"], stats["departamentos_bajaron"] = nuevos, bajaron
     stats["departamentos_sumados"] = sumados
-    try:
-        stats["control"] = control.check(con, run_id, log)
-        con.commit()
-    except Exception as e:
-        log(f"  (no pude controlar los datos de cada portal: {e})")
+    if final:
+        try:
+            stats["control"] = control.check(con, run_id, log)
+            con.commit()
+        except Exception as e:
+            log(f"  (no pude controlar los datos de cada portal: {e})")
     return {"nuevos": nuevos, "bajas_precio": bajaron, "sumados": sumados}
 
 
@@ -1717,7 +1720,9 @@ async def amain(args, on_news=None, mem=None):
             if on_news and any(p.rest for p in portals) and not STOP.is_set():
                 stats.update({p.src: p.stats for p in portals})
                 try:
-                    news = await finish(con, run_id, log, prog, shared, stats, budget=45)
+                    news = await finish(
+                        con, run_id, log, prog, shared, stats, budget=45, final=False
+                    )
                     dbm.finish_run(con, run_id, status, {**stats, "minutos": minutes()})
                     prog.set(mensaje="Publicando lo nuevo…")
                     await asyncio.to_thread(on_news)

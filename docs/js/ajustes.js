@@ -102,7 +102,8 @@ function diagText() {
   const marcas = Object.values(S.marks), z = zpAccount(), r = S.zpRun;
   const codigo = Object.fromEntries([...document.scripts].map(s => s.src.split('/').pop().split('?v=')));
   return JSON.stringify({
-    pagina: { direccion: location.host, codigo, navegador: navigator.userAgent, pantalla: `${innerWidth}x${innerHeight}`, tema: document.documentElement.dataset.theme },
+    pagina: { direccion: location.host, codigo, navegador: navigator.userAgent, pantalla: `${innerWidth}x${innerHeight}`, tema: document.documentElement.dataset.theme,
+      apertura: guardado('apertura'), nucleos: navigator.hardwareConcurrency || null, memoria: navigator.deviceMemory || null },
     datos: { version: S.meta.version || null, publicado: S.meta.publicado || null, ultimaBusqueda: S.meta.last_ok?.finished || null, departamentos: AJ.lista ? S.items.length : null, buscando: S.running },
     perfil: { nombre: S.profile, favoritos: marcas.filter(m => m.fav).length, notas: marcas.filter(m => m.note).length, descartados: marcas.filter(m => m.discard).length },
     zonaprop: z ? { estado: z.estado, leidos: z.leidos || null, favoritos: z.favoritos?.length || 0, guardada: !!z.guardada, auto: z.auto || null, intento: z.intento || null, aplicados: S.zp?.aplicados?.length ?? null, error: z.error || null, claveDeLaPC: !!S.meta.zonaprop?.clave } : null,

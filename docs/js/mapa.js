@@ -39,6 +39,8 @@ const COLORES_CALLES = {
 const segunZoom = (...pares) => ['interpolate', ['exponential', 1.5], ['zoom'], ...pares];
 const LETRA = ['Noto Sans Regular'], LETRA_FUERTE = ['Noto Sans Bold'];
 const NOMBRE = ['coalesce', ['get', 'name:es'], ['get', 'name']];
+// Los barrios que en OpenStreetMap figuran también con otro nombre
+const COMO_EN_EL_MAPA = { 'Villa Santa Rita': ['Santa Rita'] };
 
 function estiloCalles(c, sobreFoto) {
   const de = (capa, extra) => ({ source: 'calles', 'source-layer': capa, ...extra });
@@ -113,6 +115,8 @@ const ICONOS = {
   limites: 'M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14',
   sol: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4',
   lapiz: 'M5 19l1-4L16 5l3 3L9 18zM14 7l3 3',
+  grua: 'M7 20V4M7 4h12M7 4l-3 4h3M5 20h4M7 8l5-4M16 4v5M14.5 9h3v3h-3z',
+  persona: 'M12 7.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9 10h6v5h-1.4v5.5h-3.2V15H9z',
   capas: 'M12 4l8.5 4.5L12 13 3.5 8.5zM4 12.4l8 4.3 8-4.3M4 16.2l8 4.3 8-4.3', orden: 'M7 5v14M7 19l-3-3M7 19l3-3M13 7h8M13 12h6M13 17h4',
   corazon: 'M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 7.5 2.7C19.5 15.4 12 20 12 20z',
   columnas: 'M4 5h6v14H4zM14 5h6v14h-6z', sacar: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM6.4 6.4l11.2 11.2',
@@ -155,6 +159,8 @@ class Mapa {
   #sobre = null;  // sobre qué está el mouse: lo que dice el cartelito
   #fallas = 0;
   #conTip = new Set();  // las capas con cartelito
+  #nombres = { sin: [], desde: 0 };  // los nombres de barrios del mapa de fondo (ver nombres)
+  eligiendo = null;  // si se está por elegir un lugar: qué hacer con él, en vez de lo de siempre
   lecturas = new Map();  // capa → qué dice de un lugar cualquiera (html, o '' si nada)
 
   // tocables: capas de la página que se pueden tocar: { capas: [...], alPasar(rasgo|null), alTocar(rasgo) }; lo que
@@ -199,9 +205,25 @@ class Mapa {
         const sources = { ...despues.sources, ...Object.fromEntries(Object.entries(antes?.sources || {}).filter(([k]) => usa.has(k) && k !== 'calles')) };
         const sirve = propias.filter(l => sources[l.source]), corte = despues.layers.findIndex(l => l.type === 'symbol'), i = corte < 0 ? despues.layers.length : corte;
         const debajo = sirve.filter(l => l.metadata.debajo), encima = sirve.filter(l => !l.metadata.debajo);
-        return { ...despues, sources, layers: [...despues.layers.slice(0, i), ...debajo, ...despues.layers.slice(i), ...encima] };
+        const fondo = despues.layers.map(l => (l.id === 'barrio' ? { ...l, ...this.#capaDeNombres(l) } : l));
+        return { ...despues, sources, layers: [...fondo.slice(0, i), ...debajo, ...fondo.slice(i), ...encima] };
       },
     });
+  }
+
+  // Los nombres de los barrios que trae el mapa de fondo: sin estos (los escribe la página) y, los demás, recién desde ese
+  // zoom (Infinity: nunca)
+  nombres({ sin = [], desde = 0 }) {
+    this.#nombres = { sin, desde };
+    const l = this.map.getLayer('barrio');
+    if (!l) return;
+    const { minzoom, maxzoom, filter } = this.#capaDeNombres(l);
+    this.map.setLayerZoomRange('barrio', minzoom, maxzoom);
+    this.map.setFilter('barrio', filter);
+  }
+  #capaDeNombres({ filter, maxzoom }) {
+    const { sin, desde } = this.#nombres, clases = filter[0] === 'all' ? filter[1] : filter;
+    return { minzoom: Math.min(Math.max(11, desde), maxzoom), maxzoom, filter: ['all', clases, ['!', ['in', NOMBRE, ['literal', sin.flatMap(n => [n, ...(COMO_EN_EL_MAPA[n] || [])])]]]] };
   }
 
   // Suma capas propias, la primera abajo de todo. fuentes: { id: fuente }; de cada capa: debajo (de los nombres de las calles)
@@ -239,6 +261,7 @@ class Mapa {
   }
 
   #alPasar(e) {
+    if (this.eligiendo) { this.tip(null); return; }
     const t = this.tocables, f = e && t && this.#enElPunto(e, t.capas);
     const texto = t?.alPasar(f || null);
     this.map.getCanvas().style.cursor = f ? 'pointer' : '';
@@ -247,6 +270,7 @@ class Mapa {
   }
 
   #alTocar(e) {
+    if (this.eligiendo) { this.eligiendo(e.lngLat); return; }
     const t = this.tocables, f = t && this.#enElPunto(e, t.capas);
     if (f) { this.tip(null); t.alTocar(f); return; }
     const otro = this.#enElPunto(e, this.#conTip), dice = otro ? textoDelRasgo(otro) : [...this.lecturas.values()].map(leer => leer(e.lngLat)).filter(Boolean).join('<br>');
@@ -296,6 +320,43 @@ function cajaDe(coords, caja = [Infinity, Infinity, -Infinity, -Infinity]) {
   const [x, y] = coords;
   caja[0] = Math.min(caja[0], x); caja[1] = Math.min(caja[1], y); caja[2] = Math.max(caja[2], x); caja[3] = Math.max(caja[3], y);
   return caja;
+}
+
+// Dónde escribir el nombre de una zona: cerca del medio pero bien adentro, lejos de los bordes (de sus partes, en la más
+// grande)
+function centroDe({ type, coordinates }) {
+  const partes = type === 'MultiPolygon' ? coordinates : [coordinates], tamano = p => { const [o, s, e, n] = cajaDe(p[0]); return (e - o) * (n - s); };
+  const anillos = partes.reduce((a, b) => (tamano(b) > tamano(a) ? b : a)), [o, s, e, n] = cajaDe(anillos[0]), kx = Math.cos((s + n) / 2 * Math.PI / 180);
+  const alBorde = (x, y) => {  // negativo si está afuera
+    let adentro = false, d2 = Infinity;
+    for (const anillo of anillos) for (let i = 0, j = anillo.length - 1; i < anillo.length; j = i++) {
+      const [ax, ay] = anillo[i], [bx, by] = anillo[j];
+      if ((ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax) adentro = !adentro;
+      const dx = (bx - ax) * kx, dy = by - ay, t = Math.min(Math.max((((x - ax) * kx) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0), 1);
+      d2 = Math.min(d2, ((x - ax) * kx - t * dx) ** 2 + (y - ay - t * dy) ** 2);
+    }
+    return adentro ? Math.sqrt(d2) : -Math.sqrt(d2);
+  };
+  let area = 0, mx = 0, my = 0;  // el centro de gravedad
+  for (let i = 0, p = anillos[0]; i < p.length - 1; i++) {
+    const [ax, ay] = [p[i][0] - o, p[i][1] - s], [bx, by] = [p[i + 1][0] - o, p[i + 1][1] - s], c = ax * by - bx * ay;
+    area += c;
+    mx += (ax + bx) * c;
+    my += (ay + by) * c;
+  }
+  const medio = area ? [o + mx / area / 3, s + my / area / 3] : [(o + e) / 2, (s + n) / 2];
+  const puntaje = (x, y) => alBorde(x, y) - 0.35 * Math.hypot((x - medio[0]) * kx, y - medio[1]);
+  let mejor = medio, d = puntaje(...medio), [w, h] = [e - o, n - s];
+  for (let paso = 0; paso < 4; paso++) {  // una grilla, y otra más fina alrededor del mejor punto
+    const [cx, cy] = mejor;
+    for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+      const p = [cx + i * w / 10, cy + j * h / 10], q = puntaje(...p);
+      if (q > d) { d = q; mejor = p; }
+    }
+    w /= 5;
+    h /= 5;
+  }
+  return mejor;
 }
 
 const enCaja = (x, y, [o, s, e, n]) => x >= o && x <= e && y >= s && y <= n;

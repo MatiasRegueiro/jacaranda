@@ -47,17 +47,22 @@ function textoVencimiento(vence, hoy = todayISO(), { admin = false, adminNombre 
   return `El token de GitHub ${cuando}: después Jacarandá no va a poder leer ni guardar nada. ${que}`;
 }
 
-function avisoDelToken() {
+function avisosDeLaCuenta() {
   const yo = window.Jacaranda.sesion || {};
   // (si no está anotada la fecha, se le pide una sola vez a quien administra)
   const falta = yo.admin && yo.tokenVence === '' && !store('avisoToken');
   const texto = falta ? 'Jacarandá no sabe si el token de GitHub vence. Anotalo en Ajustes y, si vence, te avisa dos semanas antes.' : textoVencimiento(yo.tokenVence, todayISO(), yo);
-  if (!texto || store('avisoToken') === todayISO()) return;
+  if (texto && store('avisoToken') !== todayISO()) avisoDeCuenta(texto, yo.admin && 'Ajustes', () => store('avisoToken', todayISO()));
+  // (la contraseña con la que se entró es de cuando se pedían menos caracteres: acceso.js)
+  else if (guardado('claveCorta')) avisoDeCuenta('Tu contraseña es corta: ahora se piden 14 caracteres o más.', 'Cambiarla', () => localStorage.removeItem('jacaranda:claveCorta'));
+}
+
+function avisoDeCuenta(texto, boton, despues) {
   const bar = document.createElement('div');
   bar.className = 'update-bar';
   bar.setAttribute('role', 'alert');
-  bar.innerHTML = `${esc(texto)} ${yo.admin ? '<a class="primary small boton" href="/ajustes/#cuenta">Ajustes</a>' : ''}<button class="link" aria-label="Más tarde">Más tarde</button>`;
-  bar.querySelector('.link').addEventListener('click', () => { store('avisoToken', todayISO()); bar.remove(); });
+  bar.innerHTML = `${esc(texto)} ${boton ? `<a class="primary small boton" href="/ajustes/#cuenta">${boton}</a>` : ''}<button class="link" aria-label="Más tarde">Más tarde</button>`;
+  bar.querySelector('.link').addEventListener('click', () => { despues(); bar.remove(); });
   document.body.appendChild(bar);
 }
 

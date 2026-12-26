@@ -43,10 +43,12 @@ function mostrarFavoritos() {
 const guardado = k => { try { return JSON.parse(store(`jacaranda:${k}`)); } catch (e) { return null; } };
 const guardar = (k, v) => store(`jacaranda:${k}`, JSON.stringify(v));
 
-// Borra de esta compu la sesión y los datos que se bajaron con ella
+// Borra de este navegador la sesión, los datos que se bajaron con ella y todo lo personal: qué departamentos se abrieron, los
+// gastos, el ingreso de Créditos. Queda solo cómo se ve la página y qué ya se mostró
+const DE_ESTA_COMPU = new Set(['tema', 'horas', 'anchoMapa', 'filtrosOcultos', 'recorridoVisto', 'asistenteVisto']);
 function olvidar() {
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('jacaranda:')) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (!DE_ESTA_COMPU.has(k)) localStorage.removeItem(k);
     sessionStorage.clear();
   } catch (e) { /* sin almacenamiento: no hay nada que borrar */ }
   delete document.documentElement.dataset.conSesion;  // (el menú vuelve a mostrar «Entrar»)

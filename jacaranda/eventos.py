@@ -91,6 +91,12 @@ def note(result=None, **data):
         _current.save()
 
 
+def add(key, item):
+    """Suma algo a una lista de la corrida de ahora."""
+    if _current:
+        note(**{key: [*_current.data.get(key, []), item]})
+
+
 @contextlib.contextmanager
 def record(kind):
     """Anota una corrida, de principio a fin."""

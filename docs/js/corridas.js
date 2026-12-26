@@ -108,6 +108,9 @@ function detalleHTML(e, pasos) {
     const filas = Object.entries(pc.portales).map(([s, p]) => `<li${NO_ENTERO.has(p.fase) ? ' class="no"' : ''}><b>${esc(nombreDelPortal(s))}:</b> ${esc(p.fase === 'listo' ? String(p.mensaje).replace(/^Listo: /, '') : `${FASE[p.fase] || p.fase}. ${p.mensaje}`)}</li>`).join('');
     bloque('Cada portal', `<p>${loQueTrajo(pc)}</p><ul>${filas}</ul>`);
   }
+  if (pc?.publicado?.length) {
+    bloque('Publicación', `<ul>${pc.publicado.map(p => `<li>${fmt(p.archivos)} ${p.archivos === 1 ? 'archivo' : 'archivos'}, ${dec(p.mb)} MB, en ${p.segundos} s${p.repetidos ? ` <span class="stale">(hubo que repetir ${p.repetidos === 1 ? 'un pedido' : `${p.repetidos} pedidos`})</span>` : ''}</li>`).join('')}</ul>`);
+  }
   if (pc?.avisos?.length) bloque('Lo que salió mal, según el registro', lineas(pc.avisos));
   if (pc?.registro?.length) bloque('Registro de la PC', lineas(pc.registro));
   bloque('Pasos', typeof pasos === 'string' ? `<p class="hint">${esc(pasos)}</p>` : pasos ? pasosHTML(pasos) : '<p class="hint">Cargando…</p>');

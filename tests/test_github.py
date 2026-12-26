@@ -93,6 +93,7 @@ class ClienteTest(unittest.TestCase):
         ]
         for respuestas, esperas in casos:
             self.pedidos.clear()
+            self.client.retries = 0
             with (
                 self.subTest(respuestas[0]),
                 self.opener(*respuestas),
@@ -105,6 +106,7 @@ class ClienteTest(unittest.TestCase):
                     self.assertEqual(self.client.call("POST", "/git/blobs", {}), {"sha": "abc"})
                     self.assertEqual([c.args[0] for c in dormir.call_args_list], esperas)
                 self.assertEqual(len(self.pedidos), len(respuestas))
+                self.assertEqual(self.client.retries, len(respuestas) - 1)
         # lanzar una búsqueda no se repite: podrían quedar dos
         with self.opener(OSError("sin red")), self.assertRaises(OSError):
             self.client.call("POST", "/dispatches", {}, waits=())

@@ -12,6 +12,7 @@ Vienen de Buenos Aires Data:
 - Lo que hay cerca (cerca.py): estaciones, paradas de colectivo, plazas,
   escuelas y arbolado; las escuelas de Vicente López y San Isidro, del
   catálogo de la Provincia
+- Los edificios en construcción (obras.py)
 - La altura de los edificios, para la sombra (alturas.py)
 
 Se bajan una vez a data/geo (y se renuevan cada tanto), se procesan acá
@@ -35,7 +36,7 @@ from itertools import pairwise
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
-from . import alturas, cerca, geo, geom
+from . import alturas, cerca, geo, geom, obras
 from .common import now, now_iso, open_url, read_json, to_float, write_file, write_json
 from .geom import (
     KX,
@@ -76,6 +77,7 @@ URLS = {
     "escuelas_pba": "https://catalogo.datos.gba.gob.ar/api/3/action/package_show"
     "?id=establecimientos-educativos",
     "delitos": CDN + "ministerio-de-justicia-y-seguridad/delitos/delitos_{anio}.csv",
+    "obras": CDN + "agencia-gubernamental-de-control/obras-iniciadas/obras_iniciadas.csv",
     "arbolado": CDN
     + "atencion-ciudadana/arbolado-publico-lineal/arbolado-publico-lineal-2017-2018.csv",
     "alturas": CDN + "secretaria-de-desarrollo-urbano/tejido-urbano/tejido.geojson",
@@ -93,6 +95,7 @@ MAX_AGE_DAYS = {
     "verdes": 180,
     "escuelas": 90,
     "delitos": 30,  # el año nuevo se publica a mitad de año
+    "obras": 15,  # se publica todos los meses
     "jacarandas": 365,
     "colectivos": 365,
     "alturas": 3650,  # datos hasta 2021: no cambia más
@@ -649,6 +652,7 @@ def ensure(con, log=print):
         ),
         "colectivos": lambda: cerca.build_colectivos(text("colectivos", 300)),
         "verdes": lambda: cerca.build_verdes(text("verdes", 300)),
+        "obras": lambda: obras.build(text("obras")),
         "escuelas": lambda: cerca.build_escuelas(text("escuelas", 300), _pba_escuelas_text()),
         "jacarandas": lambda: cerca.build_jacarandas(
             text("arbolado", 600, big=True), text("arbolado_ev", 300)
@@ -663,6 +667,7 @@ def ensure(con, log=print):
         "colectivos": "paradas de colectivo",
         "verdes": "plazas y parques",
         "escuelas": "escuelas",
+        "obras": "edificios en construcción",
         "jacarandas": "jacarandás",
         "ruido_diurno": "mapa de ruido de día",
         "ruido_nocturno": "mapa de ruido de noche",
@@ -765,7 +770,7 @@ def delitos_anio():
 
 
 def puntos(kind):
-    """Una capa de puntos para el mapa: jacarandás o colectivos."""
+    """Una capa de puntos: jacarandás, colectivos u obras."""
     return (_load_vectors().get("capas") or {}).get(kind) or []
 
 

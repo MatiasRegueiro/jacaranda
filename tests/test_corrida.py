@@ -18,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from jacaranda import __main__ as comandos
-from jacaranda import candado, common, eventos, fotos, geo, historia, scrape
+from jacaranda import candado, common, diagnostico, eventos, fotos, geo, historia, scrape
 from jacaranda import db as dbm
 
 BARRIOS = [
@@ -461,9 +461,26 @@ class CorridaTest(unittest.TestCase):
         with mock.patch.object(scrape, "FILL_SECONDS", -1):
             fin, registro = self.buscar(horas=24)
         self.assertEqual((fin, self.consulta(faltan)), ("ok", [(5,)]), registro)
+        con = dbm.connect()
+        self.assertIn(
+            "  Cabaprop: 0 nuevas · 0 para renovar · 5 para completar, un día", self.resumen(con)
+        )
+        con.close()
         fin, registro = self.buscar(horas=24)
         self.assertEqual((fin, self.consulta(faltan)), ("ok", [(0,)]), registro)
         self.assertIn("5 fichas para completar (hasta 3 min)", registro)
+        # con el ritmo de la última, en cuántos días se terminan
+        con = dbm.connect()
+        dbm.meta_set(con, "completadas", {"cabaprop": 2})
+        con.execute(sin)
+        self.assertIn("5 para completar, unos 3 días", "".join(self.resumen(con)))
+        con.rollback()
+        con.close()
+
+    @staticmethod
+    def resumen(con):
+        """Las fichas pendientes, como las dice el diagnóstico."""
+        return diagnostico._pending(con)
 
     def test_si_no_se_pueden_contar_las_novedades(self):
         """Se suman las de cada portal, sin las que no son portales."""
