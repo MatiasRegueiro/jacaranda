@@ -845,6 +845,14 @@ class NavegadorTest(unittest.TestCase):
         """La lista, el detalle, un filtro, el mapa y los ajustes."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
         self.assertGreater(pg.locator(".card:not(.sk)").count(), 5)
+        # cada tarjeta, con su primera foto
+        ev(pg, "$('.results').scrollTop = 1500")
+        mal = """$$('.card[data-id]').filter(c => {
+  const x = S.byId.get(c.dataset.id), foto = c.querySelector('.ph img');
+  return x.ph.length && (foto.getAttribute('src') !== safeImg(x.ph[0]) || !foto.complete);
+}).length"""
+        esperar(pg, f"$$('.card[data-id]').length > 8 && {mal} === 0", 5)
+        ev(pg, "$('.results').scrollTop = 0")
         pg.locator(".card:not(.sk) .title").first.click()
         pg.wait_for_selector(".d-precio")
         self.assertIn("USD", pg.inner_text(".d-precio"))

@@ -32,7 +32,7 @@ function renderList(reset) {
     return;
   }
   const next = S.filtered.slice(S.shown, S.shown + PAGE);
-  list.insertAdjacentHTML('beforeend', next.map(card).join(''));
+  list.insertAdjacentHTML('beforeend', next.map(x => card(x)).join(''));
   S.shown += next.length;
   cuantosSeVen();
 }
