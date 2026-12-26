@@ -204,7 +204,9 @@ class ListaTest(ConPagina):
     const vista = $$('#list .card').find(c => c.getBoundingClientRect().top > 100);
     const antes = vista.getBoundingClientRect().top;
     r.scrollTop -= 500;
-    await new Promise(q => setTimeout(q, 80));
+    // (lo de arriba se suma un momento después de acercarse)
+    let i = 0;
+    do await new Promise(q => setTimeout(q, 80)); while (r.scrollTop < 600 && i++ < 25);
     saltos.push(Math.round(vista.getBoundingClientRect().top - antes));
   }
   return saltos;

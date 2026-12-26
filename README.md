@@ -30,53 +30,52 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   o cuando tocás «Buscar novedades»).
 - **La búsqueda corre en la PC de casa**: Zonaprop, Argenprop y Mercado Libre
   no dejan buscar desde los servidores de GitHub (se probó: solo anda
-  Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y
-  arranca sola cuando se prende. Una vez por semana se guarda una copia de la
-  base en GitHub (Releases → «estado»), sin lo que se puede calcular de nuevo:
-  después de traerla, la primera búsqueda tarda unos minutos más.
+  Cabaprop). Si la PC está apagada, la búsqueda espera hasta 24 horas y arranca
+  sola cuando se prende. Una vez por semana se guarda una copia de la base en
+  GitHub (Releases → «estado»), sin lo que se puede calcular de nuevo: después
+  de traerla, la primera búsqueda tarda unos minutos más.
 - **La base no crece sin fin** (`jacaranda/db.py` y `retirados.py`): lo que se
   baja de cada aviso va comprimido, y los que ya no están publicados quedan con
   lo mínimo a los 7 días y se borran a los 45 (hasta ahí, si la inmobiliaria lo
   vuelve a cargar, se lo reconoce). Los que alguien marcó no se borran nunca.
 - **Los datos son privados**: están en un repositorio privado. La página es
   pública, pero sin usuario y contraseña no puede leer ni cambiar nada.
-- **Direcciones**: `/` es la portada (entrar y las herramientas; si ya
-  entraste en esa compu, va directo al buscador, salvo con `/?inicio`). El
-  buscador está en `/buscar/` y lleva los filtros en la dirección
+- **Direcciones**: `/` es la portada (entrar y las herramientas; si ya entraste
+  en esa compu, va directo al buscador, salvo con `/?inicio`). El buscador está
+  en `/buscar/` y lleva los filtros en la dirección
   (`/buscar/?barrio=Palermo&barrio-deseable=Belgrano&con=balcon&sin=cochera&precio=-120000`:
   cada lista con `-deseable` o `-excluida` detrás; las características, `con`,
-  `prefiero` y `sin`), así una búsqueda se
-  guarda o se manda con un link. Cada ficha tiene la suya (`/depto/?id=…`),
-  igual que `/favoritos/`: son la misma página que `/buscar/`, y Atrás las
-  cierra. `/ajustes/` y `/estado/` (todo lo que corrió en la PC, con
-  su resultado) son páginas aparte; al volver al buscador, la
-  lista sigue donde estaba. El menú, igual en todas, lleva a cada una. Los
-  links viejos o parecidos (`/credito`, `/gastos`…) llevan al lugar nuevo
-  (`docs/404.html`).
+  `prefiero` y `sin`), así una búsqueda se guarda o se manda con un link. Cada
+  ficha tiene la suya (`/depto/?id=…`), igual que `/favoritos/`: son la misma
+  página que `/buscar/`, y Atrás las cierra. `/ajustes/` y `/estado/` (todo lo
+  que corrió en la PC, con su resultado) son páginas aparte; al volver al
+  buscador, la lista sigue donde estaba. El menú, igual en todas, lleva a cada
+  una. Los links viejos o parecidos (`/credito`, `/gastos`…) llevan al lugar
+  nuevo (`docs/404.html`).
 - **La caja de buscar entiende frases** («3 ambientes en Palermo hasta 120 mil
   con balcón») y las pasa a filtros, con reglas que corren en el navegador
   (`docs/js/app/frases.js`). Lo que no reconoce lo busca en los avisos.
 - **Herramientas sin entrar**: en qué barrios alcanza un presupuesto
-  (`/donde-me-alcanza/`), el simulador de crédito
-  (`/creditos-hipotecarios/`), los gastos de compra y de venta
-  (`/gastos/compra/` y `/gastos/venta/`), el precio del m² por barrio
-  (`/precios/`, con una página para cada uno, como `/precios/palermo/`), su
-  evolución (`/precios/evolucion/`) y las guías (`/ayuda/`) se usan sin cuenta;
-  solo piden el dólar y la UVA del día (dolarapi.com y el Banco Central). Las
-  de precios, si entraste en esa compu, suman los barrios y los avisos de tu
-  búsqueda; las demás ni siquiera cargan la sesión. Quedan fuera de los
-  buscadores (`noindex`; `robots.txt` deja entrar a Google y a Bing para que
-  lo lean). Los datos que se cargan a mano (créditos de cada banco, m² de
-  referencia y gastos) se marcan en amarillo cuando están viejos, y dos veces
-  por mes `recordatorio.yml` abre un aviso (issue) si hay que actualizarlos.
+  (`/donde-me-alcanza/`), el simulador de crédito (`/creditos-hipotecarios/`),
+  los gastos de compra y de venta (`/gastos/compra/` y `/gastos/venta/`), el
+  precio del m² por barrio (`/precios/`, con una página para cada uno, como
+  `/precios/palermo/`), su evolución (`/precios/evolucion/`) y las guías
+  (`/ayuda/`) se usan sin cuenta; solo piden el dólar y la UVA del día
+  (dolarapi.com y el Banco Central). Las de precios, si entraste en esa compu,
+  suman los barrios y los avisos de tu búsqueda; las demás ni siquiera cargan
+  la sesión. Quedan fuera de los buscadores (`noindex`; `robots.txt` deja
+  entrar a Google y a Bing para que lo lean). Los datos que se cargan a mano
+  (créditos de cada banco, m² de referencia y gastos) se marcan en amarillo
+  cuando están viejos, y dos veces por mes `recordatorio.yml` abre un aviso
+  (issue) si hay que actualizarlos.
 - **El mapa** (`docs/js/mapa.js`) se dibuja con MapLibre sobre las calles y los
   comercios de OpenStreetMap, que sirve OpenFreeMap (gratis y sin clave; si no
   responde, se usa el de Esri). Encima van las capas oficiales que arma la
   búsqueda (`jacaranda/capas.py`, `cerca.py`, `obras.py` y, para la sombra,
   `alturas.py`). Street View se abre en otra pestaña con un link de Google
-  Maps, que no pide clave (`docs/js/app/calle.js`). Para actualizar MapLibre: `npm pack maplibre-gl`, los tres
-  archivos de `dist/` en una carpeta nueva de `docs/vendor/` y su nombre en
-  `VENDOR` (`docs/js/mapa.js`).
+  Maps, que no pide clave (`docs/js/app/calle.js`). Para actualizar MapLibre:
+  `npm pack maplibre-gl`, los tres archivos de `dist/` en una carpeta nueva de
+  `docs/vendor/` y su nombre en `VENDOR` (`docs/js/mapa.js`).
 - **Lo que se mueve** (`docs/js/movimiento.js`): entre 0,15 y 0,25 segundos,
   solo como respuesta a algo que se tocó y nada si el sistema pide menos
   movimiento. Lo que se redibuja seguido usa `actualizar`, que cambia solo lo
@@ -88,27 +87,31 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   (`docs/js/principal.js`). También se puede instalar como una aplicación
   (`docs/manifest.webmanifest`).
 - **La lista** (`docs/js/app/lista.js`) dibuja solo un tramo, el que se está
-  mirando: así se llega a cualquiera de los 30.000 (desde el mapa, por
-  ejemplo) sin dibujar los de antes.
+  mirando: así se llega a cualquiera de los 30.000 (desde el mapa, por ejemplo)
+  sin dibujar los de antes.
 - **Los íconos** de cada dato y cada característica están en
-  `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)):
-  una característica nueva en `normalize.py` necesita el suyo.
-- **Se publica por partes**: la lista y las palabras para buscar se suben enteras
-  una vez por día, y las fichas (64 archivos) cuando cambió más de la quinta
-  parte; si no, solo lo que cambió desde entonces (`jacaranda/cambios.py`). La
-  página aplica esos cambios sobre lo que tiene guardado en vez de bajar todo.
+  `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)): una
+  característica nueva en `jacaranda/normalizar/caracteristicas.py` necesita el
+  suyo.
+- **Los avisos se leen igual** (`jacaranda/normalizar/`): lo que manda cada
+  portal pasa a una misma ficha, con cada cosa en su archivo (los portales, las
+  características, el precio, la obra, las medidas y la disposición). Después
+  se juntan los del mismo departamento (`jacaranda/dedup.py`).
+- **Se publica por partes**: la lista y las palabras para buscar se suben
+  enteras una vez por día, y las fichas (64 archivos) cuando cambió más de la
+  quinta parte; si no, solo lo que cambió desde entonces
+  (`jacaranda/cambios.py`). La página aplica esos cambios sobre lo que tiene
+  guardado en vez de bajar todo.
 - **Cómo busca** (`jacaranda/scrape.py`): la primera búsqueda del día es
   completa (lee todos los listados, publica lo nuevo y después renueva fichas);
-  las demás leen solo lo último de cada portal. Una ficha se renueva si el aviso
-  cambió en el listado o, si no, entre los 15 y los 30 días; las de tus
-  favoritos, todos los días. Si un portal deja de
-  traer un dato, lo dicen el registro y la página de Estado
-  (`jacaranda/control.py`).
-- **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y
-  la PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás
-  allá se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada
-  búsqueda y al abrir la página si hace más de media hora que no se leen. El
-  email y la
+  las demás leen solo lo último de cada portal. Una ficha se renueva si el
+  aviso cambió en el listado o, si no, entre los 15 y los 30 días; las de tus
+  favoritos, todos los días. Si un portal deja de traer un dato, lo dicen el
+  registro y la página de Estado (`jacaranda/control.py`).
+- **Tus favoritos de Zonaprop**: cada perfil conecta su cuenta de Zonaprop y la
+  PC pasa sus favoritos a ese perfil: los nuevos se marcan y los que sacás allá
+  se sacan acá (`jacaranda/zonaprop.py`). Se leen al empezar cada búsqueda y al
+  abrir la página si hace más de media hora que no se leen. El email y la
   contraseña se cifran en el navegador con la clave pública de la PC y la PC
   los guarda en el Administrador de credenciales de Windows, para volver a
   entrar sola cuando vence la sesión (también se puede entrar a mano, en un
@@ -116,22 +119,22 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
 - **Descargar los favoritos** (`docs/js/exportar.js`): los arma la página, sin
   bibliotecas. El PDF (`pdf.js` y `favoritos-pdf.js`) tiene una hoja por
   departamento, con seis fotos y un casillero para escribir las notas. Los
-  portales dejan ver sus fotos pero no leerlas desde otra página: las baja la PC
-  (`jacaranda/fotos.py`), achicadas, al leer los favoritos y al terminar cada
-  búsqueda, y las publica con lo demás en el repositorio privado. Las letras
-  que lleva el PDF las prepara `herramientas/fuentes_pdf.py`.
+  portales dejan ver sus fotos pero no leerlas desde otra página: las baja la
+  PC (`jacaranda/fotos.py`), achicadas, al leer los favoritos y al terminar
+  cada búsqueda, y las publica con lo demás en el repositorio privado. Las
+  letras que lleva el PDF las prepara `herramientas/fuentes_pdf.py`.
 - **Usuario y contraseña**: el token de GitHub se publica *cifrado* en
   `docs/acceso.json`; solo se abre con la contraseña de alguna de las personas
   (PBKDF2-SHA256 con 600.000 iteraciones + AES-GCM). Conviene un token que
-  venza a los 90 días: con la fecha cargada (al configurar o en Ajustes →
-  Token de GitHub), la página avisa dos semanas antes.
+  venza a los 90 días: con la fecha cargada (al configurar o en Ajustes → Token
+  de GitHub), la página avisa dos semanas antes.
 
 | Carpeta | Qué hay |
 |---|---|
 | `docs/` | la página (HTML, CSS y JavaScript, sin dependencias externas; la interfaz, por tema, en `docs/js/app/`). `docs/juntos/` no se edita: lo arma `npm run armar` |
 | `jacaranda/` | el buscador en Python (lo corre GitHub Actions) |
 | `herramientas/` | arma las páginas de `docs/`: el encabezado, el menú, los permisos y los scripts de cada una (`paginas.mjs`), y junta y achica su código (`armar.mjs`) |
-| `tests/` | pruebas del buscador y de la página |
+| `tests/` | pruebas del buscador (`test_*.py`), de la página (`*.test.js`) y de la página en un navegador (`test_navegador_*.py`) |
 | `instalar/` | instala el buscador en la PC de casa (una sola vez) |
 
 ## Instalación (una sola vez)
@@ -151,9 +154,9 @@ puestos.)
    tokens** → **Generate new token**.
 2. Completá:
    - **Token name**: `Jacarandá`
-   - **Expiration**: `90 days` (Jacarandá avisa dos semanas antes de que
-     venza, si anotás la fecha; ahí hay que repetir este paso). Con `No
-     expiration` no hay que renovarlo, pero si se filtra sirve para siempre.
+   - **Expiration**: `90 days` (Jacarandá avisa dos semanas antes de que venza,
+     si anotás la fecha; ahí hay que repetir este paso). Con `No expiration` no
+     hay que renovarlo, pero si se filtra sirve para siempre.
    - **Repository access**: **Only select repositories** → `jacaranda` y
      `jacaranda-datos`.
    - **Permissions** → **Repository permissions**:
@@ -172,9 +175,9 @@ domain**: `jacaranda.dev.ar` → **Save**.
 ### 3. Apuntar jacaranda.dev.ar a GitHub
 
 En https://home.dev.ar/dashboard, en el espacio `jacaranda.dev.ar`, **DNS
-directo**: `matiasregueiro.github.io` (sin `https://` ni barras) →
-**Actualizar DNS**. Cuando GitHub diga que el DNS está bien (puede tardar de
-minutos a 48 horas), en **Settings → Pages** marcá **Enforce HTTPS**.
+directo**: `matiasregueiro.github.io` (sin `https://` ni barras) → **Actualizar
+DNS**. Cuando GitHub diga que el DNS está bien (puede tardar de minutos a 48
+horas), en **Settings → Pages** marcá **Enforce HTTPS**.
 
 ### 4. Que la PC de casa busque
 
@@ -187,40 +190,39 @@ arranca solo al prender la compu, sin ventana, y guarda la base de avisos en
 `%LOCALAPPDATA%\Jacaranda` (en una PC nueva, la primera búsqueda trae la última
 copia guardada en GitHub: una por semana, o cuando se pide desde Ajustes). Lo
 único que no se recupera son las cuentas de Zonaprop: se conectan de nuevo.
-Python no hace falta
-instalarlo: antes de cada búsqueda, `instalar/python.ps1` prepara con
-[uv](https://docs.astral.sh/uv/) el Python que usa Jacarandá (3.15) en la
-carpeta del runner, sin tocar Windows; para pasar a otra versión, se cambia
-ahí.
+Python no hace falta instalarlo: antes de cada búsqueda, `instalar/python.ps1`
+prepara con [uv](https://docs.astral.sh/uv/) el Python que usa Jacarandá (3.15)
+en la carpeta del runner, sin tocar Windows; para pasar a otra versión, se
+cambia ahí.
 
 Opcional: **Agregar un segundo runner.bat** instala otro en la misma PC (pide
 otro código de GitHub, igual que el primero). Así lo que se pide desde la
 página mientras busca, como conectar la cuenta de Zonaprop o leer los
-favoritos, no espera a que termine la búsqueda (la primera del día, unos 20 minutos). Los dos
-usan la misma base; un candado por cuenta y otro para publicar
-(`jacaranda/candado.py`) evitan que se pisen.
+favoritos, no espera a que termine la búsqueda (la primera del día, unos 20
+minutos). Los dos usan la misma base; un candado por cuenta y otro para
+publicar (`jacaranda/candado.py`) evitan que se pisen.
 
 ### 5. Configuración inicial
 
 Abrí https://jacaranda.dev.ar. Como todavía no hay personas cargadas, aparece
 **Configurar Jacarandá**: tu usuario de GitHub (`MatiasRegueiro`), el token del
 paso 1 y, para cada persona, nombre, contraseña (al menos 14 caracteres: lo más
-fácil es juntar cuatro palabras) y su perfil (los que ya existen
-aparecen en la lista).
+fácil es juntar cuatro palabras) y su perfil (los que ya existen aparecen en la
+lista).
 
-La primera persona **administra**: es la única que ve, en **Ajustes**, la
-lista de personas (para sumar o borrar personas y perfiles) y el cambio de
-token. Las demás solo pueden cambiar su contraseña.
+La primera persona **administra**: es la única que ve, en **Ajustes**, la lista
+de personas (para sumar o borrar personas y perfiles) y el cambio de token. Las
+demás solo pueden cambiar su contraseña.
 
 ## Uso
 
 - **Buscar novedades** (arriba a la derecha): la hace la PC de casa y tarda
   unos minutos. Se puede cerrar la página.
-- **Búsqueda del día**: arranca sola la primera vez que alguien abre la página en
-  el día. Se apaga en **Ajustes**.
-- **Perfiles**: cada persona entra en el suyo. Filtros, favoritos y notas se guardan solos en unos
-  segundos y se ven desde cualquier compu. Si dos personas cambian algo a la
-  vez, se combinan.
+- **Búsqueda del día**: arranca sola la primera vez que alguien abre la página
+  en el día. Se apaga en **Ajustes**.
+- **Perfiles**: cada persona entra en el suyo. Filtros, favoritos y notas se
+  guardan solos en unos segundos y se ven desde cualquier compu. Si dos
+  personas cambian algo a la vez, se combinan.
 - Todo lo demás está en **Ayuda**, en el menú de la página.
 
 ## Si algo falla
@@ -228,23 +230,22 @@ token. Las demás solo pueden cambiar su contraseña.
 - **«GitHub rechazó el token»**: venció o lo borraron. Quien administra crea
   otro (paso 1) y lo carga en **Ajustes → Token de GitHub**.
 - **La búsqueda falló o quedó incompleta**: en **Estado de la búsqueda →
-  Eventos**, **Detalle** dice qué portal y por qué (ver
-  [Para encontrar un error](#para-encontrar-un-error)). Si un portal pide
-  confirmar que no sos un robot, queda para la próxima (la ventana de Chrome no
-  se muestra nunca).
+  Eventos**, **Detalle** dice qué portal y por qué (ver [Para encontrar un
+  error](#para-encontrar-un-error)). Si un portal pide confirmar que no sos un
+  robot, queda para la próxima (la ventana de Chrome no se muestra nunca).
 - **La búsqueda queda «esperando a la PC»**: la PC está apagada o el runner no
   arrancó. En `jacaranda-datos` → **Settings → Actions → Runners** se ve si
   está conectado. Para arrancarlo a mano: **Win + R**, pegá
-  `%LOCALAPPDATA%\Jacaranda\runner\iniciar-oculto.vbs` y **Enter** (no
-  aparece ninguna ventana). Si se cierra, vuelve a arrancar solo.
-- **Alguien se olvidó la contraseña**: quien administra la borra en
-  **Ajustes → Personas** y la vuelve a sumar (eligiendo su mismo perfil para
-  no perder sus favoritos). Si se la olvidó quien administra: en GitHub editá
+  `%LOCALAPPDATA%\Jacaranda\runner\iniciar-oculto.vbs` y **Enter** (no aparece
+  ninguna ventana). Si se cierra, vuelve a arrancar solo.
+- **Alguien se olvidó la contraseña**: quien administra la borra en **Ajustes →
+  Personas** y la vuelve a sumar (eligiendo su mismo perfil para no perder sus
+  favoritos). Si se la olvidó quien administra: en GitHub editá
   `docs/acceso.json` para que quede `{"version": 1, "usuarios": []}` y repetí
   el paso 5.
 - **Borrar a alguien** también le corta el acceso la próxima vez que abra la
-  página; como todos usan el mismo token, para cortarlo del todo cambiá
-  también el token.
+  página; como todos usan el mismo token, para cortarlo del todo cambiá también
+  el token.
 
 ## Seguridad
 
@@ -266,24 +267,23 @@ token. Las demás solo pueden cambiar su contraseña.
   cifrados con la clave pública de la PC (RSA-OAEP + AES-GCM; la privada está
   en la PC, también en el Administrador de credenciales): GitHub, por donde
   pasan, no los puede leer. «Desconectar» borra todo eso.
-- El token se guarda cifrado con cada contraseña; las contraseñas no se
-  guardan en ningún lado. Quien no tiene usuario puede ver la página vacía,
-  pero no los datos. En cada compu, la sesión (con el token) queda cifrada con
-  AES-GCM, con una clave que el navegador guarda aparte y no deja exportar
+- El token se guarda cifrado con cada contraseña; las contraseñas no se guardan
+  en ningún lado. Quien no tiene usuario puede ver la página vacía, pero no los
+  datos. En cada compu, la sesión (con el token) queda cifrada con AES-GCM, con
+  una clave que el navegador guarda aparte y no deja exportar
   (`docs/js/sesion.js`): el token no queda a la vista en el disco. «Salir»
-  borra la sesión, los datos que se habían guardado en esa compu y lo
-  personal: qué departamentos se abrieron, los gastos y el ingreso.
+  borra la sesión, los datos que se habían guardado en esa compu y lo personal:
+  qué departamentos se abrieron, los gastos y el ingreso.
 - La página no carga código de otros sitios (las fuentes y MapLibre están en
   `docs/`) y una política de seguridad (CSP) solo le deja conectarse con
   GitHub, con los buscadores de direcciones de la Ciudad, de la Nación y de
   OpenStreetMap, y con los mapas (OpenFreeMap y, para las fotos satelitales,
-  Esri). Todo lo que viene de los portales se muestra como texto (y
-  los enlaces, solo si son http o https). No se puede abrir dentro de otra
-  página.
+  Esri). Todo lo que viene de los portales se muestra como texto (y los
+  enlaces, solo si son http o https). No se puede abrir dentro de otra página.
 - La búsqueda usa versiones fijas de sus dependencias (con su hash,
   `requirements.txt`) y de las acciones de GitHub (por su commit).
-- «Administrar» ordena quién ve qué opciones, pero no es una barrera: todas
-  las personas usan el mismo token.
+- «Administrar» ordena quién ve qué opciones, pero no es una barrera: todas las
+  personas usan el mismo token.
 
 ## Para programar
 
@@ -292,7 +292,7 @@ Con [uv](https://docs.astral.sh/uv/) (en lugar de pip):
 ```sh
 uv venv && source .venv/bin/activate   # en Windows: .venv\Scripts\activate
 uv pip sync --require-hashes requirements.txt requirements-dev.txt
-ruff format jacaranda tests && ruff check jacaranda tests  # PEP 8 y 257
+ruff format . && ruff check .   # PEP 8 y PEP 257
 bandit -c pyproject.toml -r jacaranda
 pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
 zizmor --offline .   # los flujos de GitHub Actions
@@ -300,45 +300,45 @@ python -m unittest discover -s tests
 npm ci && npm run lint && npm test
 ```
 
-Las páginas de `docs/` (los `.html`) no se editan: las arma `npm run armar`
-con `herramientas/paginas.mjs` (qué páginas hay, con qué scripts y permisos, y
-el menú) y `herramientas/plantillas/`. Hay que correrlo después de cambiar
-eso, un `.js` o un `.css`: además junta y achica (con esbuild) los archivos de
-cada página en `docs/juntos/`, y pone la huella de cada uno en su dirección
+Las páginas de `docs/` (los `.html`) no se editan: las arma `npm run armar` con
+`herramientas/paginas.mjs` (qué páginas hay, con qué scripts y permisos, y el
+menú) y `herramientas/plantillas/`. Hay que correrlo después de cambiar eso, un
+`.js` o un `.css`: además junta y achica (con esbuild) los archivos de cada
+página en `docs/juntos/`, y pone la huella de cada uno en su dirección
 (`juntos/buscador.js?v=…`), para que el navegador no mezcle un archivo nuevo
 con uno viejo que tenía guardado (`npm test` falla si quedó alguno sin
 actualizar).
 
 La página de punta a punta, en Chromium y con datos inventados
-(`tests/test_navegador.py`):
+(`tests/test_navegador_*.py`; lo que comparten, en `tests/navegador.py`):
 
 ```sh
 python -m patchright install chromium
-JACARANDA_NAVEGADOR=1 python -m unittest discover -s tests -p test_navegador.py
+JACARANDA_NAVEGADOR=1 python -m unittest discover -s tests -p "test_navegador_*.py"
 ```
 
-Las versiones de todo, con su hash, están en `requirements.txt` (lo que usa la
-PC de la búsqueda) y `requirements-dev.txt` (las herramientas para revisar);
-se arman con `uv pip compile` (ver el principio de los `.in`).
+Los paquetes de Python se eligen en `pyproject.toml` (PEP 621 y PEP 735). Las
+versiones de todo, con su hash, están en `requirements.txt` (lo que usa la PC
+de la búsqueda) y `requirements-dev.txt` (las herramientas para revisar), que
+se arman con `uv pip compile` (los comandos, al principio de `pyproject.toml`).
 
-El flujo `revisar.yml` corre todo eso en cada cambio y una vez por semana
-(por si aparece una falla de seguridad en algún paquete); Dependabot avisa
-una vez por mes si hay versiones nuevas de las acciones de GitHub y de las
-herramientas de la página. Las pruebas de Python
-están en `tests/test_*.py` (por tema: portales, ubicación, entorno, duplicados,
-la base, emprendimientos, favoritos de Zonaprop y sus fotos, lo que se borra, lo que se publica, la
-búsqueda —entera, con portales de mentira, en `tests/test_corrida.py`—, cómo se
-leen los textos de los avisos, dólar, UVA, series de precios y seguridad) y
-usan datos reales recortados: avisos con otro nombre de inmobiliaria
-(`tests/datos/avisos.json`), un emprendimiento de Zonaprop con sus unidades
-(`tests/datos/emprendimiento.json`), filas de cada archivo del entorno
-(`tests/datos/entorno/`) y la lista de favoritos de una cuenta, con datos
-inventados (`tests/datos/favoritos.json`); las de la página (la lógica de la
-interfaz y las calculadoras, el mapa, el cifrado, el cliente de GitHub y los datos, la
-cuenta de Zonaprop, los scripts de cada página cargados juntos y en orden) y
-de los extractores de los portales, en `tests/*.test.js`. Para ver qué partes cubren:
-`python -m coverage run -m unittest discover -s tests && python -m coverage report`
-y `node --test --experimental-test-coverage tests/*.test.js`.
+El flujo `revisar.yml` corre todo eso en cada cambio y una vez por semana (por
+si aparece una falla de seguridad en algún paquete); Dependabot avisa una vez
+por mes si hay versiones nuevas de las acciones de GitHub y de las herramientas
+de la página.
+
+Las pruebas van por tema, un archivo cada uno, y no usan internet: los
+portales, GitHub y Chrome son de mentira (`tests/apoyo.py`). La búsqueda entera
+está en `tests/test_corrida.py`. Los datos son reales, recortados: avisos con
+otro nombre de inmobiliaria (`tests/datos/avisos.json`), un emprendimiento de
+Zonaprop con sus unidades (`emprendimiento.json` y `unidades.json`), la lista
+de favoritos de una cuenta, con datos inventados (`favoritos.json`), y filas de
+cada archivo del entorno (`entorno/`). Las de la página (`tests/*.test.js`)
+prueban la lógica de la interfaz sin dibujarla, los extractores de los
+portales, y que en cada página no falte ni sobre código ni estilos. Para ver
+qué partes cubren: `python -m coverage run -m unittest discover -s tests &&
+python -m coverage report` y `node --test --experimental-test-coverage
+tests/*.test.js`.
 
 El buscador también se puede probar a mano: `python -m jacaranda buscar` (en
 Linux, dentro de `xvfb-run`) y `python -m jacaranda publicar CARPETA` para ver
@@ -355,25 +355,25 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 
 ### Para encontrar un error
 
-1. **Estado de la búsqueda → Eventos** (`/estado/`): todo lo que corrió en la PC
-   (búsquedas y tareas de Zonaprop) y los cambios de
-   ajustes o del programa, con el filtro «Con problemas». **Detalle** muestra
-   cómo quedó cada portal, lo que salió mal según el registro, los pasos y la
-   versión del programa; **Copiar el detalle** lo deja listo para mandar. El
-   resultado lo anota la PC (`jacaranda/eventos.py`): GitHub da por buena
-   cualquier búsqueda que no se haya caído, aunque un portal haya quedado por
-   la mitad. Arriba, **Cómo viene cada portal** dice desde cuándo falla.
+1. **Estado de la búsqueda → Eventos** (`/estado/`): todo lo que corrió en la
+   PC (búsquedas y tareas de Zonaprop) y los cambios de ajustes o del programa,
+   con el filtro «Con problemas». **Detalle** muestra cómo quedó cada portal,
+   lo que salió mal según el registro, los pasos y la versión del programa;
+   **Copiar el detalle** lo deja listo para mandar. El resultado lo anota la PC
+   (`jacaranda/eventos.py`): GitHub da por buena cualquier búsqueda que no se
+   haya caído, aunque un portal haya quedado por la mitad. Arriba, **Cómo viene
+   cada portal** dice desde cuándo falla.
 2. **Ajustes → Si algo no anda → Copiar el diagnóstico**: las versiones de la
-   página y de los datos, los últimos errores de la página en ese navegador, las
-   últimas corridas y el diagnóstico de la PC (sin contraseñas ni el token).
-   Los errores dicen un lugar del código achicado (`buscador.js:12:345`): qué
-   archivo y renglón es, lo dice `node herramientas/armar.mjs --donde` con ese
-   lugar, en la misma versión.
-3. El **diagnóstico de la PC** (`python -m jacaranda diagnostico`) dice si la base
-   está sana, los avisos por portal, qué errores dan las fichas, el ritmo que
-   aguanta cada portal, las últimas búsquedas, las marcas, las cuentas de
-   Zonaprop, las versiones, los tamaños y el lugar en el disco. Corre al final de
-   cada búsqueda y se publica con los eventos.
+   página y de los datos, los últimos errores de la página en ese navegador,
+   las últimas corridas y el diagnóstico de la PC (sin contraseñas ni el
+   token). Los errores dicen un lugar del código achicado
+   (`buscador.js:12:345`): qué archivo y renglón es, lo dice `node
+   herramientas/armar.mjs --donde` con ese lugar, en la misma versión.
+3. El **diagnóstico de la PC** (`python -m jacaranda diagnostico`) dice si la
+   base está sana, los avisos por portal, qué errores dan las fichas, el ritmo
+   que aguanta cada portal, las últimas búsquedas, las marcas, las cuentas de
+   Zonaprop, las versiones, los tamaños y el lugar en el disco. Corre al final
+   de cada búsqueda y se publica con los eventos.
 4. El **registro entero** está en GitHub («Ver en GitHub») y en la PC, en
    `%LOCALAPPDATA%\Jacaranda\datos\logs` (90 días, un archivo por día y por
    comando).
@@ -381,5 +381,5 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 **Para que la PC use una versión nueva del buscador** (carpeta `jacaranda/` o
 `requirements.txt`): después de subir el cambio acá, en `jacaranda-datos`
 reemplazá el commit de `JACARANDA_VERSION` (en `.github/workflows/buscar.yml` y
-`zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se publican
-solos.
+`zonaprop.yml`) por el del cambio. Los cambios de la página (`docs/`) se
+publican solos.

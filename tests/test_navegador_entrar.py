@@ -218,6 +218,7 @@ class EntrarTest(ConPagina):
         pg, errores = self.abrir(service_workers="allow")
         # la segunda vez, ya la da el aparato
         pg.goto(self.url + "ayuda/")
+        esperar(pg, "!!navigator.serviceWorker.controller", 10)
         pg.reload()
         esperar(pg, guardada.format("/ayuda/"), 10)
         # una nueva: se ve la guardada, y la próxima vez, la nueva

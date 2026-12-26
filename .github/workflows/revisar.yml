@@ -32,8 +32,8 @@ jobs:
       - name: Python
         run: |
           uv pip sync --require-hashes requirements.txt requirements-dev.txt
-          ruff format --check jacaranda tests
-          ruff check jacaranda tests
+          ruff format --check .
+          ruff check .
           bandit -q -c pyproject.toml -r jacaranda
           pip-audit --disable-pip -r requirements.txt -r requirements-dev.txt
           zizmor --offline .
