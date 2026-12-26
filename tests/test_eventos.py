@@ -74,6 +74,24 @@ class EventosTest(ConBase):
             pass
         self.assertNotIn("registro", self.leer()[0])
 
+    def test_lo_que_se_publica_en_otro_paso(self):
+        """Se suma a lo ya anotado de esa corrida, y a ninguna otra."""
+        eventos.add("publicado", {"archivos": 1})  # (sin base, no la crea)
+        self.assertFalse(dbm.DB_PATH.exists())
+        self.crear()
+        with eventos.record("zonaprop") as evento:
+            evento.result = "ok"
+        with mock.patch.dict(eventos.os.environ, GITHUB_RUN_ID="6"):
+            eventos.add("publicado", {"archivos": 9})  # (de esa no hay nada)
+            with eventos.record("zonaprop"):
+                pass
+        eventos.add("publicado", {"archivos": 1})
+        eventos.add("publicado", {"archivos": 2})
+        otra, uno = self.leer()
+        self.assertNotIn("publicado", otra)
+        self.assertEqual([p["archivos"] for p in uno["publicado"]], [1, 2])
+        self.assertEqual((uno["resultado"], uno["pc"]), ("ok", "LA-PC"))
+
     def test_un_error_queda_anotado(self):
         """Y sigue de largo."""
         self.crear()

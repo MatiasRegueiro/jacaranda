@@ -92,9 +92,35 @@ def note(result=None, **data):
 
 
 def add(key, item):
-    """Suma algo a una lista de la corrida de ahora."""
+    """Suma algo a una lista de la corrida de ahora.
+
+    En GitHub, publicar los favoritos es otro paso (otro proceso): va a
+    lo que ya se anotó de esa misma corrida.
+    """
     if _current:
         note(**{key: [*_current.data.get(key, []), item]})
+        return
+    run = os.environ.get("GITHUB_RUN_ID")
+    if not run or not dbm.DB_PATH.exists():
+        return
+    try:
+        con = dbm.connect()
+        try:
+            with con:
+                row = con.execute(
+                    "SELECT id, data FROM events WHERE run=? ORDER BY id DESC LIMIT 1", (run,)
+                ).fetchone()
+                if row:
+                    data = json.loads(row["data"] or "{}")
+                    data[key] = [*data.get(key, []), item]
+                    con.execute(
+                        "UPDATE events SET data=? WHERE id=?",
+                        (json.dumps(data, ensure_ascii=False), row["id"]),
+                    )
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        print(f"(no pude anotar el evento: {e})", flush=True)
 
 
 @contextlib.contextmanager
