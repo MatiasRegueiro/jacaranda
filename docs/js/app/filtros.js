@@ -405,7 +405,7 @@ const GROUP_BODY = {
     ${dimChips('an', nonZero('an'))}
     ${sub('O elegí los años', `<div class="range antig">${numInput('antig.min', 'Desde')}<span>a</span>${numInput('antig.max', 'Hasta')}<span>años</span></div>`,
       '0 es a estrenar. Los que están en obra van aparte: para sumarlos, marcá también su opción o elegí la entrega.')}
-    ${sub('Entrega estimada (en pozo o en construcción)', entregaHTML(), 'Si el aviso dice solo el año, cuenta como diciembre.')}`,
+    ${sub('Entrega estimada (en pozo o en construcción)', entregaHTML(), 'Si además elegiste años, se suman: para ver solo los que están en obra, dejá los años vacíos. El que dice solo el año cuenta como diciembre.')}`,
 
   caract: () => {
     const { top, rest } = featLists();
