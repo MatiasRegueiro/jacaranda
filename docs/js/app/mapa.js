@@ -51,12 +51,14 @@ const preciosDe = fuente => ({ id: `${fuente}-precio`, source: fuente, type: 'sy
   layout: { 'text-field': ['get', 'precio'], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-offset': [0, -0.9], 'text-anchor': 'bottom', 'symbol-sort-key': ['-', 0, ['get', 'r']] },
   paint: { 'text-color': pal().base, 'text-halo-color': pal().ring, 'text-halo-width': 1.8 } });
 
+const numerosDeGrupos = () => (
+  { id: 'grupos-n', source: 'juntos', type: 'symbol', filter: ['has', 'point_count'],
+    layout: { 'text-field': ['number-format', ['get', 'cuantos'], { locale: 'es-AR' }], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': pal().ring } });
+
 const CAPAS_DE_PUNTOS = () => [
   { id: 'grupos', source: 'juntos', type: 'circle', filter: ['has', 'point_count'],
     paint: { 'circle-radius': ['step', ['get', 'cuantos'], 14, 100, 18, 1000, 23, 5000, 29], 'circle-color': pal().base, 'circle-opacity': 0.88, 'circle-stroke-color': pal().ring, 'circle-stroke-width': 2 } },
-  { id: 'grupos-n', source: 'juntos', type: 'symbol', filter: ['has', 'point_count'],
-    layout: { 'text-field': ['number-format', ['get', 'cuantos'], { locale: 'es-AR' }], 'text-font': LETRA_FUERTE, 'text-size': 12, 'text-allow-overlap': true, 'text-ignore-placement': true }, paint: { 'text-color': pal().ring } },
-  ...puntosDe('juntos'), ...puntosDe('deptos'),
+  ...puntosDe('juntos'), ...puntosDe('deptos'), numerosDeGrupos(),  // (los números, encima de los favoritos)
   { id: 'mirado', source: 'mirado', type: 'circle', paint: { 'circle-radius': 9, 'circle-color': pal().hot, 'circle-stroke-color': pal().ring, 'circle-stroke-width': 2.5 } },
   preciosDe('juntos'), preciosDe('deptos'),
 ];
@@ -104,7 +106,7 @@ function tocarPunto(f) {
 // Se tocó un círculo con varios: el mapa se acerca hasta que se separan
 async function abrirGrupo(f) {
   const { map } = S.mapa, zoom = await map.getSource('juntos').getClusterExpansionZoom(f.properties.cluster_id).catch(() => map.getZoom() + 2);  // (si justo cambió la lista, ese grupo ya no está)
-  S.mapa.ir(f.geometry.coordinates, zoom + 0.2);
+  S.mapa.ir(f.geometry.coordinates, Math.max(zoom + 0.2, map.getZoom() + 1.5));  // (que cada toque se note)
 }
 const grupoTxt = ({ cuantos, desde }) => `${fmt(cuantos)} departamentos${desde < SIN_PRECIO ? `, desde USD ${fmt(desde)}` : ''}<br>Tocá para acercar`;
 

@@ -32,10 +32,9 @@ import time
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
-from zoneinfo import ZoneInfo
 
 from test_pagina import base
 
@@ -65,7 +64,7 @@ def ev(pg, expresion):
 
 
 RAIZ = Path(__file__).resolve().parent.parent
-ACA = ZoneInfo("America/Argentina/Buenos_Aires")
+ACA = timezone(timedelta(hours=-3))  # (Windows no trae los nombres de los husos)
 REPO = "MatiasRegueiro/jacaranda-datos"
 SITIO = "MatiasRegueiro/jacaranda"
 CLAVE = "una frase de prueba"
@@ -1378,7 +1377,7 @@ class NavegadorTest(unittest.TestCase):
         self.assertEqual(ev(pg, f"({rasgos})('deptos').map(f => f.properties.id).join()"), "x1500")
         # y nada de eso queda tapado por los círculos
         orden = ev(pg, "S.mapa.map.getStyle().layers.map(l => l.id)")
-        encima = [orden.index(c) for c in ("grupos", "juntos", "deptos", "mirado")]
+        encima = [orden.index(c) for c in ("grupos", "juntos", "deptos", "grupos-n", "mirado")]
         self.assertEqual(encima, sorted(encima))
         # al tocar uno, el mapa se acerca; de cerca, están sueltos
         medio = ev(
@@ -2090,7 +2089,7 @@ class NavegadorTest(unittest.TestCase):
             ],
         )
         # en un renglón: lo que no entra, en «y 3 más»
-        for ancho, alto in ((1500, 900), (1100, 800)):
+        for ancho, alto in ((1500, 900), (1250, 800)):
             pg.set_viewport_size({"width": ancho, "height": alto})
             pg.wait_for_timeout(300)
             entra = "$('#activeFilters').scrollWidth <= $('#activeFilters').clientWidth"
@@ -2098,6 +2097,11 @@ class NavegadorTest(unittest.TestCase):
             self.assertLess(ev(pg, "$('#activeFilters').offsetHeight"), 45, ancho)
             quedan = ev(pg, "$$('#activeFilters .puesto').filter(e => !e.hidden).length")
             self.assertEqual(pg.inner_text(".p-mas"), f"y {7 - quedan} más")
+        # si no hay lugar ni para leer uno, no va ninguno
+        pg.set_viewport_size({"width": 1000, "height": 800})
+        pg.wait_for_timeout(300)
+        self.assertEqual(ev(pg, "$$('#activeFilters .puesto:not([hidden])').length"), 0)
+        self.assertTrue(pg.is_visible(".p-todos"))
         # en el celular están todos, en un renglón que se desliza
         pg.set_viewport_size({"width": 390, "height": 844})
         pg.wait_for_timeout(300)

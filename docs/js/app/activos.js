@@ -145,4 +145,6 @@ function acomodarActivos() {
     mas.textContent = `y ${chips.length - quedan} más`;
     if (quedan === 1) caja.classList.add('queda-uno');  // (se achica hasta entrar)
   }
+  // si ni uno se llega a leer, alcanza con el número del botón «Filtros»
+  if (chips[0].offsetWidth < 110 && caja.classList.contains('queda-uno')) chips[0].hidden = mas.hidden = true;
 }
