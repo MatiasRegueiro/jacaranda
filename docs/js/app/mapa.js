@@ -130,7 +130,7 @@ function abrirMapa() {
   abrirMapa.pedido = (async () => {
     await cargarML();
     S.mapa = new Mapa($('#map'), {
-      centro: [-58.43, -34.598], zoom: 12, base: memoria.base, piso: 'grupos', margen: { top: 52 },  // (las ventanitas, debajo de los botones de arriba)
+      centro: [-58.43, -34.598], zoom: 12, base: memoria.base, piso: 'contorno-n', margen: { top: 52 },  // (las ventanitas, debajo de los botones de arriba)
       tocables: { capas: ['grupos', 'juntos', 'juntos-aro', 'deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: tocarPunto },
     });
     await S.mapa.listo;

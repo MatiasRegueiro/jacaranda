@@ -1438,6 +1438,11 @@ class NavegadorTest(unittest.TestCase):
         self.assertIn("Obras", nombres)
         self.alternar_capa(pg, "obras")
         esperar(pg, "!!S.mapa.map.getLayer('e-obras')", 10)
+        # arriba de los límites, pero sin tapar los nombres de los
+        # barrios ni los departamentos
+        orden = ev(pg, "S.mapa.map.getStyle().layers.map(l => l.id)")
+        capas = ["contorno", "e-obras", "contorno-n", "grupos", "deptos"]
+        self.assertEqual([c for c in orden if c in capas], capas)
         pg.keyboard.press("Escape")
         ev(
             pg,
