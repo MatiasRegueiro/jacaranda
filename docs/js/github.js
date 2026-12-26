@@ -13,6 +13,9 @@ const RUTAS = [
   /^progreso\.json$/,
 ];
 const RAMA = /^[a-z]{1,30}$/;
+// Si la conexión se cuelga, un pedido no queda esperando para siempre (ms); un archivo grande tiene más tiempo
+const LIMITE = 25_000;
+const LIMITE_ARCHIVO = 180_000;
 const FLUJO = "buscar.yml";
 // Los flujos que lanza la página: la búsqueda y la cuenta de Zonaprop
 const FLUJOS = new Set([FLUJO, "zonaprop.yml"]);
@@ -117,7 +120,17 @@ export class GitHub {
     this.#fetch = fetch;
   }
 
-  async #respuesta(metodo, ruta, { cuerpo, encabezados = {} } = {}) {
+  /** Hace un pedido y lee la respuesta con `leer`. Si falla la red, lo que solo lee se pide una vez más. */
+  async #respuesta(metodo, ruta, opciones, leer) {
+    try {
+      return await this.#intento(metodo, ruta, opciones, leer);
+    } catch (error) {
+      if (metodo !== "GET" || !(error instanceof ErrorDeRed)) throw error;
+      return this.#intento(metodo, ruta, opciones, leer);
+    }
+  }
+
+  async #intento(metodo, ruta, { cuerpo, encabezados = {}, limite = LIMITE } = {}, leer) {
     let respuesta;
     const body = cuerpo === undefined ? undefined : JSON.stringify(cuerpo);
     try {
@@ -135,19 +148,26 @@ export class GitHub {
         cache: "no-store",
         credentials: "omit",
         referrerPolicy: "no-referrer",
+        signal: AbortSignal.timeout(limite),
       });
-    } catch {
-      throw new ErrorDeRed("No hay conexión con GitHub. Revisá Internet y probá de nuevo.");
+    } catch (error) {
+      throw errorDeRed(error);
     }
-    if (respuesta.ok || respuesta.status === 304) return respuesta;
-    throw await errorDeRespuesta(respuesta);
+    if (!respuesta.ok && respuesta.status !== 304) throw await errorDeRespuesta(respuesta);
+    try {
+      return await leer(respuesta);
+    } catch (error) {
+      if (error instanceof SyntaxError) throw error; // (llegó entera, pero no es JSON)
+      throw errorDeRed(error);
+    }
   }
 
-  async #pedir(metodo, ruta, opciones) {
-    const respuesta = await this.#respuesta(metodo, ruta, opciones);
-    if (respuesta.status === 304) return { estado: 304, datos: null, etag: null };
-    const datos = respuesta.status === 204 ? null : await respuesta.json();
-    return { estado: respuesta.status, datos, etag: respuesta.headers.get("ETag") };
+  #pedir(metodo, ruta, opciones) {
+    return this.#respuesta(metodo, ruta, opciones, async (respuesta) => {
+      if (respuesta.status === 304) return { estado: 304, datos: null, etag: null };
+      const datos = respuesta.status === 204 ? null : await respuesta.json();
+      return { estado: respuesta.status, datos, etag: respuesta.headers.get("ETag") };
+    });
   }
 
   /** Lee un archivo de texto. Con `etag`, si no cambió devuelve { sinCambios: true }. */
@@ -263,10 +283,8 @@ export class GitHub {
     const cache = await abrirCache();
     const guardada = await cache?.match(claveDeCache(sha));
     if (guardada) return new Uint8Array(await guardada.arrayBuffer());
-    const respuesta = await this.#respuesta("GET", `/repos/${validarRepo(repo)}/git/blobs/${sha}`, {
-      encabezados: { Accept: "application/vnd.github.raw+json" },
-    });
-    const bytes = new Uint8Array(await respuesta.arrayBuffer());
+    const pedido = { encabezados: { Accept: "application/vnd.github.raw+json" }, limite: LIMITE_ARCHIVO };
+    const bytes = await this.#respuesta("GET", `/repos/${validarRepo(repo)}/git/blobs/${sha}`, pedido, async (r) => new Uint8Array(await r.arrayBuffer()));
     try {
       await cache?.put(claveDeCache(sha), new Response(bytes));
     } catch {
@@ -381,6 +399,13 @@ async function abrirCache() {
     return null; // Sin almacenamiento: se baja cada vez.
   }
 }
+
+const errorDeRed = (error) =>
+  new ErrorDeRed(
+    error?.name === "TimeoutError"
+      ? "GitHub no respondió a tiempo. Revisá Internet y probá de nuevo."
+      : "No hay conexión con GitHub. Revisá Internet y probá de nuevo.",
+  );
 
 async function errorDeRespuesta(respuesta) {
   let mensaje = "";

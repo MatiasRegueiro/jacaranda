@@ -53,8 +53,23 @@ function rasgosDeDeptos() {
   S.lugares = [...lugares.values()];
   return S.lugares.map((xs, i) => {
     const barato = xs.length > 1 ? xs.reduce((a, b) => (byPrice(a, b) <= 0 ? a : b)) : xs[0];
-    return punto(xs[0].lo, xs[0].la, { i, n: xs.length, r: Math.max(...xs.map(rangoDe)), descartado: xs.every(x => markFor(x).discard), precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
+    return punto(xs[0].lo, xs[0].la, { i, id: xs[0].id, n: xs.length, r: Math.max(...xs.map(rangoDe)), descartado: xs.every(x => markFor(x).discard), precio: barato.p ? `${xs.length > 1 ? 'desde ' : ''}${precioCorto(barato.p)}` : '' });
   });
+}
+
+// Los departamentos de un punto del mapa. (El mapa se actualiza un momento después que la lista: si en el medio cambiaron los
+// filtros, en ese lugar puede haber otros)
+function lugarDe(f) {
+  const xs = S.lugares[f.properties.i], id = f.properties.id;
+  return xs?.[0].id === id ? xs : S.lugares.find(l => l.some(x => x.id === id)) || null;
+}
+
+// Se tocó un punto: la lista baja hasta su tarjeta; si ahí hay varios, primero se elige cuál en el cartelito
+function tocarPunto(f) {
+  const xs = lugarDe(f);
+  if (!xs) return;
+  openPointPopup(xs[0], true);  // (primero: al cerrarse el cartelito de antes, deja de estar elegido el suyo)
+  selectItem(xs[0].id, xs.length === 1);
 }
 
 // ----------------------------------------------------------------------------
@@ -70,7 +85,7 @@ function abrirMapa() {
     await cargarML();
     S.mapa = new Mapa($('#map'), {
       centro: [-58.43, -34.598], zoom: 12, base: memoria.base, piso: 'deptos-aro',
-      tocables: { capas: ['deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: f => { const x = S.lugares[f.properties.i][0]; selectItem(x.id, true); openPointPopup(x, true); } },
+      tocables: { capas: ['deptos', 'deptos-aro'], alPasar: puntoBajoElMouse, alTocar: tocarPunto },
     });
     await S.mapa.listo;
     S.mapa.poner({ deptos: geojson(rasgosDeDeptos()), mirado: geojson([]), contorno: geojson([]), 'cerca-de': geojson([]) }, [
@@ -126,7 +141,7 @@ function restyleMap() {
 
 // Resalta la tarjeta de ese departamento en la lista; devuelve lo que va en el cartelito
 function puntoBajoElMouse(f) {
-  const xs = f && S.lugares[f.properties.i], id = xs?.[0].id || null;
+  const xs = f && lugarDe(f), id = xs?.[0].id || null;
   if (id !== S.hoverId) {
     if (S.hoverId) $(`.card[data-id="${CSS.escape(S.hoverId)}"]`)?.classList.remove('hover');
     S.hoverId = id;
@@ -227,7 +242,8 @@ function selectItem(id, fromMap) {
   updateHot();
   if (!x) return;
   const el = $(`.card[data-id="${CSS.escape(id)}"]`);
-  if (el) { el.classList.add('sel'); if (fromMap) el.scrollIntoView({ block: 'nearest', behavior: desplazar() }); }
+  el?.classList.add('sel');
+  if (fromMap) irALaTarjeta(id);
 }
 
 // ----------------------------------------------------------------------------
@@ -263,6 +279,6 @@ async function showOnMap(id) {
   const mapa = await verMapa();
   if (!mapa) return;
   mapa.ir([x.lo, x.la], 16.5);
-  selectItem(id, true);
   openPointPopup(x);
+  selectItem(id, true);
 }

@@ -3,18 +3,20 @@
 // La lista de departamentos, los atajos sobre ella, los vistos y la comparación.
 
 // ----------------------------------------------------------------------------
-// Lista
+// Lista. Solo está dibujado un tramo, del puesto S.desde al S.shown: crece para abajo y, si no empieza en el primero (se
+// llegó desde el mapa, por ejemplo), también para arriba
 // ----------------------------------------------------------------------------
 const PAGE = 40;
+const BLOQUE = 60;  // un tramo empieza en 0, 60, 120…: entra justo con 1 a 6 tarjetas por renglón, y al sumar arriba ninguna cambia de columna
+const enRenglon = i => i - i % BLOQUE;
 
-function renderList(reset) {
+function renderList(desde = 0) {
   const list = $('#list');
   list.removeAttribute('aria-busy');
-  if (reset) {
-    S.shown = 0;
-    list.innerHTML = '';
-    list.parentElement.scrollTop = 0;
-  }
+  S.desde = S.shown = desde;
+  list.innerHTML = '';
+  list.parentElement.scrollTop = 0;
+  $('#alPrincipio').hidden = true;
   if (!S.items.length) {
     list.innerHTML = S.running ? `<div class="empty"><h2>Buscando departamentos…</h2><p>En unos minutos empiezan a aparecer acá.</p></div>`
       : `<div class="empty"><h2>Todavía no hay avisos</h2>
@@ -31,22 +33,85 @@ function renderList(reset) {
     $('#more').textContent = '';
     return;
   }
-  const next = S.filtered.slice(S.shown, S.shown + PAGE);
-  list.insertAdjacentHTML('beforeend', next.map(x => card(x)).join(''));
-  S.shown += next.length;
+  sumarAbajo();
+}
+
+const tarjetas = (a, b) => S.filtered.slice(a, b).map(x => card(x)).join('');
+
+function sumarAbajo(cuantas = PAGE) {
+  const hasta = Math.min(S.filtered.length, S.shown + cuantas);
+  $('#list').insertAdjacentHTML('beforeend', tarjetas(S.shown, hasta));
+  S.shown = hasta;
   cuantosSeVen();
 }
 
-const cuantosSeVen = () => { $('#more').textContent = S.shown < S.filtered.length ? `Mostrando ${fmt(S.shown)} de ${fmt(S.filtered.length)}…` : ''; };
+// Las del bloque anterior, sin que se mueva lo que se está mirando
+function sumarArriba() {
+  const list = $('#list'), primera = list.firstElementChild, antes = primera.getBoundingClientRect().top, desde = Math.max(0, S.desde - BLOQUE);
+  sinAnclar();
+  list.insertAdjacentHTML('afterbegin', tarjetas(desde, S.desde));
+  S.desde = desde;
+  (listaPropia() ?? window).scrollBy({ top: primera.getBoundingClientRect().top - antes, behavior: 'instant' });
+  cuantosSeVen();
+}
+
+// Al bajar o subir, se dibujan las que siguen un poco antes de llegar
+function alDesplazar() {
+  if (!S.filtered.length || !$('#list').offsetHeight) return;
+  const { top, bottom } = $('#list').getBoundingClientRect();
+  if (S.shown < S.filtered.length && bottom < innerHeight + 900) sumarAbajo();
+  if (S.desde && top > -900) sumarArriba();
+}
+
+function cuantosSeVen() {
+  const n = S.filtered.length;
+  $('#more').textContent = S.shown >= n ? '' : S.desde ? `Del ${fmt(S.desde + 1)} al ${fmt(S.shown)} de ${fmt(n)}…` : `Mostrando ${fmt(S.shown)} de ${fmt(n)}…`;
+  $('#alPrincipio').hidden = !S.desde;
+}
+
+// La tarjeta de un departamento, esté donde esté en la lista (null si no está en ella o la lista no se ve). Si queda lejos
+// de lo dibujado, la lista se vuelve a dibujar desde ahí
+function traerTarjeta(id) {
+  const i = S.filtered.findIndex(x => x.id === id);
+  if (i < 0 || !$('.results').offsetHeight) return null;
+  if (i < S.desde || i >= S.shown + BLOQUE) renderList(enRenglon(i));
+  while (S.shown <= i) sumarAbajo();
+  return $(`.card[data-id="${CSS.escape(id)}"]`);
+}
+
+// Hasta dónde tapan el encabezado y la barra de la lista (en el celular, esa se va con la página)
+const techoDeLaLista = () => Math.max(...['.top', '.results-bar'].map(s => $(s).getBoundingClientRect().bottom));
+
+// Baja (o sube) la lista hasta esa tarjeta y la destaca un momento
+function irALaTarjeta(id) {
+  const estaba = $(`.card[data-id="${CSS.escape(id)}"]`), tarjeta = traerTarjeta(id);
+  if (!tarjeta) return;
+  const { top, bottom } = tarjeta.getBoundingClientRect(), cerca = tarjeta === estaba && top > -2 * innerHeight && bottom < 3 * innerHeight;
+  if (!cerca || top < techoDeLaLista() || bottom > innerHeight) tarjeta.scrollIntoView({ block: 'center', behavior: cerca ? desplazar() : 'instant' });
+  tarjeta.classList.remove('llego');
+  void tarjeta.offsetWidth;  // (si ya se estaba destacando, empieza de nuevo)
+  tarjeta.classList.add('llego');
+}
+
+// Por un momento, que el navegador no desplace la lista por su cuenta cuando cambia lo de arriba (en la compu se desplaza
+// la lista; en el celular, la página)
+function sinAnclar() {
+  const anclar = v => { for (const el of [$('.results'), document.documentElement]) el.style.overflowAnchor = v; };
+  anclar('none');
+  clearTimeout(sinAnclar.t);
+  sinAnclar.t = setTimeout(anclar, 300, '');
+}
 
 // La misma lista con otros departamentos (llegó una búsqueda, se descartó uno): las tarjetas que siguen no se rehacen y
 // no se pierde el lugar
 function acomodarLista() {
   const list = $('#list'), hay = new Map($$('.card[data-id]', list).map(el => [el.dataset.id, el]));
-  if (!hay.size || !S.filtered.length) { renderList(true); return; }
-  S.shown = Math.min(S.filtered.length, Math.max(S.shown, PAGE));
+  if (!hay.size || !S.filtered.length) { renderList(); return; }
+  const cuantas = S.shown - S.desde;
+  if (S.desde) S.desde = enRenglon(Math.max(0, S.filtered.findIndex(x => hay.has(x.id))));  // (el tramo puede haber cambiado de puesto)
+  S.shown = Math.min(S.filtered.length, S.desde + Math.max(cuantas, PAGE));
   let sigue = list.firstElementChild;  // hasta acá ya está en orden
-  for (const x of S.filtered.slice(0, S.shown)) {
+  for (const x of S.filtered.slice(S.desde, S.shown)) {
     const suya = hay.get(x.id);
     if (!suya) { if (sigue) sigue.insertAdjacentHTML('beforebegin', card(x)); else list.insertAdjacentHTML('beforeend', card(x)); continue; }
     if (suya === sigue) sigue = sigue.nextElementSibling; else list.insertBefore(suya, sigue);
@@ -59,8 +124,8 @@ function acomodarLista() {
 // Cambia la lista y muestra a dónde fue cada tarjeta: la que se va se apaga, las que siguen se corren hasta su lugar
 // nuevo y la que llega aparece
 function moverLista(cambiar) {
-  const list = $('#list'), anclar = v => { for (const el of [$('.results'), document.documentElement]) el.style.overflowAnchor = v; };
-  anclar('none');  // (que el navegador no la desplace por su cuenta; en el celular se desplaza la página)
+  const list = $('#list');
+  sinAnclar();
   // las que se ven y las de un poco más arriba y más abajo
   const cerca = () => $$('.card[data-id]', list).map(el => ({ el, r: el.getBoundingClientRect() })).filter(({ r }) => r.bottom > -innerHeight && r.top < 2 * innerHeight);
   const antes = new Map(cerca().map(({ el, r }) => [el.dataset.id, { el, r, lugar: { left: `${el.offsetLeft}px`, top: `${el.offsetTop}px`, width: `${r.width}px`, height: `${r.height}px` } }]));
@@ -79,7 +144,6 @@ function moverLista(cambiar) {
     list.append(el);
     animar(el, [{ opacity: 0.5, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], 150).then(() => el.remove());
   }
-  setTimeout(anclar, 300, '');
 }
 
 // Descartar desde la lista: la tarjeta se va y la lista queda donde estaba, con «Deshacer» por si fue sin querer

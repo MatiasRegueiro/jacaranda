@@ -74,15 +74,12 @@ test("los errores de GitHub, en palabras", async () => {
     [{ estado: 404 }, NoEncontrado, /No se encontró/],
     [{ estado: 409 }, ErrorDeConflicto, /cambió mientras se guardaba/],
     [{ estado: 422, datos: { message: "sha wasn't supplied" } }, ErrorDeConflicto, /cambió/],
-    [{ estado: 503 }, ErrorDeGitHub, /tuvo un problema/],
-    [new TypeError("Failed to fetch"), ErrorDeGitHub, /No hay conexión/],
-  ];
-  casos.push(
-    [{ estado: 409 }, ErrorDeConflicto, /cambió mientras se guardaba/],
-    [{ estado: 422, datos: { message: "sha wasn't supplied" } }, ErrorDeConflicto, /cambió/],
     [{ estado: 422, datos: { message: "Invalid request" } }, ErrorDeGitHub, /un error \(422\): Invalid request/],
     [{ estado: 502 }, ErrorDeGitHub, /tuvo un problema/],
-  );
+    [{ estado: 503 }, ErrorDeGitHub, /tuvo un problema/],
+    [new TypeError("Failed to fetch"), ErrorDeGitHub, /No hay conexión/],
+    [new DOMException("signal timed out", "TimeoutError"), ErrorDeGitHub, /no respondió a tiempo/],
+  ];
   for (const [respuesta, clase, texto] of casos) {
     const { gh } = falso(() => respuesta);
     await assert.rejects(gh.leer(REPO, "datos/ajustes.json"), (e) => e instanceof clase && texto.test(e.message), JSON.stringify(respuesta));
@@ -91,6 +88,24 @@ test("los errores de GitHub, en palabras", async () => {
   const { gh } = falso(() => ({ estado: 404 }));
   assert.deepEqual(await gh.listar(REPO, "datos/perfiles"), []);
   assert.equal(await gh.ultimoCommit(REPO, "publicado"), null);
+});
+
+test("si la conexión se corta o se cuelga: lo que solo lee se pide una vez más", async () => {
+  const bien = { datos: { encoding: "base64", content: b64('{"a": 1}'), sha: "s1" } };
+  let n = 0;
+  const { gh, pedidos } = falso(() => (n++ ? bien : new TypeError("Failed to fetch")));
+  assert.deepEqual((await gh.leer(REPO, "datos/ajustes.json")).contenido, { a: 1 });
+  assert.equal(pedidos.length, 2);
+  // ningún pedido espera para siempre
+  assert.ok(pedidos.every((p) => p.signal instanceof AbortSignal));
+  // guardar no se repite: puede haber llegado
+  n = 0;
+  await assert.rejects(gh.guardar(REPO, "datos/ajustes.json", {}, "s1", "x"), /No hay conexión/);
+  assert.equal(pedidos.length, 3);
+  // tampoco si GitHub contestó con un error
+  const { gh: otro, pedidos: suyos } = falso(() => ({ estado: 404 }));
+  await assert.rejects(otro.leer(REPO, "datos/ajustes.json"), NoEncontrado);
+  assert.equal(suyos.length, 1);
 });
 
 test("lanzar un flujo y ver cómo va", async () => {

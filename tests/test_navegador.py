@@ -101,6 +101,29 @@ REVISAR_PAGINA = """(() => {
   return mal;
 })()"""
 
+# Lo que se ve cortado: se sale por un costado de algo que recorta (una
+# ventana, por ejemplo). Los textos que terminan en "…" no cuentan.
+CORTADO = """(() => {
+  const mal = [], modo = { visibilityProperty: true, opacityProperty: true };
+  const seVe = e => e.checkVisibility(modo);
+  const mirar = 'button, a, input, select, p, li, h2, h3, h4, label';
+  for (const e of document.querySelectorAll(mirar)) {
+    const r = e.getBoundingClientRect();
+    if (!r.width || !seVe(e)) continue;
+    if (e.closest('svg, .sr, #map, [inert]')) continue;
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p), q = p.getBoundingClientRect();
+      if (s.textOverflow === 'ellipsis' || s.scrollbarWidth === 'none') break;  // (se desliza)
+      if (s.overflowX !== 'visible' && (r.right > q.right + 1 || r.left < q.left - 1)) {
+        mal.push(`${e.outerHTML.slice(0, 90)} en ${p.id || p.className}`);
+        break;
+      }
+    }
+    if (r.right > innerWidth + 1 || r.left < -1) mal.push('afuera: ' + e.outerHTML.slice(0, 90));
+  }
+  return mal;
+})()"""
+
 
 PUNTO = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 
@@ -207,7 +230,7 @@ def acceso():
 import {{ crearAcceso }} from "{cifrado}";
 const a = await crearAcceso({{
   token: "github_pat_" + "Prueba1234".repeat(6),
-  repoDatos: "{REPO}", repoSitio: "{SITIO}",
+  repoDatos: "{REPO}", repoSitio: "{SITIO}", tokenVence: "2099-12-31",
   usuarios: [{{ nombre: "Matías", contrasenia: "{CLAVE}", perfil: "matias" }}],
 }});
 console.log(JSON.stringify(a));
@@ -1504,6 +1527,17 @@ class NavegadorTest(unittest.TestCase):
         pg.click("[data-cuenta=borrar-persona]")
         pg.click("dialog.pregunta [value=si]")
         esperar(pg, "!$('#ctaPersonas').textContent.includes('Camila')", 10)
+        # sin la fecha en que vence el token, se puede anotar
+        self.assertFalse(pg.is_visible("#ctaFormVence"))
+        sin_fecha = json.loads(self.gh.acceso)
+        del sin_fecha["token_vence"]
+        self.gh.acceso = json.dumps(sin_fecha)
+        pg.reload()
+        pg.fill("#ctaVenceEl", "2027-03-01")
+        pg.click("#ctaFormVence button")
+        pg.wait_for_selector("text=El token vence el 01/03/2027")
+        self.assertEqual(json.loads(self.gh.acceso)["token_vence"], "2027-03-01")
+        self.assertFalse(pg.is_visible("#ctaFormVence"))
         # cambiar la contraseña: la vieja deja de servir
         pg.click("[data-cuenta=clave]")
         for campo, valor in (("Actual", CLAVE), ("Nueva", "una clave nueva"), ("Repetir", "x")):
@@ -1611,11 +1645,6 @@ class NavegadorTest(unittest.TestCase):
         ev(pg, f"document.addEventListener('transitionrun', {anotar})")
         ev(pg, avance % 60)
         esperar(pg, "window.corre.has(' width')", 5)
-        # con otro filtro, la flecha del grupo gira
-        ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
-        esperar(pg, "$('#activeFilters [data-agroup]')", 5)
-        pg.locator("#activeFilters [data-agroup]").first.click()
-        esperar(pg, "window.corre.has('ag-name transform') && !!$('#agMenu')", 5)
         self.assertEqual(errores, [])
 
     def test_ficha_con_internet_lento(self):
@@ -1734,7 +1763,7 @@ class NavegadorTest(unittest.TestCase):
         pg.select_option("[data-entrega='max.mes']", "3")
         self.assertTrue(ev(pg, "S.filtered.length && S.filtered.every(x => x.po)"))
         self.assertIn("entrega=-203103", pg.url)
-        self.assertIn("Entrega: hasta 03/2031", pg.inner_text("#activeFilters"))
+        self.assertIn("Entrega hasta 03/2031", pg.inner_text("#activeFilters"))
         pg.select_option("[data-entrega='min.anio']", "2031")
         pg.select_option("[data-entrega='min.mes']", "9")
         self.assertEqual(
@@ -1765,9 +1794,8 @@ class NavegadorTest(unittest.TestCase):
         pg.wait_for_selector("#filters", state="hidden")
         # desde lo que está puesto se llega a su sección
         ev(pg, "$$('#filterBody [data-tri]').slice(0, 9).forEach(b => b.click())")
-        pg.locator("#activeFilters [data-agroup]").first.click()
-        pg.locator("#activeFilters [data-acambiar]").click()
-        self.assertTrue(ev(pg, "filtrosAbiertos() && !renderActive.open"))
+        pg.locator("#activeFilters [data-acambiar=antig]").click()
+        self.assertTrue(ev(pg, "filtrosAbiertos() && seVe($('#filterBody [data-g=antig] h3'))"))
         # el asistente y el recorrido los cierran y los abren
         pg.click("#wizardBtn")
         self.assertEqual(ev(pg, "[filtrosAbiertos(), W_ACTIVE()].join()"), "false,true")
@@ -1779,6 +1807,172 @@ class NavegadorTest(unittest.TestCase):
             pg.click("[data-tnext]")
         self.assertEqual((abiertos.count(True), abiertos[0], abiertos[-1]), (6, False, False))
         self.assertFalse(ev(pg, "filtrosAbiertos()"))
+        self.assertEqual(errores, [])
+
+    def test_filtros_puestos(self):
+        """Los mismos números en todos lados, en un solo renglón."""
+        pg, errores = self.abrir(viewport={"width": 1500, "height": 900})
+        ev(
+            pg,
+            """void (() => {
+  Object.assign(S.state, { price: { min: 50000, max: 115000 }, noPrice: 'hide', expmax: 250000,
+    antig: { min: 0, max: 30 }, avoidFlood: true, onlyNew: true, q: 'pileta',
+    tri: { 'an:En pozo o en construcción': 2, 'f:aire': 1, 'f:balcon': 2, 'b:Palermo': 2,
+      'b:Retiro': -1, 'tp:s': 2 } });
+  S.state.rng.am = { min: 2, max: 3 };
+  renderFilters();
+  refresh();
+})()""",
+        )
+        numeros = "$$('#filterBody [data-badge]').map(b => b.dataset.badge + ' ' + b.textContent)"
+        self.assertEqual(
+            sorted(ev(pg, f"{numeros}.filter(t => !t.endsWith(' 0'))")),
+            ["antig 2", "barrios 2", "caract 2", "entorno 2", "precio 3", "tamano 1"],
+        )
+        self.assertEqual(pg.locator(".results .filters-badge").inner_text(), "12")
+        puestos = "$$('#activeFilters .p-ver').map(e => e.textContent)"
+        self.assertEqual(
+            ev(pg, puestos),
+            [
+                "USD 50.000 a 115.000 · expensas hasta $ 250.000 · sin “a consultar”",
+                "Palermo · sin Retiro",
+                "2 a 3 amb.",
+                "0 a 30 años o en pozo o en construcción",
+                "Balcón · suman: Aire acondicionado",
+                "A menos de 500 m: Subte · sin zonas inundables",
+                "Dice “pileta”",
+            ],
+        )
+        # en un renglón: lo que no entra, en «y 3 más»
+        for ancho, alto in ((1500, 900), (1100, 800), (390, 844)):
+            pg.set_viewport_size({"width": ancho, "height": alto})
+            pg.wait_for_timeout(300)
+            entra = "$('#activeFilters').scrollWidth <= $('#activeFilters').clientWidth"
+            self.assertTrue(ev(pg, entra), ancho)
+            self.assertLess(ev(pg, "$('#activeFilters').offsetHeight"), 45, ancho)
+            quedan = ev(pg, "$$('#activeFilters .puesto').filter(e => !e.hidden).length")
+            self.assertEqual(pg.inner_text(".p-mas"), f"y {7 - quedan} más")
+        # la cruz limpia su sección y «Quitar todos», también los atajos
+        pg.set_viewport_size({"width": 1500, "height": 900})
+        ev(pg, "$('#activeFilters [data-aclear=precio]').click()")
+        self.assertEqual(ev(pg, "[S.state.price.max, S.state.noPrice].join()"), ",show")
+        ev(pg, "$('#activeFilters [data-aclear=\"*\"]').click()")
+        self.assertEqual(ev(pg, "filtrosPuestos().length + $('#q').value.length"), 0)
+        self.assertEqual(errores, [])
+
+    def test_nada_cortado_en_los_filtros(self):
+        """Con nombres largos y todo desplegado, en compu y celular."""
+        for ancho, alto in ((1500, 900), (1280, 640), (390, 844)):
+            with self.subTest(ancho):
+                self.setUp()
+                pg, errores = self.abrir(viewport={"width": ancho, "height": alto})
+                ev(
+                    pg,
+                    """void (() => {
+  const largo = 'Palermo, Belgrano, Colegiales y 3 más · 2 a 3 amb. · hasta USD 115.000';
+  const guardado = (name, i) => ({ id: 'p' + i, name, at: '2026-12-20', f: { pub: 7 } });
+  S.state.presets = [largo, 'Con mamá'].map(guardado);
+  renderFilters();
+  abrirFiltros();
+  for (const d of $$('#filterBody details')) d.open = true;
+})()""",
+                )
+                pg.click("#presetMenu summary")
+                pg.wait_for_timeout(400)
+                self.assertEqual(ev(pg, CORTADO), [])
+                # se llega a los botones de cada uno
+                borrar = pg.locator(".pm-row [data-preset=del]").first
+                self.assertTrue(borrar.is_visible())
+                borrar.click(trial=True)
+                pg.click("#presetMenu summary")
+                # los recuadros miden lo que ocupan, y las dos columnas
+                # llegan juntas al final (la más corta espera)
+                huecos = """$$('#filterBody section.fgroup').map(s => {
+  const fin = s.querySelector('.fbody').lastElementChild.getBoundingClientRect().bottom;
+  return s.getBoundingClientRect().bottom - fin;
+}).filter(h => h > 40)"""
+                self.assertEqual(ev(pg, huecos), [])
+                ev(pg, "$('#filterBody').scrollTop = 99999")
+                fines = "$$('.fcol').map(c => Math.round(c.getBoundingClientRect().bottom))"
+                self.assertLessEqual(len(set(ev(pg, fines))), 1)
+                self.assertEqual(errores, [])
+                pg.context.close()
+
+    def test_lista_larga(self):
+        """Se llega a cualquier tarjeta sin dibujar las de antes."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ev(
+            pg,
+            """void (() => {
+  const base = S.items.filter(hasSpot);
+  S.items = Array.from({ length: 3000 }, (_, i) => {
+    const x = base[i % base.length];
+    const la = -34.6 + (i % 60) * 0.0003, lo = -58.45 + Math.floor(i / 60) * 0.0003;
+    return { ...x, id: 'x' + i, u: ['x' + i], la, lo };
+  });
+  S.items[1].la = S.items[0].la;
+  S.items[1].lo = S.items[0].lo;
+  S.byId = new Map(S.items.map(x => [x.id, x]));
+  refresh();
+})()""",
+        )
+        tarjeta = 'document.querySelector(`.card[data-id="${window.id}"]`)'
+        a_la_vista = f"{tarjeta} && seVe({tarjeta}) && {tarjeta}.classList.contains('sel')"
+        # tocar un punto: baja hasta su tarjeta, esté donde esté
+        for puesto in (5, 60, 500, 2999, 1200):
+            ev(pg, f"void (window.id = S.filtered[{puesto}].id)")
+            ev(
+                pg,
+                "tocarPunto({ properties: { i: S.lugares.findIndex(l => l[0].id === id), id } })",
+            )
+            esperar(pg, a_la_vista, 5)
+            self.assertLess(pg.locator("#list .card").count(), 200, puesto)
+        # si cambió la lista y el mapa todavía no, no abre otro
+        ev(pg, "tocarPunto({ properties: { i: 7, id } })")
+        self.assertTrue(ev(pg, "S.selected === id"))
+        # donde hay varios, primero se elige cuál: la lista no se mueve
+        antes = ev(pg, "$('.results').scrollTop")
+        ev(
+            pg,
+            """void (() => {
+  const i = S.lugares.findIndex(l => l.length > 1);
+  tocarPunto({ properties: { i, id: S.lugares[i][0].id } });
+})()""",
+        )
+        self.assertEqual(ev(pg, "$('.results').scrollTop"), antes)
+        # y al volver de la ficha que se eligió ahí, está su tarjeta
+        ev(pg, "void (window.id = S.lugares.find(l => l.length > 1)[1].id)")
+        pg.locator(".pop-row").last.click()
+        esperar(pg, "fichaAbierta()", 5)
+        ev(pg, "void (window.id = S.selected)")
+        pg.click("#fichaVolver")
+        esperar(pg, f"!fichaAbierta() && {tarjeta} && seVe({tarjeta})", 5)
+        # para arriba se van sumando, y lo que se mira no salta
+        ev(pg, "irALaTarjeta(S.filtered[1200].id)")
+        desde = ev(pg, "S.desde")
+        self.assertGreater(desde, 1000)
+        subir = """(async () => {
+  const r = $('.results'), saltos = [];
+  for (let k = 0; k < 22; k++) {
+    const vista = $$('#list .card').find(c => c.getBoundingClientRect().top > 100);
+    const antes = vista.getBoundingClientRect().top;
+    r.scrollTop -= 500;
+    await new Promise(q => setTimeout(q, 80));
+    saltos.push(Math.round(vista.getBoundingClientRect().top - antes));
+  }
+  return saltos;
+})()"""
+        self.assertEqual(set(ev(pg, subir)), {500})
+        self.assertLess(ev(pg, "S.desde"), desde)
+        ids = "$$('#list .card').map(c => c.dataset.id).join()"
+        tramo = "S.filtered.slice(S.desde, S.shown).map(x => x.id).join()"
+        self.assertTrue(ev(pg, f"{ids} === {tramo}"))
+        # si llega una lista nueva, tampoco
+        ev(pg, "refresh(true)")
+        self.assertTrue(ev(pg, f"{ids} === {tramo} && S.desde > 0"))
+        pg.click("#alPrincipio")
+        self.assertEqual(ev(pg, "[S.desde, $('.results').scrollTop].join()"), "0,0")
+        self.assertFalse(pg.is_visible("#alPrincipio"))
         self.assertEqual(errores, [])
 
     def test_fotos_que_no_cargan(self):

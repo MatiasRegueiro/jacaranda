@@ -73,6 +73,42 @@ class ClienteTest(unittest.TestCase):
         self.assertEqual(ctx.exception.status, 404)
         self.assertIn("No existe", str(ctx.exception))
 
+    def test_lo_que_falla_de_paso_se_reintenta(self):
+        """La red, los 5xx y lo que GitHub cortó por tiempo."""
+
+        def falla(codigo, texto):
+            cuerpo = io.BytesIO(json.dumps({"message": texto}).encode())
+            return urllib.error.HTTPError("u", codigo, "Error", {}, cuerpo)
+
+        def bien():
+            return Respuesta(b'{"sha": "abc"}')
+
+        casos = [
+            # (lo que responde, cuánto se espera para cada reintento)
+            ([falla(422, "Sorry, your request timed out."), bien()], [2]),
+            ([falla(502, "Server Error"), OSError("sin red"), bien()], [2, 8]),
+            ([falla(403, "You have exceeded a secondary rate limit"), bien()], [60]),
+            ([falla(422, "Reference does not exist")], None),
+            ([falla(500, "")] * 4, None),
+        ]
+        for respuestas, esperas in casos:
+            self.pedidos.clear()
+            with (
+                self.subTest(respuestas[0]),
+                self.opener(*respuestas),
+                mock.patch.object(gh.time, "sleep") as dormir,
+            ):
+                if esperas is None:
+                    with self.assertRaises(gh.GitHubError):
+                        self.client.call("POST", "/git/blobs", {})
+                else:
+                    self.assertEqual(self.client.call("POST", "/git/blobs", {}), {"sha": "abc"})
+                    self.assertEqual([c.args[0] for c in dormir.call_args_list], esperas)
+                self.assertEqual(len(self.pedidos), len(respuestas))
+        # lanzar una búsqueda no se repite: podrían quedar dos
+        with self.opener(OSError("sin red")), self.assertRaises(OSError):
+            self.client.call("POST", "/dispatches", {}, waits=())
+
     def test_solo_github(self):
         """Ninguna otra dirección (y menos con el token)."""
         with self.assertRaises(ValueError):

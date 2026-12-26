@@ -116,13 +116,11 @@ function closeDetail() {
   salirDe('depto');
 }
 
-// La lista sigue donde estaba; si se pasó a otra ficha, se mueve hasta su tarjeta
+// La lista sigue donde estaba; si se pasó a otra ficha o se la abrió desde el mapa, se mueve hasta su tarjeta
 function volverALaTarjeta(id, conFoco) {
-  const i = S.filtered.findIndex(x => x.id === id);
-  if (i < 0) return;
-  while (S.shown <= i) renderList(false);
-  const tarjeta = $(`.card[data-id="${CSS.escape(id)}"]`);
-  if (id !== openDetail.desde) tarjeta.scrollIntoView({ block: 'nearest' });
+  const tarjeta = traerTarjeta(id);
+  if (!tarjeta) return;
+  if (id !== openDetail.desde || !seVe(tarjeta)) tarjeta.scrollIntoView({ block: 'nearest' });
   if (conFoco) $('a.title', tarjeta).focus({ preventScroll: true });
 }
 

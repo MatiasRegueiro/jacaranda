@@ -4,7 +4,7 @@
 
 const S = {
   meta: null, items: [], byId: new Map(), marks: {}, profile: null, state: null,
-  searchIds: null, filtered: [], evals: new Map(), shown: 0, selected: null,
+  searchIds: null, filtered: [], evals: new Map(), desde: 0, shown: 0, selected: null,
   hoverId: null, counts: {}, version: null, running: false, seen: new Set(),
 };
 

@@ -12,11 +12,11 @@
 // una vez por día; en el resto de las búsquedas, lo que cambió va en archivos
 // aparte (lista-cambios, buscar-cambios y fichas-cambios: ver cambios.py).
 
-import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=fcf144c397";
+import { cifrarParaLaPC, validarCuentaZonaprop } from "./cifrado.js?v=bb6e68049d";
 import { Indice, pedido } from "./indice.js?v=83813b132c";
 import { leerPreferencia, guardarPreferencia } from "./preferencias.js?v=a65c13b9ad";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
-import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=23e206c161";
+import { ErrorDeConflicto, ErrorDeGitHub, NoEncontrado, aGzip, bytesDeGzip, deGzip, esperar } from "./github.js?v=f30ac7fcc7";
 
 const RAMA_PUBLICADA = "publicado";
 const AJUSTES = "datos/ajustes.json";

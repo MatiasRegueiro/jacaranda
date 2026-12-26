@@ -95,7 +95,7 @@ async function rutaInicial() {
 }
 
 // ----------------------------------------------------------------------------
-// Volver al mismo lugar de la lista: al irse a otra página se anota hasta dónde se había bajado y, al volver con los
+// Volver al mismo lugar de la lista: al irse a otra página se anota la primera tarjeta que se veía y, al volver con los
 // mismos filtros (con Atrás o desde el menú, en la misma pestaña), se muestra ahí
 // ----------------------------------------------------------------------------
 history.scrollRestoration = 'manual';
@@ -103,16 +103,17 @@ history.scrollRestoration = 'manual';
 const listaPropia = () => { const r = $('.results'); return r.scrollHeight > r.clientHeight + 1 ? r : null; };
 
 function anotarLugar() {
-  const y = Math.round(listaPropia()?.scrollTop ?? scrollY);
-  try { sessionStorage.setItem('lugar', JSON.stringify({ url: aqui(), y, n: S.shown })); } catch (e) { /* sin almacenamiento */ }
+  const arriba = techoDeLaLista(), bajo = (listaPropia()?.scrollTop ?? scrollY) > 0 || S.desde > 0;
+  const tarjeta = bajo && $$('#list .card[data-id]').find(el => el.getBoundingClientRect().bottom > arriba);
+  const lugar = tarjeta && { url: aqui(), id: tarjeta.dataset.id, y: Math.round(tarjeta.getBoundingClientRect().top) };
+  try { if (lugar) sessionStorage.setItem('lugar', JSON.stringify(lugar)); else sessionStorage.removeItem('lugar'); } catch (e) { /* sin almacenamiento */ }
 }
 
 function volverAlLugar() {
   let l;
   try { l = JSON.parse(sessionStorage.getItem('lugar')); } catch (e) { return; }
-  if (!l || l.url !== aqui() || !(l.y > 0)) return;
-  while (S.shown < Math.min(l.n, S.filtered.length)) renderList(false);
-  (listaPropia() ?? window).scrollTo(0, l.y);
+  const tarjeta = l?.id && l.url === aqui() && traerTarjeta(l.id);
+  if (tarjeta) (listaPropia() ?? window).scrollBy({ top: tarjeta.getBoundingClientRect().top - l.y, behavior: 'instant' });
 }
 
 // ----------------------------------------------------------------------------

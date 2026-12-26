@@ -238,11 +238,16 @@ export async function abrirAcceso(acceso, nombre, contrasenia) {
   }
 }
 
-/** Reemplaza el token (por ejemplo, cuando vence), con la fecha en que vence el nuevo ("" si no se sabe). */
-export async function cambiarToken(acceso, claveDeDatos, token, vence = "") {
+/** Anota la fecha en que vence el token ("" si no se sabe). */
+export function anotarVencimiento(acceso, vence) {
   const fecha = validarVencimiento(vence);
   if (fecha) acceso.token_vence = fecha;
   else delete acceso.token_vence;
+}
+
+/** Reemplaza el token (por ejemplo, cuando vence), con la fecha en que vence el nuevo ("" si no se sabe). */
+export async function cambiarToken(acceso, claveDeDatos, token, vence = "") {
+  anotarVencimiento(acceso, vence);
   acceso.token = await cifrar(
     await importarClaveDeDatos(claveDeDatos),
     codificador.encode(validarToken(token)),

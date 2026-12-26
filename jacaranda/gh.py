@@ -4,9 +4,11 @@ Usa el token de la corrida de GitHub Actions (GITHUB_TOKEN), que solo
 sirve para el repositorio de datos y vence al terminar la corrida.
 """
 
+import http.client
 import json
 import os
 import shutil
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -14,6 +16,10 @@ from pathlib import Path
 
 API = "https://api.github.com"
 UPLOADS = "https://uploads.github.com"
+# Segundos que se esperan antes de volver a pedir algo que falló de paso
+# (con "rate limit", GitHub pide al menos un minuto)
+WAITS = (2, 8, 20)
+RATE_WAIT = 60
 
 
 class GitHubError(Exception):
@@ -23,6 +29,20 @@ class GitHubError(Exception):
         """Guarda el código y el mensaje de GitHub."""
         super().__init__(f"GitHub respondió {status}: {message}")
         self.status = status
+
+
+def _wait_for(error, wait):
+    """Cuánto esperar para repetir el pedido, o None si no es de paso.
+
+    Son de paso la red, los 5xx y los pedidos que GitHub cortó por
+    tiempo (los contesta con un 422: "your request timed out").
+    """
+    if not isinstance(error, GitHubError):
+        return wait if isinstance(error, (OSError, http.client.HTTPException)) else None
+    text = str(error).lower()
+    if error.status in (403, 429) and "rate limit" in text:
+        return max(wait, RATE_WAIT)
+    return wait if error.status >= 500 or "timed out" in text else None
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -68,14 +88,26 @@ class GitHub:
                 msg = ""
             raise GitHubError(e.code, msg or e.reason) from None
 
-    def call(self, method, path, body=None, timeout=60):
-        """Pedido con cuerpo y respuesta en JSON (path: "/git/refs")."""
+    def call(self, method, path, body=None, timeout=60, waits=WAITS):
+        """Pedido con cuerpo y respuesta en JSON (path: "/git/refs").
+
+        waits: cuánto esperar antes de cada reintento, si falla de paso
+        (vacío: sin reintentos).
+        """
         data = None if body is None else json.dumps(body).encode("utf-8")
         headers = {"Content-Type": "application/json"} if data is not None else None
         url = f"{API}/repos/{self.repo}{path}"
-        with self._open(url, method, data, headers, timeout) as r:
-            raw = r.read()
-        return json.loads(raw) if raw else None
+        for wait in (*waits, None):
+            try:
+                with self._open(url, method, data, headers, timeout) as r:
+                    raw = r.read()
+                return json.loads(raw) if raw else None
+            except (GitHubError, OSError, http.client.HTTPException) as e:
+                pause = None if wait is None else _wait_for(e, wait)
+                if pause is None:
+                    raise
+                time.sleep(pause)
+        raise AssertionError  # (el último intento devuelve o falla)
 
     def upload_asset(self, release_id, name, path):
         """Sube un archivo a una versión (Releases)."""

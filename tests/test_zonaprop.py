@@ -402,7 +402,7 @@ class GitHubFalso:
         """publicado: el árbol de «publicado» (None si no hay)."""
         self.publicado, self.pedidos = publicado, []
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, **_kw):
         """Responde como GitHub (y anota el pedido)."""
         self.pedidos.append((method, path.split("?")[0], body))
         if method == "GET" and path.startswith("/git/trees/"):
@@ -508,6 +508,10 @@ class DiagnosticoTest(unittest.TestCase):
         )
         con.execute("INSERT INTO marks(profile, uid, fav, note) VALUES('Matías', 'zo:1', 1, 'x')")
         zonaprop.save(con, "Matías", LEIDOS)
+        # uno que cambió dos veces y el aviso general de un edificio
+        (uno, otro) = [r[0] for r in con.execute("SELECT uid FROM listings ORDER BY uid")]
+        con.execute("UPDATE listings SET dirty=2 WHERE uid=?", (uno,))
+        con.execute("UPDATE listings SET dirty=0, dev=1 WHERE uid=?", (otro,))
         with (
             mock.patch.object(diagnostico, "load_config", return_value={"precio_max_usd": 1}),
             mock.patch.object(zonaprop, "connected", return_value=True),
@@ -515,6 +519,8 @@ class DiagnosticoTest(unittest.TestCase):
         ):
             texto = "\n".join(diagnostico.report(con))
         self.assertIn("Zonaprop: 2 · 0 · 2 · 0", texto)  # 2 activos, 2 sin ficha
+        self.assertIn(": 1 · avisos generales de emprendimientos, aparte: 1 · por nor", texto)
+        self.assertIn("por normalizar: 1", texto)
         self.assertIn("#1 2026-12-19T09:00:00 · ok · 20 min · 12 nuevos", texto)
         self.assertIn("Matías: 1 · 1 · 0", texto)
         self.assertIn("Zonaprop (Matías): ok · 3 favoritos", texto)
@@ -886,7 +892,7 @@ class ProgramaZonapropTest(Carpetas):
             def __init__(self, ocupado=None):
                 self.ocupado, self.pedidos = ocupado, []
 
-            def call(self, method, path, body=None):
+            def call(self, method, path, body=None, **_kw):
                 self.pedidos.append((method, path, body))
                 if method == "GET":
                     flujo = path.split("/")[3]

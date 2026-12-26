@@ -311,7 +311,7 @@ async function exportPdf(btn) {
     toast(faltan.length ? `${listo} ${await pedirFotos(faltan)}` : listo, faltan.length ? 10000 : 5000);
   } catch (e) {
     keepError(e?.message || 'no se pudo armar', 'PDF');
-    toast('No se pudo armar el PDF. Probá de nuevo; si sigue, avisá desde Ajustes → Diagnóstico.', 7000);
+    toast('No se pudo armar el PDF. Probá de nuevo; si sigue, avisá desde Ajustes → Si algo no anda.', 7000);
   } finally {
     exportPdf.armando = false;
     if (btn) { btn.disabled = false; btn.textContent = texto; }

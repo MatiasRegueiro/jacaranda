@@ -63,9 +63,8 @@ class Publisher:
             if self.sha:
                 body["sha"] = self.sha
             try:
-                self.sha = self.gh.call("PUT", f"/contents/{FILE}", body, timeout=20)["content"][
-                    "sha"
-                ]
+                res = self.gh.call("PUT", f"/contents/{FILE}", body, timeout=20, waits=())
+                self.sha = res["content"]["sha"]
                 self.sent_once = True
                 return
             except GitHubError as e:

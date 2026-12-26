@@ -172,7 +172,7 @@ class GitHubConHuellas:
         """contenido: los bytes del blob; falla: GitHub da error."""
         self.contenido, self.falla, self.pedidos = contenido, falla, []
 
-    def call(self, method, path, body=None):  # noqa: ARG002
+    def call(self, method, path, body=None, **_kw):  # noqa: ARG002
         """Solo el blob."""
         self.pedidos.append((method, path))
         if self.falla:

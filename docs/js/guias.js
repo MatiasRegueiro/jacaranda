@@ -20,7 +20,7 @@ const helpUso = () => `
     </ul>
     <p>Las opciones obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón.</p>
     <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
-    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son; si además elegís años, ves los dos grupos.</p>
+    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. Lo que pusiste queda en un renglón arriba de la lista: tocalo para cambiarlo, o la × para sacarlo. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son; si además elegís años, ves los dos grupos.</p>
     <p>Arriba de la lista aparece todo lo que filtraste; con la × sacás cada cosa. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
     <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
@@ -41,6 +41,7 @@ const helpLista = () => `
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
       <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni la preinstalación del aire acondicionado.</li>
     </ul>
+    <p>Al tocar un punto del mapa, la lista baja hasta su tarjeta. Para volver arriba está el botón <b>Volver al principio</b>.</p>
     <h3>Avisos para mirar con cuidado</h3>
     <ul class="steps">
       <li><span class="flag odd demo">Revisar datos</span> algo del aviso no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles o un título que dice “alquiler”. Pasá el mouse por encima o abrí la ficha para ver qué es. Se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>.</li>
@@ -254,7 +255,7 @@ const helpEntorno = () => `
 
     <h3>Cerca: transporte, escuelas y plazas</h3>
     <ul class="steps">
-      <li>En <b>Filtros → Entorno → Cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
+      <li>En <b>Filtros → Entorno → Que tenga cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
       <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Las distancias son en línea recta: caminando es un poco más.
         En la ficha está la más cercana de cada línea, hasta 1 km.</li>

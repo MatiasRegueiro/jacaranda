@@ -5,6 +5,7 @@ import {
   abrirAcceso,
   administrador,
   agregarUsuario,
+  anotarVencimiento,
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
@@ -69,6 +70,11 @@ test("cambiar el token no obliga a cambiar contraseñas; sumar y quitar personas
   const copia = structuredClone(acceso);
   const { claveDeDatos } = await abrirAcceso(copia, "Matías", "mate con tostadas");
   await cambiarToken(copia, claveDeDatos, OTRO_TOKEN);
+  assert.equal((await abrirAcceso(copia, "Sofi", "otra frase larga")).token, OTRO_TOKEN);
+  // cuándo vence, sin volver a cargarlo
+  anotarVencimiento(copia, "2027-03-01");
+  assert.equal(copia.token_vence, "2027-03-01");
+  assert.throws(() => anotarVencimiento(copia, "2027-02-30"), /Revisá la fecha/);
   assert.equal((await abrirAcceso(copia, "Sofi", "otra frase larga")).token, OTRO_TOKEN);
 
   await agregarUsuario(copia, claveDeDatos, "Abuela", "la contraseña de la abuela");

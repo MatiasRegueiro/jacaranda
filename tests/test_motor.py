@@ -96,7 +96,7 @@ class ProgramaTest(unittest.TestCase):
             def __init__(self, runs):
                 self.runs, self.dispatched = runs, False
 
-            def call(self, method, _path, _body=None):
+            def call(self, method, _path, _body=None, **_kw):
                 if method == "POST":
                     self.dispatched = True
                     return None

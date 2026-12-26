@@ -72,7 +72,7 @@ function wireUI() {
     const cant = e.target.closest('[data-cant]');
     if (cant) { tocarCantidad(cant); changed(); return; }
     const q = e.target.closest('[data-quitar]');
-    if (q) { quitarFiltros(partesDe(q.dataset.quitar)); $(`#filters [data-g="${q.dataset.quitar}"]`).querySelector('button, input')?.focus(); return; }
+    if (q) { quitarFiltros(puestosEn(q.dataset.quitar)); $(`#filters [data-g="${q.dataset.quitar}"]`).querySelector('button, input')?.focus(); return; }
     const b = e.target.closest('[data-tri]');
     if (!b) return;
     const k = b.dataset.tri;
@@ -112,7 +112,7 @@ function wireUI() {
   }, true);
 
   const quitarFiltros = partes => {
-    for (const p of partes) p.clear();
+    for (const p of partes) p.quitar();
     renderFilters();
     changed();
     if (partes.length > 1) toast(`Se quitaron ${partes.length} filtros`, 3000);
@@ -138,25 +138,14 @@ function wireUI() {
   $('#activeFilters').addEventListener('click', e => {
     const ex = e.target.closest('[data-export]');
     if (ex) { (ex.dataset.export === 'xlsx' ? exportExcel : exportPdf)(ex); return; }
-    const c = e.target.closest('[data-clear]'), g = e.target.closest('[data-agroup]'), all = e.target.closest('[data-aclear]');
-    if (g) {  // abrir o cerrar el menú de un grupo
-      const k = g.dataset.agroup;
-      renderActive.open = renderActive.open === k ? null : k;
-      renderActive();
-      $(`#activeFilters [data-agroup="${CSS.escape(k)}"]`)?.focus();
-      return;
-    }
-    const cambiar = e.target.closest('[data-acambiar]');
-    if (cambiar) { renderActive.open = null; renderActive(); abrirFiltros(cambiar.dataset.acambiar); return; }
-    const gone = c ? [renderActive.parts[+c.dataset.clear]] : all ? partesDe(all.dataset.aclear) : [];
-    if (!gone.length) return;
-    const inMenu = c?.closest('.ag-menu'), pos = inMenu ? [...inMenu.querySelectorAll('[data-clear]')].indexOf(c) : -1;
-    quitarFiltros(gone);
-    if (inMenu) {  // que el foco siga en el menú (o vuelva al grupo)
-      const rest = $$('#agMenu [data-clear]');
-      (rest[Math.min(pos, rest.length - 1)] || $(`#activeFilters [data-agroup="${CSS.escape(gone[0].group)}"]`))?.focus();
-    }
+    const cambiar = e.target.closest('[data-acambiar]'), x = e.target.closest('[data-aclear]');
+    if (cambiar) { abrirFiltros(cambiar.dataset.acambiar); return; }
+    if (!x) return;
+    const i = $$('#activeFilters [data-aclear]').indexOf(x);
+    quitarFiltros(puestosEn(x.dataset.aclear));
+    ($$('#activeFilters [data-aclear]').filter(seVe).at(Math.max(0, i - 1)) || $$('[data-showfilters]').find(seVe))?.focus();
   });
+  new ResizeObserver(acomodarActivos).observe($('#activeFilters'));
 
   // La caja de buscar: lo que se reconoce se ofrece como filtros (frases.js); lo demás se busca en los avisos
   $('#q').addEventListener('input', debounce(async e => {
@@ -181,7 +170,7 @@ function wireUI() {
   $$('.seg [data-view]').forEach(b => b.addEventListener('click', () => {
     S.state.view = b.dataset.view;
     saveState();
-    transicion(() => { applyView(); if (S.state.inBounds) refresh(); });
+    transicion(() => { applyView(); if (S.state.inBounds) refresh(); if (S.selected) irALaTarjeta(S.selected); });
   }));
   $('#mapBase').addEventListener('click', e => { const b = e.target.closest('[data-base]'); if (b) cambiarBase(b.dataset.base); });
   $('#zonaBtn').addEventListener('click', botonDeZona);
@@ -240,28 +229,13 @@ function wireUI() {
     if (S.hoverId === c.dataset.id) { S.hoverId = null; updateHot(); }
   });
 
-  const results = $('.results');
-  results.addEventListener('scroll', () => {
-    if (S.shown < S.filtered.length && results.scrollTop + results.clientHeight > results.scrollHeight - 900) renderList(false);
-  });
-  window.addEventListener('scroll', () => {
-    if (S.shown < S.filtered.length && window.innerHeight + window.scrollY > document.body.scrollHeight - 900) renderList(false);
-  });
+  for (const el of [$('.results'), window]) el.addEventListener('scroll', alDesplazar, { passive: true });
+  $('#alPrincipio').addEventListener('click', () => { renderList(); (listaPropia() ?? window).scrollTo(0, 0); });
 
-  document.addEventListener('click', e => {  // el menú de un grupo de filtros se cierra al tocar afuera
-    if (renderActive.open && !e.target.closest('.agroup')) { renderActive.open = null; renderActive(); }
-  });
   document.addEventListener('keydown', e => {
     const lb = $('.lightbox');
     if (lb && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); lb.querySelector(e.key === 'ArrowLeft' ? '.lb-prev' : '.lb-next')?.click(); return; }
     if (e.key !== 'Escape' || lb) return;  // (las fotos en grande se cierran solas: son un dialog)
-    if (renderActive.open) {
-      const g = renderActive.open;
-      renderActive.open = null;
-      renderActive();
-      $(`#activeFilters [data-agroup="${CSS.escape(g)}"]`)?.focus();
-      return;
-    }
     if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
     else if (!$('#modalBg').hidden) closeModal();
     else if (filtrosAbiertos()) { e.preventDefault(); if ($('#presetMenu').open) $('#presetMenu').open = false; else cerrarFiltros(); }

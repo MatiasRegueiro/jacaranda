@@ -115,11 +115,14 @@ def report(con):
     ).fetchone()[0]
     add(f"Unidades de emprendimientos: {miles(live_units)} activas de {miles(n_units)}")
     clusters = con.execute(
-        "SELECT COUNT(DISTINCT COALESCE(cluster, uid)) FROM listings WHERE active=1"
+        "SELECT COUNT(DISTINCT COALESCE(cluster, uid)) FROM listings WHERE active=1 AND dev=0"
     ).fetchone()[0]
-    dirty = con.execute("SELECT COUNT(*) FROM listings WHERE dirty=1").fetchone()[0]
+    devs = con.execute("SELECT COUNT(*) FROM listings WHERE active=1 AND dev=1").fetchone()[0]
+    # (cada cambio suma uno: el que cambió dos veces está en 2)
+    dirty = con.execute("SELECT COUNT(*) FROM listings WHERE dirty>0").fetchone()[0]
     add(
         f"Departamentos (grupos de avisos activos): {miles(clusters)} · "
+        f"avisos generales de emprendimientos, aparte: {miles(devs)} · "
         f"por normalizar: {miles(dirty)}"
     )
 

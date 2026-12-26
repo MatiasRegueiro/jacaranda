@@ -7,6 +7,7 @@ import {
   abrirAcceso,
   administrador,
   agregarUsuario,
+  anotarVencimiento,
   cambiarContrasenia,
   cambiarToken,
   esAdministrador,
@@ -18,9 +19,9 @@ import {
   validarNombreUsuario,
   validarToken,
   validarVencimiento,
-} from "./cifrado.js?v=fcf144c397";
-import { GitHub } from "./github.js?v=23e206c161";
-import { guardarAcceso, leerAcceso } from "./sesion.js?v=3d03b32e3d";
+} from "./cifrado.js?v=bb6e68049d";
+import { GitHub } from "./github.js?v=f30ac7fcc7";
+import { guardarAcceso, leerAcceso } from "./sesion.js?v=0b85e418c3";
 import { claveDeArchivo } from "./texto.js?v=2353b9d319";
 
 // Los avisos y las preguntas de la página (comun.js)
@@ -75,6 +76,11 @@ export class Cuenta {
         </details>
         <h3>Token de GitHub</h3>
         <p class="hint" id="ctaVence"></p>
+        <form class="cuenta-form" id="ctaFormVence" novalidate hidden>
+          <label for="ctaVenceEl">¿Cuándo vence?</label><input id="ctaVenceEl" type="date">
+          <p class="hint">Lo dice GitHub en <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener">tu lista de tokens</a>, al lado del nombre.</p>
+          <button class="primary small" type="submit">Anotar la fecha</button>
+        </form>
         <p class="hint">Para cambiarlo, creá uno nuevo (paso 1 de la guía del repositorio jacaranda), con vencimiento de 90 días, y pegalo acá con la fecha en que vence. Las contraseñas de todos siguen igual.</p>
         <details class="more-b">
           <summary>Cambiar el token</summary>
@@ -93,6 +99,7 @@ export class Cuenta {
         ctaFormClave: () => this.#cambiarContrasenia(),
         ctaFormPersona: () => this.#sumarPersona(),
         ctaFormToken: () => this.#cambiarToken(),
+        ctaFormVence: () => this.#anotarVencimiento(),
       };
       const tarea = tareas[e.target.id];
       if (tarea) this.#trabajar(e.target.querySelector('button[type="submit"]'), tarea, e.target);
@@ -183,7 +190,8 @@ export class Cuenta {
     const vence = typeof acceso.token_vence === "string" ? acceso.token_vence : "";
     zona.querySelector("#ctaVence").textContent = vence
       ? `El token vence el ${vence.split("-").reverse().join("/")}. Jacarandá avisa dos semanas antes.`
-      : "No está cargada la fecha en que vence el token: si no vence nunca y se filtra, sirve para siempre.";
+      : "No está anotada la fecha en que vence el token, así que Jacarandá no puede avisar antes. Si no vence nunca, conviene cambiarlo por uno que venza: si se filtra, serviría para siempre.";
+    zona.querySelector("#ctaFormVence").hidden = !!vence;
     const lista = zona.querySelector("#ctaPersonaPerfil");
     lista.replaceChildren(new Option("Uno nuevo, con su nombre", ""));
     for (const p of sueltos) lista.add(new Option(`${p.nombre} (sin persona)`, p.clave));
@@ -262,6 +270,17 @@ export class Cuenta {
     await this.#datos.borrarPerfil(perfil);
     await this.#cargarPersonas();
     return `Listo: se borró el perfil «${nombre}».`;
+  }
+
+  async #anotarVencimiento() {
+    const vence = validarVencimiento(this.#valor("ctaVenceEl"));
+    if (!vence) throw new Error("Elegí la fecha en que vence.");
+    const { acceso, sha } = await leerAcceso(this.#github, this.#sesion.repoSitio);
+    if (!esAdministrador(acceso, this.#sesion.clave)) throw new Error(`Solo ${nombreVisible(administrador(acceso))} puede hacer esto.`);
+    anotarVencimiento(acceso, vence);
+    await guardarAcceso(this.#github, this.#sesion.repoSitio, acceso, sha, "Fecha en que vence el token");
+    await this.#cargarPersonas();
+    return "Listo: Jacarandá avisa dos semanas antes.";
   }
 
   async #cambiarToken() {

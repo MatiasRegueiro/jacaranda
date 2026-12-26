@@ -1,11 +1,13 @@
 @echo off
 setlocal
+rem (para que se vean las tildes)
+chcp 65001 >nul
 cd /d "%~dp0"
-title Agregar un segundo runner de Jacaranda
+title Agregar un segundo runner de Jacarandá
 if exist "%~dp0instalar.ps1" goto instalar
 echo.
-echo   Primero hay que extraer todo el archivo .zip: cerra esta ventana, hace clic
-echo   derecho en instalar-jacaranda.zip, elegi "Extraer todo" y abri este archivo
+echo   Primero hay que extraer todo el archivo .zip: cerrá esta ventana, hacé clic
+echo   derecho en instalar-jacaranda.zip, elegí "Extraer todo" y abrí este archivo
 echo   desde la carpeta que se crea.
 echo.
 pause

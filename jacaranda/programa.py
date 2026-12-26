@@ -71,6 +71,7 @@ def run(gh, ajustes, log=print):
             "POST",
             f"/actions/workflows/{FLUJO}/dispatches",
             {"ref": "main", "inputs": {"completa": "false", "borrar": "nada"}},
+            waits=(),  # (un reintento podría lanzar dos)
         )
     except GitHubError as e:
         log(f"No pude lanzar la búsqueda: {e}")
@@ -127,6 +128,7 @@ def zonaprop(gh, log=print):
         "POST",
         f"/actions/workflows/{ZP_FLUJO}/dispatches",
         {"ref": "main", "inputs": {"accion": "leer", "perfil": "", "cuenta": ""}},
+        waits=(),
     )
     log(f"Pedí leer los favoritos de Zonaprop ({', '.join(due)}).")
     return True

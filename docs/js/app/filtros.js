@@ -39,7 +39,7 @@ function savePreset(name) {
   if (old) list[list.indexOf(old)] = p; else list.push(p);
   saveState();
   renderPresetMenu(true);
-  toast(old ? `Listo: “${name}” ahora tiene los filtros de ahora` : `Listo: guardado como “${name}”. Para volver: “Mis filtros”`, 5000);
+  toast(old ? `Listo: “${name}” quedó con los filtros que tenés puestos` : `Listo: guardado como “${name}”. Para volver: “Mis filtros”`, 5000);
   return true;
 }
 
@@ -376,8 +376,8 @@ const featChips = list => chipRow(list.map(f => chip('f:' + f.key, f.label, S.co
 // Las secciones, en orden. El asistente pregunta por las mismas, en el mismo orden.
 const FILTER_GROUPS = [['precio', 'Precio y gastos'], ['barrios', 'Ubicación'], ['tamano', 'Tamaño'], ['antig', 'Antigüedad'],
   ['caract', 'Características'], ['entorno', 'Entorno'], ['pub', 'Publicación y portales'], ['avanzado', 'Mis marcas y otras opciones']];
-// En la compu: a la izquierda los números, a la derecha lo que se elige de una lista, y abajo el resto
-const COLUMNAS = [['precio', 'tamano', 'antig'], ['barrios', 'caract'], ['entorno'], ['pub'], ['avanzado']];
+// En la compu, dos columnas independientes: si en una se despliega algo, en la otra no queda un hueco
+const COLUMNAS = [['precio', 'tamano', 'antig', 'pub', 'avanzado'], ['barrios', 'caract', 'entorno']];
 
 const GROUP_BODY = {
   precio: () => `
@@ -418,15 +418,16 @@ const GROUP_BODY = {
 
   entorno: () => {
     const st = S.state, gba = S.meta.partidos || [];
+    const bloque = (dibujo, titulo, body) => `<div class="ent"><h4>${icono(dibujo)}${titulo}</h4>${body}</div>`;
+    const evitar = (key, texto) => `<label><input type="checkbox" data-bool="${key}"${st[key] ? ' checked' : ''}><span class="chip">${texto}</span></label>`;
     return `
-    ${S.ent?.estaciones?.length ? sub('Que tenga cerca, a menos de', `${radios('cercaR', CERCA_OPTS, st.cercaR)}
-      <div class="near-k"><span>Transporte</span>${dimChips('tp')}</div>
-      <div class="near-k"><span>Escuela</span>${dimChips('es')}</div>
-      <div class="near-k"><span>Verde</span>${dimChips('pv')}</div>`) : ''}
-    ${sub('Ruido de día en la calle', radios('maxNoise', NOISE_OPTS, st.maxNoise || 0))}
-    ${S.meta.delitos_anio ? sub(`Robos y hurtos denunciados (${S.meta.delitos_anio})`, radios('maxCrime', CRIME_OPTS, st.maxCrime || 0),
-      'Cuenta los de 300 m a la redonda y compara con el resto de la Ciudad.') : ''}
-    <div class="ftoggles">${boolToggle('avoidFlood', 'Evitar zonas inundables')}${boolToggle('noBoliche', 'Sin boliches a menos de 300 m')}</div>
+    ${S.ent?.estaciones?.length ? `<div class="ent-cerca">${sub('Que tenga cerca, a menos de', radios('cercaR', CERCA_OPTS, st.cercaR))}
+      ${bloque('bus', 'Transporte', dimChips('tp'))}
+      ${bloque('gorro', 'Escuelas', dimChips('es'))}
+      ${bloque('arbol', 'Verde', dimChips('pv'))}</div>` : ''}
+    ${bloque('parlante', 'Ruido en la calle, de día', `${radios('maxNoise', NOISE_OPTS, st.maxNoise || 0)}<div class="radios">${evitar('noBoliche', 'Sin boliches a menos de 300 m')}</div>`)}
+    ${S.meta.delitos_anio ? bloque('escudo', 'Seguridad', `<p class="hint">Robos y hurtos denunciados en ${S.meta.delitos_anio} a 300 m a la redonda, comparados con el resto de la Ciudad.</p>${radios('maxCrime', CRIME_OPTS, st.maxCrime || 0)}`) : ''}
+    ${bloque('gota', 'Inundación', `<div class="radios">${evitar('avoidFlood', 'Evitar zonas inundables')}</div>`)}
     <p class="hint">El tren y las escuelas cubren todo; las plazas, la inundación, el ruido, los boliches y los delitos son mapas de la Ciudad${gba.length ? ` (${esc(listY(gba))} no se filtran por esto)` : ''}. <a href="/ayuda/#entorno">Qué miden</a>${S.envReady ? '' : ' Todavía se están descargando: aparecen solos en unos minutos.'}</p>`;
   },
 
@@ -497,102 +498,6 @@ function readFilterInput(el, root) {
     case 'nearVal': case 'nearUnit': { const r = nearRadius(); if (r) setNearRadius(r); return ''; }
     default: return '';
   }
-}
-
-// Lo elegido en cada sección, en pocas palabras (se ve con la sección plegada)
-const rangeTxt = (min, max, unit = '', pre = '') => (min != null && max != null ? (min === max ? `${pre}${fmt(min)}${unit}` : `${pre}${fmt(min)} a ${fmt(max)}${unit}`)
-  : min != null ? `${pre}${fmt(min)}${unit} o más` : max != null ? `hasta ${pre}${fmt(max)}${unit}` : '');
-const entregaRango = ({ entrega: { min, max } }) => (min == null && max == null ? '' : max == null ? `desde ${mesAnio(min)}` : min == null ? `hasta ${mesAnio(max)}`
-  : min === max ? mesAnio(min) : `${mesAnio(min)} a ${mesAnio(max)}`);
-const priceTxt = st => rangeTxt(st.price.min || null, st.price.max || null, '', 'USD ');
-const pubTxt = st => (st.pubFrom ? `desde el ${dmy(st.pubFrom)}` : st.pub ? (PUB_OPTS.find(([v]) => v === st.pub)?.[1] || `últimos ${st.pub} días`).toLowerCase() : '');
-const listTxt = (a, n = 3) => (a.length > n ? `${a.slice(0, n).join(', ')} y ${a.length - n} más` : listY(a));
-
-function groupSummary(id) {
-  const st = S.state, out = [];
-  const tri = dims => Object.entries(st.tri).filter(([k, v]) => v && dims.includes(k.slice(0, k.indexOf(':'))));
-  const triLabel = k => { const i = k.indexOf(':'), dim = k.slice(0, i), v = k.slice(i + 1); return dim === 'f' ? featLabel(v) : dim === 'cm' ? 'Comuna ' + v : DIMS[dim]?.fmt ? DIMS[dim].fmt(v) : v; };
-  const triTxt = dims => {
-    const t = tri(dims), yes = t.filter(([, v]) => v === 2).map(([k]) => triLabel(k)), want = t.filter(([, v]) => v === 1).map(([k]) => triLabel(k));
-    const no = t.filter(([, v]) => v === -1).map(([k]) => triLabel(k));
-    return [yes.length && listTxt(yes), want.length && 'suman: ' + listTxt(want, 2), no.length && 'sin ' + listTxt(no, 2)].filter(Boolean);
-  };
-  const r = k => st.rng[k];
-  if (id === 'precio') {
-    if (priceTxt(st)) out.push(priceTxt(st));
-    if (st.expmax) out.push(`expensas hasta $ ${fmt(st.expmax)}`);
-    if (st.m2max) out.push(`hasta USD ${fmt(st.m2max)}/m²`);
-    if (st.noPrice !== 'show') out.push(st.noPrice === 'hide' ? 'sin “a consultar”' : 'solo “a consultar”');
-  } else if (id === 'barrios') {
-    out.push(...triTxt(['b', 'zo', 'cm']));
-    if (st.near) out.push(`a menos de ${fmtDist(st.near.r)} de ${st.near.label}`);
-    if (st.zona) out.push('en la zona dibujada');
-  } else if (id === 'tamano') {
-    const a = rangeTxt(r('am').min, r('am').max, ' amb.'), d = rangeTxt(r('do').min, r('do').max, ' dorm.'), b = rangeTxt(r('ba').min, r('ba').max, ' baños');
-    const c = rangeTxt(st.supc.min, st.supc.max, ' m² cub.'), t = rangeTxt(st.supt.min, st.supt.max, ' m² tot.');
-    out.push(...[a, d, b, c, t].filter(Boolean));
-    if (r('co').min != null || r('co').max != null) out.push(rangeTxt(r('co').min, r('co').max, ' cocheras'));
-  } else if (id === 'antig') {
-    const y = [rangeTxt(st.antig.min, st.antig.max, ' años'), entregaRango(st) && `entrega ${entregaRango(st)}`].filter(Boolean).join(' o '), t = triTxt(['an']);
-    // con años elegidos, las opciones obligatorias se suman ("hasta 10 años o en pozo")
-    const req = tri(['an']).filter(([, v]) => v === 2).map(([k]) => triLabel(k).toLowerCase());
-    if (y && req.length) { out.push(`${y} o ${listY(req)}`); t.shift(); } else if (y) out.push(y);
-    out.push(...t);
-  } else if (id === 'caract') {
-    out.push(...triTxt(['f', 'su', 'di', 'or']));
-  } else if (id === 'entorno') {
-    const near = triTxt(['tp', 'es', 'pv']);
-    if (near.length) out.push(`a menos de ${st.cercaR} m: ${near.join(', ')}`);
-    if (st.maxCrime) out.push(CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase() + ' robos');
-    if (st.avoidFlood) out.push('sin zonas inundables');
-    if (st.noBoliche) out.push('sin boliches cerca');
-    if (st.maxNoise) out.push(`ruido de día menor a ${st.maxNoise} dBA`);
-  } else if (id === 'pub') {
-    if (pubTxt(st)) out.push(pubTxt(st));
-    if (st.sold !== 'show') out.push(st.sold === 'hide' ? 'sin reservados ni vendidos' : 'solo reservados o vendidos');
-    out.push(...triTxt(['src']));
-  } else if (id === 'avanzado') {
-    if (st.marks !== 'all') out.push(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks);
-    if (!st.hideDiscarded) out.push('con descartados');
-    if (st.hideOdd) out.push('sin datos para revisar');
-    if (st.unknown) out.push('incluye los sin dato');
-    if (!st.useDesc) out.push('sin contar la descripción');
-  }
-  const txt = out.filter(Boolean).join(' · ');
-  return txt ? txt[0].toUpperCase() + txt.slice(1) : '';
-}
-
-function updateBadges() {
-  const st = S.state, per = {};
-  const add = (g, n = 1) => { per[g] = (per[g] || 0) + n; };
-  for (const [k, s] of Object.entries(st.tri)) {
-    if (!s) continue;
-    const i = k.indexOf(':'), dim = k.slice(0, i);
-    add(dim === 'f' ? 'caract' : DIMS[dim]?.group);
-  }
-  const set = v => v != null && v !== '';
-  const rngN = k => (st.rng[k].min != null ? 1 : 0) + (st.rng[k].max != null ? 1 : 0);
-  add('precio', [st.price.min, st.price.max, st.m2max, st.expmax].filter(set).length + (st.noPrice !== 'show' ? 1 : 0));
-  add('barrios', (st.near ? 1 : 0) + (st.zona ? 1 : 0));
-  add('tamano', rngN('am') + rngN('do') + rngN('ba') + rngN('co') + [st.supc.min, st.supc.max, st.supt.min, st.supt.max].filter(set).length);
-  add('antig', [st.antig.min, st.antig.max, st.entrega.min, st.entrega.max].filter(set).length);
-  add('entorno', (st.avoidFlood ? 1 : 0) + (st.maxNoise ? 1 : 0) + (st.noBoliche ? 1 : 0) + (st.maxCrime ? 1 : 0));
-  add('pub', (st.pub || st.pubFrom ? 1 : 0) + (st.sold !== 'show' ? 1 : 0));
-  add('avanzado', (st.marks !== 'all' ? 1 : 0) + (st.unknown ? 1 : 0) + (st.hideOdd ? 1 : 0) + (st.hideDiscarded ? 0 : 1) + (st.useDesc ? 0 : 1));
-  $$('[data-badge]').forEach(b => {
-    const n = per[b.dataset.badge] || 0;
-    b.hidden = !n;
-    b.textContent = n;
-    b.title = n === 1 ? '1 filtro activo' : `${n} filtros activos`;
-  });
-  $$('[data-sum]').forEach(el => {
-    const t = groupSummary(el.dataset.sum);
-    el.textContent = t || GROUP_HINT[el.dataset.sum] || '';
-    el.classList.toggle('on', !!t);
-  });
-  $$('[data-quitar]').forEach(b => { b.hidden = !partesDe(b.dataset.quitar).length; });
-  const total = Object.values(per).reduce((a, b) => a + b, 0);
-  $$('.filters-badge').forEach(b => { b.hidden = !total; b.textContent = total; });
 }
 
 // ----------------------------------------------------------------------------
@@ -819,7 +724,7 @@ function refresh(keepScroll = false) {
   $('#mapCount').title = off ? `${fmt(off)} no traen ubicación o la que traen está mal (cae en el río o en otra ciudad); se ubican por la dirección cuando se puede` : '';
   renderActive();
   renderQuick();
-  if (keepScroll) acomodarLista(); else renderList(true);  // (keepScroll: una recarga en segundo plano o un descarte)
+  if (keepScroll) acomodarLista(); else renderList();  // (keepScroll: una recarga en segundo plano o un descarte)
   renderMarkers();
   updateBadges();
   renderCompareBar();
@@ -861,97 +766,4 @@ function sortItems(arr) {
   });
   const antes = arr.slice();
   for (let i = 0; i < n; i++) arr[i] = antes[orden[i]];
-}
-
-// Los filtros puestos, arriba de la lista. Con muchos, uno por sección ("Ubicación: Palermo, Belgrano y 14
-// más"), que se abre para ver y quitar cada uno; con pocos, todos sueltos.
-const ACTIVE_LOOSE = 6;  // hasta cuántos se muestran sueltos
-const partesDe = grupo => (renderActive.parts || []).filter(p => grupo === '*' || p.group === grupo);
-function renderActive() {
-  const st = S.state, parts = [];
-  const add = (group, label, clear, short = label) => parts.push({ group, label, short, clear });
-  const cap = t => t[0].toUpperCase() + t.slice(1);
-  if (priceTxt(st)) add('precio', cap(priceTxt(st)), () => { st.price = { min: null, max: null }; });
-  if (st.m2max) add('precio', `Hasta USD ${fmt(st.m2max)}/m²`, () => { st.m2max = null; });
-  if (st.expmax) add('precio', `Expensas hasta $ ${fmt(st.expmax)}`, () => { st.expmax = null; });
-  if (st.noPrice === 'hide') add('precio', 'Sin los que no dicen el precio', () => { st.noPrice = 'show'; });
-  if (st.noPrice === 'only') add('precio', 'Solo los que no dicen el precio', () => { st.noPrice = 'show'; });
-  if (st.zona) add('barrios', 'En la zona que dibujaste', () => { st.zona = null; dibujarZona(); });
-  if (st.near) add('barrios', `A menos de ${fmtDist(st.near.r)} de ${st.near.label}`, () => { st.near = null; renderNear(); });
-  for (const [k, d] of Object.entries(RANGES)) {
-    const r = st.rng[k];
-    if (r.min == null && r.max == null) continue;
-    const t = r.min != null && r.max != null ? (r.min === r.max ? `${r.min}` : `${r.min} a ${r.max}`) : r.min != null ? `${r.min} o más` : `hasta ${r.max}`;
-    add('tamano', `${d.label}: ${t}`, () => { st.rng[k] = { min: null, max: null }; });
-  }
-  if (st.supc.min || st.supc.max) add('tamano', `Sup. cubierta: ${rangeTxt(st.supc.min || null, st.supc.max || null, ' m²')}`, () => { st.supc = { min: null, max: null }; });
-  if (st.supt.min || st.supt.max) add('tamano', `Sup. total: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')}`, () => { st.supt = { min: null, max: null }; });
-  if (st.antig.min != null || st.antig.max != null) {
-    add('antig', `Antigüedad: ${rangeTxt(st.antig.min, st.antig.max, ' años')}`, () => { st.antig = { min: null, max: null }; });
-  }
-  if (entregaRango(st)) add('antig', `Entrega: ${entregaRango(st)}`, () => { st.entrega = { min: null, max: null }; });
-  if (st.avoidFlood) add('entorno', 'Sin zonas inundables', () => { st.avoidFlood = false; });
-  if (st.maxNoise) add('entorno', `Ruido de día menor a ${st.maxNoise} dBA`, () => { st.maxNoise = null; });
-  if (st.noBoliche) add('entorno', 'Sin boliches cerca', () => { st.noBoliche = false; });
-  if (st.maxCrime) add('entorno', `Robos y hurtos: ${CRIME_OPTS.find(([v]) => v === st.maxCrime)?.[1].toLowerCase()}`, () => { st.maxCrime = null; });
-  if (pubTxt(st)) add('pub', `Publicados: ${pubTxt(st)}`, () => { st.pubFrom = null; st.pub = 0; });
-  if (st.onlyNew) add('pub', 'Solo nuevos', () => { st.onlyNew = false; });
-  if (st.onlyDrop) add('pub', 'Solo bajas de precio', () => { st.onlyDrop = false; });
-  if (st.onlyDeal) add('avanzado', 'Más baratos que parecidos', () => { st.onlyDeal = false; });
-  if (st.sold === 'hide') add('pub', 'Sin reservados ni vendidos', () => { st.sold = 'show'; });
-  if (st.sold === 'only') add('pub', 'Solo reservados o vendidos', () => { st.sold = 'show'; });
-  if (st.hideOdd) add('avanzado', 'Sin datos para revisar', () => { st.hideOdd = false; });
-  if (st.marks !== 'all') add('avanzado', `Mostrando: ${(MARK_OPTS.find(([v]) => v === st.marks)?.[1] || st.marks).toLowerCase()}`, () => { st.marks = 'all'; });
-  if (st.inBounds) add('avanzado', mapShown() ? 'Solo lo que se ve en el mapa' : 'Solo lo que se ve en el mapa (no filtra: el mapa está oculto)', () => { st.inBounds = false; $('#inBounds').checked = false; });
-  if (st.q) add('q', `Texto: “${st.q}”`, () => { st.q = ''; $('#q').value = ''; S.searchIds = null; });
-  for (const [k, s] of Object.entries(st.tri)) {
-    if (!s) continue;
-    const [dim, ...rest] = k.split(':');
-    const val = rest.join(':'), d = DIMS[dim];
-    const short = dim === 'f' ? featLabel(val) : dim === 'cm' ? `Comuna ${val}` : d?.active ? d.active(val) : d?.fmt ? d.fmt(val) : val;
-    const label = dim === 'f' || dim === 'cm' || d?.active ? short : dim === 'b' && isPartido(val) ? `Partido: ${val}` : `${d?.label}: ${short}`;
-    parts.push({ group: dim === 'f' ? 'caract' : d?.group || 'caract', label, short, tri: k, s, clear: () => { delete st.tri[k]; } });
-  }
-  renderActive.parts = parts;
-  if (S.simView) {
-    const ref = S.byId.get(S.simView.of);
-    const n = S.simView.ids.size - (S.simView.ids.has(S.simView.of) ? 1 : 0);
-    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo los ${fmt(n)} parecidos a ${esc(tidy(ref?.a || ref?.t || 'este departamento'))} (${esc(S.simView.label)}) y a ese, marcado: de más barato a más caro por m², sin tus filtros. <button class="link" data-simexit>Volver a la búsqueda</button></span></div>`;
-  } else if (S.favView) {
-    $('#activeFilters').innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros${S.todosFuera ? ' (hoy ninguno los cumple)' : ''}. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
-      ${S.filtered.length ? '<span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una hoja por departamento, con seis fotos, los mismos datos y un casillero para tus notas">PDF</button></span>' : ''}</div>`;
-  } else {
-    const one = (p, i, text = p.label) => `<span class="chip${p.s ? ` s${p.s}` : ''}">${esc(text)}<button data-clear="${i}" aria-label="Quitar ${esc(p.label)}">×</button></span>`;
-    let html;
-    if (parts.length <= ACTIVE_LOOSE) {
-      html = parts.map((p, i) => one(p, i)).join('');
-      renderActive.open = null;
-    } else {
-      const names = Object.fromEntries([...FILTER_GROUPS, ['q', 'Texto']]);
-      const groups = [...new Set(parts.map(p => p.group))].sort((a, b) => Object.keys(names).indexOf(a) - Object.keys(names).indexOf(b));
-      const byGroup = g => parts.map((p, i) => (p.group === g ? i : -1)).filter(i => i >= 0);
-      if (renderActive.open && byGroup(renderActive.open).length < 2) renderActive.open = null;
-      const MARK = { 2: '✓', 1: '+', '-1': '×' };
-      const row = i => {
-        const p = parts[i];
-        return `<li class="ag-row${p.s ? ` s${p.s}` : ''}"><span class="ag-mark" aria-hidden="true">${MARK[p.s] || ''}</span><span class="ag-lbl">${esc(p.short)}</span><button data-clear="${i}" aria-label="Quitar ${esc(p.label)}" title="Quitar">×</button></li>`;
-      };
-      html = groups.map(g => {
-        const idx = byGroup(g);
-        if (idx.length === 1) return one(parts[idx[0]], idx[0]);
-        const shorts = idx.map(i => (parts[i].s === -1 ? `sin ${parts[i].short}` : parts[i].short));
-        const sum = shorts.length > 3 ? `${shorts.slice(0, 2).join(', ')} y ${shorts.length - 2} más` : shorts.join(', ');
-        const name = esc(names[g] || g), isOpen = renderActive.open === g;
-        const menu = isOpen ? `<div class="ag-menu" id="agMenu" role="group" aria-label="Filtros de ${name}">
-          <ul>${idx.map(row).join('')}</ul>
-          <div class="ag-pie">${g === 'q' ? '' : `<button class="link" data-acambiar="${esc(g)}">Cambiar</button>`}<button class="link" data-aclear="${esc(g)}">Quitar los ${idx.length}</button></div></div>` : '';
-        return `<span class="chip agroup${isOpen ? ' open' : ''}"><button class="ag-name" data-agroup="${esc(g)}" aria-expanded="${isOpen}"${isOpen ? ' aria-controls="agMenu"' : ''} title="${isOpen ? 'Cerrar' : 'Ver cada uno'}"><b>${name}</b> <span class="ag-sum">${esc(sum)}</span> <span class="ag-n">${idx.length}</span></button><button data-aclear="${esc(g)}" aria-label="Quitar los filtros de ${name}">×</button>${menu}</span>`;
-      }).join('') + '<button class="link a-clear" data-aclear="*">Quitar todos</button>';
-    }
-    actualizar($('#activeFilters'), html);
-    const menu = $('#agMenu');
-    // (que no se salga por la derecha)
-    if (menu && menu.getBoundingClientRect().right > document.documentElement.clientWidth - 8) menu.classList.add('right');
-  }
-  if ($('#presetMenu')) renderPresetMenu();
 }
