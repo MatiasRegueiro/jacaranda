@@ -12,7 +12,7 @@ const S = {
   counts: { zo: { "Palermo Soho": 9, "Barrio Norte": 4, Once: 2, "Villa del Parque": 1 } },
 };
 const NUM = new Intl.NumberFormat("es-AR");
-const NOMBRES = ["NUMEROS", "N", "PLATA", "HASTA", "enNumero", "enPlata", "rangoTxt", "precioFrase", "marcar", "poneRango", "deCantidad", "CERCANIAS", "LUGARES_CERCA", "CERCA_OPTS", "cerca", "publicados", "RUMBOS", "TIPOS", "POZO_AN", "metros", "EN_M2", "REGLAS_FRASE",
+const NOMBRES = ["NUMEROS", "N", "PLATA", "HASTA", "enNumero", "enPlata", "rangoTxt", "precioFrase", "marcar", "poneRango", "deCantidad", "CERCANIAS", "LUGARES_CERCA", "CERCA_OPTS", "cerca", "publicados", "RUMBOS", "TIPOS", "ANT_OBRA", "metros", "EN_M2", "REGLAS_FRASE",
   "gastoExpensas", "entregaFrase", "entregaRango", "mesAnio", "precio", "OTRAS_PALABRAS", "RELLENO", "escRe", "lugaresDeFrase", "leerFrase", "esFrase", "tambienTexto", "fold", "lower1"];
 const f = cargar(NOMBRES, {
   S, fmt: (n) => NUM.format(Math.round(n)),
@@ -53,9 +53,10 @@ test("ambientes, dormitorios, metros y antigüedad", () => {
     ["45 m2 máximo 90 mil", { supc: { min: 45 }, price: { max: 90000 } }], ["2 o 3 ambientes", { rng: { am: { min: 2, max: 3 } } }], ["2 a 4 amb", { rng: { am: { min: 2, max: 4 } } }], ["tres ambientes o más", { rng: { am: { min: 3 } } }],
     ["más de 2 ambientes", { rng: { am: { min: 3 } } }], ["dos dormitorios y 2 baños", { rng: { do: { min: 2, max: 2 }, ba: { min: 2, max: 2 } } }],
     ["40 m²", { supc: { min: 40 } }], ["de 40 a 60 metros", { supc: { min: 40, max: 60 } }], ["más de 50 metros cuadrados totales", { supt: { min: 50 } }], ["hasta 45 m2", { supc: { max: 45 } }],
-    ["hasta 20 años", { antig: { max: 20 } }], ["menos de 10 años de antigüedad", { antig: { max: 10 } }], ["a estrenar", { tri: { "an:A estrenar": 2 } }], ["en pozo", { tri: { "an:En pozo o en construcción": 2 } }],
+    ["hasta 20 años", { antig: { max: 20 } }], ["menos de 10 años de antigüedad", { antig: { max: 10 } }], ["a estrenar", { tri: { "an:A estrenar": 2 } }], ["en pozo", { tri: { "an:En pozo": 2 } }],
+    ["en preventa", { tri: { "an:En pozo": 2 } }], ["en pozo o en construcción", { tri: { "an:En pozo": 2, "an:En construcción": 2 } }], ["en obra", { tri: { "an:En pozo": 2, "an:En construcción": 2 } }],
   ]) assert.deepEqual(filtros(t), res, t);
-  assert.equal(filtros("que no sea de pozo").tri["an:En pozo o en construcción"], -1);
+  assert.deepEqual(filtros("que no sea de pozo"), { tri: { "an:En pozo": -1, "an:En construcción": -1, "an:A estrenar, pero parece pozo": -1 } });
   assert.equal(filtros("usado").tri["an:A estrenar"], -1);
 });
 
@@ -93,7 +94,7 @@ test("para cuándo se entrega", () => {
     assert.deepEqual([r.entrega.min ?? null, r.entrega.max ?? null, r.resto], [min, max, undefined], texto);
   }
   // no se confunde con la plata
-  assert.deepEqual(filtros("en construcción hasta 120 mil, entrega hasta 03/2027"), { tri: { "an:En pozo o en construcción": 2 }, price: { max: 120000 }, entrega: { max: 202703 } });
+  assert.deepEqual(filtros("en construcción hasta 120 mil, entrega hasta 03/2027"), { tri: { "an:En construcción": 2 }, price: { max: 120000 }, entrega: { max: 202703 } });
 });
 
 test("una frase larga, como la diría alguien", () => {

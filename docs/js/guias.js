@@ -20,10 +20,11 @@ const helpUso = () => `
     </ul>
     <p>Las opciones obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón.</p>
     <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
-    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, la entrega estimada (mes y año) busca entre los que están en pozo o en construcción y dicen para cuándo son; si además elegís años, ves los dos grupos.</p>
+    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, los terminados y los que están en obra van por separado y se suman: con “A estrenar” y “En construcción” ves los dos grupos. La fecha de entrega (mes y año) es de los que están en obra: al elegirla se marcan sus opciones, y quedan solo los que dicen para cuándo son. Si querés, por ejemplo, solo los que ya se están construyendo, desmarcá las otras.</p>
+    <p>Los atajos de arriba de la lista son <b>Nuevos</b> (aparecieron en los últimos 3 días y no los abriste), <b>Bajaron</b> (de precio, desde que Jacarandá los sigue) y <b>Buen precio</b> (piden al menos un 15 % menos por m² que otros parecidos del mismo barrio). El resto está en los filtros: por ejemplo, <b>Apto crédito</b>, en Precio y gastos.</p>
     <p>Arriba de la lista queda, en un renglón, lo que elegiste en cada sección: tocalo para cambiarlo, o la × para sacarlo. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
     <h3>Asistente y Mis filtros</h3>
-    <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
+    <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso, con todo lo que tiene la ventana: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
     <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
     <h3>Cuando un aviso no informa un dato</h3>
     <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. </p>
@@ -370,7 +371,7 @@ const GLOSARIO = [
   ['Dormitorio en suite', 'Dormitorio con baño propio.'],
   ['Dueño directo', 'Lo vende el propietario, sin inmobiliaria: no hay comisión, pero conviene que un escribano revise todo.'],
   ['Dúplex / tríplex', 'Departamento de dos (o tres) plantas unidas por una escalera interna.'],
-  ['En pozo / en construcción', 'El edificio no está terminado; se paga en cuotas hasta la entrega.'],
+  ['En pozo / en construcción', 'El edificio no está terminado; se suele pagar en cuotas hasta la entrega. En pozo se vende antes de que empiece la obra, o cuando recién empieza (también le dicen preventa); en construcción, ya se está levantando. Jacarandá usa lo que dice cada aviso.'],
   ['Encargado', 'Persona que cuida y limpia el edificio. Es uno de los gastos más grandes de las expensas.'],
   ['Escritura', 'La firma ante escribano que te hace dueño.'],
   ['Expensas', 'Lo que se paga por mes para los gastos del edificio (limpieza, encargado, ascensor, luz de los espacios comunes). Las extraordinarias son pagos aparte para obras o arreglos.'],

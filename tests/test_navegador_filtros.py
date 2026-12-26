@@ -58,6 +58,7 @@ class FiltrosTest(ConPagina):
             """void (() => {
   S.items.forEach((x, i) => { if (i % 4 === 0) Object.assign(x, { eo: 'En pozo', an: 0 }); });
   S.items.forEach((x, i) => { if (i % 8 === 0) x.po = 'Marzo 2031'; });
+  computeCounts();
   renderFilters();
 })()""",
         )
@@ -68,8 +69,25 @@ class FiltrosTest(ConPagina):
         self.assertEqual(ev(pg, "S.filtered.length"), 0)
         pg.select_option("[data-entrega='max.mes']", "3")
         self.assertTrue(ev(pg, "S.filtered.length && S.filtered.every(x => x.po)"))
+        # la fecha marca las opciones de los que están en obra; se saca
+        # una y sigue, y sin ninguna marcada se va
+        obra = "CLAVES_OBRA.map(k => S.state.tri[k] || 0).join()"
+        self.assertEqual(ev(pg, obra), "2,2,2")
+        pozo = pg.locator("[data-tri='an:En pozo']")
+        self.assertEqual(pozo.get_attribute("aria-pressed"), "true")
+        pozo.click(button="right")
+        self.assertEqual(ev(pg, "[S.filtered.length, S.state.entrega.max].join()"), "0,203103")
+        ev(pg, "void CLAVES_OBRA.forEach(k => { delete S.state.tri[k]; })")
+        pozo.click()
+        self.assertEqual(ev(pg, "S.state.entrega.max"), 203103)
+        pozo.click()
+        self.assertEqual(pg.input_value("[data-entrega='max.anio']"), "")
+        self.assertIsNone(ev(pg, "S.state.entrega.max"))
+        pozo.click(button="right")
+        pg.select_option("[data-entrega='max.anio']", "2031")
+        pg.select_option("[data-entrega='max.mes']", "3")
         self.assertIn("entrega=-203103", pg.url)
-        self.assertIn("Entrega hasta 03/2031", pg.inner_text("#activeFilters"))
+        self.assertIn("En obra con entrega hasta 03/2031", pg.inner_text("#activeFilters"))
         pg.select_option("[data-entrega='min.anio']", "2031")
         pg.select_option("[data-entrega='min.mes']", "9")
         self.assertEqual(
@@ -125,7 +143,7 @@ class FiltrosTest(ConPagina):
             """void (() => {
   Object.assign(S.state, { price: { min: 50000, max: 115000 }, noPrice: 'hide', expmax: 250000,
     antig: { min: 0, max: 30 }, avoidFlood: true, onlyNew: true, q: 'pileta',
-    tri: { 'an:En pozo o en construcción': 2, 'f:aire': 1, 'f:balcon': 2, 'b:Palermo': 2,
+    tri: { 'an:En pozo': 2, 'f:aire': 1, 'f:balcon': 2, 'b:Palermo': 2,
       'b:Retiro': -1, 'tp:s': 2 } });
   S.state.rng.am = { min: 2, max: 3 };
   renderFilters();
@@ -145,7 +163,7 @@ class FiltrosTest(ConPagina):
                 "USD 50.000 a 115.000 · expensas hasta $ 250.000 · sin “a consultar”",
                 "Palermo · sin Retiro",
                 "2 a 3 amb.",
-                "0 a 30 años o en pozo o en construcción",
+                "0 a 30 años o en pozo",
                 "Balcón · suman: Aire acondicionado",
                 "A menos de 500 m: Subte · sin zonas inundables",
                 "Dice “pileta”",
@@ -160,10 +178,11 @@ class FiltrosTest(ConPagina):
             self.assertLess(ev(pg, "$('#activeFilters').offsetHeight"), 45, ancho)
             quedan = ev(pg, "$$('#activeFilters .puesto').filter(e => !e.hidden).length")
             self.assertEqual(pg.inner_text(".p-mas"), f"y {7 - quedan} más")
-        # si no hay lugar ni para leer uno, no va ninguno
+        # si es angosta, al menos uno, que se llegue a leer
         pg.set_viewport_size({"width": 1000, "height": 800})
         pg.wait_for_timeout(300)
-        self.assertEqual(ev(pg, "$$('#activeFilters .puesto:not([hidden])').length"), 0)
+        self.assertEqual(ev(pg, "$$('#activeFilters .puesto:not([hidden])').length"), 1)
+        self.assertGreater(ev(pg, "$('#activeFilters .puesto').offsetWidth"), 110)
         self.assertTrue(pg.is_visible(".p-todos"))
         # en el celular están todos, en un renglón que se desliza
         pg.set_viewport_size({"width": 390, "height": 844})
@@ -221,48 +240,143 @@ class FiltrosTest(ConPagina):
     def test_filtros_guardados(self):
         """Guardar los filtros, volver a ellos, renombrar y borrar."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
-        balcon = "[data-quick=balcon]"
+        bajaron = "[data-quick=drop]"
         antes = ev(pg, "S.filtered.length")
-        pg.click(balcon)
-        con_balcon = ev(pg, "S.filtered.length")
-        self.assertNotEqual(con_balcon, antes)
+        pg.click(bajaron)
+        con_atajo = ev(pg, "S.filtered.length")
+        self.assertNotEqual(con_atajo, antes)
         pg.click(".results [data-showfilters]")
         pg.click("#presetMenu summary")
-        pg.fill("#presetName", "Con balcón")
+        pg.fill("#presetName", "Los que bajaron")
         pg.press("#presetName", "Enter")
         esperar(pg, "S.state.presets.length === 1", 5)
-        self.assertEqual(pg.inner_text("#presetMenu summary"), "Con balcón")
+        self.assertEqual(pg.inner_text("#presetMenu summary"), "Los que bajaron")
         pg.click("#hideFilters")
-        pg.click(balcon)
+        pg.click(bajaron)
         self.assertEqual(ev(pg, "S.filtered.length"), antes)
         pg.click(".results [data-showfilters]")
         pg.click("#presetMenu summary")
         pg.click(".pm-name")
-        self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
+        self.assertEqual(ev(pg, "S.filtered.length"), con_atajo)
         # si fue sin querer, se deshace
         pg.click("#toast button:has-text('Deshacer')")
         self.assertEqual(ev(pg, "S.filtered.length"), antes)
         esperar(pg, f"$('#count').textContent === fmt({antes})", 3)
         pg.click("#presetMenu summary")
         pg.click(".pm-name")
-        self.assertEqual(ev(pg, "S.filtered.length"), con_balcon)
+        self.assertEqual(ev(pg, "S.filtered.length"), con_atajo)
         pg.click("#presetMenu summary")
         pg.click("[data-preset=rename]")
-        pg.fill(".pm-edit", "Balcones")
+        pg.fill(".pm-edit", "Rebajados")
         pg.press(".pm-edit", "Enter")
         # queda guardado en el perfil: está al volver a entrar
         for _ in range(60):
-            if any("Balcones" in t for t in self.gh.guardado.values()):
+            if any("Rebajados" in t for t in self.gh.guardado.values()):
                 break
             pg.wait_for_timeout(200)
         pg.reload()
         self.listo(pg)
         pg.click(".results [data-showfilters]")
-        self.assertEqual(pg.inner_text("#presetMenu summary"), "Balcones")
+        self.assertEqual(pg.inner_text("#presetMenu summary"), "Rebajados")
         pg.click("#presetMenu summary")
         pg.click("[data-preset=del]")
         pg.click("dialog.pregunta [value=si]")
         esperar(pg, "S.state.presets.length === 0", 5)
+        self.assertEqual(errores, [])
+
+    def test_el_asistente_tiene_todos_los_filtros(self):
+        """Lo mismo que la ventana; y si se sale, nada cambia."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.click(".results [data-showfilters]")
+        # cada botón, casillero y opción de una caja, con su nombre
+        ev(
+            pg,
+            """void (window.queHay = caja => $$('button, input, select', caja).map(e =>
+  ['tri', 'num', 'cant', 'bool', 'entrega', 'zona', 'nearR'].filter(k => k in e.dataset)
+    .map(k => `${k}:${e.dataset[k]}`)[0] || (e.type === 'radio' ? `${e.name}=${e.value}` : e.id))
+  .filter(Boolean))""",
+        )
+        secciones = "$$('#filterBody .fgroup').map(g => [g.dataset.g, queHay($('.fbody', g))])"
+        ventana = dict(ev(pg, secciones))
+        self.assertEqual(len(ventana), 8)
+        pg.click("#wizardBtn")
+        antes = ev(pg, "JSON.stringify([S.state.tri, S.state.entrega, S.state.zona])")
+        pasos = {}
+        while not pg.is_visible(".wiz-sum"):
+            self.assertEqual(ev(pg, CORTADO), [])
+            pasos[ev(pg, "WIZ_STEPS[WZ.i].id")] = ev(pg, "queHay($('.wiz-step'))")
+            pg.click("[data-wiz=next]")
+        self.assertEqual(pasos, ventana)
+        # un barrio, con los tres toques; la entrega marca sus opciones
+        paso = "FILTER_GROUPS.findIndex(([g]) => g === '%s')"
+        ir = lambda g: ev(pg, f"void (WZ.i = {paso % g}, renderWizard())")  # noqa: E731
+        ir("barrios")
+        barrio = pg.locator(".wiz [data-tri^='b:']").first
+        for queda in (2, 1, -1):
+            barrio.click()
+            clave = barrio.get_attribute("data-tri")
+            self.assertEqual(ev(pg, f"S.state.tri[{json.dumps(clave)}]"), queda)
+        barrio.click(button="right")
+        self.assertEqual(ev(pg, "Object.keys(S.state.tri).length"), 0)
+        ir("antig")
+        pg.select_option(".wiz [data-entrega='max.anio']", "2028")
+        self.assertEqual(ev(pg, "CLAVES_OBRA.map(k => S.state.tri[k]).join()"), "2,2,2")
+        self.assertEqual(ev(pg, "groupSummary('antig')"), "En obra con entrega hasta 12/2028")
+        # la zona se dibuja en el mapa de atrás, y se vuelve
+        ir("barrios")
+        for termina in ("cancelar", "dibujar"):
+            pg.click(".wiz [data-zona]")
+            pg.wait_for_selector("#zonaAviso")
+            self.assertFalse(pg.is_visible(".wiz"))
+            if termina == "cancelar":
+                pg.click("#zonaAviso button")
+            else:
+                caja = pg.locator("#map").bounding_box()
+                x, y = caja["x"] + 120, caja["y"] + 200
+                pg.mouse.move(x, y)
+                pg.mouse.down()
+                for dx, dy in ((150, 0), (150, 150), (0, 150), (0, 20)):
+                    pg.mouse.move(x + dx, y + dy, steps=4)
+                pg.mouse.up()
+            pg.wait_for_selector(".wiz")
+            hay = ev(pg, "!!S.state.zona")
+            self.assertEqual(hay, termina == "dibujar")
+        self.assertIn("Borrar la zona", pg.inner_text(".wiz [data-zona]"))
+        pg.click(".wiz [data-zona]")
+        self.assertIsNone(ev(pg, "S.state.zona"))
+        # al salir sin cambios, todo como estaba
+        pg.click(".wiz-x")
+        despues = ev(pg, "JSON.stringify([S.state.tri, S.state.entrega, S.state.zona])")
+        self.assertEqual(despues, antes)
+        self.assertEqual(errores, [])
+
+    def test_que_es_cada_atajo(self):
+        """Al pasar por encima o con el teclado, dice qué es."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        atajos = "$$('#quick button').map(b => b.textContent).join()"
+        self.assertEqual(ev(pg, atajos), "Nuevos,Bajaron,Buen precio")
+        cartel = pg.locator("#queEs")
+        que_es = {"new": "últimos 3 días", "drop": "Bajaron", "deal": "15 % menos"}
+        for nombre, dice in que_es.items():
+            pg.hover(f"[data-quick={nombre}]")
+            pg.wait_for_timeout(400)
+            self.assertIn(dice, cartel.inner_text())
+        self.assertEqual(ev(pg, CORTADO), [])
+        pg.mouse.move(700, 700)
+        cartel.wait_for(state="hidden")
+        pg.focus(".results [data-showfilters]")
+        pg.keyboard.press("Tab")
+        while not ev(pg, "document.activeElement.matches('[data-quick]')"):
+            pg.keyboard.press("Tab")
+        self.assertIn("últimos 3 días", cartel.inner_text())
+        pg.keyboard.press("Escape")
+        self.assertTrue(cartel.is_hidden())
+        # balcón y apto crédito, en los filtros (este, con el precio)
+        pg.click(".results [data-showfilters]")
+        pg.click("[data-g=precio] [data-tri='f:apto_credito']")
+        self.assertEqual(pg.inner_text("[data-badge=precio]"), "1")
+        self.assertEqual(pg.locator("[data-tri='f:apto_credito']").count(), 1)
+        self.assertEqual(pg.locator("[data-g=caract] [data-tri='f:balcon']").count(), 1)
         self.assertEqual(errores, [])
 
     def test_frases(self):

@@ -356,11 +356,9 @@ function zpExpired(z) {
 // Atajos sobre la lista
 // ----------------------------------------------------------------------------
 const QUICK = [
-  { id: 'new', label: 'Nuevos', title: 'Aparecieron en los últimos 3 días y todavía no los abriste', on: st => st.onlyNew, set: (st, v) => { st.onlyNew = v; } },
-  { id: 'drop', label: 'Bajaron', title: 'Bajaron de precio', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
-  { id: 'deal', label: 'Buen precio', title: `Más baratos que parecidos: piden al menos ${-DEAL} % menos por m² que departamentos parecidos del mismo barrio`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
-  { id: 'credito', label: 'Apto crédito', on: st => st.tri['f:apto_credito'] === 2, set: (st, v) => { if (v) st.tri['f:apto_credito'] = 2; else delete st.tri['f:apto_credito']; } },
-  { id: 'balcon', label: 'Balcón', title: 'Con balcón', on: st => st.tri['f:balcon'] === 2, set: (st, v) => { if (v) st.tri['f:balcon'] = 2; else delete st.tri['f:balcon']; } },
+  { id: 'new', label: 'Nuevos', que: 'Aparecieron en los últimos 3 días y todavía no los abriste.', on: st => st.onlyNew, set: (st, v) => { st.onlyNew = v; } },
+  { id: 'drop', label: 'Bajaron', que: 'Bajaron de precio desde que Jacarandá los sigue.', on: st => st.onlyDrop, set: (st, v) => { st.onlyDrop = v; } },
+  { id: 'deal', label: 'Buen precio', que: `Piden al menos ${-DEAL} % menos por m² que otros parecidos del mismo barrio.`, on: st => st.onlyDeal, set: (st, v) => { st.onlyDeal = v; } },
 ];
 
 function renderQuick() {
@@ -373,7 +371,7 @@ function renderQuick() {
   fb.title = S.favView ? 'Volver a la búsqueda con tus filtros' : 'Ver solo tus favoritos, sin filtros';
   $('#quick').innerHTML = QUICK.map(q => {
     const on = q.on(S.state);
-    return `<button class="qchip${on ? ' on' : ''}" data-quick="${q.id}" aria-pressed="${on}"${q.title ? ` title="${esc(q.title)}"` : ''}>${on ? '✓ ' : ''}${esc(q.label)}</button>`;
+    return `<button class="qchip${on ? ' on' : ''}" data-quick="${q.id}" aria-pressed="${on}" data-que="${esc(q.que)}">${on ? '✓ ' : ''}${esc(q.label)}</button>`;
   }).join('');
 }
 

@@ -56,40 +56,54 @@ function initGutter() {
 }
 
 // ----------------------------------------------------------------------------
+// Qué es cada botón (data-que): un cartelito al pasar por encima o al llegar con el teclado. El del navegador (title) tarda
+// y se ve distinto en cada uno
+// ----------------------------------------------------------------------------
+function initQueEs() {
+  const cartel = document.createElement('div');
+  let de = null, espera;
+  Object.assign(cartel, { id: 'queEs', className: 'que-es', hidden: true });
+  cartel.setAttribute('role', 'tooltip');
+  document.body.appendChild(cartel);
+  const sacar = () => { clearTimeout(espera); cartel.hidden = true; de?.removeAttribute('aria-describedby'); de = null; };
+  const mostrar = b => {
+    sacar();
+    if (!b.isConnected) return;
+    de = b;
+    cartel.textContent = b.dataset.que;
+    cartel.hidden = false;
+    b.setAttribute('aria-describedby', cartel.id);
+    const r = b.getBoundingClientRect(), { offsetWidth: ancho, offsetHeight: alto } = cartel;
+    cartel.style.left = `${Math.max(8, Math.min(r.left, innerWidth - ancho - 8))}px`;
+    cartel.style.top = `${r.bottom + alto + 14 > innerHeight ? r.top - alto - 6 : r.bottom + 6}px`;
+  };
+  document.addEventListener('pointerover', e => {
+    if (e.pointerType === 'touch' || cartel.contains(e.target)) return clearTimeout(espera);
+    const b = e.target.closest?.('[data-que]');
+    if (b && b === de) return clearTimeout(espera);
+    clearTimeout(espera);
+    espera = setTimeout(() => (b ? mostrar(b) : sacar()), b ? 250 : 120);  // (el segundo, para poder pasar el mouse al cartel)
+  });
+  document.addEventListener('focusin', e => { if (e.target.matches('[data-que]:focus-visible')) mostrar(e.target); else sacar(); });
+  document.addEventListener('focusout', sacar);
+  document.addEventListener('pointerdown', sacar);
+  document.addEventListener('scroll', sacar, { capture: true, passive: true });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !cartel.hidden) { e.stopPropagation(); sacar(); } }, true);
+}
+
+// ----------------------------------------------------------------------------
 // Eventos
 // ----------------------------------------------------------------------------
 function wireUI() {
   const changed = () => { saveState(); refresh(); };
 
+  conectarOpciones($('#filterBody'), changed);
   $('#filterBody').addEventListener('click', e => {
-    if (e.target.closest('#nearGo')) { searchNear(); return; }
     if (e.target.closest('[data-zona]')) { botonDeZona(); return; }
-    const nb = e.target.closest('[data-near]');
-    if (nb) { applyNear(S._nearRes[+nb.dataset.near], $('#nearQ').value.trim()); return; }
-    if (e.target.closest('#nearClear')) { clearNear(); return; }
-    const pr = e.target.closest('[data-near-r]');
-    if (pr) { setNearRadius(Number(pr.dataset.nearR)); return; }
-    const cant = e.target.closest('[data-cant]');
-    if (cant) { tocarCantidad(cant); changed(); return; }
     const q = e.target.closest('[data-quitar]');
-    if (q) { quitarFiltros(puestosEn(q.dataset.quitar)); $(`#filters [data-g="${q.dataset.quitar}"]`).querySelector('button, input')?.focus(); return; }
-    const b = e.target.closest('[data-tri]');
-    if (!b) return;
-    const k = b.dataset.tri;
-    const cur = S.state.tri[k] || 0;
-    const next = cur === 0 ? 2 : cur === 2 ? 1 : cur === 1 ? -1 : 0;  // obligatoria → deseable → excluida → nada
-    if (next) S.state.tri[k] = next; else delete S.state.tri[k];
-    b.className = b.className.replace(/\bs-?\d\b/, 's' + next);
-    b.setAttribute('aria-pressed', next !== 0);
-    changed();
-  });
-  $('#filterBody').addEventListener('contextmenu', e => {
-    const b = e.target.closest('[data-tri]');
-    if (!b) return;
-    e.preventDefault();
-    delete S.state.tri[b.dataset.tri];
-    b.className = b.className.replace(/\bs-?\d\b/, 's0');
-    changed();
+    if (!q) return;
+    quitarFiltros(puestosEn(q.dataset.quitar));
+    $(`#filters [data-g="${q.dataset.quitar}"]`).querySelector('button, input')?.focus();
   });
   // Mientras se escribe. Si antes de los 350 ms se salió del casillero (y los filtros se redibujaron, por ejemplo al
   // dar vuelta mínimo y máximo), ese casillero ya no está y su valor viejo no se aplica.
@@ -240,7 +254,7 @@ function wireUI() {
     if (e.key !== 'Escape' || lb) return;  // (las fotos en grande se cierran solas: son un dialog)
     const menu = $$('details.menu[open]').find(m => m.contains(document.activeElement));
     if (menu) { e.preventDefault(); menu.open = false; $('summary', menu).focus(); return; }
-    if (W_ACTIVE() && $('#modalBg').hidden) closeWizard(false);  // con la ayuda abierta encima, primero se cierra la ayuda
+    if (W_ACTIVE()) closeWizard(false);
     else if (!$('#modalBg').hidden) closeModal();
     else if (filtrosAbiertos()) { e.preventDefault(); if ($('#presetMenu').open) $('#presetMenu').open = false; else cerrarFiltros(); }
     else volverDeLaFicha();

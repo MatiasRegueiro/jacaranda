@@ -39,7 +39,6 @@ const cerca = (que, m) => {
 const publicados = (dias, txt) => ({ txt, hacer: st => { st.pub = dias; st.pubFrom = null; } });
 const RUMBOS = { norte: 'N', noreste: 'NE', este: 'E', sudeste: 'SE', sur: 'S', sudoeste: 'SO', oeste: 'O', noroeste: 'NO' };
 const TIPOS = { duplex: 'Dúplex', triplex: 'Tríplex', loft: 'Loft', penthouse: 'Penthouse', ph: 'PH', semipiso: 'Semipiso' };
-const POZO_AN = 'an:En pozo o en construcción', DUDOSO_AN = 'an:A estrenar, pero parece pozo';
 const metros = (a, b, total) => ({ txt: `${rangoTxt(a, b, 'm²')}${total ? ' en total' : ''}`, hacer: st => { st[total ? 'supt' : 'supc'] = { min: a, max: b }; } });
 const EN_M2 = '(?:m2|mt2|mts2|mts|metros(?: cuadrados)?)( (?:totales|en total|total))?(?: cubiertos)?';
 
@@ -62,10 +61,12 @@ const REGLAS_FRASE = [
   [new RegExp(`(?:de )?${HASTA} (\\d{1,3}) anos(?: de antiguedad)?`), m => ({ txt: `hasta ${m[1]} años`, hacer: st => { st.antig = { min: null, max: Number(m[1]) }; } })],
   // "entrega hasta marzo de 2027", "que se entregue en 03/2027", "posesión 2027"
   [new RegExp(`(?:que )?(?:se )?(?:con )?(?:fecha de )?(?:entregas?|entreguen?|posesion)(?: estimada)?(?: (?:en|para))? ?(?:(${HASTA}|antes de|para antes de)|(${DESDE}|despues de))? ?(?:(${MESES.join('|')})|(\\d{1,2}) ?/)? ?(?:del? )?(20[2-4]\\d)`), m => entregaFrase(m)],
-  [/(?:que no (?:sean?|esten?) (?:en|de) |sin |no en )(?:pozo|construccion)/, () => ({ txt: 'sin los de pozo', hacer: st => { st.tri[POZO_AN] = st.tri[DUDOSO_AN] = -1; } })],
-  [/(?:en|de) (?:pozo|construccion)/, () => marcar(POZO_AN, 'en pozo o en construcción')],
+  [/(?:que no (?:sean?|esten?) (?:en|de) |sin |no en )(?:pozo|construccion)/, () => ({ txt: 'sin los de pozo', hacer: st => { for (const k of CLAVES_OBRA) st.tri[k] = -1; } })],
+  [/(?:en|de|desde) (?:el )?pozo|(?:en )?pre ?-?venta/, () => marcar('an:En pozo', 'en pozo')],
+  [/(?:en|de) (?:plena )?construccion/, () => marcar('an:En construcción', 'en construcción')],
+  [/en obra/, () => ({ txt: 'en obra', hacer: st => { st.tri['an:En pozo'] = st.tri['an:En construcción'] = 2; } })],
   [/a estrenar/, () => marcar('an:A estrenar', 'a estrenar')],
-  [/\busados?/, () => ({ txt: 'usado', hacer: st => { for (const k of [POZO_AN, DUDOSO_AN, 'an:A estrenar']) st.tri[k] = -1; } })],
+  [/\busados?/, () => ({ txt: 'usado', hacer: st => { for (const k of [...CLAVES_OBRA, 'an:A estrenar']) st.tri[k] = -1; } })],
   [new RegExp(`(?:entre|de|desde) ${PLATA} (?:y|a|hasta) ${PLATA}`), m => { const b = enPlata(m[3], m[4]), a = enPlata(m[1], m[2] || (Number(m[1]) < 2000 ? m[4] : '')); return precio(a, b); }],
   [new RegExp(`${PLATA} ?(?:a|-) ?${PLATA}`), m => { const b = enPlata(m[3], m[4]); return m[4] || Number(m[3].replace(/[.,]/g, '')) >= 10000 ? precio(enPlata(m[1], m[2] || (Number(m[1]) < 2000 ? m[4] : '')), b) : null; }],
   [new RegExp(`${HASTA}(?: los)? ${PLATA}`), m => precio(null, enPlata(m[1], m[2]))],
@@ -167,6 +168,7 @@ async function usarFrase() {
   const st = S.state;
   if (f.partes.some(p => p.lugar)) for (const k of Object.keys(st.tri)) if (/^(b|zo|cm):/.test(k)) delete st.tri[k];
   for (const p of f.partes) p.hacer(st);
+  marcarObra(st);
   st.q = f.resto.join(' ');
   $('#q').value = st.q;
   $('#frase').hidden = true;

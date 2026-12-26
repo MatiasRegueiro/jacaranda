@@ -7,7 +7,15 @@
 // ----------------------------------------------------------------------------
 function chip(key, label, count, title, dibujo = '') {
   const s = S.state.tri[key] || 0;
-  return `<button class="chip s${s}${count === 0 ? ' zero' : ''}" data-tri="${esc(key)}" aria-pressed="${s !== 0}"${title ? ` title="${esc(title)}"` : ''}>${dibujo}${esc(label)}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
+  return `<button class="chip s${s}${count === 0 ? ' zero' : ''}" data-tri="${esc(key)}" aria-pressed="${s !== 0}"${title ? ` data-que="${esc(title)}"` : ''}>${dibujo}${esc(label)}${count != null ? ` <span class="n">${fmt(count)}</span>` : ''}</button>`;
+}
+
+// El botón, como quedó su opción
+function pintarOpcion(b) {
+  if (!b) return;
+  const s = S.state.tri[b.dataset.tri] || 0;
+  b.className = b.className.replace(/\bs-?\d\b/, `s${s}`);
+  b.setAttribute('aria-pressed', s !== 0);
 }
 
 function dimChips(dim, values) {
@@ -15,12 +23,13 @@ function dimChips(dim, values) {
   return `<div class="chips">${(values || d.values).map(v => chip(`${dim}:${v}`, d.fmt ? d.fmt(v) : v, S.counts[dim]?.[v] || 0, dim === 'an' ? ANT_TITLE[v] : undefined)).join('')}</div>`;
 }
 
-// En el celular, cada sección se pliega (las esenciales arrancan abiertas) y plegada muestra lo elegido. En la compu, la
-// ventana tiene lugar para todas: cada una es un recuadro, con lo que hace falta para sacar lo que tiene puesto.
-const OPEN_BY_DEFAULT = { precio: true, barrios: true, tamano: true };
+// En el celular, cada sección se pliega (precio y tamaño arrancan abiertas; los 48 barrios, no) y plegada muestra lo
+// elegido. En la compu, la ventana tiene lugar para todas: cada una es un recuadro, con lo que hace falta para sacar lo que
+// tiene puesto.
+const OPEN_BY_DEFAULT = { precio: true, tamano: true };
 const GROUP_HINT = {
-  precio: 'Precio, expensas y USD por m²', barrios: 'Barrios, comunas o cerca de un lugar', tamano: 'Ambientes, dormitorios, baños y m²',
-  antig: 'A estrenar, años, en pozo o fecha de entrega', caract: 'Balcón, cochera, apto crédito, horno…', entorno: 'Transporte, plazas, escuelas, ruido, delitos…',
+  precio: 'Precio, expensas, USD por m² y apto crédito', barrios: 'Barrios, comunas o cerca de un lugar', tamano: 'Ambientes, dormitorios, baños y m²',
+  antig: 'A estrenar, años, en pozo o fecha de entrega', caract: 'Balcón, cochera, aire, horno…', entorno: 'Transporte, plazas, escuelas, ruido, delitos…',
   pub: 'Fecha de publicación y portales', avanzado: 'Visitados, descartados, reservados…',
 };
 const isOpen = id => S.state.open[id] ?? !!OPEN_BY_DEFAULT[id];
@@ -56,7 +65,7 @@ function readNum(el) {
 }
 
 const rangeInputs = key => `<div class="range">${numInput(key + '.min', 'Desde')}<span>a</span>${numInput(key + '.max', 'Hasta')}</div>`;
-const numRow = (key, label) => `<div class="rng"><span class="rng-l">${label}</span>${numInput(key + '.min', 'Mín.')}<span class="rng-a">a</span>${numInput(key + '.max', 'Máx.')}</div>`;
+const numRow = (key, label) => `<div class="rng"><span class="rng-l">${label}</span>${numInput(key + '.min', 'Desde')}<span class="rng-a">a</span>${numInput(key + '.max', 'Hasta')}</div>`;
 
 // Ambientes, dormitorios, baños y cocheras: un botón por cantidad; el último es "o más". Se elige una o varias seguidas
 // (tocar el 2 y el 4 es de 2 a 4). [desde, hasta] son los lugares de los botones elegidos, o null
@@ -91,8 +100,9 @@ function tocarCantidad(boton) {
   for (const b of boton.parentElement.children) b.setAttribute('aria-pressed', elegido(t, Number(b.dataset.cant.split('.')[1])));
 }
 
-const radios = (name, opts, current) => `<div class="radios">${opts.map(([v, l]) =>
-  `<label><input type="radio" name="${name}" value="${v}"${current === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>`;
+// La primera es «sin filtro»: elegida, no va en violeta (neutras: ninguna filtra por sí sola)
+const radios = (name, opts, current, neutras = false) => `<div class="radios">${opts.map(([v, l], i) =>
+  `<label${neutras || !i ? ' class="neutra"' : ''}><input type="radio" name="${name}" value="${v}"${current === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>`;
 
 // La entrega de los que están en obra: desde y hasta qué mes. Los años, del primero que falta al último que dice algún aviso
 function entregaHTML() {
@@ -101,7 +111,7 @@ function entregaHTML() {
     const v = S.state.entrega[cual], anio = v && Math.floor(v / 100), ultimo = Math.max(hoy + 4, anio || 0, ...new Set(dichos.filter(a => a < hoy + 10)));
     const anios = Array.from({ length: ultimo - Math.min(hoy, anio || hoy) + 1 }, (_, i) => Math.min(hoy, anio || hoy) + i);
     const opcion = (valor, texto, sel) => `<option value="${valor}"${sel ? ' selected' : ''}>${texto}</option>`;
-    return `<span>${nombre}</span>
+    return `<span class="rng-l">Entrega ${nombre.toLowerCase()}</span>
       <select data-entrega="${cual}.mes" aria-label="Entrega ${nombre.toLowerCase()}: mes">${opcion('', 'Mes', !v)}${MESES.map((m, i) => opcion(i + 1, `${String(i + 1).padStart(2, '0')} ${m}`, v && v % 100 === i + 1)).join('')}</select>
       <select data-entrega="${cual}.anio" aria-label="Entrega ${nombre.toLowerCase()}: año">${opcion('', 'Año', !v)}${anios.map(a => opcion(a, a, a === anio)).join('')}</select>`;
   };
@@ -115,6 +125,37 @@ function leerEntrega(el, root) {
   else if (anio.value && !mes.value) mes.value = cual === 'min' ? 1 : 12;
   else if (mes.value && !anio.value) { const hoy = mesDeHoy(); anio.value = Math.floor(hoy / 100) + (Number(mes.value) < hoy % 100 ? 1 : 0); }
   S.state.entrega[cual] = anio.value ? Number(anio.value) * 100 + Number(mes.value) : null;
+  marcarObra(S.state);
+  for (const k of CLAVES_OBRA) pintarOpcion(root.querySelector(`[data-tri="${k}"]`));
+}
+
+// Se tocó una opción: pasa a s (0: nada)
+function ponerOpcion(b, s) {
+  const { tri } = S.state;
+  if (s) tri[b.dataset.tri] = s; else delete tri[b.dataset.tri];
+  pintarOpcion(b);
+  if (soltarEntrega(S.state)) for (const el of $$('[data-entrega]', b.closest('.fbody, .wiz-step'))) el.value = '';
+}
+// Cada toque: obligatoria, deseable, excluida, nada
+const tocarOpcion = b => ponerOpcion(b, { 0: 2, 2: 1, 1: -1, '-1': 0 }[S.state.tri[b.dataset.tri] || 0]);
+
+// Las opciones que se tocan, en la ventana o en el asistente. listo: cambió un filtro
+function conectarOpciones(caja, listo) {
+  caja.addEventListener('click', e => {
+    const en = sel => e.target.closest(sel), cual = en('[data-near]'), radio = en('[data-near-r]'), cant = en('[data-cant]'), opcion = en('[data-tri]');
+    if (en('#nearGo')) searchNear();
+    else if (cual) applyNear(S._nearRes[+cual.dataset.near], nearEl('#nearQ').value.trim());
+    else if (en('#nearClear')) clearNear();
+    else if (radio) setNearRadius(Number(radio.dataset.nearR));
+    else if (cant) { tocarCantidad(cant); listo(); } else if (opcion) { tocarOpcion(opcion); listo(); }
+  });
+  caja.addEventListener('contextmenu', e => {  // clic derecho: la saca
+    const b = e.target.closest('[data-tri]');
+    if (!b) return;
+    e.preventDefault();
+    ponerOpcion(b, 0);
+    listo();
+  });
 }
 
 const NEAR_PRESETS = [300, 500, 1000, 2000];
@@ -138,12 +179,11 @@ function nearHTML() {
   </div>`;
 }
 
-// Los barrios principales de la búsqueda, tengan o no avisos todavía. Solo los oficiales (los de la Ciudad
-// tienen comuna): "Barrio Norte" es una zona y va en "Zona según el aviso". Los partidos del Gran Buenos Aires
-// (Vicente López, San Isidro) van aparte.
+// Los barrios de la Ciudad, tengan o no avisos todavía. Solo los oficiales (tienen comuna): "Barrio Norte" es una zona y
+// va en "Zona según el aviso". Los partidos del Gran Buenos Aires (Vicente López, San Isidro) van aparte.
 const isPartido = b => (S.meta.partidos || []).includes(b);
 const isOfficial = b => !!S.meta.comunas?.[b] || isPartido(b);
-const myBarrios = () => (S.meta.barrios || []).filter(isOfficial);
+const barriosDeLaCiudad = () => [...new Set([...(S.meta.barrios || []).filter(isOfficial), ...(S.meta.barrios_resto || []), ...byCount('b')])].filter(b => !isPartido(b)).sort(abcName);
 // Dónde está un aviso, para los gastos y el crédito: en la Ciudad o en la Provincia
 const whereOf = x => (isPartido(x.b) ? 'pba' : 'caba');
 const barrioKey = b => (isOfficial(b) ? 'b:' : 'zo:') + b;
@@ -151,7 +191,7 @@ const barrioCount = b => (isOfficial(b) ? S.counts.b?.[b] : S.counts.zo?.[b]) ||
 const barrioChip = b => chip(barrioKey(b), b, barrioCount(b), isOfficial(b) ? undefined : 'Zona según el aviso (no es un barrio oficial)');
 
 // Las características más buscadas van a la vista; el resto, en "Más características"
-const TOP_FEATS = ['apto_credito', 'balcon', 'terraza', 'patio', 'cochera', 'ascensor', 'luminoso', 'lavadero', 'lavarropas', 'mascotas', 'aire', 'pileta', 'horno', 'solo_anafe'];
+const TOP_FEATS = ['balcon', 'terraza', 'patio', 'cochera', 'ascensor', 'luminoso', 'lavadero', 'lavarropas', 'mascotas', 'aire', 'pileta', 'horno', 'solo_anafe'];
 const NOISE_OPTS = [[0, 'Sin límite'], [75, 'Sin avenidas (menos de 75 dBA)'], [70, 'Calles tranquilas (menos de 70 dBA)'], [65, 'Muy tranquilas (menos de 65 dBA)']];
 const PUB_OPTS = [[0, 'Cualquier fecha'], [1, 'Hoy o ayer'], [7, 'Última semana'], [15, 'Últimos 15 días'], [30, 'Último mes'], [45, 'Últimos 45 días']];
 const MARK_OPTS = [['all', 'Todos'], ['visited', 'Los que visité'], ['contacted', 'Los que contacté'], ['note', 'Con nota'], ['discard', 'Los descartados']];
@@ -168,18 +208,14 @@ const byCount = dim => Object.keys(S.counts[dim] || {}).sort((a, b) => (S.counts
 const abcName = (a, b) => a.localeCompare(b, 'es');
 // Sin las opciones que no tiene ningún aviso (si todavía no hay avisos, se muestran todas)
 const nonZero = dim => (S.items.length ? DIMS[dim].values.filter(v => S.counts[dim]?.[v] || S.state.tri[`${dim}:${v}`]) : DIMS[dim].values);
-// El resto de la Ciudad: los barrios sumados a la búsqueda y cualquier otro que aparezca en los avisos
-function otherBarrios() {
-  const mine = myBarrios();
-  return [...new Set([...(S.meta.barrios_resto || []), ...byCount('b').filter(b => !mine.includes(b) && !isPartido(b))])].sort(abcName);
-}
 const comunaTitle = c => Object.entries(S.meta.comunas || {}).filter(([, n]) => String(n) === c).map(([b]) => b).join(', ');
 const otherZones = () => byCount('zo').filter(z => !isOfficial(z)).sort(abcName);  // los barrios oficiales ya están arriba
 const zonesHint = () => `Como la nombra el portal: Barrio Norte, Palermo Soho, Las Cañitas${(S.meta.partidos || []).length ? ', Olivos, Martínez' : ', Almagro Norte'}…`;
-// Las características, en orden alfabético para encontrarlas fácil: las más buscadas a la vista y el resto aparte
+// Las características, en orden alfabético para encontrarlas fácil: las más buscadas a la vista y el resto aparte (apto
+// crédito va con el precio)
 function featLists() {
   const abc = list => list.slice().sort((a, b) => abcName(a.label, b.label));
-  return { top: abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean)), rest: abc(S.meta.features.filter(f => !TOP_FEATS.includes(f.key))) };
+  return { top: abc(TOP_FEATS.map(k => S.meta.features.find(f => f.key === k)).filter(Boolean)), rest: abc(S.meta.features.filter(f => f.key !== 'apto_credito' && !TOP_FEATS.includes(f.key))) };
 }
 const featChips = list => chipRow(list.map(f => chip('f:' + f.key, f.label, S.counts.f?.[f.key] || 0, '', icono(f.key))));
 
@@ -193,13 +229,13 @@ const GROUP_BODY = {
   precio: () => `
     ${sub('Precio (USD)', rangeInputs('price'))}
     <div class="row2">${sub('Expensas hasta ($)', numInput('expmax', 'Ej: 150.000'))}${sub('USD por m², hasta', numInput('m2max', 'Ej: 2.500'))}</div>
+    ${sub('Crédito hipotecario', featChips(S.meta.features.filter(f => f.key === 'apto_credito')), 'Los avisos que dicen que se puede comprar con un crédito.')}
     ${sub('Avisos sin precio (“a consultar” o solo el anticipo)', radios('noPrice', SHOW_OPTS, S.state.noPrice))}`,
 
   barrios: () => {
-    const st = S.state, resto = otherBarrios(), gba = S.meta.partidos || [], comunas = DIMS.cm.values, zonas = otherZones();
+    const st = S.state, gba = S.meta.partidos || [], comunas = DIMS.cm.values, zonas = otherZones();
     return `
-    ${chipRow(myBarrios().slice().sort(abcName).map(barrioChip))}
-    ${moreBox(`Más barrios de la Ciudad (${resto.length})`, resto.some(b => st.tri[barrioKey(b)]), chipRow(resto.map(barrioChip)))}
+    ${sub('Ciudad de Buenos Aires', chipRow(barriosDeLaCiudad().map(barrioChip)))}
     ${gba.length ? sub('Gran Buenos Aires', chipRow(gba.map(barrioChip))) : ''}
     ${moreBox(`Comunas (${comunas.length})`, triOn('cm'), chipRow(comunas.map(v => chip('cm:' + v, 'Comuna ' + v, S.counts.cm?.[v] || 0, comunaTitle(v)))))}
     ${zonas.length ? moreBox(`Zona según el aviso (${zonas.length})`, zonas.some(z => st.tri['zo:' + z]), chipRow(zonas.map(z => chip('zo:' + z, z, S.counts.zo[z]))), zonesHint()) : ''}
@@ -211,11 +247,12 @@ const GROUP_BODY = {
     <div class="rngs">${Object.keys(RANGES).map(rangeRow).join('')}
       ${numRow('supc', 'Cubierta (m²)')}${numRow('supt', 'Total (m²)')}</div>`,
 
-  antig: () => `
-    ${dimChips('an', nonZero('an'))}
-    ${sub('O elegí los años', `<div class="range antig">${numInput('antig.min', 'Desde')}<span>a</span>${numInput('antig.max', 'Hasta')}<span>años</span></div>`,
-      '0 es a estrenar. Los que están en obra van aparte: para sumarlos, marcá también su opción o elegí la entrega.')}
-    ${sub('Entrega estimada (en pozo o en construcción)', entregaHTML(), 'Si además elegiste años, se suman: para ver solo los que están en obra, dejá los años vacíos. El que dice solo el año cuenta como diciembre.')}`,
+  antig: () => {
+    const opciones = cuales => dimChips('an', nonZero('an').filter(v => cuales.includes(v)));
+    return `
+    ${sub('Terminados', opciones(ANT_ANIOS) + numRow('antig', 'O los años'))}
+    ${sub('En obra', opciones(ANT_OBRA) + entregaHTML(), 'Al elegir una fecha de entrega quedan solo los que dicen para cuándo son. El que dice solo el año cuenta como diciembre.')}`;
+  },
 
   caract: () => {
     const { top, rest } = featLists();
@@ -231,7 +268,7 @@ const GROUP_BODY = {
     const bloque = (dibujo, titulo, body) => `<div class="ent"><h4>${icono(dibujo)}${titulo}</h4>${body}</div>`;
     const evitar = (key, texto) => `<label><input type="checkbox" data-bool="${key}"${st[key] ? ' checked' : ''}><span class="chip">${texto}</span></label>`;
     return `
-    ${S.ent?.estaciones?.length ? `<div class="ent-cerca">${sub('Que tenga cerca, a menos de', radios('cercaR', CERCA_OPTS, st.cercaR))}
+    ${S.ent?.estaciones?.length ? `<div class="ent-cerca">${sub('Que tenga cerca, a menos de', radios('cercaR', CERCA_OPTS, st.cercaR, true))}
       ${bloque('bus', 'Transporte', dimChips('tp'))}
       ${bloque('gorro', 'Escuelas', dimChips('es'))}
       ${bloque('arbol', 'Verde', dimChips('pv'))}</div>` : ''}

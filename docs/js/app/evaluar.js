@@ -29,8 +29,8 @@ const inRange = (v, r, unknown) => {
 // Por qué un favorito queda fuera de los filtros, en pocas palabras (lo usa evaluate con why)
 const lower1 = t => (/^\p{Lu}\p{Ll}/u.test(t) ? t[0].toLowerCase() + t.slice(1) : t);  // (las siglas quedan: SUM)
 const unkWhy = label => `No dice ${lower1(label)}`;
-const antigWhy = (x, st) => (entregaDe(x) != null ? `Entrega: ${entregaTxt(x)}` : enObra(x) ? 'Está en obra' : x.an == null ? unkWhy('la antigüedad') : x.an === 0 ? 'Es a estrenar' : `Antigüedad: ${fmt(x.an)} años`)
-  + ` (filtro: ${[rangeTxt(st.antig.min, st.antig.max, ' años'), entregaRango(st) && `entrega ${entregaRango(st)}`].filter(Boolean).join(' o ')})`;
+const antigWhy = (x, st) => (hayEntrega(st) && entregaDe(x) != null ? `Entrega: ${entregaTxt(x)}` : enObra(x) ? `Está ${lower1(x.eo)}` : x.an == null ? unkWhy('la antigüedad')
+  : x.an === 0 ? 'Es a estrenar' : `Antigüedad: ${fmt(x.an)} ${x.an === 1 ? 'año' : 'años'}`) + ` (filtro: ${antigTxt(st)})`;
 const dimShown = (dim, v) => (DIMS[dim].fmt ? DIMS[dim].fmt(v) : v);
 const dimWhy = (dim, vals, sel) => `${DIMS[dim].label}: ${vals.length ? vals.filter(v => v !== '-').map(v => dimShown(dim, v)).join(', ') || 'nada' : 'sin dato'}`
   + ` (filtro: ${listTxt([...sel.req].map(v => dimShown(dim, v)))})`;
@@ -65,13 +65,15 @@ function evaluate(x, C, ctx, why) {
     if (!why) return null;
     why.push(x.st == null ? unkWhy('la superficie total') : `Superficie total: ${fmt(x.st)} m² (filtro: ${rangeTxt(st.supt.min || null, st.supt.max || null, ' m²')})`);
   }
-  // La antigüedad se cumple de cualquiera de estas formas: los años elegidos (solo terminados; 0 = a estrenar), la fecha
-  // de entrega (solo los que están en obra) o una opción obligatoria. Con una fecha elegida, todos los que están en obra
-  // tienen que cumplirla.
-  const antigOn = st.antig.min != null || st.antig.max != null, entregaOn = st.entrega.min != null || st.entrega.max != null;
-  const porEntrega = entregaOn && (enObra(x) || entregaDe(x) != null);
-  const antigOk = porEntrega ? inRange(entregaDe(x), st.entrega, st.unknown) : antigOn ? !enObra(x) && inRange(x.an, st.antig, st.unknown) : !entregaOn;
-  if (!antigOk && (porEntrega || !C.dims.an?.req.size)) { if (!why) return null; why.push(antigWhy(x, st)); }
+  // La antigüedad se cumple con una opción obligatoria o con los años elegidos (solo terminados; 0 = a estrenar). La
+  // fecha de entrega achica las opciones de los que están en obra.
+  const antigOn = st.antig.min != null || st.antig.max != null, opciones = C.dims.an?.req;
+  if (antigOn || opciones?.size) {
+    const cual = antBucket(x), entrega = entregaDe(x), enFecha = () => inRange(entrega, st.entrega, st.unknown);
+    const porOpcion = opciones?.has(cual) && (!ANT_OBRA.includes(cual) || enFecha());
+    const porAnios = antigOn && !enObra(x) && inRange(x.an, st.antig, st.unknown) && (entrega == null || enFecha());
+    if (!porOpcion && !porAnios && !(cual == null && st.unknown)) { if (!why) return null; why.push(antigWhy(x, st)); }
+  }
   for (const [k, d] of Object.entries(RANGES)) {
     const r = st.rng[k];
     if (!r || (r.min == null && r.max == null)) continue;
@@ -117,10 +119,9 @@ function evaluate(x, C, ctx, why) {
     const raw = DIMS[dim].get(x);
     const vals = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
     const isLoc = DIMS[dim].group === 'barrios';
-    if (sel.req.size) {
+    if (sel.req.size && dim !== 'an') {  // (la antigüedad, arriba)
       const ok = vals.length ? vals.some(v => sel.req.has(v)) : null;
       if (isLoc) { locReq.push(ok); if (why && !ok) locWhy.push(dimWhy(dim, vals, sel)); }
-      else if (dim === 'an' && (antigOn || entregaOn)) { if (!ok && !antigOk && !porEntrega) { if (!why) return null; why.push(antigWhy(x, st)); } }
       else if (ok === null) { if (!st.unknown) { if (!why) return null; why.push(dimWhy(dim, vals, sel)); } }
       else if (!ok) { if (!why) return null; why.push(dimWhy(dim, vals, sel)); }
     }

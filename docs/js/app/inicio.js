@@ -86,8 +86,14 @@ function defaultState() {
 const mapaNuevo = () => ({ base: 'Calles', capas: [], ruido: 'ruido_diurno', limites: 'barrios', ficha: { capas: ['transporte', 'compras'], ruido: 'ruido_diurno' } });
 
 const ORIENT = { N: 'Norte', NE: 'Noreste', E: 'Este', SE: 'Sudeste', S: 'Sur', SO: 'Sudoeste', O: 'Oeste', NO: 'Noroeste' };
-const ANT = ['En pozo o en construcción', 'A estrenar, pero parece pozo', 'A estrenar', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 a 50 años', 'Más de 50 años'];
-const ANT_TITLE = { 'A estrenar, pero parece pozo': 'El aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, construcción o una fecha de entrega futura' };
+// La antigüedad: los terminados, por años, y los que están en obra (a estos les toca la fecha de entrega)
+const ANT_ANIOS = ['A estrenar', '1 a 5 años', '6 a 10 años', '11 a 20 años', '21 a 50 años', 'Más de 50 años'];
+const ANT_OBRA = ['En pozo', 'En construcción', 'A estrenar, pero parece pozo'], CLAVES_OBRA = ANT_OBRA.map(v => `an:${v}`);
+const ANT_TITLE = {
+  'En pozo': 'El aviso dice que está en pozo: se vende antes de que empiece la obra, o cuando recién empieza (preventa)',
+  'En construcción': 'El aviso dice que el edificio ya se está construyendo',
+  'A estrenar, pero parece pozo': 'El aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, construcción o una fecha de entrega futura',
+};
 const enObra = x => x.eo === 'En pozo' || x.eo === 'En construcción';
 const pozoDudoso = x => !!x.ob && !enObra(x) && x.an === 0;  // x.ob: lo que dice la descripción
 // Para cuándo se entrega: x.po es "Marzo 2027" o, si no dice el mes, "2027" (cuenta como diciembre). En un número, para
@@ -101,15 +107,34 @@ const mesAnio = n => `${String(n % 100).padStart(2, '0')}/${Math.floor(n / 100)}
 const entregaTxt = x => (x.po.includes(' ') ? mesAnio(entregaDe(x)) : x.po);
 const mesDeHoy = () => { const [a, m] = todayISO().split('-'); return Number(a) * 100 + Number(m); };
 const entregaVencida = x => enObra(x) && entregaDe(x) != null && entregaDe(x) < mesDeHoy();
-const antBucket = x => (enObra(x) ? ANT[0] : x.an == null ? null : x.an === 0 ? (x.ob ? ANT[1] : ANT[2])
-  : x.an <= 5 ? ANT[3] : x.an <= 10 ? ANT[4] : x.an <= 20 ? ANT[5] : x.an <= 50 ? ANT[6] : ANT[7]);
+const antBucket = x => (enObra(x) ? x.eo : x.an == null ? null : x.an === 0 ? (x.ob ? ANT_OBRA[2] : ANT_ANIOS[0])
+  : ANT_ANIOS[x.an <= 5 ? 1 : x.an <= 10 ? 2 : x.an <= 20 ? 3 : x.an <= 50 ? 4 : 5]);
+
+// La fecha de entrega es de los que están en obra: con una elegida, alguna de esas opciones está marcada (si no hay
+// ninguna, se marcan todas las que no estén excluidas); sin ninguna marcada, no hay fecha
+const hayEntrega = st => st.entrega.min != null || st.entrega.max != null;
+function marcarObra(st) {
+  if (!hayEntrega(st) || CLAVES_OBRA.some(k => st.tri[k] === 2)) return;
+  const van = CLAVES_OBRA.filter(k => st.tri[k] !== -1);
+  for (const k of van.length ? van : CLAVES_OBRA) st.tri[k] = 2;
+}
+function soltarEntrega(st) {  // devuelve true si había una fecha y ya no va
+  if (!hayEntrega(st) || CLAVES_OBRA.some(k => st.tri[k] === 2)) return false;
+  st.entrega = { min: null, max: null };
+  return true;
+}
+// Los filtros guardados cuando «En pozo o en construcción» era una sola opción
+function separarPozo(tri) {
+  const { 'an:En pozo o en construcción': juntos, ...otros } = tri || {};
+  return juntos ? { ...otros, 'an:En pozo': juntos, 'an:En construcción': juntos } : otros;
+}
 
 const DIMS = {
   cm: { label: 'Comuna', group: 'barrios', values: Array.from({ length: 15 }, (_, i) => String(i + 1)), get: x => (x.cm ? String(x.cm) : null), fmt: v => 'Comuna ' + v },
   b: { label: 'Barrio', group: 'barrios', get: x => x.b },
   zo: { label: 'Zona', group: 'barrios', get: x => x.zo },
   su: { label: 'Tipo de departamento', group: 'caract', values: ['Estándar', 'Monoambiente', 'Semipiso', 'Piso', 'Dúplex', 'Tríplex', 'Loft', 'Penthouse', 'PH', 'Apartaestudio'], get: x => x.su },
-  an: { label: 'Antigüedad', group: 'antig', values: ANT, get: antBucket },
+  an: { label: 'Antigüedad', group: 'antig', values: [...ANT_ANIOS, ...ANT_OBRA], get: antBucket },
   di: { label: 'Disposición', group: 'caract', values: ['Frente', 'Contrafrente', 'Interno', 'Lateral'], get: x => x.di },
   or: { label: 'Orientación', group: 'caract', values: Object.keys(ORIENT), get: x => x.or, fmt: v => ORIENT[v] || v },
   src: { label: 'Portal', group: 'pub', values: ['zonaprop', 'argenprop', 'cabaprop', 'mercadolibre'], multi: true, get: x => [...new Set(x.s.map(s => s[0]))], fmt: v => (S.meta?.sources?.[v] || v) },
@@ -155,6 +180,7 @@ async function boot() {
   if (!(await loadProfile(yo.perfil, yo.nombre, profileAhead))) return;
   enCelular.addEventListener('change', renderFilters);  // (en la compu, recuadros; en el celular, se pliegan)
   initGutter();
+  initQueEs();
   wireUI();
   wireExtras();
   initPestanias();
@@ -213,14 +239,19 @@ function normalizeState(saved) {
   st.supt = Object.assign({ min: null, max: null }, saved?.supt || {});
   st.antig = Object.assign({ min: null, max: null }, saved?.antig || {});
   st.entrega = Object.assign({ min: null, max: null }, saved?.entrega || {});
-  st.tri = saved?.tri || {};
+  st.tri = separarPozo(saved?.tri);
+  marcarObra(st);
   st.open = saved?.open || {};
   st.rng = Object.assign(base.rng, saved?.rng || {});
   st.compare = Array.isArray(saved?.compare) ? saved.compare : [];
   if (!['show', 'hide', 'only'].includes(st.sold)) st.sold = 'show';
   st.mapa = { ...mapaNuevo(), ...st.mapa };
   for (const k of Object.keys(st)) if (!(k in base)) delete st[k];  // (algo que ya no se usa)
-  st.presets = (Array.isArray(st.presets) ? st.presets : []).filter(p => p && p.f && typeof p.name === 'string');
+  st.presets = (Array.isArray(st.presets) ? st.presets : []).filter(p => p && p.f && typeof p.name === 'string').map(p => {
+    const f = { ...p.f, tri: separarPozo(p.f.tri), entrega: p.f.entrega || {} };
+    marcarObra(f);
+    return { ...p, f };
+  });
   return st;
 }
 

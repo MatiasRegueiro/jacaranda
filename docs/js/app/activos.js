@@ -10,6 +10,15 @@ const rangeTxt = (min, max, unit = '', pre = '') => (min != null && max != null 
   : min != null ? `${pre}${fmt(min)}${unit} o más` : max != null ? `hasta ${pre}${fmt(max)}${unit}` : '');
 const entregaRango = ({ entrega: { min, max } }) => (min == null && max == null ? '' : max == null ? `desde ${mesAnio(min)}` : min == null ? `hasta ${mesAnio(max)}`
   : min === max ? mesAnio(min) : `${mesAnio(min)} a ${mesAnio(max)}`);
+// La antigüedad elegida: "hasta 10 años o en construcción con entrega hasta 03/2027". Con una fecha, "en obra" son todos
+// los que no están terminados
+function antigTxt(st) {
+  const si = v => st.tri[`an:${v}`] === 2, anios = rangeTxt(st.antig.min, st.antig.max, ' años'), entrega = entregaRango(st), [pozo, obra, parece] = ANT_OBRA;
+  const partes = [anios, ...ANT_ANIOS.filter(si).map(v => v.toLowerCase())].filter(Boolean), juntos = si(pozo) && si(obra);
+  const enObras = [...(juntos ? ['en obra'] : [pozo, obra].filter(si).map(lower1)), ...(si(parece) && !(juntos && entrega) ? ['parece pozo'] : [])].join(' o ');
+  if (enObras) partes.push(enObras + (entrega ? ` con entrega ${entrega}` : ''));
+  return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} o ${partes.at(-1)}` : partes.join('');
+}
 const priceTxt = st => rangeTxt(st.price.min || null, st.price.max || null, '', 'USD ');
 const pubTxt = st => (st.pubFrom ? `desde el ${dmy(st.pubFrom)}` : st.pub ? (PUB_OPTS.find(([v]) => v === st.pub)?.[1] || `últimos ${st.pub} días`).toLowerCase() : '');
 const listTxt = (a, n = 3) => (a.length > n ? `${a.slice(0, n).join(', ')} y ${a.length - n} más` : listY(a));
@@ -55,14 +64,15 @@ function filtrosPuestos(st = S.state) {
   if (st.hideOdd) poner('avanzado', 'Sin los que tienen datos para revisar', 'sin datos para revisar', () => { st.hideOdd = false; });
   if (st.unknown) poner('avanzado', 'Con los que no informan un dato obligatorio', 'incluye los sin dato', () => { st.unknown = false; });
   if (!st.useDesc) poner('avanzado', 'Sin contar lo que solo dice la descripción', 'sin contar la descripción', () => { st.useDesc = true; });
-  for (const q of QUICK) if (['new', 'drop', 'deal'].includes(q.id) && q.on(st)) poner('atajos', q.label, lower1(q.label), () => q.set(st, false));
+  for (const q of QUICK) if (q.on(st)) poner('atajos', q.label, lower1(q.label), () => q.set(st, false));
   if (st.inBounds) { const t = `solo lo que se ve en el mapa${mapShown() ? '' : ' (no filtra: el mapa está oculto)'}`; poner('mapa', conMayuscula(t), t, () => { st.inBounds = false; $('#inBounds').checked = false; }); }
   if (st.q) poner('texto', `Dice “${st.q}”`, `dice “${st.q}”`, () => { st.q = ''; $('#q').value = ''; S.searchIds = null; });
   for (const [k, s] of Object.entries(st.tri)) {
     if (!s) continue;
     const i = k.indexOf(':'), dim = k.slice(0, i), v = k.slice(i + 1), d = DIMS[dim];
+    const grupo = v === 'apto_credito' ? 'precio' : dim === 'f' ? 'caract' : d?.group || 'caract';
     const corto = dim === 'f' ? featLabel(v) : d?.fmt ? d.fmt(v) : v, texto = d?.active ? d.active(v) : dim === 'f' || dim === 'cm' ? corto : `${dim === 'b' && isPartido(v) ? 'Partido' : d?.label}: ${corto}`;
-    puestos.push({ grupo: dim === 'f' ? 'caract' : d?.group || 'caract', texto: `${{ 1: 'Deseable. ', '-1': 'Excluida. ' }[s] || ''}${texto}`, corto, s, quitar: () => { delete st.tri[k]; } });
+    puestos.push({ grupo, texto: `${{ 1: 'Deseable. ', '-1': 'Excluida. ' }[s] || ''}${texto}`, corto, s, quitar: () => { delete st.tri[k]; } });
   }
   return puestos;
 }
@@ -75,9 +85,8 @@ function groupSummary(id, puestos = filtrosPuestos()) {
   const suyos = puestos.filter(p => p.grupo === id), sueltos = suyos.filter(p => !p.s).map(p => p.corto), con = s => suyos.filter(p => p.s === s).map(p => p.corto);
   const si = con(2), suman = con(1), no = con(-1), partes = [];
   const opciones = [si.length && listTxt(si), suman.length && `suman: ${listTxt(suman, 2)}`, no.length && `sin ${listTxt(no, 2)}`].filter(Boolean);
-  if (id === 'antig' && sueltos.length) {  // los años, la entrega y lo obligatorio se suman: "hasta 10 años o en pozo o en construcción"
-    partes.push([...sueltos, ...si.map(t => t.toLowerCase())].join(' o '), ...opciones.slice(si.length ? 1 : 0));
-  } else if (id === 'entorno' && opciones.length) partes.push(`a menos de ${fmtDist(S.state.cercaR)}: ${opciones.join(', ')}`, ...sueltos);
+  if (id === 'antig' && (sueltos.length || si.length)) partes.push(antigTxt(S.state), ...opciones.slice(si.length ? 1 : 0));
+  else if (id === 'entorno' && opciones.length) partes.push(`a menos de ${fmtDist(S.state.cercaR)}: ${opciones.join(', ')}`, ...sueltos);
   else partes.push(...sueltos, ...opciones);
   return conMayuscula(partes.join(' · '));
 }
@@ -145,6 +154,4 @@ function acomodarActivos() {
     mas.textContent = `y ${chips.length - quedan} más`;
     if (quedan === 1) caja.classList.add('queda-uno');  // (se achica hasta entrar)
   }
-  // si ni uno se llega a leer, alcanza con el número del botón «Filtros»
-  if (chips[0].offsetWidth < 110 && caja.classList.contains('queda-uno')) chips[0].hidden = mas.hidden = true;
 }

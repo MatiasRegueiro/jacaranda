@@ -62,10 +62,11 @@ function botonDeZona() {
   if (S.state.zona) { cambiarZona(null); toast('Listo, sin la zona.'); } else empezarZona();
 }
 
-async function empezarZona() {
+// alTerminar: se dibujó o se canceló
+async function empezarZona(alTerminar = () => {}) {
   cerrarFiltros();
   const mapa = await verMapa();
-  if (!mapa || $('#zonaAviso')) return;
+  if (!mapa || $('#zonaAviso')) { alTerminar(); return; }
   const { map } = mapa, lienzo = map.getCanvasContainer(), aviso = Object.assign(document.createElement('div'), { id: 'zonaAviso', className: 'zona-aviso' });
   aviso.setAttribute('role', 'status');
   aviso.innerHTML = `Dibujá el contorno ${esDedo.matches ? 'con el dedo' : 'manteniendo apretado el mouse'} <button type="button" class="link">Cancelar</button>`;
@@ -91,7 +92,7 @@ async function empezarZona() {
     for (const [ev, fn] of [['pointerdown', bajar], ['pointermove', mover], ['pointerup', soltar], ['pointercancel', cancelar]]) lienzo.removeEventListener(ev, fn);
     document.removeEventListener('keydown', tecla, true);
   };
-  const cancelar = () => { terminar(); dibujarZona(false); };
+  const cancelar = () => { terminar(); dibujarZona(false); alTerminar(); };
   const soltar = () => {
     if (!pts) return;
     let tolerancia = 2, forma = simplificar(pts, tolerancia);
@@ -100,6 +101,7 @@ async function empezarZona() {
     if (forma.length < 3 || (e - o < 12 && n - s < 12)) { pts = null; toast('Es muy chica: mantené apretado y dibujá el contorno de la zona.'); return; }
     terminar();
     cambiarZona(forma.map(p => map.unproject(p).toArray().map(v => Number(v.toFixed(4)))));
+    alTerminar();
   };
   const tecla = e => { if (e.key === 'Escape') { e.stopPropagation(); cancelar(); } };
   for (const [ev, fn] of [['pointerdown', bajar], ['pointermove', mover], ['pointerup', soltar], ['pointercancel', cancelar]]) lienzo.addEventListener(ev, fn);
