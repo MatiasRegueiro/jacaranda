@@ -327,14 +327,14 @@ class DescargaTest(unittest.TestCase):
             return r
 
         with (
-            mock.patch.object(geo, "_download", bajar),
+            mock.patch.object(capas, "read_url", bajar),
             mock.patch.object(capas.time, "sleep") as dormir,
         ):
             self.assertEqual(capas._download_text("https://ejemplo/a.csv"), "ok")
         dormir.assert_called_once_with(capas.RETRY_WAIT[0])
         no_esta = HTTPError("u", 404, "no", {}, None)
         with (
-            mock.patch.object(geo, "_download", side_effect=no_esta),
+            mock.patch.object(capas, "read_url", side_effect=no_esta),
             self.assertRaises(HTTPError),
         ):
             capas._download_text("https://ejemplo/b.csv")

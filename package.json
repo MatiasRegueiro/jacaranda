@@ -1,6 +1,5 @@
 {
   "name": "jacaranda",
-  "version": "23.0.0",
   "private": true,
   "description": "Buscador de departamentos en venta en la Ciudad de Buenos Aires y zona norte.",
   "type": "module",

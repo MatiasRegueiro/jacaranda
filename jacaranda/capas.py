@@ -37,7 +37,17 @@ from pathlib import Path
 from urllib.error import HTTPError, URLError
 
 from . import alturas, cerca, geo, geom, obras
-from .common import fold, now, now_iso, open_url, read_json, to_float, write_file, write_json
+from .common import (
+    fold,
+    now,
+    now_iso,
+    open_url,
+    read_json,
+    read_url,
+    to_float,
+    write_file,
+    write_json,
+)
 from .geom import (
     KX,
     KY,
@@ -176,7 +186,7 @@ def _download_text(url, timeout=120, big=False):
         finally:
             tmp.unlink(missing_ok=True)
     else:
-        raw = _retrying(geo._download, url, timeout=timeout)
+        raw = _retrying(read_url, url, timeout=timeout)
     for enc in ("utf-8-sig", "latin-1"):
         try:
             return raw.decode(enc)

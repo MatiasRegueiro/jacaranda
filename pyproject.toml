@@ -1,14 +1,23 @@
 # Jacarandá: el buscador (paquete jacaranda/, corre en GitHub Actions).
 # Normas de estilo del código Python (PEP 8 y PEP 257), revisadas con ruff:
-#   ruff format jacaranda tests && ruff check jacaranda tests
+#   ruff format . && ruff check .
 # Seguridad: bandit -r jacaranda (y pip-audit --disable-pip -r requirements.txt para las dependencias).
-# Las herramientas, con su versión y su hash: requirements-dev.txt (se instalan con uv).
+#
+# Los paquetes salen de acá (PEP 621 y PEP 735). Con su versión y su huella, los que se instalan están en requirements.txt (la
+# PC de la búsqueda) y requirements-dev.txt (las herramientas para revisar). Para actualizarlos:
+#   uv pip compile pyproject.toml --generate-hashes --python-version 3.15 -o requirements.txt
+#   uv pip compile --group dev --universal --generate-hashes --python-version 3.14 -o requirements-dev.txt
 [project]
 name = "jacaranda"
 version = "23.0.0"
 description = "Buscador de departamentos en venta en la Ciudad de Buenos Aires y zona norte"
+readme = "README.md"
 requires-python = ">=3.14"
+classifiers = ["Private :: Do Not Upload"]
 dependencies = ["patchright==1.64.4"]
+
+[dependency-groups]
+dev = ["ruff==0.17.8", "bandit==1.9.4", "pip-audit==2.10.1", "zizmor==1.33.1"]
 
 # Largo de línea: 99 para el código (PEP 8 lo permite si se acuerda) y 72 para comentarios y docstrings.
 [tool.ruff]
@@ -35,7 +44,8 @@ select = [
     "PL",       # pylint: errores lógicos y malas prácticas
     "PTH",      # pathlib en vez de os.path y open()
     "FURB", "FLY", "ISC", "RUF",
-    "SIM", "C4", "RET", "PIE", "PERF",
+    "SIM", "C4", "RET", "PIE", "PERF", "RSE",
+    "SLF",      # lo que empieza con "_" es de adentro de cada módulo (PEP 8)
 ]
 ignore = [
     "D401",     # "imperative mood": la regla piensa en inglés; las docstrings están en castellano
@@ -48,6 +58,9 @@ ignore = [
     "PLW0603",  # "global": un indicador de la base ya preparada, a propósito
     "RUF001", "RUF002",  # caracteres "ambiguos": son tildes y signos del castellano
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["SLF"]  # las pruebas miran también lo de adentro
 
 [tool.ruff.lint.pycodestyle]
 max-doc-length = 72

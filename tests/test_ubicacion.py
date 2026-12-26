@@ -221,14 +221,14 @@ class LimitesTest(unittest.TestCase):
 
     def test_se_bajan_una_vez(self):
         """Los que faltan o son viejos; si falla, sirve el que está."""
-        with mock.patch.object(geo, "_download", return_value=b'{"features": []}') as baja:
+        with mock.patch.object(geo, "read_url", return_value=b'{"features": []}') as baja:
             self.assertTrue(geo.ensure(self.logs.append))
             self.assertEqual(baja.call_count, len(geo.URLS))
             self.assertTrue(geo.ensure(self.logs.append))
             self.assertEqual(baja.call_count, len(geo.URLS))  # (ya estaban)
         viejo = time.time() - 200 * 86400
         os.utime(geo.path("barrios"), (viejo, viejo))
-        with mock.patch.object(geo, "_download", side_effect=OSError("sin internet")):
+        with mock.patch.object(geo, "read_url", side_effect=OSError("sin internet")):
             self.assertTrue(geo.ensure(self.logs.append))
             self.assertIn("No pude bajar los límites de barrios", self.logs[-1])
             geo.path("barrios").unlink()
@@ -273,12 +273,15 @@ class DireccionesTest(unittest.TestCase):
         for p in (
             mock.patch.object(geo, "_USIG_DOWN", [0.0]),
             mock.patch.object(geo, "LAST_ERROR", {}),
-            mock.patch.object(geo, "_download", side_effect=self.ciudad),
-            mock.patch.object(geo, "read_url", side_effect=self.georef),
+            mock.patch.object(geo, "read_url", side_effect=self.servicio),
         ):
             self.enterContext(p)
 
-    def ciudad(self, url, timeout=0):  # noqa: ARG002
+    def servicio(self, url, body=None, *_a, **_k):
+        """El que corresponda (a Georef se le manda un cuerpo)."""
+        return self.georef(body) if body else self.ciudad(url)
+
+    def ciudad(self, url):
         """El normalizador de la Ciudad."""
         q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["direccion"][0]
         self.pedidos.append(q)
@@ -290,7 +293,7 @@ class DireccionesTest(unittest.TestCase):
         lista = [otra, hay] if "Existe" not in q else []
         return json.dumps({"direccionesNormalizadas": lista}).encode()
 
-    def georef(self, _url, body, *_a, **_k):
+    def georef(self, body):
         """El servicio nacional: de a muchas."""
         pedido = json.loads(body)["direcciones"]
         self.pedidos.append(pedido)

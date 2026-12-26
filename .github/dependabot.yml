@@ -1,8 +1,8 @@
 # Avisa con un pedido de cambios (pull request) cuando salen versiones nuevas
 # de las acciones de GitHub y de las herramientas de la página (eslint…), una
 # vez por mes y todas juntas. Los paquetes de Python se actualizan a mano con
-# uv (ver requirements.in y requirements-dev.in); pip-audit avisa si alguno
-# tiene una falla de seguridad.
+# uv (ver pyproject.toml); pip-audit avisa si alguno tiene una falla de
+# seguridad.
 version: 2
 updates:
   - package-ecosystem: github-actions

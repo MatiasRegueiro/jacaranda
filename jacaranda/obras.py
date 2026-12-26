@@ -126,7 +126,7 @@ def build(text, today=None):
         if age > MESES[fase] or not (-34.71 < lat < -34.52 and -58.54 < lng < -58.33):
             continue
         state = fold(row["estado"]) + " " + fold(row["estadotramite"])
-        stopped = fase != LOTE and "reinicio" not in state and re.search("paraliz|clausur", state)
+        stopped = fase != LOTE and "reinicio" not in state and re.search(r"paraliz|clausur", state)
         number = re.match(r"\d+", row["callenro"].strip())
         out.append(
             [

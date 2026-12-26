@@ -27,10 +27,6 @@ URLS = {
 }
 
 
-def _download(url, timeout=60):
-    return read_url(url, timeout=timeout)
-
-
 def path(kind):
     """Archivo donde se guardan los límites de ese tipo."""
     return GEO_DIR / f"{kind}.geojson"
@@ -45,7 +41,7 @@ def ensure(log=print, max_age_days=180):
         if p.exists() and (time.time() - p.stat().st_mtime) < max_age_days * 86400:
             continue
         try:
-            save(kind, _download(url).decode("utf-8"))
+            save(kind, read_url(url, timeout=60).decode("utf-8"))
             log(f"  Límites oficiales de {kind} descargados")
         except Exception as e:
             log(f"  No pude bajar los límites de {kind}: {e}")
@@ -227,7 +223,7 @@ def _usig(q, n=5):
     url = "https://servicios.usig.buenosaires.gob.ar/normalizar/?" + urllib.parse.urlencode(
         {"direccion": q, "geocodificar": "true", "srid": "4326", "maxOptions": str(n)}
     )
-    data = json.loads(_download(url, timeout=10))
+    data = json.loads(read_url(url, timeout=10))
     out = []
     for d in data.get("direccionesNormalizadas") or []:
         if d.get("cod_partido") != "caba":

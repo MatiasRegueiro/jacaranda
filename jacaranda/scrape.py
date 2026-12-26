@@ -155,7 +155,7 @@ STOP = threading.Event()
 def check_stop():
     """Corta la búsqueda si se pidió detenerla."""
     if STOP.is_set():
-        raise Stop()
+        raise Stop
 
 
 async def sleep_stoppable(sec):

@@ -279,6 +279,10 @@ class Memory:
 
     def __init__(self):
         """Vacía."""
+        self.clear()
+
+    def clear(self):
+        """La vacía."""
         self.key = None  # con qué normalización y límites se armó
         self.rate = None  # con qué dólar
         self.recs = {}  # uid → aviso normalizado, solo lo que se compara
@@ -458,7 +462,7 @@ def rebuild(con, log=print, mem=None):
     }
     rate, key = dolar(con), (NORM_VERSION, idx.signature())
     if full or mem.key != key:
-        mem.__init__()
+        mem.clear()
         mem.key, mem.rate = key, rate
         # El aviso de un emprendimiento no es un departamento (junta
         # datos de todas sus unidades): no va a la lista ni se junta con
