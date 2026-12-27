@@ -55,6 +55,7 @@ pos. La fecha de entrega (mes y año) es de los que están en obra: al elegirla 
       <li><i class="dot d-new"></i><b>Nuevo:</b> apareció en los últimos 3 días, se publicó hace poco (cuando el portal dice la fecha) y todavía no lo abriste. Que otro portal publique un departamento que ya estaba no lo hace nuevo. El atajo “Nuevos”, arriba de la lista, muestra solo estos.</li>
       <li><i class="dot d-drop"></i><b>Bajó de precio</b> desde que Jacarandá lo vio por primera vez.</li>
       <li><i class="dot d-fav"></i><b>Favorito.</b></li>
+      <li><i class="dot d-fav d-encanta"></i><b>Me encanta:</b> un favorito con el corazón dorado.</li>
       <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su ficha alguna vez.</li>
       <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
@@ -93,11 +94,13 @@ o se encuentra, “sin ubicación en el mapa”.</p>
     <p>En la computadora, la lista ocupa dos tercios de la pantalla y el mapa el resto. Arrastrá el borde entre los dos para cambiarlo; con doble clic vuelve a como estaba. Con los tres botones de al lado del orden ves solo la lista, las dos cosas o solo el mapa.</p>`;function helpMarcas(){return`
     <h3>Favoritos</h3>
     <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”; si no los cumple ninguno, se avisa arriba); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
+    <p>¿Hay alguno que te gustó más que los otros? Con <b>doble clic en el corazón</b> (o tocándolo dos veces seguidas) pasa a <b>Me encanta</b>: el corazón queda dorado. Otro doble clic lo vuelve a favorito, y un solo clic lo saca. Los que te encantan tienen un borde dorado y van primero en Favoritos, donde también podés ver <b>solo los que te encantan</b>.</p>
     <p>Desde ahí se pueden <b>descargar para comparar</b>:</p>
     <ul class="steps">
-      <li><b>Excel</b>: una planilla con todos los datos de cada uno (precio, expensas, superficie, características, equipamiento, entorno, tus notas y el enlace al aviso), con las columnas agrupadas por tema y filtros para ordenar.</li>
-      <li><b>PDF</b>: una hoja por departamento, con seis fotos, los mismos datos que el Excel, los enlaces a cada portal, el mapa de la cuadra y un recuadro para tus notas. La dirección y el mapa llevan a Google Maps. En el recuadro se puede escribir, y tildar “Contactado” y “Visitado”, abriendo el PDF con Chrome, Edge, Acrobat o el lector del celular; guardalo para no perderlo. Lo que escribas a\
-hí queda en ese archivo y no pasa a Jacarandá.</li>
+      <li><b>Excel</b>: una planilla con todos los datos de cada uno (precio, expensas, superficie, características, equipamiento, entorno, tus notas y el enlace al aviso), con las columnas agrupadas por tema y filtros para ordenar. Los que te encantan van en negrita, con fondo y borde dorados, y siguen así aunque la ordenes; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.\
+</li>
+      <li><b>PDF</b>: una hoja por departamento, con seis fotos, los mismos datos que el Excel, los enlaces a cada portal, el mapa de la cuadra y un recuadro para tus notas. La dirección y el mapa llevan a Google Maps. La hoja de los que te encantan tiene un marco dorado. En el recuadro se puede escribir, y tildar “Contactado” y “Visitado”, abriendo el PDF con Chrome, Edge, Acrobat o el lector del\
+ celular; guardalo para no perderlo. Lo que escribas ahí queda en ese archivo y no pasa a Jacarandá.</li>
     </ul>
     <p>En los dos hay datos en color: verde, a favor; rojo, en contra. El precio por m² se compara con los parecidos (mismo barrio, ambientes y antigüedad); el ruido es verde con menos de 70 dBA, naranja de 70 a 75 y rojo de ahí para arriba; estar en zona inundable va en rojo. En <b>Aire acondicionado</b>, “Sí” es un equipo instalado y “Preinstalación” son solo los caños y la conexión.</p>
     <p>Las fotos del PDF las baja la PC de casa cuando lee tus favoritos de Zonaprop y al terminar cada búsqueda. Si recién marcaste uno, puede salir con menos fotos: descargalo de nuevo en unos minutos.</p>

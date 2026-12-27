@@ -332,7 +332,7 @@ function costadoHTML(x, avisos) {
   </aside>`;
 }
 
-const guardarHTML = mk => `<button type="button" class="d-accion fav${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}">${icono('corazon')}${mk.fav ? 'Guardado' : 'Guardar'}</button>`;
+const guardarHTML = mk => `<button type="button" class="d-accion fav${mk.encanta ? ' on encanta' : mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" data-que="${corazonDice(mk)[1]}">${icono('corazon')}${mk.encanta ? 'Me encanta' : mk.fav ? 'Guardado' : 'Guardar'}</button>`;
 
 function accionesHTML(x) {
   const mk = markFor(x), cmp = S.state.compare.includes(x.id);

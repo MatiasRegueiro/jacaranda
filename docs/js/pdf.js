@@ -167,11 +167,11 @@ ${n(x + r, y + h)} l ${n(x + k, y + h, x, y + h - k, x, y + h - r)} c ${n(x, y +
     this.actual.trazos.push(`q ${pdfColor(color)} RG ${pdfNum(grosor)} w ${pdfNum(x1)} ${pdfNum(PDF_ALTO - y1)} m ${pdfNum(x2)} ${pdfNum(PDF_ALTO - y2)} l S Q`);
   }
 
-  // Un ícono de 24 × 24 (el «d» de su <path>), en un cuadrado de ese lado
-  icono(d, x, y, lado, color) {
-    const nombre = this.recurso(`icono ${d}`, () => this.pone('/Type /XObject /Subtype /Form /BBox [-2 -2 26 26]', pdfBytes(svgEnPdf(d) + ' S')));
+  // Un ícono de 24 × 24 (el «d» de su <path>), en un cuadrado de ese lado. lleno: también el interior
+  icono(d, x, y, lado, color, { lleno = false } = {}) {
+    const nombre = this.recurso(`icono ${lleno} ${d}`, () => this.pone('/Type /XObject /Subtype /Form /BBox [-2 -2 26 26]', pdfBytes(`${svgEnPdf(d)} ${lleno ? 'B' : 'S'}`)));
     const k = lado / 24;
-    this.actual.trazos.push(`q ${pdfColor(color)} RG 1.9 w 1 J 1 j ${pdfNum(k)} 0 0 ${pdfNum(-k)} ${pdfNum(x)} ${pdfNum(PDF_ALTO - y)} cm /${nombre} Do Q`);
+    this.actual.trazos.push(`q ${pdfColor(color)} RG ${lleno ? `${pdfColor(color)} rg ` : ''}1.9 w 1 J 1 j ${pdfNum(k)} 0 0 ${pdfNum(-k)} ${pdfNum(x)} ${pdfNum(PDF_ALTO - y)} cm /${nombre} Do Q`);
   }
 
   // Una foto (JPEG) que llena el cuadro: lo que sobra se recorta, parejo de los dos lados

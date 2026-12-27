@@ -245,13 +245,13 @@ function card(x, foto = 0) {
     .map(k => `<span class="${x.f[k] === 2 ? 'desc' : ''}" title="${x.f[k] === 2 ? 'Mencionado en la descripción' : ''}">${esc(featLabel(k))}</span>`).join('');
   const names = srcNames(x);
   const srcs = x.s.map((s, i) => `<a href="${esc(listingUrl(s[1]))}" target="_blank" rel="noopener noreferrer" data-stop title="Abrir el aviso en ${esc(S.meta.sources[s[0]] || s[0])}">${esc(names[i])}${x.s.length > 1 && s[2] && s[3] === 'USD' && s[2] !== x.p ? ` (USD ${fmt(s[2])})` : ''}</a>`).join('');
-  return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
+  return `<article class="card${S.selected === x.id ? ' sel' : ''}${S.simView?.of === x.id ? ' simref' : ''}${mk.encanta ? ' encanta' : ''}${mk.discard ? ' discarded' : ''}${seen ? ' seen' : ''}${x.gn ? ' gone' : ''}" data-id="${esc(x.id)}">
     <div class="ph" data-i="${foto}">
       ${ph.length ? `<img src="${esc(safeImg(ph[foto]))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="noimg">Sin fotos</div>'}
       ${ph.length > 1 ? `<button class="nav prev" data-ph="-1" aria-label="Foto anterior">‹</button><button class="nav next" data-ph="1" aria-label="Foto siguiente">›</button><div class="dots">${ph.map((_, i) => `<i class="${i === foto ? 'on' : ''}"></i>`).join('')}</div>` : ''}
       <div class="flags">${flags.join('')}</div>
       ${saleBand(x)}
-      <button class="heart${mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}" title="${mk.fav ? 'Quitar de favoritos' : 'Guardar en favoritos'}">
+      <button class="heart${mk.encanta ? ' on encanta' : mk.fav ? ' on' : ''}" data-mark="fav" aria-pressed="${!!mk.fav}" aria-label="${corazonDice(mk)[0]}" data-que="${corazonDice(mk)[1]}">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>
       </button>
       <div class="ph-pie">${seen ? '<button class="seen-tag" data-unseen title="Marcar como no visto">Ya lo viste <b aria-hidden="true">×</b></button>' : ''}${ph.length ? `<div class="ph-tags">${photoTags(x).map(t => `<span>${esc(t[1])}</span>`).join('')}</div>` : ''}</div>
@@ -295,8 +295,54 @@ function redibujarTarjeta(el, x) {
   actualizarEste(el, card(x, x.ph?.[foto] ? foto : 0));
 }
 
-// El corazón late al guardar (en la tarjeta, en la ficha y en la barra de abajo del celular)
-const latir = en => { for (const svg of $$('.heart svg, .fav svg', en)) animar(svg, [{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'none' }], 250); };
+// El corazón: un clic lo guarda en favoritos o lo saca; con doble clic, le encanta (queda dorado) o vuelve a ser uno más.
+// [cómo se llama, qué hace]
+const corazonDice = mk => (mk.encanta ? ['Te encanta. Quitar de favoritos', 'Te encanta. Con doble clic vuelve a ser un favorito más; con uno, lo sacás.']
+  : mk.fav ? ['Quitar de favoritos', 'Está en tus favoritos. ¿Te encanta? Doble clic. Con uno, lo sacás.']
+    : ['Guardar en favoritos', 'Guardar en favoritos. Si te encanta, doble clic.']);
+
+// Sacarlo espera un momento, por si viene el segundo clic
+const DOBLE_CLIC = 400;
+let toque = {};
+function tocarCorazon(x, boton, alMarcar = () => {}) {
+  const ahora = performance.now(), seguido = toque.id === x.id && ahora - toque.cuando < DOBLE_CLIC;
+  if (seguido && toque.doble) return;  // (un tercer clic)
+  if (seguido) clearTimeout(toque.espera);
+  toque = { id: x.id, cuando: ahora, doble: seguido };
+  const { fav, encanta } = markFor(x), svg = $('svg', boton);
+  const marcar = (k, v) => setMark(x, k, v).then(alMarcar).catch(() => toast('No se pudo guardar la marca'));
+  if (seguido) {
+    marcar('encanta', !encanta).then(() => (encanta ? latir(svg) : festejar(boton)));
+    guardar('sabeEncanta', 3);
+  } else if (!fav) {
+    marcar('fav', true).then(() => latir(svg));
+    const veces = Number(guardado('sabeEncanta')) || 0;  // (con el dedo no hay cartelito que lo cuente: se dice las primeras veces)
+    if (esDedo.matches && veces < 3) { guardar('sabeEncanta', veces + 1); toast('Guardado. Si te encanta, tocá el corazón dos veces seguidas.', 4500); }
+  } else {
+    animar(svg, [{ transform: 'none' }, { transform: 'scale(.75)' }], DOBLE_CLIC);
+    toque.espera = setTimeout(() => {
+      marcar('fav', false);
+      if (encanta) toast('Ya no está en tus favoritos.', 6000, { texto: 'Deshacer', hacer: () => marcar('encanta', true) });
+    }, DOBLE_CLIC);
+  }
+}
+const latir = svg => animar(svg, [{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'none' }], 250);
+
+// Le encanta: el corazón salta y suelta unas chispas doradas
+function festejar(boton) {
+  if (MENOS_MOVIMIENTO.matches || !boton.isConnected) return;
+  animar($('svg', boton), [{ transform: 'none' }, { transform: 'scale(.7) rotate(-8deg)', offset: 0.18 }, { transform: 'scale(1.55) rotate(6deg)', offset: 0.45 }, { transform: 'scale(.92)', offset: 0.72 }, { transform: 'none' }], 600);
+  const r = $('svg', boton).getBoundingClientRect(), caja = Object.assign(document.createElement('div'), { className: 'chispas', innerHTML: '<i></i>'.repeat(10) });
+  Object.assign(caja.style, { left: `${r.left + r.width / 2}px`, top: `${r.top + r.height / 2}px` });
+  document.body.append(caja);
+  Promise.all($$('i', caja).map((chispa, i) => {
+    const giro = i * Math.PI / 5 - Math.PI / 2, lejos = i % 2 ? 24 : 34, en = (k, escala) => `translate(${Math.cos(giro) * lejos * k}px, ${Math.sin(giro) * lejos * k}px) scale(${escala})`;
+    return animar(chispa, [{ transform: en(0.25, 0), opacity: 1 }, { transform: en(0.85, 1.2), opacity: 1, offset: 0.5 }, { transform: en(1, 0), opacity: 0 }], 700);
+  })).then(() => caja.remove());
+}
+
+// Los que le encantan van primero, y después los demás, cada grupo en el orden que tenía
+const encantanPrimero = xs => xs.sort((a, b) => markFor(b).encanta - markFor(a).encanta);
 
 async function setMark(x, key, value) {
   const main = markFor(x).uid || x.u[0];
@@ -310,6 +356,7 @@ async function setMark(x, key, value) {
   redrawPoints();
   S.favN = null;
   renderQuick();
+  if (S.favView) renderActive();  // (cuántos le encantan)
 }
 
 // Los favoritos de la cuenta de Zonaprop del perfil (los lee la PC de casa al empezar cada búsqueda y al abrir; ver

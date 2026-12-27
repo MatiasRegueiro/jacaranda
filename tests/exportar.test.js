@@ -21,18 +21,18 @@ function leerZip(bytes, crc32) {
 }
 
 const EXPORTAR = ["CRC_TABLE", "crc32", "zipStore", "xmlEsc", "colName", "sheetName", "sheetRef", "xlsxStyles", "xlsxSheet", "xlsxBook", "wrapLines",
-  "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
+  "referencesSheet", "favoritesXlsx", "exportTable", "EXPORT_GROUPS", "ENCANTA_COL", "ORO", "RAYA", "plural", "yesF", "yesNo", "featNames", "AMENITIES",
   "exportAntig", "EXPORT_FMT", "exportFmt", "exportText", "exportRail", "exportPay", "exportOutdoor", "exportWasher", "exportAir", "TONOS", "tonoPrecio", "tonoRuido", "exportHeat", "exportWater",
   "exportKitchen", "exportStatus"];
 
 // Dos favoritos con lo que usa la planilla (las funciones de app/*.js, simplificadas)
-function planilla() {
+function planilla(marca = {}) {
   const xs = [
     { id: "zo:1", u: ["zo:1"], s: [["zonaprop", "https://www.zonaprop.com.ar/propiedades/-1.html"]], a: "THAMES 1174", b: "Palermo",
       p: 85000, ex: 95000, m2: 2742, sc: 28, st: 31, am: 1, do: 0, ba: 1, an: 0, di: "Contrafrente", or: "NO", _c: { d: -3 }, f: { balcon: 1, aire: -1, pileta: 1, sum: 2 } },
     { id: "ar:2", u: ["ar:2"], s: [["argenprop", ["javascript", "alert(1)"].join(":")]], a: "Conde 2700 & <Otra>", b: "Coghlan", p: null, f: {}, gn: "2026-12-01" },
   ];
-  const marks = { "zo:1": { fav: 1, note: "Llamar el sábado" } };
+  const marks = { "zo:1": { fav: 1, note: "Llamar el sábado", ...marca } };
   const globales = {
     S: { profile: "Matías", state: { useDesc: true } },
     fmt: (n) => n.toLocaleString("es-AR"), tidy: (t) => t, direccion: (x) => x.a, placeName: (x) => x.b, srcNames: (x) => x.s.map((s) => s[0]),
@@ -58,7 +58,7 @@ test("las columnas sin ningún dato no van a la planilla", () => {
   for (const h of ["Subte o tren", "Cochera", "Bajó de precio", "Forma de pago"]) assert.ok(!cols.includes(h), h);
   // las de siempre van aunque estén vacías, y las de las notas, para completarlas
   assert.deepEqual(plano(cols.slice(0, 3)), ["Aviso", "Dirección", "Precio (USD)"]);
-  assert.deepEqual(plano(cols.slice(-3)), ["Visitado", "Contactado", "Mi nota"]);
+  assert.deepEqual(plano(cols.slice(-4)), ["Me encanta", "Visitado", "Contactado", "Mi nota"]);
 });
 
 test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezado fijo", () => {
@@ -91,6 +91,43 @@ test("la planilla de favoritos: un .xlsx con grupos, enlaces, filtro y encabezad
   assert.match(hoja, /<row r="3" ht="\d+" customHeight="1">/);
   assert.match(hoja, /<oddHeader>&amp;L&amp;&quot;Calibri,Bold&quot;&amp;11Favoritos de Matías/);
   assert.match(hoja, /<oddFooter>&amp;C&amp;&quot;Calibri&quot;&amp;9Página &amp;P de &amp;N<\/oddFooter>/);
+});
+
+test("los que le encantan: la fila en negrita, con fondo y borde dorados", () => {
+  const { xs, f } = planilla({ encanta: 1 });
+  const zip = leerZip(f.favoritesXlsx(xs), cargar(["CRC_TABLE", "crc32"]).crc32), hoja = zip["xl/worksheets/sheet1.xml"], hojaDeEstilos = zip["xl/styles.xml"];
+  const col = hoja.match(/<c r="([A-Z]+)2"[^>]*><is><t[^>]*>Me encanta</)[1], fin = hoja.match(/<autoFilter ref="A2:([A-Z]+)4"/)[1], anterior = f.colName(f.exportTable(xs).flatMap((g) => g.cols).length - 2);
+  // el borde de la fila es de los comunes, y grueso: Excel lo muestra siempre
+  const bordes = [...hojaDeEstilos.matchAll(/<border>.*?<\/border>/g)].map((m) => m[0]), xfs = [...hojaDeEstilos.split("<cellXfs")[1].matchAll(/borderId="(\d+)"/g)].map((m) => bordes[m[1]]);
+  const lados = (celda) => { const b = xfs[hoja.match(new RegExp(`<c r="${celda}" s="(\\d+)"`))[1]]; return ["left", "right", "top", "bottom"].filter((l) => b.includes(`<${l} style="medium"><color rgb="FF${f.ORO.borde}"/>`)); };
+  assert.deepEqual([`A3`, `C3`, `${col}3`, `${fin}3`, `A4`].map(lados), [["left", "top", "bottom"], ["top", "bottom"], ["top", "bottom"], ["right", "top", "bottom"], []]);
+  // la negrita y el fondo, por la columna «Me encanta»; y al ordenar, el borde va con la fila y no queda donde estaba
+  const reglas = [...hoja.matchAll(/<conditionalFormatting sqref="([^"]+)"><cfRule type="expression" dxfId="(\d)" priority="(\d)"><formula>([^<]+)</g)].map((m) => m.slice(1));
+  const si = (fila) => `AND($${col}${fila}&lt;&gt;&quot;&quot;,$${col}${fila}&lt;&gt;&quot;No&quot;)`;
+  assert.deepEqual(reglas.map((r) => [r[0], r[3]]), [[`A3:${fin}3`, si(3)], ["A3:A3", `NOT(${si(3)})`], [`B3:${anterior}3`, `NOT(${si(3)})`], [`${fin}3:${fin}3`, `NOT(${si(3)})`],
+    ["A4:A4", si(4)], [`B4:${anterior}4`, si(4)], [`${fin}4:${fin}4`, si(4)]]);
+  assert.deepEqual(reglas.map((r) => r[2]), ["1", "2", "3", "4", "5", "6", "7"]);
+  assert.ok(hoja.indexOf("</mergeCells>") < hoja.indexOf("<conditionalFormatting") && hoja.indexOf("<conditionalFormatting") < hoja.indexOf("<hyperlinks>"));
+  const dxfs = [...hojaDeEstilos.matchAll(/<dxf>.*?<\/dxf>/g)].map((m) => m[0]), [negrita, tapa, , , izq, medio, der] = reglas.map((r) => dxfs[r[1]]);
+  for (const d of [negrita, izq, medio, der]) assert.ok(d.includes("<b/>") && d.includes(`<bgColor rgb="FF${f.ORO.fondo}"/>`));
+  assert.ok(!negrita.includes("<border>"));  // (el suyo queda)
+  assert.deepEqual([izq, medio, der].map((d) => ["left", "right", "top"].map((l) => d.includes(`<${l} style="thin"><color rgb="FF${f.ORO.borde}"/>`))), [[true, false, true], [false, false, true], [false, true, true]]);
+  assert.ok(!tapa.includes(f.ORO.borde) && tapa.includes('<left style="thin"><color rgb="FFFFFFFF"/>'));
+  // si no le encanta ninguno, no hay nada que tapar
+  const { xs: otros, f: g } = planilla();
+  const sin = leerZip(g.favoritesXlsx(otros), cargar(["CRC_TABLE", "crc32"]).crc32)["xl/worksheets/sheet1.xml"];
+  assert.equal([...sin.matchAll(/<conditionalFormatting/g)].length, 3);
+});
+
+test("se descarga lo que se ve en Favoritos, con los que le encantan primero", () => {
+  const marcas = { a: { fav: 1, encanta: 0 }, b: { fav: 1, encanta: 1 }, c: { fav: 0, encanta: 0 }, d: { fav: 1, encanta: 1 } };
+  const S = { profile: "Matías", filtered: ["a", "b", "c", "d"] };  // (c: se sacó recién, y la lista todavía no se rehízo)
+  const f = cargar(["exportItems", "encantanPrimero", "exportName"], { S, markFor: (x) => marcas[x], todayISO: () => "2026-12-27" });
+  assert.deepEqual(plano(f.exportItems()), ["b", "d", "a"]);
+  assert.equal(f.exportName("pdf"), "Favoritos de Matías 2026-12-27.pdf");
+  S.soloEncantan = true;
+  assert.deepEqual(plano(f.exportItems()), ["b", "d"]);
+  assert.equal(f.exportName("xlsx"), "Me encantan de Matías 2026-12-27.xlsx");
 });
 
 test("los números de la planilla van como números, sin restos de la cuenta, y con su formato", () => {

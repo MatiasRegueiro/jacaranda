@@ -117,6 +117,7 @@ async function zpOnOpen() {
 
 function setFavView(on) {
   S.favView = on;
+  S.soloEncantan = false;
   S.simView = null;
   if (on) irA('favoritos'); else salirDe('favoritos');
   refresh();
@@ -136,6 +137,7 @@ function wireExtras() {
   $('#activeFilters').addEventListener('click', e => {
     if (e.target.closest('[data-simexit]')) { S.simView = null; refresh(); return; }
     if (e.target.closest('[data-favexit]')) setFavView(false);
+    if (e.target.closest('[data-encantan]')) { S.soloEncantan = !S.soloEncantan; refresh(); }
     else if (e.target.closest('[data-zpread]')) zpAction('leer', e.target.closest('[data-zpread]'));
   });
   const pm = $('#presetMenu');

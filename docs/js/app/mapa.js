@@ -15,23 +15,23 @@ const hasSpot = x => x.la != null && x.lo != null && x.la > -34.71 && x.la < -34
 function pal() {
   if (S.pal) return S.pal;
   const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
-  return (S.pal = { base: v('--ink'), seen: v('--seen'), nw: v('--taxi'), drop: v('--tipa'), fav: v('--jaca'), hot: v('--hot'), ring: isDark() ? '#0c110f' : '#fff' });
+  return (S.pal = { base: v('--ink'), seen: v('--seen'), nw: v('--taxi'), drop: v('--tipa'), fav: v('--jaca'), encanta: v('--jaca'), oro: v('--oro'), hot: v('--hot'), ring: isDark() ? '#0c110f' : '#fff' });
 }
 
 // "Nuevo": apareció en los últimos 3 días y todavía no lo abriste (si ya lo viste, no es una novedad para vos)
 const isNewFor = x => x.nw && daysSince(x.fs) <= 3 && !isSeen(x);
 
-// Qué color le toca, de menos a más importante: común, visto, nuevo, bajó de precio, favorito
-const RANGO_PUNTO = ['base', 'seen', 'nw', 'drop', 'fav'];
-const rangoDe = (x, mk = markFor(x)) => (mk.fav ? 4 : x.dr ? 3 : isNewFor(x) ? 2 : isSeen(x) ? 1 : 0);
+// Qué color le toca, de menos a más importante: común, visto, nuevo, bajó de precio, favorito y me encanta (con el borde dorado)
+const RANGO_PUNTO = ['base', 'seen', 'nw', 'drop', 'fav', 'encanta'], FAVORITO = 4, ENCANTA = 5;
+const rangoDe = (x, mk = markFor(x)) => (mk.encanta ? ENCANTA : mk.fav ? FAVORITO : x.dr ? 3 : isNewFor(x) ? 2 : isSeen(x) ? 1 : 0);
 const spotKey = x => (x._k ??= Math.round(x.la * 1e6) * 1e8 + Math.round(x.lo * 1e6));  // el lugar, en un número
 const byPrice = (a, b) => (a.p ?? Infinity) - (b.p ?? Infinity);
 
 function pinturaDePuntos() {
-  const P = pal();
+  const P = pal(), encanta = ['==', ['get', 'r'], ENCANTA], guardado = ['>=', ['get', 'r'], FAVORITO];
   return {
-    'circle-color': ['match', ['get', 'r'], ...RANGO_PUNTO.flatMap((k, i) => [i, P[k]]), P.base], 'circle-stroke-color': P.ring, 'circle-stroke-width': 1.5,
-    'circle-radius': segunZoom(10, ['case', ['==', ['get', 'r'], 4], 5, 3.5], 13, ['case', ['==', ['get', 'r'], 4], 7.5, 6], 17, ['case', ['==', ['get', 'r'], 4], 9.5, 8]),
+    'circle-color': ['match', ['get', 'r'], ...RANGO_PUNTO.flatMap((k, i) => [i, P[k]]), P.base], 'circle-stroke-color': ['case', encanta, P.oro, P.ring], 'circle-stroke-width': ['case', encanta, 3, 1.5],
+    'circle-radius': segunZoom(10, ['case', guardado, 5, 3.5], 13, ['case', guardado, 7.5, 6], 17, ['case', guardado, 9.5, 8]),
     'circle-opacity': ['case', ['get', 'descartado'], 0.35, 0.95], 'circle-stroke-opacity': ['case', ['get', 'descartado'], 0.35, 1],
   };
 }
@@ -76,7 +76,7 @@ const precioCorto = p => (p >= 1e6 ? `${dec((p / 1e6).toFixed(1).replace('.0', '
 
 // Lo que va en cada una de las dos fuentes
 const SIN_PRECIO = 1e12;
-const esFavorito = r => r.properties.r === RANGO_PUNTO.length - 1;
+const esFavorito = r => r.properties.r >= FAVORITO;
 function puntosDelMapa() {
   const todos = rasgosDeDeptos(), agrupar = todos.length > AGRUPAR_DESDE;
   $('#refGrupos').hidden = !agrupar;
@@ -291,7 +291,7 @@ function stackPopupHTML(st) {
   const x = st[0];
   const rows = [...st].sort(byPrice).map(y => {
     const mk = markFor(y);
-    return `<button class="pop-row${isSeen(y) ? ' seen' : ''}" data-open="${esc(y.id)}"><span class="price">${mk.fav ? '♥ ' : ''}${priceHTML(y)}</span>
+    return `<button class="pop-row${isSeen(y) ? ' seen' : ''}" data-open="${esc(y.id)}"><span class="price">${mk.fav ? `<span${mk.encanta ? ' class="oro"' : ''}>♥</span> ` : ''}${priceHTML(y)}</span>
       <span class="dim">${esc([y.am ? (y.am === 1 ? 'monoambiente' : y.am + ' amb.') : '', y.sc ? fmt(y.sc) + ' m²' : '', y.a !== x.a ? direccion(y) : piso(y)].filter(Boolean).join(' · '))}</span></button>`;
   }).join('');
   return `<div class="pop"><div><b>${st.length} departamentos en el mismo lugar</b></div>

@@ -15,7 +15,7 @@ const TOUR = [
   { sel: '#quick', title: 'Atajos', text: 'Lo más usado, a un toque: los nuevos, los que bajaron de precio y los de buen precio (más baratos que parecidos). Al pasar por encima dice qué es cada uno. Al lado queda lo que elijas en los filtros.' },
   { sel: '.results-tools', title: 'Orden y vista', text: 'Elegí el orden de la lista y si querés ver la lista, el mapa o los dos.' },
   { sel: '.card', title: 'Cada departamento', text: 'El corazón lo guarda en favoritos y “Comparar” lo pone al lado de otros. Tocá la tarjeta para abrir su ficha: todas las fotos, cómo es la zona, si el precio es razonable y tus notas.' },
-  { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Tocalo de nuevo para volver a la búsqueda.' },
+  { sel: '#favBtn', title: 'Favoritos', text: 'Muestra solo los que guardaste con el corazón, sin aplicar los filtros. Los que te encantan (doble clic en el corazón: queda dorado) van primero. Tocalo de nuevo para volver a la búsqueda.' },
   { sel: '.gutter', title: 'La lista y el mapa, a tu medida', text: 'Arrastrá este borde para darle más lugar a uno o al otro. Con doble clic vuelve a como estaba.' },
   { sel: '#updateBtn', title: 'Buscar novedades', text: 'Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre y trae lo nuevo. También busca sola la primera vez que abrís Jacarandá en el día. El rango de precios se cambia en Ajustes.' },
   { sel: '.menu-btn', title: 'Menú', text: 'Acá está todo lo demás: la ayuda, los ajustes, el estado de la búsqueda, en qué barrios te alcanza, el precio del m² por barrio, el crédito hipotecario y los gastos de compra y de venta. También el modo oscuro.' },

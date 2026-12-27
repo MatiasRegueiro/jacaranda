@@ -28,6 +28,7 @@
   --taxi: #f3c11b;
   --taxi-ink: #5a4500;
   --taxi-soft: #fdf3cf;
+  --oro: #c8960c; --oro-ink: #7a5900;  /* los que le encantan */
   --taxi-text: #6b5200;   /* texto amarillento sobre fondo claro u oscuro (no sobre el amarillo lleno) */
   --ladrillo: #b2462e;
   --ladrillo-soft: #f9e8e3;
@@ -74,6 +75,7 @@
   --taxi: #f3c11b;
   --taxi-ink: #2b2100;
   --taxi-soft: #3a3214;
+  --oro: #e0b030; --oro-ink: #f0c85a;
   --taxi-text: #f3d36b;
   --ladrillo: #e8806a;
   --ladrillo-soft: #3b211b;
@@ -293,6 +295,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 /* Tarjeta: con la foto arriba, tantas por renglón como entren; si la lista se achica, una por renglón con la foto al costado */
 .card { display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; cursor: pointer; }
 .card:hover { border-color: var(--line-2); }
+.card.encanta { border-color: var(--oro); box-shadow: 0 0 0 1px var(--oro); }
 .card.sel { border-color: var(--jaca); box-shadow: inset 3px 0 0 var(--jaca); }
 .card { scroll-margin: 64px 0 16px; }  /* (que no quede debajo de la barra de arriba) */
 .card.seen .price { color: var(--ink-2); }
@@ -347,6 +350,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .d-new { background: var(--taxi); }
 .d-drop { background: var(--tipa); }
 .d-fav { background: var(--jaca); }
+.d-encanta { box-shadow: 0 0 0 2px var(--oro); }
+.oro { color: var(--oro); }
 .d-seen { background: var(--seen); }
 .d-hot { background: var(--hot); }
 .d-stack { background: var(--ink); box-shadow: 0 0 0 1px #fff, 0 0 0 3px var(--ink); opacity: .85; }

@@ -124,7 +124,9 @@ function renderActive() {
     const n = S.simView.ids.size - (S.simView.ids.has(S.simView.of) ? 1 : 0);
     caja.innerHTML = `<div class="fav-banner"><span>Estás viendo los ${fmt(n)} parecidos a ${esc(tidy(ref?.a || ref?.t || 'este departamento'))} (${esc(S.simView.label)}) y a ese, marcado: de más barato a más caro por m², sin tus filtros. <button class="link" data-simexit>Volver a la búsqueda</button></span></div>`;
   } else if (S.favView) {
+    const encantan = S.filtered.filter(x => markFor(x).encanta).length;
     caja.innerHTML = `<div class="fav-banner"><span>Estás viendo solo tus favoritos, sin los filtros${S.todosFuera ? ' (hoy ninguno los cumple)' : ''}. <button class="link" data-favexit>Volver a la búsqueda</button></span>${zpFavLine()}
+      ${encantan || S.soloEncantan ? `<button class="qchip encantan${S.soloEncantan ? ' on' : ''}" data-encantan aria-pressed="${!!S.soloEncantan}">${icono('corazon')}Solo los que me encantan${S.soloEncantan ? '' : ` (${encantan})`}</button>` : ''}
       ${S.filtered.length ? '<span class="fav-dl">Descargar para comparar: <button class="ghost small" data-export="xlsx" title="Una planilla con todos los datos, para ordenar y filtrar">Excel</button><button class="ghost small" data-export="pdf" title="Una hoja por departamento, con seis fotos, los mismos datos y un casillero para tus notas">PDF</button></span>' : ''}</div>`;
   } else {
     const puestos = filtrosPuestos(), secciones = Object.fromEntries(FILTER_GROUPS);

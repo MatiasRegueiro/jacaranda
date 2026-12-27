@@ -25,7 +25,7 @@ const FLUJO_BUSCAR = ".github/workflows/buscar.yml"; // dice qué versión del p
 const CARPETA_PERFILES = "datos/perfiles";
 const ESPERA_GUARDADO = 4000; // ms sin cambios antes de guardar un perfil
 const SIN_SUBIR = "sin-subir:"; // preferencia (por perfil): los cambios que quedaron sin subir al salir de la página
-const MARCAS = ["fav", "discard", "visited", "contacted"];
+const MARCAS = ["fav", "encanta", "discard", "visited", "contacted"];
 const FICHAS_EN_MEMORIA = 10; // archivos (cada uno, unos 3 MB ya abierto)
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -463,12 +463,15 @@ export class Datos {
     this.#programarGuardado(nombre);
   }
 
-  /** Cambia las marcas de un aviso (favorito, descartado, visitado, contactado, nota). */
+  /** Cambia las marcas de un aviso (favorito, me encanta, descartado, visitado, contactado, nota). */
   marcar(nombre, uid, cambios) {
     const perfil = this.#perfil(nombre);
     const marcas = (perfil.datos.marcas ||= {});
     const m = { ...(marcas[uid] || {}) };
     for (const k of MARCAS) if (k in cambios) m[k] = cambios[k] ? 1 : 0;
+    // lo que encanta es favorito: marcarlo lo guarda, y al sacarlo de favoritos deja de estar
+    if (cambios.encanta) m.fav = 1;
+    if (!m.fav) m.encanta = 0;
     if ("note" in cambios) m.note = String(cambios.note || "").trim().slice(0, 2000) || null;
     for (const k of Object.keys(m)) if (!m[k]) delete m[k];
     m.updated = ahoraISO();

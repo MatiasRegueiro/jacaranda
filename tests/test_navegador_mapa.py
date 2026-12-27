@@ -63,7 +63,8 @@ class MapaTest(ConPagina):
         fondo = "S.mapa.map.getPaintProperty('fondo', 'background-color')"
         esperar(pg, f"{fondo} === COLORES_CALLES.oscuro.fondo && ({capa})('deptos')", 10)
         color = "S.mapa.map.getPaintProperty('deptos', 'circle-stroke-color')"
-        self.assertEqual(ev(pg, color), "#0c110f")  # los puntos, también
+        # los puntos, también (los que le encantan, con el borde dorado)
+        self.assertEqual(ev(pg, color)[2:], ["#e0b030", "#0c110f"])
         self.alternar_capa(pg, "compras")
         esperar(pg, f"!({capa})('e-compras')", 10)
         # una zona alrededor de algunos puntos: quedan solo esos

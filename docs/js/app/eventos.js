@@ -216,9 +216,8 @@ function wireUI() {
     if (e.target.closest('[data-unseen]')) { setSeen(x, false); toast('Marcado como no visto'); return; }
     const mb = e.target.closest('[data-mark]');
     if (mb) {
-      const key = mb.dataset.mark, estaba = markFor(x)[key];
-      (key === 'discard' && !estaba ? descartar(x) : setMark(x, key, !estaba)).then(() => { if (key === 'fav' && !estaba) latir(cardEl); })
-        .catch(() => toast('No se pudo guardar la marca'));
+      if (mb.dataset.mark === 'fav') tocarCorazon(x, mb);
+      else (markFor(x).discard ? setMark(x, 'discard', false) : descartar(x)).catch(() => toast('No se pudo guardar la marca'));
       return;
     }
     // con Ctrl (o ⌘), en otra pestaña, como cualquier link; en el título ya lo hace el navegador
@@ -309,8 +308,9 @@ function wireFicha() {
     else if (en('[data-seentoggle]')) { setSeen(x, !isSeen(x)); en('[data-seentoggle]').textContent = isSeen(x) ? 'Marcar como no visto' : 'Marcar como visto'; }
     else if (en('[data-cmp]')) { toggleCompare(x.id); pintarAcciones(x); }
     else if (en('[data-mark]')) {
-      const k = en('[data-mark]').dataset.mark, estaba = markFor(x)[k];
-      setMark(x, k, !estaba).then(() => { pintarAcciones(x); if (k === 'fav' && !estaba) latir(caja); }).catch(() => toast('No se pudo guardar la marca'));
+      const boton = en('[data-mark]'), k = boton.dataset.mark, pintar = () => pintarAcciones(x);
+      if (k === 'fav') tocarCorazon(x, boton, pintar);
+      else setMark(x, k, !markFor(x)[k]).then(pintar).catch(() => toast('No se pudo guardar la marca'));
     }
   });
   caja.addEventListener('input', debounce(e => guardarNota(e.target), 900));

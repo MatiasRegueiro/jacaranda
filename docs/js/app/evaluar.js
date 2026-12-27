@@ -168,23 +168,26 @@ function refresh(keepScroll = false) {
   if (S.simView) {  // los parecidos a uno (sin filtros, como los favoritos)
     for (const x of S.items) if (S.simView.ids.has(x.id)) poner(x, evaluate(x, C, ctx));
   } else if (S.favView) {  // solo favoritos, sin filtros: los que no los cumplen igual aparecen (con por qué)
+    const va = x => markFor(x)[S.soloEncantan ? 'encanta' : 'fav'];
+    if (S.soloEncantan && ![...S.items, ...(S.goneFavs || [])].some(va)) S.soloEncantan = false;  // (ya no queda ninguno)
     for (const x of S.items) {
-      if (!markFor(x).fav) continue;
+      if (!va(x)) continue;
       const ev = evaluate(x, C, ctx), why = [];
       poner(x, ev || { ...evaluate(x, C, ctx, why), off: true, why });
     }
-    for (const x of S.goneFavs || []) if (markFor(x).fav) poner(x);
+    for (const x of S.goneFavs || []) if (va(x)) poner(x);
   } else {
     for (const x of S.items) { const ev = evaluate(x, C, ctx); if (ev) poner(x, ev); }
   }
   if (S.simView) out.sort((a, b) => a.m2 - b.m2);
   else sortItems(out);
+  if (S.favView) encantanPrimero(out);
   S.filtered = out;
   // (si ninguno los cumple, se dice una vez arriba y no en cada tarjeta)
   S.todosFuera = !!S.favView && out.length > 1 && out.every(x => x.gn || S.evals.get(x.id).off);
   contar($('#count'), out.length);
   $('#verLista').textContent = !out.length ? 'Ninguno cumple todo' : out.length === 1 ? 'Ver 1 departamento' : `Ver ${fmt(out.length)} departamentos`;
-  $('#countLabel').textContent = S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
+  $('#countLabel').textContent = S.favView && S.soloEncantan ? (out.length === 1 ? 'que te encanta' : 'que te encantan') : S.favView ? (out.length === 1 ? 'favorito' : 'favoritos') : out.length === 1 ? 'departamento' : 'departamentos';
   $('#quick').hidden = !!(S.favView || S.simView);
   $$('[data-showfilters]').forEach(b => { b.hidden = !!(S.favView || S.simView); });  // (ahí los filtros no se aplican)
   const onMap = out.reduce((n, x) => n + (hasSpot(x) ? 1 : 0), 0), off = out.length - onMap;

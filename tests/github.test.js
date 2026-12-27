@@ -229,6 +229,12 @@ test("lo que se marca justo antes de irse a otra página no se pierde", async (t
   await otra.d.guardarPendientes();
   assert.equal(remoto.marcas["zo:1"].fav, 1);
   assert.equal(guardado.size, 0);
+  // lo que encanta queda en favoritos, y al sacarlo de ahí deja de estar
+  const { updated, ...m } = otra.d.marcar("Ana", "zo:3", { encanta: 1 });
+  assert.deepEqual([m, !!updated], [{ fav: 1, encanta: 1 }, true]);
+  assert.deepEqual(Object.keys(otra.d.marcar("Ana", "zo:3", { encanta: 0 })), ["fav", "updated"]);
+  otra.d.marcar("Ana", "zo:3", { encanta: 1 });
+  assert.deepEqual(Object.keys(otra.d.marcar("Ana", "zo:3", { fav: 0 })), ["updated"]);
   // si mientras tanto se guardó desde otra compu, sus filtros valen y las marcas se suman
   anda = false;
   otra.d.marcar("Ana", "zo:2", { note: "ver" });

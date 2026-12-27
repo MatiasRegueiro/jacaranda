@@ -117,12 +117,22 @@ function mapaEnLaHoja(pdf, x, mapa, url, xm, y, h) {
   if (url) pdf.enlace(url, xm, y, w, h);
 }
 
+// La hoja de uno que le encanta: un marco dorado, con el corazón arriba
+function marcoDorado(pdf) {
+  const borde = 16, alto = 16, texto = 'Me encanta', estilo = { letra: 'fuerte', px: 9.5 }, ancho = pdf.medir(texto, estilo) + 31, x = (PDF_ANCHO - ancho) / 2;
+  pdf.caja(borde, borde, PDF_ANCHO - 2 * borde, PDF_ALTO - 2 * borde, { borde: `#${ORO.borde}`, grosor: 3, radio: 12 });
+  pdf.caja(x, borde - alto / 2, ancho, alto, { fondo: `#${ORO.fondo}`, borde: `#${ORO.borde}`, grosor: 1.2, radio: alto / 2 });
+  pdf.icono(ICONOS.corazon, x + 8, borde - 5.7, 11, `#${ORO.borde}`, { lleno: true });
+  pdf.texto(texto, x + 22, borde + 3.4, { ...estilo, color: `#${ORO.letra}` });
+}
+
 // La hoja de un departamento. grupos: los del Excel, ya con sus valores; i: cuál es
 function hojaDeFavorito(pdf, x, i, n, grupos, fotos, mapa) {
-  const { margen } = FP, der = PDF_ANCHO - margen, dir = direccion(x) || 'Sin dirección', precio = totalPrice(x);
+  const { margen } = FP, der = PDF_ANCHO - margen, dir = direccion(x) || 'Sin dirección', precio = totalPrice(x), mk = markFor(x);
   const enlaces = x.s.map((s, k) => ({ texto: srcNames(x)[k], url: listingUrl(s[1]) })).map(e => (e.url === '#' ? { ...e, url: null } : e));
   const url = enlaces[0]?.url;
-  pdf.hoja(`${i + 1}. ${dir}${precio ? ` · USD ${fmt(precio)}` : ''}`);
+  pdf.hoja(`${i + 1}. ${mk.encanta ? '♥ ' : ''}${dir}${precio ? ` · USD ${fmt(precio)}` : ''}`);
+  if (mk.encanta) marcoDorado(pdf);
   // arriba: la dirección y el precio
   const textoPrecio = precio ? `USD ${fmt(precio)}` : 'Precio a consultar', serif = { letra: 'titulo', px: 19 };
   pdf.texto(textoPrecio, der, margen + 15, { ...serif, color: FP.tinta, alinea: 'der' });
@@ -152,7 +162,7 @@ function hojaDeFavorito(pdf, x, i, n, grupos, fotos, mapa) {
   fotosEnLaHoja(pdf, fotos, url, y, altoFotos);
   y = datos(pdf, y + altoFotos + 14) + 14;
   // abajo, lo que cada uno escribe y el mapa: ocupan lo que queda de la hoja
-  const mk = markFor(x), hasta = mapa ? der - FP.mapa - 14 : der;
+  const hasta = mapa ? der - FP.mapa - 14 : der;
   if (mapa) mapaEnLaHoja(pdf, x, mapa, maps, der - FP.mapa, y - 2, pie - 14 - y + 2);
   pdf.icono(ICONOS.lapiz, margen, y - 1.5, 12, FP.violeta);
   pdf.texto('Mis notas', margen + 16, y + 9, { letra: 'fuerte', px: 10.5, color: FP.tinta });

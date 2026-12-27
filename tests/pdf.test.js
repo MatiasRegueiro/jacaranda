@@ -69,7 +69,7 @@ test("el texto: las letras del castellano, el ancho y los renglones", () => {
 });
 
 test("cada dato del PDF tiene su ícono", () => {
-  const { EXPORT_GROUPS } = cargar(["EXPORT_GROUPS", "exportPay", "exportRail", "exportAntig", "exportOutdoor", "exportWasher", "exportAir", "TONOS", "tonoPrecio", "tonoRuido", "exportHeat", "exportWater", "exportKitchen", "exportStatus"]);
+  const { EXPORT_GROUPS } = cargar(["EXPORT_GROUPS", "ENCANTA_COL", "exportPay", "exportRail", "exportAntig", "exportOutdoor", "exportWasher", "exportAir", "TONOS", "tonoPrecio", "tonoRuido", "exportHeat", "exportWater", "exportKitchen", "exportStatus"]);
   const { FP } = cargar(["FP"]);
   const enLaHoja = FP.columnas.flat().map(([, clave]) => clave);
   // (todos los grupos del Excel, menos el de la dirección, que va arriba)
@@ -87,7 +87,7 @@ function armar(xs, fotos = {}, marcas = {}, mapas = {}) {
     { name: "EQUIPAMIENTO", cols: [columna("Amenities", "pileta", xs.map((x) => x.am ?? null))] },
     { name: "MIS NOTAS", cols: [columna("Portales", "afuera", xs.map(() => "Zonaprop, Argenprop")), { h: "Mi nota", vals: xs.map(() => null) }] },
   ];
-  const f = cargar([...PDF, "FP", "FOTOS_PDF", "GRILLAS", "fotosEnLaHoja", "mapaEnLaHoja", "datoEnLaHoja", "datosEnLaHoja", "borrador", "hojaDeFavorito", "favoritesPdf"], {
+  const f = cargar([...PDF, "FP", "FOTOS_PDF", "GRILLAS", "fotosEnLaHoja", "mapaEnLaHoja", "datoEnLaHoja", "datosEnLaHoja", "borrador", "marcoDorado", "ORO", "hojaDeFavorito", "favoritesPdf"], {
     ...NAVEGADOR, ICONOS, S: { profile: "Matías" }, exportTable: () => grupos, exportText: (v, k) => (k === "usd" ? `USD ${v}` : String(v)), exportStatus: (x) => x.estado || "Disponible",
     direccion: (x) => x.a, placeName: () => "Palermo", totalPrice: (x) => x.p, fmt: String, srcNames: (x) => x.s.map((s) => s[0]),
     listingUrl: (u) => (/^https:/.test(u) ? u : "#"), markFor: (x) => marcas[x.id] || {}, dmy: () => "24/12/2026", todayISO: () => "", gmapsUrl: (x) => (x.a ? "https://www.google.com/maps" : null), urlDe: (_, { id }) => `/depto/?id=${id}`,
@@ -131,6 +131,16 @@ test("el PDF: una hoja por favorito, con sus fotos, sus enlaces y su nota para e
   assert.ok(ancho("Nota 1") < ancho("Nota 2") - 150);
   // el índice del costado
   assert.deepEqual(de(/\/Dest/).map((o) => deUnicode(o.dic.match(/\/Title <([0-9A-F]+)>/)[1])), ["1. Thames 1174 (PB) · USD 85000", "2. Sin dirección"]);
+});
+
+test("la hoja de uno que le encanta lleva un marco dorado", async () => {
+  const xs = ["zo:1", "zo:2"].map((id) => ({ id, a: "Thames 1174", p: 85000, s: [["Zonaprop", "https://www.zonaprop.com.ar/-1.html"]] }));
+  const objetos = Object.values(await armar(xs, {}, { "zo:1": { fav: 1, encanta: 1 }, "zo:2": { fav: 1 } }));
+  const hojas = objetos.filter((o) => /\/Type \/Page /.test(o.dic)).map((o) => objetos[+o.dic.match(/\/Contents (\d+)/)[1] - 1].datos);
+  assert.match(hojas[0], /0\.784 0\.588 0\.047 RG 3 w [\s\S]*\(Me encanta\) Tj/);
+  assert.doesNotMatch(hojas[1], /Me encanta|0\.784 0\.588 0\.047/);
+  const indice = objetos.filter((o) => o.dic.includes("/Dest")).map((o) => deUnicode(o.dic.match(/\/Title <([0-9A-F]+)>/)[1]));
+  assert.deepEqual(indice, ["1. ♥ Thames 1174 · USD 85000", "2. Thames 1174 · USD 85000"]);
 });
 
 test("una nota larga entra en su recuadro, con la letra más chica", async () => {
