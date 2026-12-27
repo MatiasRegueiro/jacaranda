@@ -269,10 +269,46 @@ function historialDe(det) {
   return [...por.values()].map(({ labels, h }) => ({ label: listY(labels), h }));
 }
 
+// Desde cuándo está publicado en cada portal que lo dice (el más viejo de sus avisos): [{ portal, dia, aprox }], primero
+// Zonaprop y después del más viejo al más nuevo. Mercado Libre no da la fecha sino «hace 4 meses»; Argenprop no dice nada.
+function publicadoEn(det) {
+  const siguen = det.filter(d => d.active), por = new Map();
+  for (const d of siguen.length ? siguen : det) {
+    if (!d.published_at) continue;
+    // (con la hora, viene en la de Greenwich: el día, el de Buenos Aires)
+    const dia = d.published_at.length > 10 ? new Date(Date.parse(d.published_at) - 3 * 36e5).toISOString().slice(0, 10) : d.published_at;
+    if (!(por.get(d.source)?.dia <= dia)) por.set(d.source, { portal: d.label, dia, aprox: d.source === 'mercadolibre' });
+  }
+  const zonaprop = por.get('zonaprop');
+  por.delete('zonaprop');
+  return [...(zonaprop ? [zonaprop] : []), ...[...por.values()].sort((a, b) => (a.dia < b.dia ? -1 : 1))];
+}
+
+// "hace 116 días", "hace 1.204 días (más de 3 años)", "hace unos 4 meses"
+function hacePublicado({ dia, aprox }) {
+  const d = daysSince(dia), anios = Math.floor(d / 365);
+  if (d < 2 || (d < 14 && aprox)) return daysText(dia);
+  if (aprox) return anios ? `hace más de ${plural(anios, 'año', 'años')}` : d < 60 ? `hace unas ${Math.round(d / 7)} semanas` : `hace unos ${Math.round(d / 30)} meses`;
+  return `hace ${fmt(d)} días${anios ? ` (más de ${plural(anios, 'año', 'años')})` : ''}`;
+}
+
+// Debajo del título. La cuenta es la de Zonaprop (o, si no está ahí, la del portal que lo publicó antes); si en otro está desde
+// bastante antes, también se dice
+function publicadoHTML(x, det) {
+  const [este, ...otros] = publicadoEn(det), linea = (html, otra) => `<p class="d-publicado">${icono('antiguedad')}<span>${html}${otra ? ` <small>${otra}</small>` : ''}</span></p>`;
+  if (!det.length) return x.pu ? linea(`<b>Publicado ${hacePublicado({ dia: x.pu })}</b>.`) : '';  // (no llegó la ficha)
+  if (!este) {
+    const portales = [...new Set(det.map(d => d.label))];
+    return linea(`No se sabe desde cuándo está publicado: ${portales.length > 1 ? `${listY(portales)} no lo dicen` : `${portales[0] || 'el portal'} no lo dice`}.`, `Jacarandá lo vio por primera vez ${daysText(x.fs)}.`);
+  }
+  if (x.gn) return linea(`Se publicó ${este.aprox ? hacePublicado(este) : `el ${dmy(este.dia)}`} en ${este.portal}.`);
+  const antes = otros.find(o => daysSince(o.dia) - daysSince(este.dia) > 30);
+  return linea(`<b>Publicado ${hacePublicado(este)}</b> en ${este.portal}${este.aprox ? '' : ` (${dmy(este.dia)})`}.`, antes && `En ${antes.portal} está desde antes: ${hacePublicado(antes)}.`);
+}
+
 // Lo que casi nunca hace falta, plegado al final
 function masDatosHTML(x, det) {
-  const publicado = det.map(d => d.published_at).filter(Boolean).sort()[0];
-  const filas = [['Publicado', publicado && dmy(publicado)], ['Lo vimos por primera vez', dmy(x.fs)], ...(isPartido(x.b) ? [['Partido', x.b]] : [['Comuna', x.cm]])];
+  const filas = [...publicadoEn(det).map(p => [`Publicado en ${p.portal}`, p.aprox ? `Cerca del ${dmy(p.dia)}` : dmy(p.dia)]), ['Lo vimos por primera vez', dmy(x.fs)], ...(isPartido(x.b) ? [['Partido', x.b]] : [['Comuna', x.cm]])];
   const crudo = [];  // los datos sueltos de cada portal, sin repetir (avisos repetidos) ni vacíos
   for (const d of det) {
     const texto = (d.raw_features || []).join(' · ');
@@ -366,7 +402,7 @@ function detailHTML(x, llegado) {
     ${galeriaHTML(fotos)}
     <div class="d-cuerpo">
       <div class="d-main">
-        <header class="d-cab"><h2>${esc([direccion(x), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) && hasSpot(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}</header>
+        <header class="d-cab"><h2>${esc([direccion(x), lugar].filter(Boolean).join(', '))}</h2><p>${esc(tidy(x.t))}</p>${otraZona(x) && hasSpot(x) ? `<p class="hint">El aviso dice ${esc(x.zo)}; según el mapa queda en ${esc(x.b)}.</p>` : ''}${llegado ? publicadoHTML(x, det) : '<p class="d-publicado">&nbsp;</p>'}</header>
         <ul class="d-datos">${datosDe(x).map(([k, dato, que]) => `<li>${icono(k)}<b>${esc(dato)}</b>${que ? `<span>${esc(que)}</span>` : ''}</li>`).join('')}</ul>
         ${alertasDe(x).map(([titulo, texto]) => `<div class="d-alerta"><b>${titulo}</b> ${texto}</div>`).join('')}
         ${seccion('Qué tiene', tieneHTML(x, det))}

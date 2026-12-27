@@ -24,6 +24,10 @@ class FichaTest(ConPagina):
         pg.click(f"{elegida} .specs")
         pg.wait_for_selector(".d-precio")
         self.assertTrue(ev(pg, "$('#layout').inert && document.activeElement.id === 'ficha'"))
+        # desde cuándo está publicado, o que no se sabe
+        publicado = pg.locator(".d-cab .d-publicado span")
+        publicado.wait_for()
+        self.assertRegex(publicado.inner_text(), r"^(Publicado (hoy|ayer|hace)|No se sabe) .*\.$")
         # volver deja la lista donde estaba, con el foco en la tarjeta
         pg.click("#fichaVolver")
         esperar(pg, "location.pathname === '/buscar/'", 5)

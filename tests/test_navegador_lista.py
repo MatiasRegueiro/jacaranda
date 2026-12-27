@@ -268,7 +268,7 @@ class ListaTest(ConPagina):
         self.assertEqual(errores, [])
 
     def test_los_que_encantan(self):
-        """Doble clic en el corazón: dorado, primero y aparte."""
+        """Otro clic en el corazón: dorado, primero y aparte."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860}, accept_downloads=True)
         tarjetas = pg.locator(".card:not(.sk)")
 
@@ -280,32 +280,22 @@ class ListaTest(ConPagina):
             return [c.replace("heart", "").strip() for c in clases]
 
         ids = ev(pg, "S.filtered.slice(0, 4).map(x => x.id)")
-        # un clic guarda; con el segundo, le encanta (y si ya estaba
-        # guardado, sin sacarlo en el medio)
-        corazon(0).click()
-        corazon(1).click()
-        corazon(2).dblclick()
-        self.assertEqual(como_estan(), ["on", "on", "on encanta", ""])
-        self.assertEqual(pg.locator(".chispas i").count(), 10)
-        pg.wait_for_selector(".chispas", state="detached")
-        pg.wait_for_timeout(500)
-        ev(pg, "void (window.sacados = 0, new MutationObserver(() => {"
-               " if (!$$('.card .heart')[1].classList.contains('on')) sacados++;"
-               " }).observe($('#list'), { subtree: true, attributes: true }))")  # fmt: skip
-        corazon(1).dblclick()
-        pg.wait_for_timeout(600)
-        self.assertEqual(como_estan(), ["on", "on encanta", "on encanta", ""])
-        self.assertEqual(ev(pg, "sacados"), 0)
-        # otro doble clic lo vuelve a favorito; uno solo lo saca, y si
-        # le encantaba se puede deshacer
-        corazon(1).dblclick()
-        self.assertEqual(como_estan(2), ["on", "on"])
-        pg.wait_for_timeout(500)
-        corazon(2).click()
-        self.assertEqual(como_estan(3)[2], "on encanta")  # (espera al segundo)
-        esperar(pg, "!$$('.card .heart')[2].classList.contains('on')", 3)
+        # un clic guarda, otro le encanta y otro lo saca (se puede
+        # deshacer); da lo mismo si son seguidos
+        for i in (0, 1, 1, 2, 2, 2):
+            corazon(i).click()
+        self.assertEqual(como_estan(), ["on", "on encanta", "", ""])
+        self.assertIn("Ya no está en tus favoritos", pg.inner_text("#toast"))
         pg.click("#toast button")
-        self.assertEqual(como_estan(3)[2], "on encanta")
+        self.assertEqual(como_estan(), ["on", "on encanta", "on encanta", ""])
+        corazon(1).click()
+        corazon(1).click()
+        self.assertEqual(como_estan(), ["on", "on", "on encanta", ""])
+        pg.wait_for_selector(".chispas", state="detached")
+        corazon(0).dblclick()
+        self.assertEqual(como_estan(1), [""])
+        self.assertEqual(pg.locator(".chispas i").count(), 10)
+        corazon(0).click()
         # en la ficha, igual; y con el teclado
         tarjetas.nth(3).locator(".title").click()
         boton = pg.locator("#ficha .d-botones .fav")
@@ -329,10 +319,9 @@ class ListaTest(ConPagina):
         self.assertRegex(baja.value.suggested_filename, r"^Me encantan de Matías .*\.xlsx$")
         # cuando no queda ninguno, se vuelve a ver a los demás
         corazon(0).click()
-        pg.wait_for_timeout(500)
-        corazon(1).dblclick()
+        corazon(1).click()
         ev(pg, "refresh()")
-        self.assertCountEqual(ev(pg, "S.filtered.map(x => x.id)"), [ids[0], ids[1], ids[3]])
+        self.assertCountEqual(ev(pg, "S.filtered.map(x => x.id)"), ids[:2])
         self.assertEqual(solo.count(), 0)
         self.assertEqual(ev(pg, "Object.values(S.marks).filter(m => m.encanta).length"), 0)
         self.assertEqual(errores, [])

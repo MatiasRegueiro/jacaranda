@@ -36,6 +36,37 @@ test("los enlaces de afuera solo pueden ser web (y a los portales que se leen)",
   assert.equal(safeImg("data:image/png;base64,xx"), "");
 });
 
+test("desde cuándo está publicado: lo que dice Zonaprop o, si no está ahí, otro portal", () => {
+  const HOY = "2026-12-27", daysSince = (d) => Math.round((Date.parse(HOY) - Date.parse(d)) / 864e5);
+  const f = cargar(["publicadoEn", "hacePublicado", "publicadoHTML", "listY", "plural", "dmy"], {
+    daysSince, daysText: (d) => ({ 0: "hoy", 1: "ayer" })[daysSince(d)] || `hace ${daysSince(d)} días`, fmt: (n) => n.toLocaleString("es-AR"), icono: () => "",
+  });
+  const PORTALES = { zonaprop: "Zonaprop", argenprop: "Argenprop", cabaprop: "Cabaprop", mercadolibre: "Mercado Libre" };
+  const aviso = (source, published_at, active = 1) => ({ source, label: PORTALES[source], published_at, active });
+  const dice = (det, x = {}) => f.publicadoHTML({ fs: "2026-12-20", ...x }, det).replace(/<[^>]+>/g, "");
+  assert.equal(dice([aviso("argenprop", null), aviso("zonaprop", "2026-09-02T16:22:15Z")]), "Publicado hace 116 días en Zonaprop (02/09/2026).");
+  // a las 22 de Buenos Aires ya es mañana en Greenwich
+  assert.equal(dice([aviso("zonaprop", "2026-12-27T01:00:00Z")]), "Publicado ayer en Zonaprop (26/12/2026).");
+  assert.equal(dice([aviso("zonaprop", "2026-12-27T14:00Z")]), "Publicado hoy en Zonaprop (27/12/2026).");
+  assert.equal(dice([aviso("zonaprop", "2023-09-10")]), "Publicado hace 1.204 días (más de 3 años) en Zonaprop (10/09/2023).");
+  // dos veces en el mismo portal: el más viejo de los que siguen
+  assert.equal(dice([aviso("zonaprop", "2026-12-01"), aviso("zonaprop", "2026-11-17"), aviso("zonaprop", "2025-01-01", 0)]), "Publicado hace 40 días en Zonaprop (17/11/2026).");
+  // en otro, desde bastante antes
+  assert.equal(dice([aviso("mercadolibre", "2026-04-20"), aviso("cabaprop", "2026-11-20T12:00:00.000000Z"), aviso("zonaprop", "2026-12-01")]),
+    "Publicado hace 26 días en Zonaprop (01/12/2026). En Mercado Libre está desde antes: hace unos 8 meses.");
+  assert.equal(dice([aviso("cabaprop", "2026-11-20T12:00:00Z"), aviso("zonaprop", "2026-12-01")]), "Publicado hace 26 días en Zonaprop (01/12/2026).");
+  // sin Zonaprop. Mercado Libre, sin la fecha: es aproximada
+  assert.equal(dice([aviso("argenprop", null), aviso("mercadolibre", "2026-11-22")]), "Publicado hace unas 5 semanas en Mercado Libre.");
+  assert.equal(dice([aviso("mercadolibre", "2025-06-01")]), "Publicado hace más de 1 año en Mercado Libre.");
+  assert.equal(dice([aviso("cabaprop", "2026-12-23T03:23:45.594000Z")]), "Publicado hace 4 días en Cabaprop (23/12/2026).");
+  // no se sabe, ya no está o no llegó la ficha
+  assert.equal(dice([aviso("argenprop", null)]), "No se sabe desde cuándo está publicado: Argenprop no lo dice. Jacarandá lo vio por primera vez hace 7 días.");
+  assert.equal(dice([aviso("argenprop", null), aviso("mercadolibre", null)]), "No se sabe desde cuándo está publicado: Argenprop y Mercado Libre no lo dicen. Jacarandá lo vio por primera vez hace 7 días.");
+  assert.equal(dice([aviso("zonaprop", "2026-09-02", 0)], { gn: "2026-12-26" }), "Se publicó el 02/09/2026 en Zonaprop.");
+  assert.equal(dice([], { pu: "2026-12-07" }), "Publicado hace 20 días.");
+  assert.equal(dice([]), "");
+});
+
 // ---------------------------------------------------------------------------
 // Las tarjetas: escala de precio, parecidos, orden, etiquetas de la foto y datos viejos
 // ---------------------------------------------------------------------------

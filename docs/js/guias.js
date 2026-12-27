@@ -76,7 +76,7 @@ function helpMarcas() {
   return `
     <h3>Favoritos</h3>
     <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”; si no los cumple ninguno, se avisa arriba); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
-    <p>¿Hay alguno que te gustó más que los otros? Con <b>doble clic en el corazón</b> (o tocándolo dos veces seguidas) pasa a <b>Me encanta</b>: el corazón queda dorado. Otro doble clic lo vuelve a favorito, y un solo clic lo saca. Los que te encantan tienen un borde dorado y van primero en Favoritos, donde también podés ver <b>solo los que te encantan</b>.</p>
+    <p>¿Hay alguno que te gustó más que los otros? Tocá <b>otra vez el corazón</b> y pasa a <b>Me encanta</b>: queda dorado. Con un toque más, lo sacás de favoritos. Los que te encantan tienen un borde dorado y van primero en Favoritos, donde también podés ver <b>solo los que te encantan</b>.</p>
     <p>Desde ahí se pueden <b>descargar para comparar</b>:</p>
     <ul class="steps">
       <li><b>Excel</b>: una planilla con todos los datos de cada uno (precio, expensas, superficie, características, equipamiento, entorno, tus notas y el enlace al aviso), con las columnas agrupadas por tema y filtros para ordenar. Los que te encantan van en negrita, con fondo y borde dorados, y siguen así aunque la ordenes; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.</li>
@@ -89,6 +89,7 @@ function helpMarcas() {
     <p>Desde entonces, la PC lee tus favoritos al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
     <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va. Si la sesión vence y la PC no puede volver a entrar (por ejemplo, porque cambiaste la contraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
     <h3>Notas, visitas y descartados</h3>
+    <p>Arriba de cada ficha dice hace cuánto está publicado, según Zonaprop. Si no está ahí, según otro portal: Mercado Libre dice algo aproximado (“hace 4 meses”) y Argenprop no lo dice. Si en otro portal está desde bastante antes, también se avisa: a veces un aviso viejo se vuelve a cargar y parece nuevo.</p>
     <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>

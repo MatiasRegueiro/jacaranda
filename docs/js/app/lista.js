@@ -295,35 +295,25 @@ function redibujarTarjeta(el, x) {
   actualizarEste(el, card(x, x.ph?.[foto] ? foto : 0));
 }
 
-// El corazón: un clic lo guarda en favoritos o lo saca; con doble clic, le encanta (queda dorado) o vuelve a ser uno más.
+// El corazón: cada clic pasa al siguiente. Sin marcar, favorito (violeta), le encanta (dorado) y de nuevo sin marcar.
 // [cómo se llama, qué hace]
-const corazonDice = mk => (mk.encanta ? ['Te encanta. Quitar de favoritos', 'Te encanta. Con doble clic vuelve a ser un favorito más; con uno, lo sacás.']
-  : mk.fav ? ['Quitar de favoritos', 'Está en tus favoritos. ¿Te encanta? Doble clic. Con uno, lo sacás.']
-    : ['Guardar en favoritos', 'Guardar en favoritos. Si te encanta, doble clic.']);
+const corazonDice = mk => (mk.encanta ? ['Te encanta. Quitar de favoritos', 'Te encanta. Con un clic más, lo sacás de favoritos.']
+  : mk.fav ? ['Está en favoritos. Marcar que te encanta', 'Está en tus favoritos. ¿Te encanta? Otro clic.']
+    : ['Guardar en favoritos', 'Guardar en favoritos. Con otro clic, marcás que te encanta.']);
 
-// Sacarlo espera un momento, por si viene el segundo clic
-const DOBLE_CLIC = 400;
-let toque = {};
 function tocarCorazon(x, boton, alMarcar = () => {}) {
-  const ahora = performance.now(), seguido = toque.id === x.id && ahora - toque.cuando < DOBLE_CLIC;
-  if (seguido && toque.doble) return;  // (un tercer clic)
-  if (seguido) clearTimeout(toque.espera);
-  toque = { id: x.id, cuando: ahora, doble: seguido };
   const { fav, encanta } = markFor(x), svg = $('svg', boton);
   const marcar = (k, v) => setMark(x, k, v).then(alMarcar).catch(() => toast('No se pudo guardar la marca'));
-  if (seguido) {
-    marcar('encanta', !encanta).then(() => (encanta ? latir(svg) : festejar(boton)));
+  if (encanta) {
+    marcar('fav', false);
+    toast('Ya no está en tus favoritos.', 6000, { texto: 'Deshacer', hacer: () => marcar('encanta', true) });
+  } else if (fav) {
+    marcar('encanta', true).then(() => festejar(boton));
     guardar('sabeEncanta', 3);
-  } else if (!fav) {
+  } else {
     marcar('fav', true).then(() => latir(svg));
     const veces = Number(guardado('sabeEncanta')) || 0;  // (con el dedo no hay cartelito que lo cuente: se dice las primeras veces)
-    if (esDedo.matches && veces < 3) { guardar('sabeEncanta', veces + 1); toast('Guardado. Si te encanta, tocá el corazón dos veces seguidas.', 4500); }
-  } else {
-    animar(svg, [{ transform: 'none' }, { transform: 'scale(.75)' }], DOBLE_CLIC);
-    toque.espera = setTimeout(() => {
-      marcar('fav', false);
-      if (encanta) toast('Ya no está en tus favoritos.', 6000, { texto: 'Deshacer', hacer: () => marcar('encanta', true) });
-    }, DOBLE_CLIC);
+    if (esDedo.matches && veces < 3) { guardar('sabeEncanta', veces + 1); toast('Guardado. Si te encanta, tocá el corazón otra vez.', 4500); }
   }
 }
 const latir = svg => animar(svg, [{ transform: 'none' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'none' }], 250);
