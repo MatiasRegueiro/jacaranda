@@ -259,6 +259,7 @@ function wireUI() {
     else volverDeLaFicha();
   });
   wireFicha();
+  wireMotivos();
 
   $('#updateBtn').addEventListener('click', () => {
     if (S.running) { S.runHidden = !S.runHidden; renderRun(S.progress); updateStatus(); return; }

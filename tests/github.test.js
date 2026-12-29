@@ -235,6 +235,10 @@ test("lo que se marca justo antes de irse a otra página no se pierde", async (t
   assert.deepEqual(Object.keys(otra.d.marcar("Ana", "zo:3", { encanta: 0 })), ["fav", "updated"]);
   otra.d.marcar("Ana", "zo:3", { encanta: 1 });
   assert.deepEqual(Object.keys(otra.d.marcar("Ana", "zo:3", { fav: 0 })), ["updated"]);
+  // por qué se descartó: queda con el descarte
+  assert.equal(otra.d.marcar("Ana", "zo:4", { discard: 1 }).motivo, undefined);
+  assert.equal(otra.d.marcar("Ana", "zo:4", { motivo: " Caro, poca luz " }).motivo, "Caro, poca luz");
+  assert.deepEqual(Object.keys(otra.d.marcar("Ana", "zo:4", { motivo: "" })), ["discard", "updated"]);
   // si mientras tanto se guardó desde otra compu, sus filtros valen y las marcas se suman
   anda = false;
   otra.d.marcar("Ana", "zo:2", { note: "ver" });

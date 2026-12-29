@@ -105,7 +105,7 @@ function evaluate(x, C, ctx, why) {
   if (S.searchIds && !S.searchIds.has(x.id)) { if (!why) return null; why.push(`No dice “${st.q}”`); }
   if (ctx.bounds && (!hasSpot(x) || !enCaja(x.lo, x.la, ctx.bounds))) { if (!why) return null; why.push('No se ve en el mapa'); }
   const mk = ctx.marcados && !ctx.marcados.has(x) ? SIN_MARCAS : markFor(x);
-  if (st.hideDiscarded && mk.discard && st.marks !== 'discard') { if (!why) return null; why.push('Lo descartaste'); }
+  if (st.hideDiscarded && mk.discard && st.marks !== 'discard') { if (!why) return null; why.push(`Lo descartaste${mk.motivo ? ` (${lower1(mk.motivo)})` : ''}`); }
   if (st.marks === 'visited' && !mk.visited) { if (!why) return null; why.push('No lo visitaste'); }
   if (st.marks === 'contacted' && !mk.contacted) { if (!why) return null; why.push('No lo contactaste'); }
   if (st.marks === 'note' && !mk.note) { if (!why) return null; why.push('No tiene nota'); }

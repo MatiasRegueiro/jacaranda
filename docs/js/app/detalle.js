@@ -159,13 +159,13 @@ function gmapsUrl(x) {
 // ----------------------------------------------------------------------------
 // Las partes de la ficha
 // ----------------------------------------------------------------------------
-// Arriba: volver y pasar a la anterior o a la siguiente de la lista
+// Arriba: volver, pasar a la anterior o a la siguiente de la lista y por cuál se va
 function barraHTML(id) {
   const i = S.filtered.findIndex(x => x.id === id), adonde = S.favView ? 'Favoritos' : S.simView ? 'los parecidos' : 'la lista';
   const paso = (x, texto, dibujo) => `<button type="button" class="ghost d-paso" data-ir="${esc(x?.id)}" aria-label="${texto}"${x ? '' : ' disabled'}>${dibujo === 'atras' ? icono(dibujo) : ''}<span class="solo-grande">${texto}</span>${dibujo === 'sigue' ? icono(dibujo) : ''}</button>`;
   return `<nav class="d-barra" aria-label="Lista">
-    <button type="button" class="d-volver" id="fichaVolver">${icono('atras')}Volver a ${adonde}</button>
-    ${i < 0 ? '' : `<span class="d-pasos">${paso(S.filtered[i - 1], 'Anterior', 'atras')}${paso(S.filtered[i + 1], 'Siguiente', 'sigue')}</span>`}
+    <button type="button" class="d-volver" id="fichaVolver">${icono('atras')}<span>Volver a ${adonde}</span><span class="corto">${conMayuscula(adonde)}</span></button>
+    ${i < 0 ? '' : `<span class="d-pasos">${paso(S.filtered[i - 1], 'Anterior', 'atras')}<span class="d-puesto">${fmt(i + 1)} de ${fmt(S.filtered.length)}</span>${paso(S.filtered[i + 1], 'Siguiente', 'sigue')}</span>`}
   </nav>`;
 }
 
@@ -377,6 +377,7 @@ function accionesHTML(x) {
     <div class="d-botones">${guardarHTML(mk)}
       <button type="button" class="d-accion${cmp ? ' on' : ''}" data-cmp aria-pressed="${cmp}">${icono('columnas')}${cmp ? 'Comparando' : 'Comparar'}</button>
       <button type="button" class="d-accion dis${mk.discard ? ' on' : ''}" data-mark="discard" aria-pressed="${!!mk.discard}">${icono('sacar')}${mk.discard ? 'Descartado' : 'Descartar'}</button></div>
+    ${motivoHTML(x)}
     <div class="d-casillas">${casilla('contacted', 'Contacté')}${casilla('visited', 'Visité')}</div>
   </div>`;
 }
@@ -388,7 +389,9 @@ const pieHTML = (x, aviso) => `<div class="d-pie">${guardarHTML(markFor(x))}${ir
 function pintarAcciones(x) {
   const caja = $('#ficha');
   if (!$('.d-acciones', caja) || $('#noteBox', caja).dataset.id !== x.id) return;  // (ya se pasó a otra)
+  const motivo = $('.motivo input', caja), escribiendo = motivo === document.activeElement;
   actualizarEste($('.d-acciones', caja), accionesHTML(x));
+  if (!escribiendo) motivo.value = otroDe(markFor(x).motivo);  // (lo escrito a mano no sigue al atributo)
   actualizarEste($('.d-pie .fav', caja), guardarHTML(markFor(x)));
 }
 

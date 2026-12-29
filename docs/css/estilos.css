@@ -296,7 +296,7 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .card { display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; cursor: pointer; }
 .card:hover { border-color: var(--line-2); }
 .card.encanta { border-color: var(--oro); box-shadow: 0 0 0 1px var(--oro); }
-.card.sel { border-color: var(--jaca); box-shadow: inset 3px 0 0 var(--jaca); }
+.card.sel { border-color: var(--jaca); box-shadow: 0 0 0 1px var(--jaca); }
 .card { scroll-margin: 64px 0 16px; }  /* (que no quede debajo de la barra de arriba) */
 .card.seen .price { color: var(--ink-2); }
 .ph { position: relative; overflow: hidden; background: var(--ph-bg); aspect-ratio: 4 / 3; align-self: start; }  /* tamaño fijo: la foto no se agranda ni se recorta distinto según el ancho del panel */
@@ -333,6 +333,8 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .fl span { font-size: 13px; padding: 1px 7px; border-radius: 99px; background: var(--soft); color: var(--ink-2); }
 .fl span.desc { background: transparent; border: 1px dashed var(--line-2); }
 .note { font-size: 13px; background: var(--note-bg); border-left: 3px solid var(--taxi); padding: 4px 8px; color: var(--ink-2); white-space: pre-wrap; }
+.porque { display: flex; gap: 6px; font-size: 13px; color: var(--ladrillo); }
+.porque .ico { flex: none; width: 15px; height: 15px; margin-top: 2px; }
 .act { padding: 4px 8px; border-radius: 6px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .act:hover { background: var(--soft); color: var(--ink); }
 

@@ -463,7 +463,7 @@ export class Datos {
     this.#programarGuardado(nombre);
   }
 
-  /** Cambia las marcas de un aviso (favorito, me encanta, descartado, visitado, contactado, nota). */
+  /** Cambia las marcas de un aviso (favorito, me encanta, descartado, visitado, contactado, nota, motivo del descarte). */
   marcar(nombre, uid, cambios) {
     const perfil = this.#perfil(nombre);
     const marcas = (perfil.datos.marcas ||= {});
@@ -473,6 +473,7 @@ export class Datos {
     if (cambios.encanta) m.fav = 1;
     if (!m.fav) m.encanta = 0;
     if ("note" in cambios) m.note = String(cambios.note || "").trim().slice(0, 2000) || null;
+    if ("motivo" in cambios) m.motivo = String(cambios.motivo || "").trim().slice(0, 200) || null;
     for (const k of Object.keys(m)) if (!m[k]) delete m[k];
     m.updated = ahoraISO();
     marcas[uid] = m;

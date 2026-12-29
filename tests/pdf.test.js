@@ -115,7 +115,8 @@ test("el PDF: una hoja por favorito, con sus fotos, sus enlaces y su nota para e
   const campos = Object.fromEntries(de(/\/Subtype \/Widget/).map((o) => [deUnicode(o.dic.match(/\/T <([0-9A-F]+)>/)[1]), o.dic]));
   assert.deepEqual(Object.keys(campos), ["Visitado 1", "Contactado 1", "Nota 1", "Visitado 2", "Contactado 2", "Nota 2"]);
   assert.equal(deUnicode(campos["Nota 1"].match(/\/V <([0-9A-F]+)>/)[1]), nota);
-  assert.match(campos["Nota 2"], /\/FT \/Tx .*\/Ff 4096 \/V <FEFF>/);  // varios renglones, y no es de solo lectura
+  assert.match(campos["Nota 2"], /\/FT \/Tx .*\/Ff 4198400 \/V <FEFF>/);  // varios renglones, sin subrayar la ortografía, y no es de solo lectura
+  assert.match(de(/\/Type \/Catalog/)[0].dic, /\/Lang \(es-AR\)/);
   assert.deepEqual(["Visitado 1", "Contactado 1"].map((k) => campos[k].match(/\/AS \/(\w+)/)[1]), ["Si", "Off"]);
   assert.match(de(/\/Fields/)[0].dic, /\/Fields \[(\d+ 0 R ?){6}\]/);
   // lo que se lee en cada hoja (los paréntesis, escapados)

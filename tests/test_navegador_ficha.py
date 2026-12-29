@@ -34,12 +34,18 @@ class FichaTest(ConPagina):
         self.assertEqual(ev(pg, "$('.results').scrollTop"), antes)
         en_foco = "document.activeElement.closest('.card')?.dataset.id"
         self.assertEqual(ev(pg, en_foco), ids[12])
+        # el borde de la que se eligió, igual de los cuatro lados
+        borde = f"getComputedStyle($(\".card[data-id='{ids[12]}']\")).boxShadow"
+        ev(pg, f"$(\".card[data-id='{ids[12]}']\").classList.add('sel')")
+        self.assertRegex(ev(pg, borde), r"\) 0px 0px 0px 1px$")
         # la siguiente con el botón y con la flecha; Atrás vuelve igual
         pg.keyboard.press("Enter")
         pg.wait_for_selector(".d-precio")
+        total = ev(pg, "fmt(S.filtered.length)")
+        self.assertEqual(pg.inner_text(".d-puesto"), f"13 de {total}")
         pg.click(".d-paso[aria-label=Siguiente]")
         esperar(pg, f"S.selected === {json.dumps(ids[13])}", 5)
-        pg.wait_for_selector(".d-precio")
+        esperar(pg, f"$('.d-puesto').textContent === '14 de {total}'", 5)
         for _ in range(7):
             pg.keyboard.press("ArrowRight")
         pg.wait_for_selector(f"#noteBox[data-id='{ids[20]}']")

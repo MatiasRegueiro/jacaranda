@@ -35,8 +35,8 @@ async function copiarTexto(texto, btn, aviso) {
 }
 
 // Las marcas de un departamento: las de todos sus avisos, juntas
-// (encanta: los que más le gustaron, entre los favoritos)
-const SIN_MARCAS = Object.freeze({ fav: 0, encanta: 0, discard: 0, visited: 0, contacted: 0, note: null, uid: null });
+// (encanta: los que más le gustaron, entre los favoritos; motivo: por qué lo descartó)
+const SIN_MARCAS = Object.freeze({ fav: 0, encanta: 0, discard: 0, visited: 0, contacted: 0, note: null, motivo: null, uid: null });
 function markFor(x) {
   let out = SIN_MARCAS;
   for (const u of x.u) {
@@ -45,6 +45,7 @@ function markFor(x) {
     if (out === SIN_MARCAS) out = { ...SIN_MARCAS, uid: x.u[0] };
     for (const k of ['fav', 'encanta', 'discard', 'visited', 'contacted']) if (m[k]) out[k] = 1;
     if (m.note) { out.note = m.note; out.uid = u; }
+    if (m.discard && m.motivo) out.motivo = m.motivo;
   }
   return out;
 }

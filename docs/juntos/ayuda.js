@@ -86,7 +86,7 @@ o se encuentra, “sin ubicación en el mapa”.</p>
     <h3>La ficha de cada departamento</h3>
     <p>Tocá una tarjeta para abrirla. Tiene las fotos, lo principal de un vistazo, lo que conviene revisar, la descripción, cómo se compara el precio y cómo es la zona. Al costado (en el celular, debajo de los datos) quedan los links a cada portal, tus marcas y tu nota.</p>
     <ul class="steps">
-      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas. <b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, pasan de una a otra en el orden de la lista.</li>
+      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas. <b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, pasan de una a otra en el orden de la lista; en el medio dice por cuál vas (“15 de 30”).</li>
       <li>Para abrirla en otra pestaña: Ctrl + clic en la tarjeta (⌘ en Mac) o el botón del medio del mouse. Lo que marcás en una pestaña se ve en las demás.</li>
       <li><b>La zona</b> tiene su propio mapa: tocá un renglón de la lista de al lado para marcarlo. En “Capas del mapa” están las mismas que en el grande. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</li>
     </ul>
@@ -113,7 +113,8 @@ squeda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer 
 ntraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
     <h3>Notas, visitas y descartados</h3>
     <p>Arriba de cada ficha dice hace cuánto está publicado, según Zonaprop. Si no está ahí, según otro portal: Mercado Libre dice algo aproximado (“hace 4 meses”) y Argenprop no lo dice. Si en otro portal está desde bastante antes, también se avisa: a veces un aviso viejo se vuelve a cargar y parece nuevo.</p>
-    <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Los descartados dejan de aparecer; para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b>.</p>
+    <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo.</p>
+    <p>Al descartar uno podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir); si no, se cierra solo. Los descartados dejan de aparecer. Para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b> y elegí “Los descartados”: cada uno dice el motivo, que se cambia en su ficha.</p>
     <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
     <h3>Ya lo viste</h3>
     <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en la ficha (en “Más datos del aviso”). En ${helpLink("/ajustes/#vistos","Ajustes")} podés desmarcarlos todos.</p>

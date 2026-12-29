@@ -67,6 +67,19 @@ test("desde cuándo está publicado: lo que dice Zonaprop o, si no está ahí, o
   assert.equal(dice([]), "");
 });
 
+test("por qué se descartó: una frase con los motivos comunes y lo que se escribió", () => {
+  const f = cargar(["MOTIVOS", "partesDe", "comunesDe", "otroDe", "juntarMotivo", "fold", "lower1", "conMayuscula"]);
+  const frase = "Caro, poca luz, no entra la mesa, SUM feo";
+  assert.equal(f.juntarMotivo(["Caro", "Poca luz"], "no entra la mesa,SUM feo "), frase);
+  assert.deepEqual(plano(f.comunesDe(frase)), ["Caro", "Poca luz"]);
+  assert.equal(f.otroDe(frase), "no entra la mesa, SUM feo");
+  assert.equal(f.juntarMotivo([], "no entra la mesa"), "No entra la mesa");
+  assert.equal(f.juntarMotivo([], " , "), "");
+  assert.deepEqual([plano(f.comunesDe(null)), f.otroDe(null)], [[], ""]);
+  // escrito a mano es lo mismo; parecido, no
+  assert.deepEqual(plano(f.comunesDe("UBICACION, carolina")), ["Ubicación"]);
+});
+
 // ---------------------------------------------------------------------------
 // Las tarjetas: escala de precio, parecidos, orden, etiquetas de la foto y datos viejos
 // ---------------------------------------------------------------------------

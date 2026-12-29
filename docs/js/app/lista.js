@@ -144,19 +144,8 @@ function moverLista(cambiar) {
     el.classList.add('se-va');
     Object.assign(el.style, lugar);
     list.append(el);
-    animar(el, [{ opacity: 0.5, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], 150).then(() => el.remove());
+    animar(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], 150).then(() => el.remove());
   }
-}
-
-// Descartar desde la lista: la tarjeta se va y la lista queda donde estaba, con «Deshacer» por si fue sin querer
-async function descartar(x) {
-  const tarjeta = $(`.card[data-id="${CSS.escape(x.id)}"]`), vecina = tarjeta.nextElementSibling || tarjeta.previousElementSibling, conFoco = tarjeta.contains(document.activeElement);
-  await setMark(x, 'discard', true);
-  if (!S.state.hideDiscarded) return;
-  moverLista(() => refresh(true));
-  if (conFoco && vecina?.isConnected) $('a.title', vecina)?.focus({ preventScroll: true });
-  const deshacer = () => setMark(x, 'discard', false).then(() => moverLista(() => refresh(true))).catch(() => toast('No se pudo guardar la marca'));
-  toast('Descartado. Lo encontrás en “Mis marcas y otras opciones → Mostrar: los descartados”.', 8000, { texto: 'Deshacer', hacer: deshacer });
 }
 
 // Si el aviso dice una zona que no es el barrio donde está (en un partido, la zona es la localidad: "Olivos, Vicente López")
@@ -271,6 +260,7 @@ function card(x, foto = 0) {
       ${feats ? `<div class="fl">${feats}</div>` : ''}
       ${mk.contacted || mk.visited ? `<div class="hechos">${[mk.contacted && 'Contactado', mk.visited && 'Visitado'].filter(Boolean).map(t => `<span>${icono('tilde')}${t}</span>`).join('')}</div>` : ''}
       ${mk.note ? `<div class="note">${esc(mk.note)}</div>` : ''}
+      ${mk.motivo ? `<div class="porque">${icono('sacar')}<span>Lo descartaste: ${esc(lower1(mk.motivo))}</span></div>` : ''}
       <div class="foot">
         <div class="srcs">${srcs}</div>
         <div class="acts">
@@ -337,7 +327,8 @@ const encantanPrimero = xs => xs.sort((a, b) => markFor(b).encanta - markFor(a).
 async function setMark(x, key, value) {
   const main = markFor(x).uid || x.u[0];
   // Al desmarcar se limpia en todos los avisos del grupo (el mismo departamento en otros portales).
-  const targets = key === 'note' || value ? [main] : x.u.filter(u => S.marks[u]?.[key]);
+  // El motivo del descarte va donde está el descarte.
+  const targets = key === 'motivo' ? x.u.filter(u => S.marks[u]?.discard) : key === 'note' || value ? [main] : x.u.filter(u => S.marks[u]?.[key]);
   for (const uid of targets) {
     S.marks[uid] = J().marcar(S.profile, uid, { [key]: value });
   }

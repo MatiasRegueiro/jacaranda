@@ -208,8 +208,9 @@ ${n(x + r, y + h)} l ${n(x + k, y + h, x, y + h - k, x, y + h - r)} c ${n(x, y +
     const letra = `/Helv ${pdfNum(px)} Tf ${pdfColor(color)} rg`;
     const ap = this.pone(`/Type /XObject /Subtype /Form /BBox [0 0 ${pdfNum(ancho)} ${pdfNum(alto)}] /Resources ${this.deCampos} 0 R`, pdfBytes(`/Tx BMC q 0 0 ${pdfNum(ancho)} ${pdfNum(alto)} re W n BT ${letra} ${pdfNum(px * 1.156)} TL 2 ${pdfNum(alto - 2 - px * 0.9)} Td
 ${renglones.map(r => `${pdfTexto(this.codigos(r))} Tj T*`).join('\n')} ET Q EMC`));
-    // Ff 4096: varios renglones
-    this.campo(`/FT /Tx /T ${pdfUnicode(nombre)} /TU ${pdfUnicode(ayuda || nombre)} /Ff 4096 /V ${pdfUnicode(texto)} /DV ${pdfUnicode(texto)} /DA (${letra}) /AP << /N ${ap} 0 R >>`, x + margen, y + margen, ancho, alto);
+    // Ff: varios renglones (4096) y sin corregir la ortografía (4194304). El idioma del archivo es el español, pero cada
+    // lector corrige con el diccionario que tiene elegido, y con uno en inglés subraya todo
+    this.campo(`/FT /Tx /T ${pdfUnicode(nombre)} /TU ${pdfUnicode(ayuda || nombre)} /Ff ${4096 + 4194304} /V ${pdfUnicode(texto)} /DV ${pdfUnicode(texto)} /DA (${letra}) /AP << /N ${ap} 0 R >>`, x + margen, y + margen, ancho, alto);
   }
 
   // Una casilla para tildar

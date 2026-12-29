@@ -408,11 +408,60 @@ class ListaTest(ConPagina):
         self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), antes, delta=2)
         self.assertEqual(ev(pg, f"$(\".card[data-id='{ids[21]}']\").marca"), 1)
         self.assertEqual(ev(pg, orden)[:39], [*ids[:20], *ids[21:]])
-        pg.click("#toast button")
+        pg.click("#descarte [data-deshacer]")
         pg.wait_for_selector(elegida)
         self.assertEqual(ev(pg, orden)[:40], ids)
         self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), antes, delta=2)
-        self.assertEqual(pg.locator("#toast button").count(), 0)
+        pg.wait_for_selector("#descarte", state="hidden")
+        self.assertEqual(errores, [])
+
+    def test_por_que_se_descarto(self):
+        """Se anota al descartar, se ve después y se cambia."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ids = ev(pg, "S.filtered.slice(0, 3).map(x => x.id)")
+
+        def motivo(i):
+            return ev(pg, f"markFor(S.byId.get({json.dumps(ids[i])})).motivo")
+
+        caja = pg.locator("#descarte")
+        campo = caja.locator("input")
+        self.assertFalse(caja.is_visible())
+        # con los comunes y con lo que uno escribe; Enter lo cierra
+        pg.click(f".card[data-id='{ids[0]}'] [data-mark=discard]")
+        caja.locator("[data-motivo=Caro]").click()
+        caja.locator("[data-motivo='Poca luz']").click()
+        self.assertEqual(motivo(0), "Caro, poca luz")
+        campo.press_sequentially("no entra la mesa")
+        campo.press("Enter")
+        pg.wait_for_selector("#descarte", state="hidden")
+        self.assertEqual(motivo(0), "Caro, poca luz, no entra la mesa")
+        # si se descarta otro sin terminar, cada uno queda con el suyo
+        pg.click(f".card[data-id='{ids[1]}'] [data-mark=discard]")
+        self.assertEqual(caja.locator("[aria-pressed=true]").count(), 0)
+        campo.press_sequentially("Sin sol")
+        pg.click(f".card[data-id='{ids[2]}'] [data-mark=discard]")
+        self.assertEqual([motivo(1), motivo(2), campo.input_value()], ["Sin sol", None, ""])
+        self.assertEqual(ev(pg, CORTADO), [])
+        pg.click("#descarte [data-cerrar]")
+        pg.wait_for_selector("#descarte", state="hidden")
+        # en la lista de los descartados, y en la ficha, donde se cambia
+        ev(pg, "void (S.state.marks = 'discard', refresh())")
+        esperar(pg, "S.filtered.length === 3", 5)
+        primera = f".card[data-id='{ids[0]}']"
+        dice = "Lo descartaste: caro, poca luz, no entra la mesa"
+        self.assertEqual(pg.inner_text(f"{primera} .porque"), dice)
+        self.assertEqual(pg.locator(".card .porque").count(), 2)
+        pg.click(f"{primera} .title")
+        pg.wait_for_selector(".d-precio")
+        en_ficha = pg.locator("#ficha .motivo")
+        self.assertEqual(en_ficha.locator("[aria-pressed=true]").count(), 2)
+        en_ficha.locator("[data-motivo=Caro]").click()
+        self.assertEqual(motivo(0), "Poca luz, no entra la mesa")
+        self.assertEqual(en_ficha.locator("input").input_value(), "no entra la mesa")
+        # al sacarlo de los descartados, no se pregunta más
+        pg.click("#ficha [data-mark=discard]")
+        self.assertFalse(en_ficha.is_visible())
+        self.assertEqual(motivo(0), None)
         self.assertEqual(errores, [])
 
     def test_lo_que_se_mueve_no_vuelve_a_empezar(self):
@@ -454,6 +503,7 @@ class ListaTest(ConPagina):
         self.assertFalse(pg.is_visible("#filters"))
         pg.locator(".card .heart").first.click()
         pg.locator(".card [data-mark=discard]").nth(1).click()
+        self.assertTrue(pg.is_visible("#descarte"))
         self.assertEqual(ev(pg, se_mueve), [])
         self.assertEqual(ev(pg, "desplazar()"), "auto")
         ev(pg, "void openDetail(S.filtered[0].id)")
