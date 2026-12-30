@@ -194,6 +194,27 @@ _AP_KEYS = {
 }
 
 
+_EN_OBRA = re.compile(r"^en (?:pozo|construcc)")
+
+
+def _obra_argenprop(lst, det):
+    """Si Argenprop lo da en obra: "En pozo", "En construcción" o None.
+
+    Lo dicen la tarjeta del listado, que es lo más nuevo, y el
+    encabezado de la ficha. Más abajo, la misma ficha suele decir
+    "Antigüedad: A estrenar".
+    """
+    dichos = list(lst.get("card_features") or [])
+    if not lst.get("antiguedad_raw"):
+        dichos += [m.get("t") or "" for m in (det or {}).get("main") or []]
+    return next((t for t in dichos if _EN_OBRA.search(fold(t))), None)
+
+
+def sin_etapa(source, lst, det):
+    """Una ficha leída antes de que se guardara cuándo se entrega."""
+    return bool(source == "argenprop" and det and "etapa" not in det and _obra_argenprop(lst, det))
+
+
 def _from_argenprop(lst, det):
     r = {k: lst.get(k) for k in ("title", "address", "publisher")}
     det = det or {}
@@ -212,9 +233,7 @@ def _from_argenprop(lst, det):
         r[k] = lst.get(k)
     r["_antig_raw"] = lst.get("antiguedad_raw")
     for t in lst.get("card_features") or []:
-        if re.search(r"pozo|construcc", fold(t)):
-            r["_antig_raw"] = t  # "En pozo" / "En construcción" → estado de obra
-        elif not r.get("disposicion") and norm_disposicion(t):
+        if not r.get("disposicion") and norm_disposicion(t):
             r["disposicion"] = t
     texts = []
     for items in (det.get("sections") or {}).values():
@@ -253,6 +272,10 @@ def _from_argenprop(lst, det):
             r["cocheras"] = r.get("cocheras") or num(t) or 1
         elif title:
             texts.append(m.get("title"))
+    if obra := _obra_argenprop(lst, det):
+        r["_antig_raw"] = obra
+        # la etapa del emprendimiento: "En pozo | Enero 2029"
+        r["_flags"] = [(det.get("etapa") or "").split("|")[-1]]
     r["disposicion"] = norm_disposicion(r.get("disposicion"))
     r["orientacion"] = norm_orientacion(r.get("orientacion"))
     if det.get("address"):

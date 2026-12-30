@@ -134,7 +134,8 @@ _DEL_SALON = re.compile(
 )
 _AMENITY = re.compile(
     r"\b(?<!balcon )(?<!balcon a)(?:terrazas?(?! (?:propia|privada|exclusiva))|rooftop|azotea|"
-    r"solarium|s\.?u\.?m|usos multiples|piscinas?|pileta|gimnasio|gym|amenit\w*|parrillas|"
+    r"solarium|s\.?u\.?m|usos multiples|piscinas?|(?<!mi )pileta(?!s? (?:de|en) (?:acero|cocina|"
+    r"lava|bano)|s? (?:simple|doble|johnson|mi ))|gimnasio|gym|amenit\w*|parrillas|"
     r"parriller\w+|jacuzzi|co-? ?work\w*|laundry|reuniones|quincho|bicicleter\w*|encuentros)\b"
 )
 _DEPTO = re.compile(
@@ -234,6 +235,14 @@ _NO_ES_AMOBLADO = re.compile(
 _AMOBLADO_DIGITAL = re.compile(r"[^.;\n]{0,15}\b(?:digital|virtual|ilustrativ|alacena|bajo mes)")
 
 
+# "laundry con lavarropas"; no "laundry, gimnasio, las unidades cuentan
+# con conexión para lavarropas"
+_DEL_LAUNDRY = re.compile(
+    r"\b(?:laundry|(?<!espacio de )lavanderia)\b(?:(?:(?!\bunidad(?:es)?\b|\bdepartamentos?\b|"
+    r"\bcocinas?\b)[^.;\n])*|[.:\s]*\()$"
+)
+
+
 def sin_aire(antes, despues):
     """Si esa mención del aire no es la de un equipo que ya está."""
     pre = _PREINST.search(antes)
@@ -270,12 +279,23 @@ def _uso_posible(c):
     )
 
 
+# "baulera propia", "baulera incluida en el valor"
+_BAULERA_PROPIA = re.compile(r"s? (?:propias?|incluidas?|individual(?:es)?)\b(?!.*\bno inclu)")
+# "un espacio de almacenamiento adicional", "el valor de las expensas"
+_NO_ES_PRECIO = re.compile(
+    r"\b(?:almacenamiento|guardado|espacio) adicional|\bvalor (?:consignado|de (?:las )?expensas)"
+)
+
+
 def _baulera_no(c):
+    if _BAULERA_PROPIA.match(c.despues) and not COCHERA_APARTE.search(c.frase):
+        return False
     return (
         COCHERA_APARTE.search(c.frase)
-        or COCHERA_PRECIO.search(HASTA.split(c.despues[:45])[0])
+        or COCHERA_PRECIO.search(HASTA.split(_NO_ES_PRECIO.sub("", c.despues)[:45])[0])
         or _BAULERA_DE_PLACARD.search(c.antes[-90:])
         or _BAULERA_ARRIBA.match(c.despues)
+        or re.search(r"\bcomo (?:una )?$", c.frase)
         or (_en_comun(c.tramo) and not c.despues.startswith(" propia"))
     )
 
@@ -337,8 +357,7 @@ _NO_VALE = {
     "seguridad": lambda c: re.search(r"\b(?:zona|barrio)\b", c.frase),
     "lavadero": lambda c: _COMUN.match(c.despues) or _EN_LA_AZOTEA.search(c.tramo),
     "lavarropas": lambda c: (
-        re.search(r"\b(?:laundry|lavanderia)\b(?:[^.;\n]*|[.:\s]*\()$", c.antes)
-        or re.match(r"\w{0,2},? (?:y|e) secar", c.despues)
+        _DEL_LAUNDRY.search(c.antes) or re.match(r"\w{0,2},? (?:y|e) secar", c.despues)
     ),
 }
 
@@ -385,7 +404,8 @@ _RECICLADO = re.compile(
 _A_RECICLAR = re.compile(r"\b(?:a|para) (?:reciclar|refaccionar|remodelar)\b")
 _UNA_PARTE = re.compile(
     r"\b(?:banos?|cocina|kitchen\w*|toilette|canerias?|canos?|instalacion\w*|electricidad|"
-    r"electric[ao]s?|cableado|pisos|parquet|aberturas|ventan\w+|techos?|ascensor\w*|hall|palier|"
+    r"electric[ao]s?|cableado|pisos|parquet|aberturas|ventan\w+|techos?(?! alt)|"
+    r"ascensor\w*|hall|palier|"
     r"palieres|fachada|frentes?|piscina|pileta|gimnasio|sum|contrato|edificio|calefon|ingreso|"
     r"entrada|agua|gas|pint\w+|mesada|muebles|placard\w*|anafe|artefactos?|comunes|amenities|"
     r"deck|espacios|equipad[oa]|plastificad\w+|grifer\w+|certificado|alquiler|barrio)\b"

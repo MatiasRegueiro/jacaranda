@@ -21,9 +21,10 @@ from .common import fold, now, now_iso
 from .dedup import RELIST_DAYS, UNIT_FEATURES, Grouper, attach, prepare, relisted
 from .lugares import COMUNA_DE, is_partido
 from .normalizar import normalize
+from .normalizar.portales import sin_etapa
 from .normalizar.precio import DOLAR_DEFAULT
 
-NORM_VERSION = 35  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 36  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):
@@ -288,6 +289,7 @@ class Memory:
         self.recs = {}  # uid → aviso normalizado, solo lo que se compara
         self.pos = {}  # uid → orden (el de la base)
         self.skip = set()  # emprendimientos: no se agrupan
+        self.releer = set()  # los que conviene bajar de nuevo: a su ficha le falta algo
         self.located = None  # cuántas direcciones había ubicadas
         self.grouper = None
 
@@ -355,6 +357,8 @@ def _normalize(con, mem, uids, rate, idx, log):
                 if not r["norm_json"]:
                     continue
                 n = dbm.load(r["norm_json"])
+            if sin_etapa(r["source"], lst, det):
+                mem.releer.add(uid)
             n["uid"], n["source"] = uid, r["source"]
             place_point(n, idx)
             fresh[uid] = n
@@ -546,6 +550,8 @@ def rebuild(con, log=print, mem=None):
             "UPDATE listings SET norm_json=NULL, cluster=NULL, dirty=0 WHERE uid=?", hidden
         )
         con.executemany("UPDATE listings SET norm_json=? WHERE uid=?", updates)
+        con.executemany("UPDATE listings SET stale=1 WHERE uid=?", [(u,) for u in mem.releer])
+        mem.releer.clear()
         # si el aviso volvió a cambiar mientras se normalizaba, queda
         # marcado para la próxima
         con.executemany("UPDATE listings SET dirty=0 WHERE uid=? AND dirty=?", done)

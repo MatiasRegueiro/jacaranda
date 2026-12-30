@@ -146,6 +146,18 @@ class PortalesTest(ConNavegador):
         self.fichas(corre, "argenprop", ["/depto--7", "/depto--8"], gap=300)
         self.assertGreater(time.monotonic() - t0, 0.9)
 
+    def test_etapa_del_emprendimiento_de_argenprop(self):
+        """Para cuándo se entrega: en el cartel del emprendimiento."""
+        etapa = '<p class="badge-etapa">En pozo |\n Enero 2029</p>'
+        cartel = f'<section class="emp-card">{etapa}</section>'
+
+        def responder(ruta):
+            return ficha_argenprop(4) + (cartel if ruta.endswith("--1") else "")
+
+        corre, _ = self.portal("argenprop", responder)
+        uno, dos = self.fichas(corre, "argenprop", ["/depto--1", "/depto--2"])
+        self.assertEqual((uno["etapa"], dos["etapa"]), ("En pozo | Enero 2029", None))
+
     def test_cabaprop_toda_la_ciudad(self):
         """Sin barrios; los parámetros, en orden alfabético."""
         propiedad = {

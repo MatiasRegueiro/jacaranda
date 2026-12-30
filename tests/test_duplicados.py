@@ -122,6 +122,65 @@ class DuplicadosTest(unittest.TestCase):
         self.assertEqual(grupos(dict(a, antiguedad=0), dict(b, antiguedad=0)), 2)
         self.assertEqual(grupos(dict(a, antiguedad=40), dict(b, antiguedad=50)), 1)
 
+    def test_un_dato_mal_cargado_en_un_portal(self):
+        """La misma inmobiliaria, lugar y precio: es el mismo."""
+        zp = dict(self.BASE, uid="zo:1", source="zonaprop", address="Vidal 2882")
+        zp.update(price_usd=116640, sup_cubierta=33, sup_total=40, publisher="Top Bait")
+        zp["description"] = "En construcción, a pasos de la estación Coghlan. " * 3
+        ml = dict(zp, uid="me:2", source="mercadolibre", ambientes=2, dormitorios=1)
+        ml["description"] = "Unidad con balcón. Edificio con piscina y solárium. " * 3
+        self.assertEqual(len(set(juntar([zp, ml]).values())), 1)
+        # la cubierta, si uno puso la total en las dos
+        copia = dict(zp, uid="ar:3", source="argenprop", sup_cubierta=40)
+        self.assertEqual(len(set(juntar([zp, copia]).values())), 1)
+        # con otra inmobiliaria, otro piso, metros o precio, no
+        for otro in (
+            {"publisher": "Otra"},
+            {"unidad": "5° B"},
+            {"sup_total": 48},
+            {"price_usd": 119900},
+        ):
+            par = juntar([dict(zp, unidad="3°"), {**ml, **otro}])
+            self.assertEqual(len(set(par.values())), 2, otro)
+
+    def test_el_precio_sin_actualizar(self):
+        """El mismo aviso, más barato en un portal que en otro."""
+        texto = "Departamento de dos ambientes al contrafrente, con balcón corrido. " * 3
+        zp = dict(self.BASE, uid="zo:1", source="zonaprop", address="Laprida 2400")
+        zp.update(price_usd=69000, antiguedad=50, publisher="AR Negocios", description=texto)
+        ar = dict(zp, uid="ar:2", source="argenprop", price_usd=76000)
+        self.assertEqual(len(set(juntar([zp, ar]).values())), 1)
+        for cambio in (
+            {"price_usd": 95000},  # demasiado
+            {"antiguedad": 0},  # en uno nuevo es otra unidad
+            {"sup_cubierta": 45},
+            {"unidad": "4° B"},
+            {"publisher": "Otra"},
+            {"description": "Otro texto, que cuenta otra cosa del departamento. " * 3},
+        ):
+            par = juntar([dict(zp, unidad="3°"), {**ar, **cambio}])
+            self.assertEqual(len(set(par.values())), 2, cambio)
+
+    def test_se_parecen_pero_son_otros(self):
+        """El mismo precio, y se contradicen tanto como coinciden."""
+        a = {"uid": "zo:1", "source": "zonaprop", "address": "Hipólito Yrigoyen al 2400"}
+        a.update(lat=-34.6106, lng=-58.4013, price_usd=99000, ambientes=3, sup_total=66)
+        a.update(antiguedad=50, expensas_ars=251701, publisher="Altgelt")
+        b = dict(a, uid="ca:2", source="cabaprop", address="Hipólito Yrigoyen 2313")
+        b.update(sup_total=70, antiguedad=25, expensas_ars=104000, publisher="Mutti")
+        self.assertEqual(len(set(juntar([a, b]).values())), 2)
+        # sin contradecirse, sí
+        igual = {"antiguedad": 50, "expensas_ars": 251701}
+        self.assertEqual(len(set(juntar([a, dict(b, **igual)]).values())), 1)
+        # en uno nuevo, frente y contrafrente al mismo precio son dos
+        f = dict(self.BASE, uid="zo:1", source="zonaprop", address="Finochietto 990")
+        f.update(antiguedad=0, disposicion="Frente", orientacion="E")
+        c = dict(f, uid="ar:2", source="argenprop", disposicion="Contrafrente", orientacion="N")
+        self.assertEqual(len(set(juntar([f, c]).values())), 1)
+        self.assertEqual(len(set(juntar([f, dict(c, orientacion="O")]).values())), 1)
+        c.update(entrega_futura=True, orientacion="O")
+        self.assertEqual(len(set(juntar([f, c]).values())), 2)
+
     def test_un_dormitorio_de_diferencia(self):
         """4 ambientes con 2 o con 3 dormitorios: un error de carga."""
         a = {"uid": "ar:1", "source": "argenprop", "address": "Ceretti 3100", "dormitorios": 2}

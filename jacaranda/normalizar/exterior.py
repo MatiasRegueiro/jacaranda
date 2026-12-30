@@ -19,26 +19,48 @@ _HAY_COMUN = re.compile(
     r"\bterra[zc]as?(?: \w+){0,2} (?:de uso )?(?:comun|compartid|en comun)|"
     r"\bterra[zc]a(?: \w+)? pertenece al"
 )
+_HAY_JARDIN_COMUN = re.compile(
+    r"\bjardin(?:es)?(?: \w+){0,3} (?:de uso )?"
+    r"(?:comun|compartid|en comun|del (?:edificio|complejo))"
+)
 # Lo que se llama igual y es otra cosa ("balcón terraza", "jardín de
 # invierno")
 _BALCON_TERRAZA = re.compile(r"\bbalcon(?:es)?(?: a)?(?: ?[/–-] ?| )$")
 # "balcón tipo patio", "ideal para armar un jardín", "pisos de balcón y
 # terraza de cerámica"
 _NO_ES = re.compile(
-    r"\b(?:tipo|destinad[oa] a|ex|(?:armar|crear|hacer|proyectar) (?:un|una)(?: \w+)?|"
+    r"\b(?:tipo|destinad[oa] a|ex|(?:armar|crear|hacer|proyectar|implementar) (?:un|una)(?: \w+)?|"
     r"(?:pisos?|barandas?|revestimientos?) (?:de|en)\b[^.;\n]{0,50}) $"
 )
 _OTRO_DESPUES = re.compile(
     r" (?:de (?:invierno|infantes|luz|comidas|los|las|la|juegos?|maniobras|carruajes)|botan\w*|"
-    r"japones|zoologico|gastronomico|ingles|bullrich)\b"
+    r"japones|zoologico|gastronomico|ingles|bullrich|vertical|urbano|hiroki)\b"
+)
+# El jardín de infantes del barrio, o el pulmón al que da
+_ESCUELA = re.compile(r"\b(?:colegios?|escuelas?|guarderias?)\b|\bpulmon $")
+# "salón de juegos con expansión a jardín de uso exclusivo"
+_DE_UN_SALON = re.compile(
+    r"\b(?:salon(?:es)?|salas?|s\.?u\.?m|co[ -]?work\w*|lounge)\b[^.;\n]{0,60}$"
 )
 # De quién es, cuando lo dice
 _PROPIO_DESPUES = re.compile(
     r"(?: (?!y\b|con\b|en\b|de\b|a\b)\w+){0,2}(?: (?:de|para))?(?: uso)? ?\(?"
-    r"(?:propi[oa]s?|privad[oa]s?|privativ[oa]s?|exclusiv[oa]s?)\b(?! (?:para|de) (?:los|todos))"
+    r"(?:propi[oa]s?|privad[oa]s?|privativ[oa]s?|exclusiv[oa]s?)\b"
+    r"(?! (?:para|de) (?:los|todos)| del edificio)"
 )
 _PROPIO_ANTES = re.compile(r"\b(?:propi[oa]s?|privad[oa]s?|exclusiv[oa]s?) (?:y \w+ )?$")
 _MEDIDA_ANTES = re.compile(r"\d ?(?:m|m2|m²|mts?2?\.?|metros)(?: cuadrados)? de (?:\w+ )?$")
+# Con la medida al lado, como "patio de 26 metros"
+_MEDIDA_DESPUES = re.compile(
+    r"[ :(-]{1,4}(?:de )?(?:aprox\w*\.? )?\d{1,3}(?:[.,]\d{1,2})? ?"
+    r"(?:m2|m²|mts?2?\b|metros|(?:m |mts |metros )?x ?\d)"
+)
+# "monoambiente con patio", "planta baja con amplio jardín"
+_CON_EL = re.compile(
+    r"\b(?:departamento|de?pto|unidad|monoambiente|amb\w*|ph|planta baja|pb|contra ?-?frente|"
+    r"interno|duplex)\.?,? (?:con|c/|\+|mas)"
+    r"(?: (?:un|gran|ampli[oa]|hermoso|lindo|pequeno|excelente|importante|dos|2))* $"
+)
 _NIEGA = re.compile(r"\b(?:ni|sin|no (?:posee|tiene|cuenta con))\b[^.;,\n]{0,25}$")
 _COMUN_DESPUES = re.compile(
     r"[^.;\n]{0,45}?\b(?:comun(?:es|itari[oa]s?)?|compartid[oa]s?|(?:del|en el) (?:edificio|"
@@ -48,7 +70,7 @@ _COMUN_DESPUES = re.compile(
 _DEL_EDIFICIO = re.compile(
     r"\b(?:edificio|complejo|torres?|emprendimiento|proyecto|desarrollo|consorcio|condominio|"
     r"amenit\w*|servicios|s\.?u\.?m|usos multiples|laundry|lavanderia|solariums?|gimnasio|gym|"
-    r"piscina|pileta|co-?work\w*|parrillas|parrilleros?|ascensor(?:es)?|bicicleter\w+|"
+    r"piscina|pileta|co[ -]?work\w*|parrillas|parrilleros?|ascensor(?:es)?|bicicleter\w+|"
     r"bicicletas|hall|rooftop|azotea|seguridad|vigilancia|jacuzzi|quincho|bauleras|cocheras|"
     r"comun(?:es)?|residentes|vecinos|parque|plaza|barrio|metros de|cuadras? de|encargado)\b"
 )
@@ -100,8 +122,8 @@ _TITULO_DEPTO = re.compile(
 )
 _VECINOS = re.compile(
     r"\b(?:laundry|solarium|parrillas|s\.?u\.?m|gimnasio|gym|pileta|piscina|fogoner\w*|"
-    r"bicicleter\w+|cocheras|espejo de agua|reposeras|co-?work\w*|amenit\w*|encargado|"
-    r"ascensor(?:es)?)\b"
+    r"bicicleter\w+|cocheras|espejo de agua|reposeras|co[ -]?work\w*|amenit\w*|encargado|"
+    r"ascensor(?:es)?|jacuzzis?)\b"
 )
 _EL_EDIFICIO_TIENE = re.compile(
     r"\b(?:edificio|complejo|torre|emprendimiento) (?:\w+ )?(?:cuenta con|posee|tiene|ofrece|con)"
@@ -125,6 +147,7 @@ def _de_quien(key, text, m):
         or _NIEGA.search(antes)
         or _EL_EDIFICIO_TIENE.search(antes)
         or (key == "jardin" and (m[0] == "jardines" or _VISTA.search(antes)))
+        or (key == "jardin" and (_ESCUELA.search(antes) or _DE_UN_SALON.search(antes)))
     ):
         return 0
     propio = _PROPIO_DESPUES.match(despues) or _PROPIO_ANTES.search(antes)
@@ -132,13 +155,15 @@ def _de_quien(key, text, m):
         return 0
     if _DE_VARIAS.search(antes) and not _TODAS.search(antes):
         return None
-    if propio or _MEDIDA_ANTES.search(antes):
+    if propio or (_MEDIDA_ANTES.search(antes) and not re.search(r"\bcomun", antes)):
         return 1
     if _DE_TODOS.match(despues) or (key == "terraza" and _ARRIBA.match(despues)):
         return 0
     if ultimo(_DEL_EDIFICIO, antes) > ultimo(_DEL_DEPTO, antes):
         return 0
-    if key != "terraza" and _SALIDA.search(antes):
+    if key != "terraza" and (
+        _SALIDA.search(antes) or _CON_EL.search(antes) or _MEDIDA_DESPUES.match(despues)
+    ):
         return 2
     if _DONDE.search(antes) or (key == "patio" and _VISTA.search(antes)):
         # ("vista al patio": puede ser el suyo; vale lo que cargó el
@@ -158,6 +183,14 @@ def _de_quien(key, text, m):
     return 2 if depto > 0 or key == "patio" else None
 
 
+def solo_en_lo_ajeno(key, text, propio):
+    """Si solo la nombra lo que no es de este departamento.
+
+    text: todo; propio: sin lo del SUM y lo de las otras unidades.
+    """
+    return bool(_NOMBRE[key].search(text) and not _NOMBRE[key].search(propio))
+
+
 def de_quien(key, text):
     """Si el texto dice que la terraza, el patio o el jardín es propio.
 
@@ -168,6 +201,7 @@ def de_quien(key, text):
     if 1 in dicen:
         return 1
     # "parece propia" no alcanza si más abajo dice que la hay en común
-    if 2 in dicen and not (key == "terraza" and _HAY_COMUN.search(text)):
+    comun = {"terraza": _HAY_COMUN, "jardin": _HAY_JARDIN_COMUN}.get(key)
+    if 2 in dicen and not (comun and comun.search(text)):
         return 1
     return 0 if dicen and dicen <= {0, 2} else None

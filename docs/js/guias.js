@@ -143,6 +143,7 @@ const helpNovedades = () => `
       <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo.</li>
       <li>Algo más los une: la misma inmobiliaria, el mismo texto o los mismos metros.</li>
       <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y ninguno dice otro piso u otra unidad. Un solo dato distinto suele ser un error de carga; varios a la vez, no.</li>
+      <li>Si la misma inmobiliaria cambió el precio en un solo portal (hasta 15 %), también van juntos: el mismo texto, el mismo lugar y los mismos metros. En uno a estrenar o en obra no, porque ahí suele ser otra unidad.</li>
     </ul>
     <p>Un emprendimiento de Zonaprop (un aviso con varias unidades) no es un departamento: cada unidad que entra en tu rango de precios aparece aparte.</p>`;
 

@@ -399,6 +399,7 @@
     const addrEl = doc.querySelector('.titlebar__address, h2.titlebar__address, .location-container p');
     return {
       ok: true, sections, main, crumbs,
+      etapa: clean((doc.querySelector('.emp-card .badge-etapa') || {}).textContent),  // la del emprendimiento: "En pozo | Enero 2029"
       lat: latm ? num(latm[1]) : null, lng: lngm ? num(lngm[1]) : null,
       description, title: titleEl ? clean(titleEl.textContent) : null,
       address: addrEl ? clean(addrEl.textContent) : (ld && ld.address ? clean(ld.address.streetAddress) : null),

@@ -5,7 +5,9 @@ tres preguntas:
 
 1. ¿Pueden ser el mismo? (contradict). El mismo aviso en dos portales
    (same_ad: el mismo texto, lugar, precio y superficie), sí, salvo que
-   la dirección diga otra unidad. Los demás, no, si:
+   la dirección diga otra unidad. También el de una inmobiliaria que
+   cargó mal un dato en uno de los dos (_un_dato_mal) o que no actualizó
+   el precio (_otro_precio). Los demás, no, si:
    - el precio difiere más de 6 %;
    - no coinciden los ambientes, la superficie difiere más de 12 % (y
      de 3 m²), o la dirección dice otra unidad (otra UF, otro piso,
@@ -25,7 +27,9 @@ tres preguntas:
    nombre de pila no alcanza) o a menos de 150 m y, además, la misma
    inmobiliaria, el mismo texto o los mismos metros (con el mismo
    precio, si dicen calles distintas). En la misma cuadra también vale
-   que coincida lo demás: precio, antigüedad, orientación, expensas.
+   que coincida lo demás: precio, antigüedad, orientación, expensas. Si
+   además se contradicen en algo (frente y contrafrente, las expensas),
+   tienen que coincidir en más de lo que se contradicen.
 3. En el mismo portal (same_listing): la misma cuadra (o el mismo
    punto), el mismo precio, ambientes y superficie, y nada que muestre
    que es otra unidad (frente y contrafrente, orientaciones opuestas,
@@ -270,6 +274,63 @@ def same_ad(a, b):
     return any(_close(x, y, 0.02, 1) for x, y in sizes)
 
 
+def _iguales(a, b, *claves):
+    """Si coinciden esos metros (None si no hay cuál comparar)."""
+    dichos = [(a[k], b[k]) for k in claves if a.get(k) and b.get(k)]
+    return all(_close(x, y, 0.02, 1) for x, y in dichos) if dichos else None
+
+
+def _un_dato_mal(a, b):
+    """El aviso de una inmobiliaria, con un dato mal cargado en uno.
+
+    De la misma inmobiliaria, en la misma cuadra, al mismo precio y sin
+    contradecirse en nada más. Lo que puede no coincidir:
+
+    - los ambientes, si coinciden las dos superficies: Vidal 2882, de 33
+      y 40 m², a USD 116.640, tiene 2 ambientes en Mercado Libre y 1 en
+      Zonaprop;
+    - la cubierta, si coincide la total y uno puso la misma en las dos:
+      Cabildo 1478, de 40 y 46 m², es de 46 y 46 en Zonaprop.
+    """
+    if a["source"] == b["source"] or not _close(a["price_usd"], b["price_usd"], 0.01):
+        return False
+    if not same_block(a["_ak"], b["_ak"]) or not same_publisher(a, b):
+        return False
+    if _other_unit(a, b) or _other_floor(a, b) or _differences(a, b) != (0, 0):
+        return False
+    if not _iguales(a, b, "sup_total"):
+        return False
+    if _iguales(a, b, "sup_cubierta"):
+        aa, ab = a.get("ambientes"), b.get("ambientes")
+        return bool(aa and ab and abs(aa - ab) <= 2 and _dorm_gap(a, b) == 0)
+    if a.get("ambientes") != b.get("ambientes"):
+        return False
+    return any(_close(n.get("sup_cubierta"), n["sup_total"], 0.03, 1) for n in (a, b))
+
+
+def _otro_precio(a, b):
+    """El mismo aviso, con el precio sin actualizar en un portal.
+
+    El mismo texto, de la misma inmobiliaria, en el mismo lugar y con
+    los mismos metros y ambientes: Laprida 2400 está a USD 69.000 en
+    Zonaprop y a USD 76.000 en Argenprop. Solo si es usado: en un
+    edificio nuevo, el mismo texto a otro precio es otra unidad.
+    """
+    if a["source"] == b["source"] or not a["_tk"] or a["_tk"] != b["_tk"]:
+        return False
+    if not _close(a["price_usd"], b["price_usd"], 0.15) or not same_publisher(a, b):
+        return False
+    anios = [n["antiguedad"] for n in (a, b) if n.get("antiguedad") is not None]
+    if not anios or min(anios) <= 2 or a.get("entrega_futura") or b.get("entrega_futura"):
+        return False
+    if a.get("ambientes") != b.get("ambientes") or _dorm_gap(a, b):
+        return False
+    if _other_unit(a, b) or _other_floor(a, b) or not _iguales(a, b, "sup_cubierta", "sup_total"):
+        return False
+    d = dist_m(a, b)
+    return same_block(a["_ak"], b["_ak"]) or (d is not None and d <= 150)
+
+
 def _yes(value):
     return {True: "sí", False: "no"}.get(value, "sin datos")
 
@@ -416,11 +477,14 @@ def _same_unit(a, b):
 def contradiction(a, b):
     """Por qué dos avisos no pueden ser el mismo ("" si pueden)."""
     pa, pb = a.get("price_usd"), b.get("price_usd")
-    if not pa or not pb or not _close(pa, pb, 0.06):
+    if not pa or not pb:
         return "el precio difiere más de 6 %"
+    if not _close(pa, pb, 0.06):
+        return "" if _otro_precio(a, b) else "el precio difiere más de 6 %"
     if same_ad(a, b):
-        return "otra unidad (UF, piso o depto)" if _other_unit(a, b) else ""
-    if _same_unit(a, b):
+        otra = _other_unit(a, b) or _other_floor(a, b)
+        return "otra unidad (UF, piso o depto)" if otra else ""
+    if _same_unit(a, b) or _un_dato_mal(a, b):
         return ""
     aa, ab = a.get("ambientes"), b.get("ambientes")
     if aa is not None and ab is not None and aa != ab:
@@ -473,17 +537,42 @@ def _probado(a, b):
     3900 y Aráoz 2300, dos monoambientes de 26 y 28 m²). Tiene que ser
     la misma inmobiliaria, el mismo texto, los mismos metros o el mismo
     precio; si dicen calles distintas, los dos. En la misma cuadra
-    también valen otros datos que coincidan (_se_parecen).
+    también valen otros datos que coincidan (_se_parecen). Y si se
+    contradicen en algo, tienen que coincidir en más (_puntos).
     """
     ka, kb = a.get("_ak"), b.get("_ak")
     if same_publisher(a, b) or (a.get("_tk") and a["_tk"] == b.get("_tk")) or _same_unit(a, b):
         return True
     metros, precio = _mismas_medidas(a, b), _close(a["price_usd"], b["price_usd"], 0.005)
+    if sum(_differences(a, b)) >= 1 and _puntos(a, b) < 2.5:
+        # en un edificio usado, el mismo precio y los mismos metros en
+        # la misma cuadra son uno, con datos mal cargados (Ramón Falcón
+        # 1500 a USD 93.900, por cuatro inmobiliarias); en uno nuevo,
+        # frente y contrafrente al mismo precio son dos
+        usado = max(a.get("antiguedad") or 0, b.get("antiguedad") or 0) > 5
+        return bool(usado and metros and precio and same_block(ka, kb))
     if same_street(ka, kb) is False:
         return bool(metros and precio and a.get("ambientes") == b.get("ambientes"))
     if same_block(ka, kb):
         return bool(metros or _se_parecen(a, b))
     return bool(metros or (precio and _sup_ok(a, b)))
+
+
+def _puntos(a, b):
+    """Cuánto coinciden dos avisos, menos cuánto se contradicen.
+
+    Para cuando se contradicen en algo y nada más los une: Hipólito
+    Yrigoyen 2400, 6° piso, de 66 m², y el 2313, un dúplex en planta
+    baja de 70 m², los dos a USD 99.000, son dos.
+    """
+    puntos = 2.0 * bool(_close(a["price_usd"], b["price_usd"], 0.01))
+    puntos += 2 * bool(_mismas_medidas(a, b))
+    aa, ab = a.get("antiguedad"), b.get("antiguedad")
+    puntos += bool(aa and ab and abs(aa - ab) <= 3)
+    puntos += bool(a.get("orientacion") and a["orientacion"] == b.get("orientacion"))
+    puntos += bool(_close(a.get("expensas_ars"), b.get("expensas_ars"), 0.1))
+    puntos += 0.5 * bool(a.get("disposicion") and a["disposicion"] == b.get("disposicion"))
+    return puntos - sum(_differences(a, b))
 
 
 def _se_parecen(a, b):
@@ -659,6 +748,9 @@ class Grouper:
             words, block = r["_ak"]
             own += [(w, block, p) for w in words]
             look += [(w, block, s) for w in words for s in steps]
+        if r["_tk"]:  # (el mismo aviso puede estar a otro precio)
+            own.append(r["_tk"])
+            look.append(r["_tk"])
         return own, look
 
     def candidates(self, r):
@@ -703,7 +795,7 @@ class Grouper:
                     continue
                 # el precio primero: descarta casi todos sin más
                 q = recs[j]["price_usd"]
-                if abs(p - q) <= 0.06 * max(p, q):
+                if abs(p - q) <= 0.06 * max(p, q) or _otro_precio(r, recs[j]):
                     self._compare(min(i, j), max(i, j))
 
     def _compare(self, i, j):

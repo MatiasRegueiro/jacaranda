@@ -52,6 +52,29 @@ class ReconstruirTest(unittest.TestCase):
         ):
             self.assertEqual(rebuild(con, log.append)["normalizadas"], 0)
 
+    def test_relee_las_que_no_dicen_cuando_se_entregan(self):
+        """En Argenprop, las fichas en obra leídas sin la etapa."""
+        con = base_vacia(self)
+        self.enterContext(
+            mock.patch.object(
+                geo, "GEO_DIR", Path(self.enterContext(tempfile.TemporaryDirectory()))
+            )
+        )
+        aviso = {"source": "argenprop", "price": 90000, "currency": "USD"}
+        for i, dice in enumerate(("En pozo", "A Estrenar", "En construcción"), 1):
+            item = {**aviso, "id": str(i), "url": f"https://portal.test/{i}"}
+            dbm.upsert_list_item(con, 1, {**item, "card_features": [dice]})
+            if i < 3:  # (la otra todavía no se leyó)
+                dbm.save_detail(con, f"ar:{i}", {"ok": True, "fotos_v": 2})
+
+        def releer():
+            rebuild(con, lambda _: None)
+            return [r[0] for r in con.execute("SELECT uid FROM listings WHERE stale=1")]
+
+        self.assertEqual(releer(), ["ar:1"])
+        dbm.save_detail(con, "ar:1", {"ok": True, "fotos_v": 2, "etapa": None})
+        self.assertEqual(releer(), [])
+
 
 class ListaTest(unittest.TestCase):
     """La lista de departamentos de la página."""

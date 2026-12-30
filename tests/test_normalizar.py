@@ -159,6 +159,7 @@ class TextosTest(unittest.TestCase):
                 "Dormitorio, baño completo, patio y lavadero.",
                 "Cocina con salida a un patio.",
                 "Planta baja: 30 m² cubiertos y 8 m² de patio.",
+                "Monoambiente en planta baja con patio y amenities.",
             ),
             "jardin": ("Departamento en planta baja con jardín.",),
         }
@@ -184,6 +185,10 @@ class TextosTest(unittest.TestCase):
                 "Dormitorios, jardín de invierno y lavadero.",
                 "A pasos del Jardín Botánico.",
                 "Ideal para armar un jardín.",
+                "Patio con jardín vertical.",
+                "Salón de juegos con expansión a jardín de uso exclusivo.",
+                "Coworking con salida al jardín.",
+                "Monoambiente con cochera y jardín. El edificio tiene un jardín de uso común.",
             ),
         }
         for clave, textos in propia.items():
@@ -299,7 +304,6 @@ class TextosTest(unittest.TestCase):
                 "Admite mascotas y es apto crédito y profesional.": 2,
                 "Atención de profesionales matriculados.": None,
             },
-            "mascotas": {"Mascotas: sí.": 2, "Con pet spa.": None, "Acepta mascota.": 2},
             "ascensor": {
                 "Segundo piso x escalera.": -1,
                 "Ideal para quien quiere evitar escaleras y ascensores.": None,
@@ -322,6 +326,7 @@ class TextosTest(unittest.TestCase):
                 "Fotos con y sin muebles.": None,
             },
             "cocina_separada": {
+                "La cocina está separada.": 2,
                 "La cocina es independiente.": 2,
                 "Cocina completa separada.": 2,
                 "Cocina y lavadero independientes.": 2,
@@ -350,6 +355,8 @@ class TextosTest(unittest.TestCase):
                 "Cocina con cuatro hornallas, horno y parrilla.": None,
             },
             "bicicletero": {
+                "Espacio asignado para bicicletas.": 2,
+                "Guardado para 38 bicicletas.": 2,
                 "Espacio para guardado de bicicletas.": 2,
                 "Guarda bicis.": 2,
                 "Estaciones de bicis de la ciudad.": None,
@@ -379,6 +386,9 @@ class TextosTest(unittest.TestCase):
                 "Vista a la cancha de Boca.": None,
             },
             "baulera": {
+                "Posee una baulera propia y la posibilidad de usar la terraza.": 2,
+                "Incluye baulera, un espacio adicional de guardado.": 2,
+                "Un espacio que puede usarse como baulera.": None,
                 "Con baulera en el subsuelo.": 2,
                 "Baulera opcional.": None,
                 "Bauleras disponibles por USD 2.000.": None,
@@ -395,6 +405,7 @@ class TextosTest(unittest.TestCase):
                 "El edificio cuenta con terraza de uso común.": None,
             },
             "gas": {
+                "Servicios: agua corriente, cloacas, electricidad, gas, pavimento.": 2,
                 "Dueño directo, sin gastos de escribanía.": None,
                 "Edificio sin gas.": -1,
                 "Cocina a gas de 4 hornallas.": 2,
@@ -411,6 +422,16 @@ class TextosTest(unittest.TestCase):
             "lavarropas": {
                 "Conexión para lavarropas.": 2,
                 "Laundry con lavarropas.": None,
+                "Laundry, gimnasio, las unidades cuentan con conexión para lavarropas.": 2,
+            },
+            "mascotas": {
+                "Mascotas: sí.": 2,
+                "Con pet spa.": None,
+                "Acepta mascota.": 2,
+                "El edificio permite la tenencia de mascotas.": 2,
+                "Es apta para mascotas.": 2,
+                "Apto crédito y mascotas.": 2,
+                "Patio ideal para plantas y mascotas.": None,
             },
         }
         for clave, textos in casos.items():
@@ -443,6 +464,8 @@ class TextosTest(unittest.TestCase):
             "Patio con piletas de lavado y espacio para tender.",
             "Anafe, pileta Johnson y horno.",
         ):
+            if "horno" in texto:
+                self.assertEqual(leer(description=texto)["features"].get("horno"), 2, texto)
             self.assertNotIn("pileta", leer(description=texto)["features"], texto)
         for texto in (
             "Amenities: pileta, lavadero y solárium.",
@@ -868,6 +891,31 @@ class PortalesTest(unittest.TestCase):
         self.assertEqual((n["expensas_ars"], n["sup_cubierta"]), (90000, 55))
         self.assertEqual((n["subtipo"], n["address"]), ("Dúplex", "Alvear 200"))
         self.assertEqual((n["features"]["balcon"], n["features"]["gas"]), (1, 1))
+
+    def test_argenprop_en_pozo(self):
+        """En pozo, aunque la misma ficha diga "A estrenar"."""
+
+        def obra(antiguedad="A estrenar", arriba="En pozo", etapa=None, **tarjeta):
+            det = {
+                "sections": {"Datos básicos": [f"Antiguedad: {antiguedad}", "Estado: Excelente"]},
+                "main": [{"t": arriba, "title": "Antiguedad"}],
+                "etapa": etapa,
+            }
+            n = leer("argenprop", det, **tarjeta)
+            return n["antiguedad"], n["estado_obra"], n["posesion"], n["entrega_futura"]
+
+        pozo = {"card_features": ["52 m² cubie.", "En pozo"]}
+        self.assertEqual(
+            obra(etapa="En pozo | Enero 2029", **pozo), (0, "En pozo", "Enero 2029", True)
+        )
+        self.assertEqual(obra("-2", **pozo), (0, "En pozo", None, True))
+        self.assertEqual(obra("1", "En construcción")[:2], (0, "En construcción"))
+        # la tarjeta es más nueva que la ficha: ya se terminó
+        self.assertEqual(
+            obra(etapa="En pozo | Marzo 2026", antiguedad_raw="A estrenar"),
+            (0, "Terminado", None, False),
+        )
+        self.assertEqual(obra("12", "12 años")[:2], (12, "Terminado"))
 
     def test_cabaprop(self):
         """La ficha completa; un 0 en antigüedad es sin cargar."""

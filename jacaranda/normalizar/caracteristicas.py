@@ -3,7 +3,7 @@
 import re
 
 from ..common import fold
-from .exterior import de_quien
+from .exterior import de_quien, solo_en_lo_ajeno
 from .menciones import (
     COCHERA_APARTE,
     COCHERA_PRECIO,
@@ -72,8 +72,10 @@ FEATURES = [
         [r"mascota"],
         [
             r"(acepta|permite|admite)n? (las? |su )?mascota",
-            r"apto:? (para )?mascota",
-            r"mascotas?:? (si\b|permitidas|bienvenidas)",
+            r"apt[oa]:? (para )?mascota",
+            r"apt[oa] (credito|profesional|vivienda)( hipotecario| bancario)?(,| y| e)+ mascota",
+            r"(acepta|permite|admite)n? (la )?(permanencia|tenencia) (de|con) mascota",
+            r"mascotas?:? (si\b|permitidas|bienvenidas|se (permiten|aceptan|admiten))",
             r"pet ?-?friendly",
         ],
         [r"no (se )?(acepta|permite|admite)n? mascotas", r"sin mascotas"],
@@ -208,7 +210,8 @@ FEATURES = [
         [r"cocina (separada|independiente)"],
         [
             (
-                r"\bcoc(ina)?\b[ :,.-]*(?:(?:es|gran|amplia|grande|completa|comoda|muy|bien|"
+                r"\bcoc(ina)?\b[ :,.-]*(?:(?:es|esta|se encuentra|gran|amplia|grande|completa|"
+                r"comoda|muy|bien|"
                 r"luminosa|totalmente|cocina|comedor|diario|funcional|equipada|y|e)[ ,]+){0,4}"
                 r"(separada|independiente|sep\b|indep\b|aparte)"
             ),
@@ -408,9 +411,10 @@ FEATURES = [
             r"\bguarda ?-?bici",
             r"\bbike ?-?(room|parking|storage)",
             (
-                r"\b(espacio|sector|lugar|parking|estacionamiento|guardado|deposito|sala|area)"
-                r"( (comun|exclusivo|cubierto|destinado|en planta baja|al guardado|de guardado|"
-                r"para|de|colgar|guardar|estacionar|guardado)){1,4} (las )?bici"
+                r"\b(espacios?|sector(es)?|lugar(es)?|parking|estacionamiento|guardado|deposito|"
+                r"sala|area)( (comun|exclusivo|cubierto|destinado|asignado|en planta baja|"
+                r"al guardado|de guardado|guarda|para|de|colgar|guardar|estacionar|guardado|\d+|"
+                r"motos?( ?[yoe/])?)){1,5} (las )?bici"
             ),
         ],
         [],
@@ -429,6 +433,12 @@ FEATURES = [
             ),
             r"\b(instalacion|conexion|servicio)(es)? de( luz y)? gas\b(?! envasado)",
             r"\bpicos? de gas\b",
+            # En la lista de servicios, al lado del agua o la luz
+            (
+                r"\b(agua( corriente)?|cloacas?|electricidad|luz|pavimento)(,| y|/| -) ?gas\b"
+                r"(?! envasado)"
+            ),
+            r"\bgas(,| y|/| -) ?(agua corriente|cloacas?|electricidad|luz|pavimento)\b",
             r"\bgas: ?si\b",
         ],
         [
@@ -484,7 +494,7 @@ FEATURES = [
         "Servicios",
         [r"aire acondicionado", r"\bsplit"],
         [
-            r"\baires? (a?condicionado|frio)",
+            r"\baires? (a?condic?io\w+|frio)",
             r"acondicionadores? de aire",
             r"\bsplits?\b",
             r"\ba/?a\b",
@@ -596,7 +606,7 @@ def detect_features(texts, desc_f, title_f, ambientes=None):
     for key in _EXTERIOR:
         # el casillero del portal suele ser por la de todo el edificio
         v = de_quien(key, propio)
-        if v == 0:
+        if v == 0 or solo_en_lo_ajeno(key, joined_desc, propio):
             feats.pop(key, None)
         elif v:
             feats.setdefault(key, 2)
