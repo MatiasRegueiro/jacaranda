@@ -113,6 +113,39 @@ class TextosTest(unittest.TestCase):
             self.assertNotIn(k, n["features"], k)
         self.assertEqual(n["features"]["quincho"], 2)
 
+    def test_lo_que_es_del_salon(self):
+        """El horno del SUM no es del departamento."""
+        for texto, no in (
+            (
+                "SUM equipado con heladera, horno eléctrico, microondas, vajilla y mesas.",
+                ["horno"],
+            ),
+            ("SUM súper equipado: cuenta con heladera, horno eléctrico y TV.", ["horno"]),
+            ("S.U.M. totalmente equipado, con aire acondicionado y cocina.", ["aire"]),
+            ("Amenities: SUM con terraza y parrilla, laundry con lavarropas.", ["terraza"]),
+            ("Salón de usos múltiples (SUM) con patio y toilette.", ["patio", "toilette"]),
+            ("Gimnasio con sauna y toilette. Coworking con jardín.", ["toilette", "jardin"]),
+            ("Piscina, gym, sauna, sanitarios, vestidores.", ["vestidor"]),
+            ("Dos ambientes con balcón terraza al frente.", ["terraza"]),
+            ("Cocina con anafe y horno de microondas.", ["horno"]),
+        ):
+            f = leer(description=texto)["features"]
+            for k in no:
+                self.assertNotIn(k, f, texto)
+        # lo del departamento sigue contando, aun en la misma frase
+        for texto, si in (
+            ("SUM con parrilla y cocina equipada con anafe y horno eléctrico.", "horno"),
+            ("Edificio con SUM con parrilla, pileta. Cocina con horno.", "horno"),
+            ("SUM equipado con horno. La unidad tiene cocina con horno a gas.", "horno"),
+            ("SUM con pileta - toilette - balcón con parrilla.", "toilette"),
+            ("Terraza propia con parrilla. SUM con terraza.", "terraza"),
+            ("Laundry con lavarropas. Conexión para lavarropas en la cocina.", "lavarropas"),
+        ):
+            self.assertEqual(leer(description=texto)["features"].get(si), 2, texto)
+        # el del SUM tampoco tapa que el departamento tiene solo anafe
+        f = leer(description="Cocina con anafe eléctrico. SUM con heladera y horno.")["features"]
+        self.assertEqual((f.get("solo_anafe"), f.get("horno")), (2, None))
+
     def test_aire_o_preinstalacion(self):
         """El casillero del portal dice aire; la descripción aclara."""
         aire = ["Servicios » Aire acondicionado"]

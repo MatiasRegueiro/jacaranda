@@ -6,6 +6,19 @@
 
 const FOTOS = { mal: new Set(), servidores: new Map(), pedidas: new WeakSet() };  // pedidas: de qué departamentos ya se buscaron en los otros portales
 
+// La foto entera, para la ficha. Los portales dan varios tamaños: la de 720 × 532 de Zonaprop viene recortada (a una vertical
+// le falta casi la mitad) y la «O» de Mercado Libre es de hasta 500; la de 1200 y la «F» son completas
+const fotoGrande = url => url.replace(/(zonapropcdn\.com\/.+)\/\d+x\d+\/([^/?]+).*/, '$1/1200x1200/$2').replace(/(mlstatic\.com\/D_[^/]+)-O\.(\w+)$/, '$1-F.$2');
+
+// Los atributos de esa foto; si la grande no está, queda la de siempre
+function srcGrande(p) {
+  const chica = safeImg(p), grande = fotoGrande(chica);
+  return `src="${esc(grande)}"${grande === chica ? '' : ` data-chica="${esc(chica)}"`} referrerpolicy="no-referrer"`;
+}
+
+// Las verticales y las cuadradas se ven enteras, aunque quede lugar a los costados
+const marcarAlta = img => { if (img.naturalWidth) img.parentElement.classList.toggle('alta', img.naturalWidth < img.naturalHeight * 1.15); };
+
 function contarFoto(img, anda) {
   const url = safeImg(img.src);
   if (!url) return;
@@ -38,6 +51,8 @@ async function otrasFotos(x) {
 }
 
 async function alFallarFoto(img) {
+  const { chica } = img.dataset;
+  if (chica) { delete img.dataset.chica; img.src = chica; return; }
   contarFoto(img, false);
   if (img.closest('.d-fotos')) { img.classList.add('broken'); arreglarGaleria(); return; }
   const tarjeta = img.closest('.card'), x = S.byId?.get(img.dataset.de || tarjeta?.dataset.id);
@@ -52,6 +67,7 @@ async function alFallarFoto(img) {
 function alCargarFoto(img) {
   contarFoto(img, true);
   img.classList.remove('broken', 'buscando');
+  if (img.closest('.d-fotos')) marcarAlta(img);
 }
 
 // En la ficha, las que no cargan se sacan (con las fotos en grande abiertas, al cerrarlas)
@@ -60,6 +76,7 @@ const arreglarGaleria = debounce(() => {
   if (!galeria || $('.lightbox') || andan.length === antes.length) return;
   detailHTML.photos = andan;
   actualizarEste(galeria, galeriaHTML(andan));
+  $$('.d-fotos img', galeria).forEach(marcarAlta);
 }, 60);
 
 // Los eventos de error y de carga de las imágenes no suben: se escuchan en la captura

@@ -3,10 +3,11 @@
 12);return e===""?null:Number(e)},valorDe=a=>a.type==="checkbox"?a.checked:(a.inputMode==="numeric"?enteroDe(a):Number(a.value))||0;document.addEventListener("input",a=>{const e=a.target;if(e.inputMode!=="numeric"||!e.setSelectionRange)return;let o=e.value.slice(e.selectionEnd).replace(/\D/g,"").length;e.value=fmt(enteroDe(e));let s=e.value.length;for(;s&&(o||e.value[s-1]===".");)/\d/.test(e.value[--s])&&
 o--;e.setSelectionRange(s,s)},!0);const dmy=a=>a.slice(0,10).split("-").reverse().join("/");function store(a,e){try{if(e===void 0)return localStorage.getItem(a);localStorage.setItem(a,e)}catch{return null}}const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];function dataDate(a){const e=String(a||"").trim().toLowerCase();let o=/^(\d{4})-(\d{2})-(\d{2})/.
 exec(e);if(o)return new Date(Number(o[1]),Number(o[2])-1,Number(o[3]));o=/^(?:(\d{1,2}) de )?([a-zá-ú]+) de (\d{4})$/.exec(e);const s=o?MESES.indexOf(o[2].replace("setiembre","septiembre")):-1;return s<0?null:o[1]?new Date(Number(o[3]),s,Number(o[1])):new Date(Number(o[3]),s+1,0)}function staleHTML(a,e=45,o=new Date){const s=dataDate(a);return!s||(o-s)/864e5<=e?"":` <span class="stale">Tiene más\
- de ${e} días: puede haber cambiado.</span>`}const median=a=>{const e=a.filter(s=>s!=null&&isFinite(s)).sort((s,n)=>s-n);if(!e.length)return null;const o=e.length>>1;return e.length%2?e[o]:(e[o-1]+e[o])/2},dec=a=>String(a).replace(".",","),listY=(a,e="y")=>a.length>1?`${a.slice(0,-1).join(", ")} ${e} ${a[a.length-1]}`:a[0]||"",debounce=(a,e)=>{let o;return(...s)=>{clearTimeout(o),o=setTimeout(()=>a(
-...s),e)}},isoDate=a=>`${a.getFullYear()}-${String(a.getMonth()+1).padStart(2,"0")}-${String(a.getDate()).padStart(2,"0")}`,todayISO=()=>isoDate(new Date),daysAgoISO=a=>{const e=new Date;return e.setDate(e.getDate()-a),isoDate(e)},daysSince=a=>{if(!a)return 9999;const[e,o,s]=a.slice(0,10).split("-").map(Number),n=new Date;return Math.round((new Date(n.getFullYear(),n.getMonth(),n.getDate())-new Date(
-e,o-1,s))/864e5)},daysText=a=>{const e=daysSince(a);return e<=0?"hoy":e===1?"ayer":`hace ${e} días`};function toast(a,e=3200,o=null){let s=$("#toast");s||(s=Object.assign(document.createElement("div"),{id:"toast",className:"toast"}),s.setAttribute("role","status"),document.body.append(s)),s.textContent=a;const n=()=>{s.classList.remove("show"),$("button",s)?.remove()};if(o){const r=Object.assign(
-document.createElement("button"),{type:"button",textContent:o.texto});r.addEventListener("click",()=>{n(),o.hacer()}),s.append(r)}s.classList.add("show"),clearTimeout(toast._t),toast._t=setTimeout(n,e)}function preguntar(a,{si:e="Aceptar",peligro:o=!1,escribir:s=""}={}){const n=document.createElement("dialog");n.className="pregunta",n.innerHTML=`<form method="dialog">
+ de ${e} días: puede haber cambiado.</span>`}const median=a=>{const e=a.filter(s=>s!=null&&isFinite(s)).sort((s,n)=>s-n);if(!e.length)return null;const o=e.length>>1;return e.length%2?e[o]:(e[o-1]+e[o])/2},dec=a=>String(a).replace(".",","),conMayuscula=a=>a&&a[0].toUpperCase()+a.slice(1),listY=(a,e="y")=>a.length>1?`${a.slice(0,-1).join(", ")} ${e} ${a[a.length-1]}`:a[0]||"",debounce=(a,e)=>{let o;
+return(...s)=>{clearTimeout(o),o=setTimeout(()=>a(...s),e)}},isoDate=a=>`${a.getFullYear()}-${String(a.getMonth()+1).padStart(2,"0")}-${String(a.getDate()).padStart(2,"0")}`,todayISO=()=>isoDate(new Date),daysAgoISO=a=>{const e=new Date;return e.setDate(e.getDate()-a),isoDate(e)},daysSince=a=>{if(!a)return 9999;const[e,o,s]=a.slice(0,10).split("-").map(Number),n=new Date;return Math.round((new Date(
+n.getFullYear(),n.getMonth(),n.getDate())-new Date(e,o-1,s))/864e5)},daysText=a=>{const e=daysSince(a);return e<=0?"hoy":e===1?"ayer":`hace ${e} días`};function toast(a,e=3200,o=null){let s=$("#toast");s||(s=Object.assign(document.createElement("div"),{id:"toast",className:"toast"}),s.setAttribute("role","status"),document.body.append(s)),s.textContent=a;const n=()=>{s.classList.remove("show"),$(
+"button",s)?.remove()};if(o){const r=Object.assign(document.createElement("button"),{type:"button",textContent:o.texto});r.addEventListener("click",()=>{n(),o.hacer()}),s.append(r)}s.classList.add("show"),clearTimeout(toast._t),toast._t=setTimeout(n,e)}function preguntar(a,{si:e="Aceptar",peligro:o=!1,escribir:s=""}={}){const n=document.createElement("dialog");n.className="pregunta",n.innerHTML=`<\
+form method="dialog">
       <p></p>
       ${s?`<label>Para confirmar, escribí ${s}<input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>`:""}
       <div class="row-btns"><button class="ghost" value="no" formnovalidate>Cancelar</button><button class="${o?"danger lleno":"primary"}" value="si"${s?" disabled":""}></button></div>
@@ -27,158 +28,152 @@ isDark()?"light":"dark"))),$("#salirBtn").addEventListener("click",salir);const 
 dataset?location.reload():applyTheme()})}initEncabezado();const consulta=new URLSearchParams(location.search);async function abrirPagina(a){const e=$("#herramienta");try{await a(e)}catch(o){keepError(o.message,"abrirPagina"),e.innerHTML=`<div class="empty"><h2>No se pudo armar la página</h2><p>${esc(o.message)}. Probá recargarla.</p></div>`}}const helpLink=(a,e)=>`<a href="${a}">${e}</a>`,checklist=a=>`\
 <ul class="check">${a.map(e=>`<li><label><input type="checkbox"><span>${e}</span></label></li>`).join("")}</ul>`,helpUso=()=>`
     <h3>Buscar con una frase</h3>
-    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió: con “Aplicar” (o Enter) queda puesto en los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (con, sin, “si se puede”) y lo que querés tener cerca.</p>
+    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió; con <b>Aplicar</b> (o Enter) pasa a los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (“con”, “sin”, “si se puede”) y lo que querés tener cerca.</p>
     <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”. Alcanza con el principio: “balc” encuentra “balcón”.</p>
-    <h3>Marcar lo que buscás</h3>
-    <p>Cada opción de los filtros se toca varias veces y va cambiando:</p>
+    <h3>Obligatorio, deseable o excluido</h3>
+    <p>Cada opción de los filtros cambia cada vez que la tocás:</p>
     <ul class="steps">
       <li><span class="chip s2 demo">obligatoria</span> 1 toque: solo aparecen los que la tienen.</li>
       <li><span class="chip s1 demo">deseable</span> 2 toques: no saca a ninguno, pero los que la tienen suben en la lista.</li>
       <li><span class="chip s-1 demo">excluida</span> 3 toques: saca a los que la tienen.</li>
       <li>4 toques (o clic derecho): vuelve a como estaba.</li>
     </ul>
-    <p>Las opciones obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón.</p>
-    <p>En <b>Ubicación</b>, barrios, zonas y comunas se suman entre sí, y los deseables también: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
-    <p>El botón <b>Filtros</b>, arriba de la lista, abre la ventana con todo. Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan. En <b>Tamaño</b> podés marcar varios seguidos: tocar el 2 y el 4 es de 2 a 4 ambientes. En <b>Antigüedad</b>, los terminados y los que están en obra van por separado y se suman: con “A estrenar” y “En construcción” ves los dos gru\
-pos. La fecha de entrega (mes y año) es de los que están en obra: al elegirla se marcan sus opciones, y quedan solo los que dicen para cuándo son. Si querés, por ejemplo, solo los que ya se están construyendo, desmarcá las otras.</p>
-    <p>Los atajos de arriba de la lista son <b>Nuevos</b> (aparecieron en los últimos 3 días y no los abriste), <b>Bajaron</b> (de precio, desde que Jacarandá los sigue) y <b>Buen precio</b> (piden al menos un 15 % menos por m² que otros parecidos del mismo barrio). El resto está en los filtros: por ejemplo, <b>Apto crédito</b>, en Precio y gastos.</p>
-    <p>Arriba de la lista queda, en un renglón, lo que elegiste en cada sección: tocalo para cambiarlo, o la × para sacarlo. “Limpiar filtros” saca todos, pero mantiene tu precio máximo y lo que guardaste en Mis filtros.</p>
+    <p>Las obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón. En <b>Ubicación</b> también se suman las deseables: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
+    <h3>La ventana de filtros</h3>
+    <ul class="steps">
+      <li>Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan.</li>
+      <li><b>Tamaño:</b> se pueden marcar varios seguidos. Tocar el 2 y el 4 es de 2 a 4 ambientes.</li>
+      <li><b>Antigüedad:</b> los terminados y los que están en obra van por separado y se suman. La fecha de entrega es de los que están en obra: al elegirla quedan solo los que dicen para cuándo son.</li>
+      <li>Lo que elegiste queda en un renglón, arriba de la lista: tocalo para cambiarlo, o la × para sacarlo. <b>Limpiar filtros</b> saca todo, menos tu precio máximo y lo guardado en Mis filtros.</li>
+    </ul>
+    <h3>Los atajos de arriba de la lista</h3>
+    <ul class="steps">
+      <li><b>Nuevos:</b> aparecieron en los últimos 3 días y todavía no los abriste.</li>
+      <li><b>Bajaron:</b> bajaron de precio desde que Jacarandá los sigue.</li>
+      <li><b>Buen precio:</b> piden al menos un 15 % menos por m² que otros parecidos del mismo barrio.</li>
+    </ul>
     <h3>Asistente y Mis filtros</h3>
-    <p><b>✦ Asistente</b> (arriba, en la ventana de filtros) arma la búsqueda paso a paso, con todo lo que tiene la ventana: precio, ubicación, tamaño, antigüedad, características, entorno, publicación y portales, y tus marcas. Podés saltear los pasos que no te importen. Arranca con los filtros que tenés puestos y, si salís sin terminar, no cambia nada.</p>
-    <p><b>Mis filtros</b> (al lado) guarda los filtros de ahora con un nombre, para volver a ellos con un clic después de probar otras cosas. Podés tener varios (por ejemplo, uno por zona) y, en el mismo menú, cambiarles el nombre (✎), guardar en uno los filtros de ahora (↻) o borrarlo (×). Cuando estás usando uno, el botón muestra su nombre.</p>
-    <h3>Cuando un aviso no informa un dato</h3>
-    <p>Si marcás algo como obligatorio (por ejemplo, “A estrenar”) y el aviso no dice nada sobre eso, <b>no aparece</b>: no se sabe si cumple. Si preferís verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>. </p>
+    <p><b>✦ Asistente</b>, arriba en la ventana de filtros, arma la búsqueda paso a paso. Arranca con los filtros que tenés puestos, podés saltear lo que no te importe y, si salís sin terminar, no cambia nada.</p>
+    <p><b>Mis filtros</b>, al lado, guarda los filtros de ahora con un nombre, para volver a ellos con un clic. Podés tener varios (por ejemplo, uno por zona) y desde ahí mismo cambiarles el nombre, actualizarlos o borrarlos.</p>
+    <h3>Si un aviso no dice algo</h3>
+    <p>Si marcás algo como obligatorio y el aviso no lo informa, <b>no aparece</b>: no se sabe si cumple. Para verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>.</p>
     <p><a class="ghost small" href="/buscar/?recorrido">Ver el recorrido de bienvenida</a></p>`,helpLista=()=>`
-    <h3>Colores de la lista y el mapa</h3>
+    <h3>Los colores</h3>
     <ul class="legend-list">
       <li><i class="dot d-base"></i><b>Departamento</b> sin ninguna de las marcas de abajo.</li>
-      <li><i class="dot d-new"></i><b>Nuevo:</b> apareció en los últimos 3 días, se publicó hace poco (cuando el portal dice la fecha) y todavía no lo abriste. Que otro portal publique un departamento que ya estaba no lo hace nuevo. El atajo “Nuevos”, arriba de la lista, muestra solo estos.</li>
+      <li><i class="dot d-new"></i><b>Nuevo:</b> apareció en los últimos 3 días y todavía no lo abriste. Que otro portal publique uno que ya estaba no lo hace nuevo.</li>
       <li><i class="dot d-drop"></i><b>Bajó de precio</b> desde que Jacarandá lo vio por primera vez.</li>
       <li><i class="dot d-fav"></i><b>Favorito.</b></li>
       <li><i class="dot d-fav d-encanta"></i><b>Me encanta:</b> un favorito con el corazón dorado.</li>
       <li><i class="dot d-seen"></i><b>Ya lo viste:</b> abriste su ficha alguna vez.</li>
-      <li><i class="dot d-hot"></i><b>El que estás mirando:</b> el que tenés abierto o sobre el que pasás el mouse, en la lista o en el mapa.</li>
+      <li><i class="dot d-hot"></i><b>El que estás mirando,</b> en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
-      <li><i class="d-grupo">9</i> <b>Un círculo con un número:</b> cuántos hay en esa parte del mapa. Aparecen cuando la lista es larga y el mapa está lejos; tocá uno para acercarlo hasta que se separan. Tus favoritos se ven siempre, cada uno con su punto.</li>
-      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica solo aparece mencionada en la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni la preinstalación del aire acondicionado.</li>
+      <li><i class="d-grupo">9</i> <b>Un círculo con un número:</b> cuántos hay en esa parte del mapa. Tocalo para acercarlo hasta que se separan. Tus favoritos se ven siempre, cada uno con su punto.</li>
+      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica sale solo de la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni lo que es del SUM, el gimnasio o el laundry.</li>
     </ul>
-    <p>Al tocar un punto del mapa, la lista baja hasta su tarjeta. Para volver arriba está el botón <b>Volver al principio</b>.</p>
     <h3>Avisos para mirar con cuidado</h3>
     <ul class="steps">
-      <li><span class="flag odd demo">Revisar datos</span> algo del aviso no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles o un título que dice “alquiler”. Pasá el mouse por encima o abrí la ficha para ver qué es. Se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>.</li>
-      <li><b>Reservado o vendido:</b> el aviso lo dice en el título o en la descripción, pero sigue publicado. Conviene preguntar antes de ir. Se pueden ocultar (o ver solo esos) en <b>Filtros → Publicación y portales</b>.</li>
-      <li><b>“Es solo el anticipo”:</b> algunos avisos (sobre todo de pozos o con financiación en cuotas) publican el anticipo como si fuera el precio (por ejemplo, “u$s 110.000 + 24 cuotas de u$s 5.400”, aunque no diga “anticipo”). Si la descripción dice el total, o el precio de esa unidad en una lista de unidades (“UF 7 - u$s 220.000 - 74 m²”), Jacarandá muestra ese; si dice el porcentaje o las \
-cuotas, lo calcula (con “≈” adelante y la opción más barata). Abajo del precio aclara el anticipo y las cuotas. Si no dice nada, para los filtros y el orden cuenta como “precio a consultar”. Y si un pozo pide menos de la mitad por m² de lo común en su barrio, se marca como “puede ser solo el anticipo” (entre los datos para revisar).</li>
-      <li><b>“¿En pozo?”:</b> el aviso dice “a estrenar”, pero la descripción habla de pozo, preventa, una entrega o un inicio de obra futuros, o cuotas que se ajustan por el costo de la construcción (CAC). Para sacarlos, en <b>Filtros → Antigüedad</b> marcá “A estrenar, pero parece pozo” como excluida.</li>
-      <li><b>Precios en pesos:</b> se pasan a dólares con el dólar MEP del día de la búsqueda.</li>
+      <li><span class="flag odd demo">Revisar datos</span> algo no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles. La ficha dice qué es.</li>
+      <li><b>Reservado o vendido:</b> lo dice el título o la descripción, pero sigue publicado. Conviene preguntar antes de ir.</li>
+      <li><b>“Es solo el anticipo”:</b> algunos avisos de pozo publican el anticipo como si fuera el precio. Si la descripción dice el total, Jacarandá muestra ese; si dice el porcentaje o las cuotas, lo calcula (con “≈” adelante). Si no dice nada, cuenta como “precio a consultar”.</li>
+      <li><b>“¿En pozo?”:</b> dice “a estrenar”, pero la descripción habla de preventa, de una entrega futura o de cuotas que se ajustan por el costo de la construcción. Para sacarlos, en <b>Filtros → Antigüedad</b> marcá “A estrenar, pero parece pozo” como excluida.</li>
+      <li><b>Precios en pesos:</b> se pasan a dólares con el MEP del día de la búsqueda.</li>
     </ul>
+    <p>Los que tienen datos para revisar se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>; los reservados y vendidos, en <b>Filtros → Publicación y portales</b>.</p>
     <h3>El mapa</h3>
-    <p>Cada punto es un departamento; de cerca, con su precio. El botón <b>Capas</b> muestra lo que hay en la zona: transporte, escuelas, espacios verdes, comercios, salud, agua, ruido, robos y hurtos, obras en construcción y los límites de los barrios. Las que prendés quedan debajo del botón: tocalas para sacarlas. En <b>Referencias</b> está qué es cada color. Abajo se cambia entre el mapa y la f\
-oto satelital.</p>
+    <p>Cada punto es un departamento; de cerca, con su precio. Al tocarlo, la lista baja hasta su tarjeta.</p>
     <ul class="steps">
-      <li><b>Dibujar una zona:</b> tocá el botón y marcá el contorno con el mouse o el dedo. Quedan solo los departamentos de adentro, y se guarda con Mis filtros y en el link.</li>
-      <li><b>Ver la calle:</b> tocá el muñequito, arriba del + y el −, y después un lugar del mapa: se abre Street View en otra pestaña, con la foto más cercana. También está en el cartelito de cada punto y en su ficha.</li>
+      <li><b>Capas:</b> lo que hay en la zona, como transporte, escuelas, espacios verdes, comercios, ruido u obras. En <b>Referencias</b> está qué es cada color. Qué mide cada una se explica en ${helpLink("#entorno","El entorno")}.</li>
+      <li><b>Dibujar una zona:</b> marcá el contorno con el mouse o el dedo y quedan solo los de adentro.</li>
       <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
-      <li>Los barrios que marcás como obligatorios se ven con su contorno.</li>
+      <li><b>Ver la calle:</b> tocá el muñequito, arriba del + y el −, y después un lugar del mapa. Se abre Street View en otra pestaña.</li>
     </ul>
-    <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae fuera de la zona (en el río, en otra ciudad), o es un punto genérico que usa para muchos avisos, o queda lejos del barrio que dice el mismo aviso, Jacarandá lo ubica por la dirección (con el mapa oficial de la Ciudad o el servicio nacional de direcciones). Esos dicen “ubicación aproximada”; si la dirección n\
-o se encuentra, “sin ubicación en el mapa”.</p>
-    <h3>La ficha de cada departamento</h3>
+    <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae lejos del barrio que dice el aviso, Jacarandá lo ubica por la dirección y lo aclara: “ubicación aproximada”.</p>
+    <h3>La lista y el mapa en la computadora</h3>
+    <p>Arrastrá el borde entre los dos para cambiar cuánto ocupa cada uno; con doble clic vuelve a como estaba. Los tres botones de al lado del orden muestran solo la lista, las dos cosas o solo el mapa.</p>`,helpFicha=()=>`
     <p>Tocá una tarjeta para abrirla. Tiene las fotos, lo principal de un vistazo, lo que conviene revisar, la descripción, cómo se compara el precio y cómo es la zona. Al costado (en el celular, debajo de los datos) quedan los links a cada portal, tus marcas y tu nota.</p>
+    <h3>Pasar de una a otra</h3>
     <ul class="steps">
-      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas. <b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, pasan de una a otra en el orden de la lista; en el medio dice por cuál vas (“15 de 30”).</li>
-      <li>Para abrirla en otra pestaña: Ctrl + clic en la tarjeta (⌘ en Mac) o el botón del medio del mouse. Lo que marcás en una pestaña se ve en las demás.</li>
-      <li><b>La zona</b> tiene su propio mapa: tocá un renglón de la lista de al lado para marcarlo. En “Capas del mapa” están las mismas que en el grande. En el celular ese mapa se mueve con dos dedos, así con uno seguís bajando la página.</li>
+      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas.</li>
+      <li><b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, siguen el orden de la lista. En el medio dice por cuál vas: “15 de 30”.</li>
+      <li>Para abrirla en otra pestaña, Ctrl + clic en la tarjeta (⌘ en Mac). Lo que marcás en una pestaña se ve en las demás.</li>
     </ul>
-    <h3>La lista y el mapa</h3>
-    <p>En la computadora, la lista ocupa dos tercios de la pantalla y el mapa el resto. Arrastrá el borde entre los dos para cambiarlo; con doble clic vuelve a como estaba. Con los tres botones de al lado del orden ves solo la lista, las dos cosas o solo el mapa.</p>`;function helpMarcas(){return`
-    <h3>Favoritos</h3>
-    <p>El corazón en la foto guarda el departamento en <b>Favoritos</b>. El botón <b>♥ Favoritos</b> de arriba muestra solo tus favoritos, sin aplicar los filtros (los que no los cumplen dicen “Fuera de tus filtros”; si no los cumple ninguno, se avisa arriba); para volver a la lista, tocalo de nuevo. Los favoritos que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
-    <p>¿Hay alguno que te gustó más que los otros? Tocá <b>otra vez el corazón</b> y pasa a <b>Me encanta</b>: queda dorado. Con un toque más, lo sacás de favoritos. Los que te encantan tienen un borde dorado y van primero en Favoritos, donde también podés ver <b>solo los que te encantan</b>.</p>
-    <p>Desde ahí se pueden <b>descargar para comparar</b>:</p>
-    <ul class="steps">
-      <li><b>Excel</b>: una planilla con todos los datos de cada uno (precio, expensas, superficie, características, equipamiento, entorno, tus notas y el enlace al aviso), con las columnas agrupadas por tema y filtros para ordenar. Los que te encantan van en negrita, con fondo y borde dorados, y siguen así aunque la ordenes; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.\
-</li>
-      <li><b>PDF</b>: una hoja por departamento, con seis fotos, los mismos datos que el Excel, los enlaces a cada portal, el mapa de la cuadra y un recuadro para tus notas. La dirección y el mapa llevan a Google Maps. La hoja de los que te encantan tiene un marco dorado. En el recuadro se puede escribir, y tildar “Contactado” y “Visitado”, abriendo el PDF con Chrome, Edge, Acrobat o el lector del\
- celular; guardalo para no perderlo. Lo que escribas ahí queda en ese archivo y no pasa a Jacarandá.</li>
-    </ul>
-    <p>En los dos hay datos en color: verde, a favor; rojo, en contra. El precio por m² se compara con los parecidos (mismo barrio, ambientes y antigüedad); el ruido es verde con menos de 70 dBA, naranja de 70 a 75 y rojo de ahí para arriba; estar en zona inundable va en rojo. En <b>Aire acondicionado</b>, “Sí” es un equipo instalado y “Preinstalación” son solo los caños y la conexión.</p>
-    <p>Las fotos del PDF las baja la PC de casa cuando lee tus favoritos de Zonaprop y al terminar cada búsqueda. Si recién marcaste uno, puede salir con menos fotos: descargalo de nuevo en unos minutos.</p>
-    <h3>Favoritos de Zonaprop</h3>
-    <p>Los departamentos que guardás en tu cuenta de Zonaprop pueden pasar solos a tus favoritos de Jacarandá. Cada perfil conecta su propia cuenta, una vez, en ${helpLink("/ajustes/#zonaprop","Ajustes → Favoritos de Zonaprop")}: escribís tu email y tu contraseña de Zonaprop y tocás <b>Conectar</b>. Se cifran en tu navegador con una clave que solo tiene la PC de casa, y la PC los guarda en el \
-Administrador de credenciales de Windows (ni GitHub ni Jacarandá pueden leerlos); así, cuando la sesión de Zonaprop vence, la PC vuelve a entrar sola. Si entrás a Zonaprop con Google o Facebook, tocá <b>Conectá desde la PC de casa</b>: se abre Chrome en esa PC y entrás ahí (de esa forma, cuando la sesión vence hay que volver a entrar).</p>
-    <p>Desde entonces, la PC lee tus favoritos al empezar cada búsqueda y cuando abrís Jacarandá (si hace más de media hora que no se leen; tarda unos 30 segundos). Los nuevos se marcan con ♥ y, si sacás uno en Zonaprop, se saca de Jacarandá (el departamento entero, también si estaba en otro portal). Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima bú\
-squeda. En <b>Favoritos</b> se ve de cuándo es la última lectura, con <b>Leer ahora</b>.</p>
-    <p>Es en un solo sentido: lo que marcás o desmarcás en Jacarandá no cambia Zonaprop, y si sacás acá uno que sigue guardado allá, no vuelve. Los emprendimientos enteros no pasan (en Jacarandá están sus unidades: guardá en Zonaprop la que te interesa). Mientras la PC trabaja, en Ajustes se ve en qué paso va. Si la sesión vence y la PC no puede volver a entrar (por ejemplo, porque cambiaste la co\
-ntraseña), no se cambia nada y se avisa para volver a conectar. <b>Desconectar</b> borra de la PC la sesión, el email y la contraseña.</p>
+    <h3>Hace cuánto está publicado</h3>
+    <p>Es lo que dice Zonaprop. Si no está ahí, se usa otro portal: Mercado Libre da algo aproximado (“hace 4 meses”) y Argenprop no lo dice. Si en otro portal está desde bastante antes, también se avisa: a veces un aviso viejo se vuelve a cargar y parece nuevo.</p>
     <h3>Notas, visitas y descartados</h3>
-    <p>Arriba de cada ficha dice hace cuánto está publicado, según Zonaprop. Si no está ahí, según otro portal: Mercado Libre dice algo aproximado (“hace 4 meses”) y Argenprop no lo dice. Si en otro portal está desde bastante antes, también se avisa: a veces un aviso viejo se vuelve a cargar y parece nuevo.</p>
-    <p>En la ficha de cada departamento podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo.</p>
-    <p>Al descartar uno podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir); si no, se cierra solo. Los descartados dejan de aparecer. Para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b> y elegí “Los descartados”: cada uno dice el motivo, que se cambia en su ficha.</p>
-    <p>“Comparar” junta hasta 4 departamentos en una tabla.</p>
+    <p>En la ficha podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Al descartar uno podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir).</p>
+    <p>Los descartados dejan de aparecer. Para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b> y elegí “Los descartados”: cada uno dice el motivo, que se cambia en su ficha.</p>
     <h3>Ya lo viste</h3>
-    <p>Los departamentos que abrís quedan marcados como “Ya lo viste” (se recuerda en cada navegador). Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en la ficha (en “Más datos del aviso”). En ${helpLink("/ajustes/#vistos","Ajustes")} podés desmarcarlos todos.</p>
-    <h3>Como una aplicación</h3>
-    <p>Jacarandá se puede instalar: queda con su ícono y se abre en su propia ventana. En un celular con Android, en Chrome: menú ⋮, <b>Agregar a la pantalla principal</b>. En un iPhone, en Safari: Compartir, <b>Agregar a inicio</b>. En la compu, en Chrome o Edge: el ícono de instalar, a la derecha de la dirección.</p>
-    <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece abajo un aviso para recargar.</p>
-    <h3>Personas</h3>
-    <p>Cada persona entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven desde cualquier compu o celular donde entres.</p>
-    <p>Quien administra Jacarandá suma o borra personas (y sus perfiles) en ${helpLink("/ajustes/#cuenta","Ajustes → Tu cuenta")}. Ahí también se cambia la contraseña. Para salir: el menú. Al salir se borra de ese navegador todo lo tuyo: qué departamentos abriste, los gastos que cargaste y el ingreso de Créditos. Tus filtros y favoritos quedan guardados en tu cuenta.</p>`}const helpNovedades=()=>`\
-
-    <h3>Cuándo busca</h3>
-    <p>La primera vez que alguien abre Jacarandá en el día, y cada vez que tocás “Buscar novedades”. Si la del día falla, la vuelve a intentar cuando se abre la página otra vez. Que busque sola se puede apagar en ${helpLink("/ajustes/#busqueda","Ajustes")}.</p>
-    <h3>Cómo busca</h3>
-    <p>“Buscar novedades” revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop es solo de la Ciudad), en el rango de precios que elegiste en ${helpLink("/ajustes/#busqueda","Ajustes")} (por ejemplo, de USD 55.000 a USD 115.000; el mínimo es opcional). Busca la PC de casa, con Chrome y sin mostrar la ventana (los portal\
-es no dejan buscar desde los servidores de GitHub): tiene que estar prendida y, si no lo está, la búsqueda espera hasta 24 horas y arranca sola cuando se prende. Mientras busca podés seguir usando la página, desde cualquier compu o celular.</p>
-    <p>Si un portal pide confirmar que no sos un robot, espera un minuto y medio; si no pasa sola, ese portal queda para la próxima búsqueda.</p>
-    <p>Para ir rápido y que los portales no frenen las consultas, lee lo último que se publicó en cada portal, hasta donde empiezan los avisos que ya conoce, y baja las fichas de esos. En unos minutos lo nuevo está en la lista.</p>
-    <p>Al terminar dice cuántos departamentos nuevos hay y cuántos bajaron de precio. Cada departamento se cuenta una vez, aunque esté en varios portales o se haya publicado varias veces en el mismo (abajo de la tarjeta figura, por ejemplo, “Zonaprop 1” y “Zonaprop 2”).</p>
-    <h3>Cuándo dos avisos son el mismo departamento</h3>
+    <p>Los que abrís quedan marcados. Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en “Más datos del aviso”. Para sacarlas todas, en ${helpLink("/ajustes/#vistos","Ajustes")}.</p>`,helpMarcas=()=>`
+    <h3>Favoritos y Me encanta</h3>
+    <p>El corazón de la foto guarda el departamento en <b>Favoritos</b>. Tocalo <b>otra vez</b> y pasa a <b>Me encanta</b>: queda dorado, con un borde dorado, y va primero. Con un toque más, lo sacás de favoritos.</p>
+    <p><b>♥ Favoritos</b>, arriba, muestra los tuyos sin aplicar los filtros; los que no los cumplen lo aclaran. Los que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
+    <h3>Compararlos</h3>
     <ul class="steps">
-      <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo (menos de 6 % de diferencia).</li>
-      <li>Hay algo más que los une: la misma inmobiliaria, el mismo texto o los mismos metros; en la misma cuadra también vale que coincida casi todo lo demás (precio, antigüedad, orientación, expensas). Si dicen calles distintas, tienen que tener además el mismo precio.</li>
-      <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y ninguno dice otra unidad (otra UF, otro piso u otra letra). Si los dos dicen el mismo piso y la misma letra, se juntan aunque un dato no coincida. Un dato distinto suele ser un error de carga (también un dormitorio de diferencia con los mismos ambientes: 4 ambientes con 2 o con 3); varios a la vez, no.</li>
-      <li>En el mismo portal, solo si coinciden en todo lo que dicen los dos: es el mismo aviso vuelto a publicar, o una unidad igual del mismo edificio, que para elegir da lo mismo. Si son dos inmobiliarias con precios distintos, se juntan cuando una de ellas publica la misma unidad en otro portal que la une.</li>
-      <li>Los emprendimientos de Zonaprop (un aviso con varias unidades: “1, 2 y 3 ambientes”, “desde USD …”) no son un departamento: cada unidad que entra en tu rango de precios aparece aparte, con su precio, sus ambientes, su superficie y sus fotos.</li>
+      <li><b>Comparar</b>, en cada tarjeta, junta hasta 4 departamentos en una tabla.</li>
+      <li><b>Excel:</b> una planilla con todos los datos de cada favorito, tus notas y el enlace al aviso. Los que te encantan van con fondo y borde dorados; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.</li>
+      <li><b>PDF:</b> una hoja por departamento, con sus fotos, los datos, los enlaces a cada portal, el mapa de la cuadra y un recuadro para escribir. Lo que escribas queda en ese archivo y no pasa a Jacarandá: guardalo para no perderlo.</li>
+    </ul>
+    <p>En los dos, el <b>verde</b> es a favor y el <b>rojo</b>, en contra. El precio por m² se compara con los parecidos (mismo barrio, ambientes y antigüedad). En “Aire acondicionado”, “Sí” es un equipo instalado y “Preinstalación”, solo los caños y la conexión. Un renglón que ninguno informa no aparece.</p>
+    <p>Las fotos del PDF las baja la PC de casa. Si recién marcaste uno, puede salir con menos: descargalo de nuevo en unos minutos.</p>
+    <h3>Favoritos de Zonaprop</h3>
+    <p>Lo que guardás en tu cuenta de Zonaprop puede pasar solo a tus favoritos de Jacarandá. Se conecta una vez, en ${helpLink("/ajustes/#zonaprop","Ajustes")}. Desde entonces se lee al empezar cada búsqueda y cuando abrís Jacarandá.</p>
+    <ul class="steps">
+      <li>Es en un solo sentido: lo que marcás o sacás en Jacarandá no cambia Zonaprop.</li>
+      <li>Si sacás uno en Zonaprop, se saca también acá. Si lo sacás acá y sigue guardado allá, no vuelve.</li>
+      <li>Los que Jacarandá no tenía (de otro barrio o fuera del rango de precios) se suman en la próxima búsqueda.</li>
+      <li>Los emprendimientos enteros no pasan: guardá en Zonaprop la unidad que te interesa.</li>
+      <li>Si la sesión vence y la PC no puede volver a entrar, se avisa y no se cambia nada.</li>
+    </ul>`,helpPerfil=()=>`
+    <h3>Cada persona, con lo suyo</h3>
+    <p>Cada una entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven en cualquier compu o celular donde entres.</p>
+    <p>La contraseña se cambia en ${helpLink("/ajustes/#cuenta","Ajustes")}, donde quien administra Jacarandá también suma o borra personas. Al salir, desde el menú, se borra de ese navegador todo lo tuyo; tus filtros y favoritos quedan en tu cuenta.</p>
+    <h3>Instalarla como una aplicación</h3>
+    <p>Queda con su ícono y se abre en su propia ventana:</p>
+    <ul class="steps">
+      <li><b>Android</b>, en Chrome: menú ⋮ y <b>Agregar a la pantalla principal</b>.</li>
+      <li><b>iPhone</b>, en Safari: Compartir y <b>Agregar a inicio</b>.</li>
+      <li><b>Computadora</b>, en Chrome o Edge: el ícono de instalar, a la derecha de la dirección.</li>
+    </ul>
+    <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece abajo un aviso para recargar.</p>`,helpNovedades=()=>`
+    <h3>Cuándo y dónde busca</h3>
+    <p>Busca sola la primera vez que alguien abre Jacarandá en el día (se puede apagar en Ajustes) y cada vez que tocás <b>Buscar novedades</b>. Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop, solo en la Ciudad), dentro del rango de precios que elegiste en ${helpLink("/ajustes/#busqueda","Ajustes")}.</p>
+    <p>Lo hace la PC de casa, porque los portales no dejan buscar desde los servidores de GitHub. Si está apagada, la búsqueda espera hasta 24 horas y arranca cuando se prende. Mientras tanto podés seguir usando la página o cerrarla.</p>
+    <h3>Qué lee</h3>
+    <ul class="steps">
+      <li><b>La primera del día es completa:</b> lee los listados enteros. Así ve los cambios de precio de los avisos viejos y saca los que ya no están.</li>
+      <li><b>Las demás son rápidas:</b> leen lo último que se publicó en cada portal, hasta donde empiezan los avisos que ya conoce.</li>
+      <li>Si un portal pide confirmar que no sos un robot y no pasa solo, queda para la próxima. Lo que no se pudo leer queda como estaba.</li>
     </ul>
     <h3>Qué cuenta como nuevo</h3>
-    <p>Un departamento nuevo apareció en los últimos 3 días, no estaba antes en ningún portal y todavía no lo abriste. No se marcan como nuevos los que ya estaban publicados: los que aparecen la primera vez que se busca en un barrio, los que entran porque ampliaste el rango de precios ni lo que se baja después de “Borrar todo”. Tampoco un aviso que la inmobiliaria borró y volvió a cargar con otro \
-número (mismo texto, lugar y tamaño): conserva desde cuándo está y sus precios anteriores, así que si vuelve más barato figura que bajó.</p>
-    <h3>Búsqueda completa</h3>
-    <p>La primera búsqueda de cada día es completa: lee los listados enteros, así detecta los cambios de precio de los avisos viejos y saca los que ya no están publicados. Primero deja en la lista lo nuevo. Después abre de nuevo las fichas de tus favoritos, las de los avisos que cambiaron en el listado y las que tienen entre 15 y 30 días, hasta 12 minutos por portal; si termina antes de los 3, usa\
- lo que queda para completar las de departamentos que ya tienen una en otro portal. Si un aviso no aparece pero el barrio casi se leyó entero, abre su ficha para confirmar que se finalizó. Si un barrio no se pudo leer entero, sus avisos quedan como estaban hasta la próxima.</p>
-    <h3>En Ajustes</h3>
+    <p>Uno que apareció en los últimos 3 días, no estaba en ningún portal y todavía no abriste. No se marcan los que entran porque ampliaste el rango de precios, ni un aviso que la inmobiliaria borró y volvió a cargar: ese conserva desde cuándo está y sus precios anteriores, así que si vuelve más barato figura que bajó.</p>
+    <h3>Cuándo dos avisos son el mismo departamento</h3>
+    <p>Cada departamento aparece una sola vez, aunque esté en varios portales o repetido en el mismo. Se juntan cuando:</p>
     <ul class="steps">
-      <li>El rango de precios de lo que se busca: desde (opcional) y hasta cuántos dólares.</li>
-      <li>Si busca sola la primera vez que se abre Jacarandá en el día, o solo cuando tocás “Buscar novedades”.</li>
-      <li>Hacer una búsqueda completa cuando quieras.</li>
-      <li><b>Volver a bajar las fichas</b>, si ves fotos o datos viejos; <b>Borrar los que quedan fuera del rango</b>, después de achicarlo (por ejemplo, para quedarte solo con los de USD 55.000 a 115.000), o <b>Borrar todo</b> y bajarlo de nuevo. Los favoritos, los que tienen nota y los perfiles se mantienen.</li>
-      <li>Conectar tu cuenta de Zonaprop (cada perfil la suya), para que pasen tus favoritos de allá (ver ${helpLink("#marcas","Favoritos y perfiles")}).</li>
-      <li><b>La PC que busca</b>: el instalador para una PC nueva o recién formateada, con los pasos, y de cuándo es la copia de los datos.</li>
-      <li><b>Si algo no anda</b>: un resumen para copiar y mandar a quien te ayuda (qué versión de la página y de los datos ves y los últimos errores; sin contraseñas ni el token).</li>
-    </ul>`,helpOrden=()=>`
+      <li>Están en la misma cuadra o a menos de 150 m, y piden casi lo mismo.</li>
+      <li>Algo más los une: la misma inmobiliaria, el mismo texto o los mismos metros.</li>
+      <li>No se contradicen: mismos ambientes y dormitorios, superficie parecida, y ninguno dice otro piso u otra unidad. Un solo dato distinto suele ser un error de carga; varios a la vez, no.</li>
+    </ul>
+    <p>Un emprendimiento de Zonaprop (un aviso con varias unidades) no es un departamento: cada unidad que entra en tu rango de precios aparece aparte.</p>`,helpOrden=()=>`
     <h3>“Más deseables primero”</h3>
     <p>Las opciones <b>obligatorias</b> y <b>excluidas</b> deciden qué departamentos aparecen. Las <b>deseables</b> no sacan a ninguno: deciden el orden.</p>
     <ol class="steps">
-      <li>Primero van los que cumplen una mayor parte de tus deseables. Si marcaste 5 y un departamento tiene 4, está más arriba que uno que tiene 2. Cada tarjeta dice “Tiene 4 de 5 deseables” y, de las que faltan, cuáles no tiene y cuáles el aviso no dice.</li>
-      <li>Si empatan, va primero el publicado más recientemente (o lo que elijas en “y después”, ver abajo).</li>
+      <li>Primero van los que cumplen más de tus deseables. Cada tarjeta dice cuántas tiene (“Tiene 4 de 5 deseables”) y, de las que faltan, cuáles no tiene y cuáles el aviso no dice.</li>
+      <li>Si empatan, el publicado más recientemente, o lo que elijas en “Si empatan, por”.</li>
       <li>Si siguen empatados, el más barato.</li>
     </ol>
-    <p>Si no marcaste ninguna deseable, este orden es igual a “Más nuevos”.</p>
+    <p>Si no marcaste ninguna deseable, es igual a “Más nuevos”.</p>
     <h3>Los otros órdenes</h3>
     <ul class="steps">
       <li><b>Más nuevos:</b> los publicados más recientemente.</li>
-      <li><b>Menor precio</b> y <b>Mayor precio.</b></li>
-      <li><b>Menor precio por m²:</b> útil para encontrar oportunidades; compará con el m² del barrio en ${helpLink("/precios/","Precio del m²")}, que tiene una página para cada uno.</li>
-      <li><b>Más grandes (superficie total)</b> o <b>(superficie cubierta)</b>: la total suma balcones, patios y terrazas; la cubierta, solo lo techado. Si un aviso no dice una, se usa la otra.</li>
-      <li><b>Mayor baja de precio:</b> los que más bajaron desde que Jacarandá los vio por primera vez.</li>
-      <li><b>Más baratos que parecidos:</b> compara el precio por m² de cada departamento con el de otros parecidos: mismo barrio, misma cantidad de ambientes y antigüedad parecida (si no hay al menos 8 así, compara solo por barrio y ambientes, y si tampoco, con todo el barrio). Se usa el valor del medio: la mitad pide menos y la mitad, más. La tarjeta dice “15 % más barato que parecidos” cuando p\
-ide al menos un 15 % menos. No cuenta los avisos con datos para revisar ni los anticipos de pozos. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
-      <li><b>Más cerca de la dirección:</b> funciona cuando elegiste una dirección en “Cerca de una dirección o lugar”.</li>
+      <li><b>Menor precio</b>, <b>Mayor precio</b> y <b>Menor precio por m².</b></li>
+      <li><b>Más grandes</b>, por superficie <b>total</b> (suma balcones, patios y terrazas) o <b>cubierta</b> (solo lo techado). Si un aviso no dice una, se usa la otra.</li>
+      <li><b>Mayor baja de precio</b>, desde que Jacarandá los vio por primera vez.</li>
+      <li><b>Más baratos que parecidos:</b> compara el precio por m² con el de otros del mismo barrio, con los mismos ambientes y antigüedad parecida. Se usa el valor del medio: la mitad pide menos y la mitad, más. Más barato no siempre es una oportunidad: puede necesitar arreglos, ser interno o estar en una cuadra peor.</li>
+      <li><b>Más cerca de la dirección:</b> cuando elegiste una en “Cerca de una dirección o lugar”.</li>
     </ul>
     <h3>Combinar dos órdenes</h3>
-    <p>En el menú del orden hay un segundo selector, “Si empatan, por”: ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “Más grandes (superficie cubierta)” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes primero. Con órdenes como el precio casi no hay empates, así que el segundo cambia poco.</p>`,helpLuz=()=>`\
-
+    <p>“Si empatan, por” ordena los que empatan en el primero. Por ejemplo, “Más deseables primero” y “Más grandes” pone arriba los que tienen más deseables y, entre los que tienen la misma cantidad, los más grandes. Con el precio casi no hay empates, así que cambia poco.</p>`,helpLuz=()=>`
     <h3>Orientación (hacia dónde dan las ventanas)</h3>
     <p>En Buenos Aires el sol del mediodía viene del norte. Por eso:</p>
     <table class="ref"><tbody>
@@ -214,6 +209,7 @@ raza y cocheras. Preguntá si hay obras previstas.","Visitalo 2 o 3 veces, a dis
     <h3>Papeles para pedir antes de reservar</h3>
     ${checklist(["Reglamento de copropiedad: si permite mascotas, alquiler temporario o uso profesional.","Últimas liquidaciones de expensas: cuánto se paga de verdad y si hay <b>expensas extraordinarias</b> (obras, juicios).","Certificado de deuda de expensas: las deudas de expensas siguen a la unidad, es decir, pasan al nuevo dueño.","Actas de las últimas asambleas: conflictos, juicios, obras\
  aprobadas.","Deudas de ABL (en la Provincia, de la tasa municipal y del impuesto inmobiliario de ARBA), AySA y otros servicios.","Si lo vas a comprar con crédito: que sea “apto crédito” (planos y escritura en regla). El banco lo tasa y lo confirma.","El escribano revisa títulos, inhibiciones y embargos. Conviene elegirlo antes de firmar la reserva."])}
+    <p>Cuánta plata hace falta además del precio está en ${helpLink("/gastos/compra/","Gastos de compra")}.</p>
     <p class="hint">Esta lista es orientativa. Para la compra, consultá con un escribano o un profesional de confianza.</p>`,COMUNAS=["Constitución, Monserrat, Puerto Madero, Retiro, San Nicolás, San Telmo","Recoleta","Balvanera, San Cristóbal","Barracas, La Boca, Nueva Pompeya, Parque Patricios","Almagro, Boedo","Caballito","Flores, Parque Chacabuco","Villa Lugano, Villa Riachuelo, Villa Sold\
 ati","Liniers, Mataderos, Parque Avellaneda","Floresta, Monte Castro, Vélez Sársfield, Versalles, Villa Luro, Villa Real","Villa del Parque, Villa Devoto, Villa General Mitre, Villa Santa Rita","Coghlan, Saavedra, Villa Pueyrredón, Villa Urquiza","Belgrano, Colegiales, Núñez","Palermo","Agronomía, Chacarita, La Paternal, Parque Chas, Villa Crespo, Villa Ortúzar"],helpComunas=()=>`
     <p>La Ciudad se divide en 15 comunas, y cada una agrupa varios barrios oficiales. Jacarandá busca en todos.</p>
@@ -221,8 +217,7 @@ ati","Liniers, Mataderos, Parque Avellaneda","Floresta, Monte Castro, Vélez Sá
     <ul class="steps">
       <li><b>Barrio Norte</b> no es un barrio oficial: es una zona conocida, casi toda dentro de Recoleta. Lo mismo pasa con Palermo Soho, Palermo Hollywood, Las Cañitas o Almagro Norte, que figuran en “Zona según el aviso”.</li>
       <li>Jacarandá ubica cada departamento en su barrio oficial según el punto del mapa, aunque el aviso diga otra cosa. Por eso un aviso que dice “Palermo” puede figurar en Colegiales o Villa Crespo.</li>
-      <li>Si el aviso escribe el barrio de otra forma (“Boca”, “Pompeya”, “San Cristobal” sin tilde), cuenta como el barrio oficial. Una misma zona escrita de varias formas (con o sin tilde, “Palermo Las Cañitas” o “Las Cañitas”) aparece una sola vez.</li>
-      <li>Cada comuna tiene su sede comunal, donde se hacen trámites del barrio.</li>
+      <li>Si el aviso escribe el barrio de otra forma (“Boca”, “Pompeya”, “San Cristobal” sin tilde), cuenta como el barrio oficial.</li>
       <li>Jacarandá también busca en Vicente López y San Isidro, partidos de la Provincia de Buenos Aires (en Filtros, “Gran Buenos Aires”). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura al lado del partido y, en Filtros, en “Zona según el aviso”.</li>
     </ul>
     <p class="src">Fuente: <a href="https://buenosaires.gob.ar/gcaba_historico/gobierno/gestion-comunal/comunas" target="_blank" rel="noopener">Gobierno de la Ciudad, comunas</a>.</p>`,ENV_SOURCES=[["Áreas de prevención de riesgo hídrico","Plano 7.2.8.3.1 del Código Urbanístico. Secretaría de Desarrollo Urbano.","https://data.buenosaires.gob.ar/dataset/riesgo-hidrico"],["Sitios pasibles de a\
@@ -328,24 +323,23 @@ rropas."],["Crédito UVA",'Préstamo hipotecario en pesos que se ajusta por infl
 io con baño propio."],["Dueño directo","Lo vende el propietario, sin inmobiliaria: no hay comisión, pero conviene que un escribano revise todo."],["Dúplex / tríplex","Departamento de dos (o tres) plantas unidas por una escalera interna."],["En pozo / en construcción","El edificio no está terminado; se suele pagar en cuotas hasta la entrega. En pozo se vende antes de que empiece la obra, o cu\
 ando recién empieza (también le dicen preventa); en construcción, ya se está levantando. Jacarandá usa lo que dice cada aviso."],["Encargado","Persona que cuida y limpia el edificio. Es uno de los gastos más grandes de las expensas."],["Escritura","La firma ante escribano que te hace dueño."],["Expensas","Lo que se paga por mes para los gastos del edificio (limpieza, encargado, ascensor, lu\
 z de los espacios comunes). Las extraordinarias son pagos aparte para obras o arreglos."],["Final de obra","Certificado de la Ciudad (o del municipio, en la Provincia) de que el edificio se terminó según los planos. Sin él no se puede escriturar ni pedir un crédito."],["Frente / contrafrente / interno / lateral",'Hacia dónde dan las ventanas: a la calle, al pulmón de manzana, a un patio intern\
-o o a un costado del edificio. Ver <a href="#luz">Luz, orientación y ruido</a>.'],["Horno / Solo anafe","Muchos departamentos nuevos traen solo anafe (las hornallas, sin horno). Ningún portal lo carga como dato: Jacarandá lo saca de la descripción. “Horno” es que la descripción lo nombra; “Solo anafe” es que nombra el anafe y no el horno. Para sacar los de solo anafe sin perder los que no dicen n\
-ada, marcá “Solo anafe” como excluida."],["Laundry","Lavadero común del edificio, con lavarropas y secarropas para todos."],["Lavadero","Espacio para lavar y tender la ropa dentro del departamento. Puede ser independiente o estar integrado a la cocina."],["Living comedor","Un solo ambiente que es living y comedor a la vez."],["Losa radiante","Calefacción por cañerías de agua caliente en el p\
-iso o el techo. Es pareja y silenciosa; si es central, se paga en las expensas."],["Monoambiente","Un solo ambiente que es living y dormitorio a la vez, más cocina y baño."],["Palier","El hall de cada piso, frente al ascensor. Con palier privado, el ascensor llega directo a la puerta del departamento."],["Partido","Cada municipio de la Provincia de Buenos Aires, como Vicente López o San Isidro. \
-Se divide en localidades: Olivos, Florida o Munro en Vicente López; Martínez, Béccar o Boulogne en San Isidro."],["PH","Propiedad horizontal: unidades en casas antiguas, generalmente sin ascensor y con pocos vecinos. Suelen tener patio o terraza y expensas bajas o nulas."],["Posesión","Cuándo te entregan las llaves (inmediata, a convenir o en una fecha)."],["Pulmón de manzana","El espacio li\
-bre en el centro de la manzana. Los contrafrentes dan a él: son más silenciosos."],["Quincho","Espacio común con parrilla, cerrado o semicubierto, para reuniones."],["Reciclado / a reciclar","Reciclado: renovado (cocina, baños, instalaciones). A reciclar: necesita obra."],["Reglamento de copropiedad","Las reglas del edificio: si permite mascotas, uso profesional o alquiler temporario, y cómo s\
-e reparten las expensas."],["Reserva / seña / boleto","Pasos de la compra: la reserva bloquea la propiedad unos días; con el boleto, el contrato previo a la escritura, se paga una parte del precio."],["Retasado","Bajó de precio. Jacarandá además marca solo los que bajaron desde que los vio por primera vez."],["Semicubierta / descubierta","Balcones, galerías, patios y terrazas. Forman parte de\
- la superficie total, no de la cubierta."],["Semipiso / piso","Departamento que ocupa medio piso o un piso entero del edificio. Suelen tener palier privado."],["Solárium","Terraza común para tomar sol, a veces junto a la pileta."],["Sucesión","Lo venden los herederos. Para escriturar, el trámite judicial tiene que estar avanzado: conviene que el escribano lo revise antes de reservar."],["SUM",
-"Salón de usos múltiples del edificio, para reuniones o cumpleaños."],["Superficie cubierta","Metros bajo techo y cerrados. Es la que más importa para comparar precios."],["Superficie total","La cubierta más la semicubierta y la descubierta (balcones, patios, terrazas)."],["Tasación","El valor que estima un tasador o el banco. Para un crédito, el banco presta un porcentaje del menor valor en\
-tre el precio y su tasación."],["TNA / CFT","TNA: la tasa nominal anual de un crédito. CFT (costo financiero total): suma además seguros, comisiones e impuestos; es la que sirve para comparar bancos."],["Tiro balanceado","Estufa a gas que toma y saca el aire por un conducto al exterior: es la más segura."],["Toilette","Baño chico sin ducha, para visitas."],["Unidad funcional","Cada departamen\
-to según el plano de propiedad horizontal. Las cocheras y bauleras que se venden aparte son unidades complementarias."],["UVA","Unidad de Valor Adquisitivo: la publica el Banco Central todos los días y sigue a la inflación."],["Valuación fiscal","El valor que la Ciudad (o ARBA, en la Provincia) le asigna a la propiedad para cobrar impuestos. El impuesto de sellos se calcula sobre el mayor entr\
-e ese valor y el precio."],["Vestidor","Ambiente chico para la ropa, junto al dormitorio."],["Vivienda única","La única propiedad del comprador, donde va a vivir. Da derecho a la exención del impuesto de sellos (hasta un tope) y a las mejores tasas de los créditos."]],helpGlosario=()=>{const a=[...GLOSARIO].sort((o,s)=>o[0].localeCompare(s[0],"es",{sensitivity:"base"}));return`<p>Las palabras \
-que más aparecen en los avisos, en orden alfabético.</p>
+o o a un costado del edificio. Ver <a href="#luz">Luz, orientación y ruido</a>.'],["Horno / Solo anafe","Muchos departamentos nuevos traen solo anafe (las hornallas, sin horno). Ningún portal lo carga como dato: Jacarandá lo saca de la descripción, sin contar el del SUM. “Horno” es que la descripción lo nombra; “Solo anafe” es que nombra el anafe y no el horno. Para sacar los de solo anafe sin pe\
+rder los que no dicen nada, marcá “Solo anafe” como excluida."],["Laundry","Lavadero común del edificio, con lavarropas y secarropas para todos."],["Lavadero","Espacio para lavar y tender la ropa dentro del departamento. Puede ser independiente o estar integrado a la cocina."],["Living comedor","Un solo ambiente que es living y comedor a la vez."],["Losa radiante","Calefacción por cañerías d\
+e agua caliente en el piso o el techo. Es pareja y silenciosa; si es central, se paga en las expensas."],["Monoambiente","Un solo ambiente que es living y dormitorio a la vez, más cocina y baño."],["Palier","El hall de cada piso, frente al ascensor. Con palier privado, el ascensor llega directo a la puerta del departamento."],["Partido","Cada municipio de la Provincia de Buenos Aires, como Vicen\
+te López o San Isidro. Se divide en localidades: Olivos, Florida o Munro en Vicente López; Martínez, Béccar o Boulogne en San Isidro."],["PH","Propiedad horizontal: unidades en casas antiguas, generalmente sin ascensor y con pocos vecinos. Suelen tener patio o terraza y expensas bajas o nulas."],["Posesión","Cuándo te entregan las llaves (inmediata, a convenir o en una fecha)."],["Pulmón de \
+manzana","El espacio libre en el centro de la manzana. Los contrafrentes dan a él: son más silenciosos."],["Quincho","Espacio común con parrilla, cerrado o semicubierto, para reuniones."],["Reciclado / a reciclar","Reciclado: renovado (cocina, baños, instalaciones). A reciclar: necesita obra."],["Reglamento de copropiedad","Las reglas del edificio: si permite mascotas, uso profesional o alquil\
+er temporario, y cómo se reparten las expensas."],["Reserva / seña / boleto","Pasos de la compra: la reserva bloquea la propiedad unos días; con el boleto, el contrato previo a la escritura, se paga una parte del precio."],["Retasado","Bajó de precio. Jacarandá además marca solo los que bajaron desde que los vio por primera vez."],["Semicubierta / descubierta","Balcones, galerías, patios y t\
+errazas. Forman parte de la superficie total, no de la cubierta."],["Semipiso / piso","Departamento que ocupa medio piso o un piso entero del edificio. Suelen tener palier privado."],["Solárium","Terraza común para tomar sol, a veces junto a la pileta."],["Sucesión","Lo venden los herederos. Para escriturar, el trámite judicial tiene que estar avanzado: conviene que el escribano lo revise antes\
+ de reservar."],["SUM","Salón de usos múltiples del edificio, para reuniones o cumpleaños."],["Superficie cubierta","Metros bajo techo y cerrados. Es la que más importa para comparar precios."],["Superficie total","La cubierta más la semicubierta y la descubierta (balcones, patios, terrazas)."],["Tasación","El valor que estima un tasador o el banco. Para un crédito, el banco presta un porcen\
+taje del menor valor entre el precio y su tasación."],["TNA / CFT","TNA: la tasa nominal anual de un crédito. CFT (costo financiero total): suma además seguros, comisiones e impuestos; es la que sirve para comparar bancos."],["Tiro balanceado","Estufa a gas que toma y saca el aire por un conducto al exterior: es la más segura."],["Toilette","Baño chico sin ducha, para visitas."],["Unidad func\
+ional","Cada departamento según el plano de propiedad horizontal. Las cocheras y bauleras que se venden aparte son unidades complementarias."],["UVA","Unidad de Valor Adquisitivo: la publica el Banco Central todos los días y sigue a la inflación."],["Valuación fiscal","El valor que la Ciudad (o ARBA, en la Provincia) le asigna a la propiedad para cobrar impuestos. El impuesto de sellos se calc\
+ula sobre el mayor entre ese valor y el precio."],["Vestidor","Ambiente chico para la ropa, junto al dormitorio."],["Vivienda única","La única propiedad del comprador, donde va a vivir. Da derecho a la exención del impuesto de sellos (hasta un tope) y a las mejores tasas de los créditos."]],helpGlosario=()=>{const a=[...GLOSARIO].sort((o,s)=>o[0].localeCompare(s[0],"es",{sensitivity:"base"}));
+return`<p>Las palabras que más aparecen en los avisos, en orden alfabético.</p>
     <nav class="gloss-az" aria-label="Ir a la letra">${[...new Set(a.map(([o])=>o[0].toUpperCase()))].map(o=>`<button data-gl="${o}">${o}</button>`).join("")}</nav>
-    <dl class="gloss">${a.map(([o,s],n)=>{const r=o[0].toUpperCase();return`<div${!n||a[n-1][0][0].toUpperCase()!==r?` id="gl-${r}"`:""}><dt>${o}</dt><dd>${s}</dd></div>`}).join("")}</dl>`},HELP_GROUPS=[["Usar Jacarandá",[["uso","Los filtros"],["orden","El orden de la lista"],["lista","La lista y el mapa"],["marcas","Favoritos y perfiles"],["novedades","Buscar novedades"]]],["Precios",[["donde","\
-¿Dónde me alcanza?"],["m2","Precio del m²"],["evol","El m² en el tiempo"]]],["Comprar y vender",[["credito","Crédito hipotecario"],["gastos","Gastos de compra"],["venta","Gastos de venta"],["visita","Antes de comprar"]]],["La zona",[["comunas","Barrios y comunas"],["luz","Luz, orientación y ruido"],["entorno","El entorno"]]],["Referencia",[["glosario","Palabras de los avisos"]]]],PAGINAS_ABIERTAS={
-donde:"/donde-me-alcanza/",gastos:"/gastos/compra/",venta:"/gastos/venta/",credito:"/creditos-hipotecarios/",m2:"/precios/",evol:"/precios/evolucion/"},GUIAS={uso:helpUso,orden:helpOrden,lista:helpLista,marcas:helpMarcas,novedades:helpNovedades,visita:helpVisita,comunas:helpComunas,luz:helpLuz,entorno:helpEntorno,glosario:helpGlosario};abrirPagina(async a=>{const e=HELP_GROUPS.flatMap(([,n])=>n),o=HELP_GROUPS.
-map(([n,r])=>`<div class="help-group"><span class="help-gt">${esc(n)}</span>${r.map(([t,i])=>`<a href="${PAGINAS_ABIERTAS[t]||`#${t}`}">${esc(i)}</a>`).join("")}</div>`).join("");a.innerHTML=`<div class="help">
+    <dl class="gloss">${a.map(([o,s],n)=>{const r=o[0].toUpperCase();return`<div${!n||a[n-1][0][0].toUpperCase()!==r?` id="gl-${r}"`:""}><dt>${o}</dt><dd>${s}</dd></div>`}).join("")}</dl>`},HELP_GROUPS=[["Usar Jacarandá",[["uso","Los filtros",helpUso],["orden","El orden de la lista",helpOrden],["lista","La lista y el mapa",helpLista],["ficha","La ficha",helpFicha],["marcas","Favoritos",helpMarcas],
+["novedades","Buscar novedades",helpNovedades],["perfil","Tu perfil y la aplicación",helpPerfil]]],["Para comprar",[["visita","Antes de comprar",helpVisita],["glosario","Palabras de los avisos",helpGlosario]]],["La zona",[["comunas","Barrios y comunas",helpComunas],["luz","Luz, orientación y ruido",helpLuz],["entorno","El entorno",helpEntorno]]]];abrirPagina(async a=>{const e=HELP_GROUPS.flatMap(
+([,n])=>n),o=HELP_GROUPS.map(([n,r])=>`<div class="help-group"><h2 class="help-gt">${esc(n)}</h2>${r.map(([t,i])=>`<a href="#${t}">${esc(i)}</a>`).join("")}</div>`).join("");a.innerHTML=`<div class="help">
     <nav class="help-nav" aria-label="Temas de la ayuda">${o}</nav>
     <article class="help-body" id="helpBody" tabindex="-1"></article>
-  </div>`;const s=()=>{const n=location.hash.slice(1),r=GUIAS[n]?n:"uso";for(const i of $$(".help-nav a"))i.hash===`#${r}`?i.setAttribute("aria-current","page"):i.removeAttribute("aria-current");const t=e.find(([i])=>i===r)[1];document.title=`${t} · Ayuda · Jacarandá`,$("#helpBody").innerHTML=`<h2 class="pub-tema">${esc(t)}</h2>${GUIAS[r]()}`,$(".help-nav [aria-current]")?.scrollIntoView({block:"\
-nearest",inline:"center"})};a.addEventListener("click",n=>{const r=n.target.closest("[data-gl]");r&&$(`#gl-${r.dataset.gl}`)?.scrollIntoView({block:"start",behavior:desplazar()})}),addEventListener("hashchange",()=>transicion(()=>{s(),scrollTo(0,0),$("#helpBody").focus({preventScroll:!0})})),s()});
+  </div>`;const s=()=>{const[n,r,t]=e.find(([i])=>i===location.hash.slice(1))||e[0];for(const i of $$(".help-nav a"))i.hash===`#${n}`?i.setAttribute("aria-current","page"):i.removeAttribute("aria-current");document.title=`${r} · Ayuda · Jacarandá`,$("#helpBody").innerHTML=`<h2 class="pub-tema">${esc(r)}</h2>${t()}`,$(".help-nav [aria-current]")?.scrollIntoView({block:"nearest",inline:"center"})};
+a.addEventListener("click",n=>{const r=n.target.closest("[data-gl]");r&&$(`#gl-${r.dataset.gl}`)?.scrollIntoView({block:"start",behavior:desplazar()})}),addEventListener("hashchange",()=>transicion(()=>{s(),scrollTo(0,0),$("#helpBody").focus({preventScroll:!0})})),s()});

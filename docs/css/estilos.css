@@ -293,11 +293,10 @@ a.ghost { text-decoration: none; color: var(--ink); display: inline-block; }
 .empty h2 { font: 400 20px var(--serif); font-variant-numeric: lining-nums; color: var(--ink); margin: 0 0 6px; }
 .empty .primary { margin-top: 10px; font-size: 15px; padding: 10px 20px; }
 /* Tarjeta: con la foto arriba, tantas por renglón como entren; si la lista se achica, una por renglón con la foto al costado */
-.card { display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; cursor: pointer; }
+.card { display: grid; grid-template-columns: 240px minmax(0, 1fr); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; position: relative; cursor: pointer; scroll-margin: 64px 0 16px; }  /* (scroll-margin: que no quede debajo de la barra de arriba) */
 .card:hover { border-color: var(--line-2); }
 .card.encanta { border-color: var(--oro); box-shadow: 0 0 0 1px var(--oro); }
 .card.sel { border-color: var(--jaca); box-shadow: 0 0 0 1px var(--jaca); }
-.card { scroll-margin: 64px 0 16px; }  /* (que no quede debajo de la barra de arriba) */
 .card.seen .price { color: var(--ink-2); }
 .ph { position: relative; overflow: hidden; background: var(--ph-bg); aspect-ratio: 4 / 3; align-self: start; }  /* tamaño fijo: la foto no se agranda ni se recorta distinto según el ancho del panel */
 @container (min-width: 640px) {
@@ -399,13 +398,15 @@ img:is(.broken, .buscando) { visibility: hidden; }
 .m-lead { margin: -8px 0 12px; color: var(--ink-2); font-size: 14px; }
 .cmp-wrap { position: relative; overflow-x: auto; } /* (relative: lo que está oculto adentro, .sr, no ensancha la página) */
 .help { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 26px; align-items: start; }
-.help-nav { display: grid; gap: 14px; position: sticky; top: calc(var(--header) + 16px); max-height: calc(100dvh - var(--header) - 32px); overflow-y: auto; }
+.help-nav { display: grid; gap: 20px; position: sticky; top: calc(var(--header) + 16px); max-height: calc(100dvh - var(--header) - 32px); overflow-y: auto; }
 .help-group { display: grid; gap: 1px; }
-.help-gt { font-size: 13px; font-weight: 600; color: var(--ink-3); padding: 0 10px 3px; }
+.help-gt { margin: 0; padding: 0 0 5px; font: 400 18px/1.2 var(--serif); color: var(--jaca-ink); }
 .help-nav a, .aj-nav a { display: block; padding: 7px 10px; border-radius: 8px; font-size: 15px; color: var(--ink-2); text-decoration: none; }
 .help-nav a:hover, .aj-nav a:hover { background: var(--soft); color: var(--ink); }
 .help-nav a[aria-current=page], .aj-nav a[aria-current=true] { background: var(--jaca-soft); color: var(--jaca-ink); font-weight: 600; }
-.help-body { font-size: 15px; line-height: 1.55; outline: none; }
+.help-body { font-size: 16px; line-height: 1.6; outline: none; }
+/* Justificado, con guiones para que no queden huecos entre las palabras */
+.help-body :is(p, .steps li, .legend-list li, .check span, .gloss dd) { text-align: justify; hyphens: auto; }
 .help-body h3 { font: 400 20px var(--serif); font-variant-numeric: lining-nums; margin: 20px 0 6px; }
 .help-body h3:first-child { margin-top: 0; }
 .help-body p { margin: 6px 0 10px; }
@@ -413,6 +414,7 @@ img:is(.broken, .buscando) { visibility: hidden; }
 .steps .chip { margin-right: 4px; }
 .legend-list { list-style: none; padding: 0; display: grid; gap: 6px; margin: 6px 0 12px; }
 .legend-list .fl { display: inline-flex; margin-right: 4px; }
+.legend-list .dot { margin-right: 5px; }
 .src { font-size: 13px; color: var(--ink-3); }
 .ref { border-collapse: collapse; width: 100%; font-size: 14px; margin: 6px 0 14px; font-variant-numeric: lining-nums tabular-nums; }
 .ref th, .ref td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -636,6 +638,8 @@ input[type=text][data-num] { width: 100%; font-variant-numeric: lining-nums tabu
 .cr-t tbody tr:hover th, .cr-t tbody tr:hover td { background: var(--paper); }
 .cr-t tr.on th, .cr-t tr.on td, .cr-t tr.on:hover th, .cr-t tr.on:hover td { background: var(--jaca-soft); }
 .cr-t tr.st-no td.num { color: var(--ink-3); }
+.cr-t tbody tr.cr-g { cursor: default; }
+.cr-t tbody tr.cr-g th, .cr-t tbody tr.cr-g:hover th { padding: 16px 8px 6px; background: none; color: var(--jaca-ink); font-size: 14px; font-weight: 600; }
 .cr-t th small.cr-mine { color: var(--jaca-ink); font-weight: 600; }
 .cr-pick { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--ink-2); white-space: nowrap; }
 .cr-pick:hover { border-color: var(--jaca); color: var(--jaca-ink); }
@@ -651,12 +655,15 @@ input[type=text][data-num] { width: 100%; font-variant-numeric: lining-nums tabu
   .cr-t tbody tr.on { background: var(--jaca-soft); }
   .cr-t tbody :is(th, td), .cr-t tbody td.num { padding: 0; border: 0; text-align: left; }
   .cr-t tbody th { grid-column: 1 / 3; }
+  .cr-t tbody tr.cr-g { padding: 16px 8px 4px; }
+  .cr-t tbody tr.cr-g th { grid-column: 1 / -1; padding: 0; }
   .cr-t .cr-ver { order: -1; justify-self: end; }
   .cr-t tbody th { order: -2; }
   .cr-t .cr-entra { grid-column: 1 / -1; }
   .cr-t .cr-entra:empty { display: none; }
   .cr-t td[data-t]::before { content: attr(data-t); display: block; color: var(--ink-3); font-size: 13px; }
   .cr-t td small, .cr-t th small { max-width: none; }
+  .cr-p .cr-ing { display: none; }  /* (el porcentaje ya lo dice) */
 }
 .cr-warn { color: var(--ladrillo); font-weight: 600; }
 .cr-condp { color: var(--warn-ink); font-weight: 600; }
@@ -686,7 +693,7 @@ input[type=text][data-num] { width: 100%; font-variant-numeric: lining-nums tabu
   .pub-main .help, .pub-main .ajustes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .pub-main .help-nav, .pub-main .aj-nav { position: static; max-height: none; grid-auto-flow: column; justify-content: start; overflow-x: auto; gap: 10px; }
   .help-group { grid-auto-flow: column; align-items: center; }
-  .help-gt { padding: 0 2px 0 4px; white-space: nowrap; }
+  .help-gt { padding: 0 2px 0 4px; font-size: 16px; white-space: nowrap; }
   .help-nav a, .aj-nav a { white-space: nowrap; }
 }
 

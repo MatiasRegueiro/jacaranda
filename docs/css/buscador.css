@@ -319,15 +319,16 @@ button.p-ver:hover { background: var(--jaca-soft); color: var(--jaca-ink); }
 .d-paso { min-height: 40px; }
 .d-puesto { padding: 0 6px; font-size: 14px; color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .d-gallery { position: relative; margin-bottom: 26px; }
-.d-fotos { display: grid; grid-template: 200px 200px / 2fr 1fr 1fr; gap: 6px; border-radius: 14px; overflow: hidden; }
-.d-fotos button { position: relative; padding: 0; background: var(--ph-bg); cursor: zoom-in; }
+.d-fotos { display: grid; grid-template: repeat(2, clamp(200px, 28vh, 250px)) / 2fr 1fr 1fr; gap: 6px; border-radius: 14px; overflow: hidden; }
+.d-fotos button { position: relative; padding: 0; background: var(--soft); cursor: zoom-in; }
 .d-fotos button:first-child { grid-row: span 2; }
 .d-fotos button:nth-child(n + 6), :is(.n3, .n4) .d-fotos button:nth-child(n + 4) { display: none; }
 .d-fotos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.d-fotos .alta:first-child img { object-fit: contain; }
 :is(.n3, .n4) .d-fotos { grid-template-columns: 2fr 1fr; }
-.n2 .d-fotos { grid-template: 400px / 1fr 1fr; }
-.n1 .d-fotos { grid-template: 420px / 1fr; }
-.n1 .d-fotos img { object-fit: contain; }
+.n2 .d-fotos { grid-template: clamp(400px, 56vh, 500px) / 1fr 1fr; }
+.n1 .d-fotos { grid-template: clamp(420px, 56vh, 500px) / 1fr; }
+:is(.n1, .n2) .d-fotos img { object-fit: contain; }
 :is(.n1, .n2) .d-fotos button:first-child { grid-row: auto; }
 .d-allph { position: absolute; right: 14px; bottom: 14px; }
 .d-cuenta, .d-pie { display: none; }
@@ -425,8 +426,9 @@ a.d-aviso { display: flex; align-items: center; justify-content: center; gap: 8p
   .d-puesto { padding: 0 2px; }
   .d-barra .ghost { border-color: transparent; background: none; padding: 0; }
   .d-gallery { margin: 0 -16px 18px; }
-  .d-gallery .d-fotos { display: flex; gap: 0; height: 270px; border-radius: 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .d-gallery .d-fotos { display: flex; gap: 0; height: min(75vw, 60vh); border-radius: 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .d-gallery .d-fotos button { display: block; flex: 0 0 100%; scroll-snap-align: start; }
+  .d-gallery .d-fotos .alta img { object-fit: contain; }
   .d-allph { display: none; }
   .d-cuenta { display: block; position: absolute; right: 12px; bottom: 12px; padding: 3px 10px; border-radius: 99px; background: var(--glass); font-size: 14px; font-weight: 600; }
   .d-cuerpo { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }

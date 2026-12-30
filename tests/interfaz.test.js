@@ -80,6 +80,17 @@ test("por qué se descartó: una frase con los motivos comunes y lo que se escri
   assert.deepEqual(plano(f.comunesDe("UBICACION, carolina")), ["Ubicación"]);
 });
 
+test("la foto entera de cada portal, y la de siempre si no está", () => {
+  const { fotoGrande: f, srcGrande } = cargar(["fotoGrande", "srcGrande", "safeImg", "esc"]);
+  const zp = "https://imgar.zonapropcdn.com/avisos/1/00/60/72/21/37";
+  assert.equal(f(`${zp}/720x532/2092755879.jpg?isFirstImage=true`), `${zp}/1200x1200/2092755879.jpg`);
+  assert.equal(f("https://http2.mlstatic.com/D_NQ_NP_780422-MLA119003463664_112026-O.webp"), "https://http2.mlstatic.com/D_NQ_NP_780422-MLA119003463664_112026-F.webp");
+  const otra = "https://www.argenprop.com/static-content/30633661/9ecab425.jpg";
+  assert.equal(f(otra), otra);
+  assert.equal(srcGrande(otra), `src="${otra}" referrerpolicy="no-referrer"`);
+  assert.equal(srcGrande(`${zp}/720x532/1.jpg`), `src="${zp}/1200x1200/1.jpg" data-chica="${zp}/720x532/1.jpg" referrerpolicy="no-referrer"`);
+});
+
 // ---------------------------------------------------------------------------
 // Las tarjetas: escala de precio, parecidos, orden, etiquetas de la foto y datos viejos
 // ---------------------------------------------------------------------------

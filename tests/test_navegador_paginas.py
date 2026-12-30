@@ -446,6 +446,15 @@ class PaginasTest(ConPagina):
         pg.goto(self.url + "ayuda/#glosario")
         pg.wait_for_selector("#helpBody .gloss, #helpBody dl, #helpBody h2")
         self.assertIn("Palabras de los avisos", pg.inner_text("#helpBody h2"))
+        # el índice no repite lo que está en la barra de arriba, y todos
+        # sus temas (y los links de una guía a otra) existen
+        temas = ev(pg, "$$('.help-nav a').map(a => a.getAttribute('href'))")
+        self.assertTrue(all(t.startswith("#") for t in temas), temas)
+        for tema in temas:
+            ev(pg, f"location.hash = '{tema}'")
+            esperar(pg, f"$('.help-nav [aria-current]')?.hash === '{tema}'", 5)
+            links = "$$('#helpBody a[href^=\"#\"]').map(a => a.getAttribute('href'))"
+            self.assertLessEqual(set(ev(pg, links)), set(temas), tema)
         # sin sesión, el menú no ofrece lo que necesita entrar
         pg.click(".menu-btn")
         self.assertFalse(pg.is_visible("#menuFavoritos"))

@@ -23,7 +23,7 @@ from .lugares import COMUNA_DE, is_partido
 from .normalizar import normalize
 from .normalizar.precio import DOLAR_DEFAULT
 
-NORM_VERSION = 33  # subir cuando cambia la normalización: se recalcula todo
+NORM_VERSION = 34  # subir cuando cambia la normalización: se recalcula todo
 
 
 def dolar(con):

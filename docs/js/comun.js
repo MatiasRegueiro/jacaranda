@@ -62,6 +62,7 @@ const median = arr => {
   return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
 };
 const dec = v => String(v).replace('.', ',');
+const conMayuscula = t => t && t[0].toUpperCase() + t.slice(1);
 const listY = (a, y = 'y') => (a.length > 1 ? `${a.slice(0, -1).join(', ')} ${y} ${a[a.length - 1]}` : a[0] || '');
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 

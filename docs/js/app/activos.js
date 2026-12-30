@@ -22,7 +22,6 @@ function antigTxt(st) {
 const priceTxt = st => rangeTxt(st.price.min || null, st.price.max || null, '', 'USD ');
 const pubTxt = st => (st.pubFrom ? `desde el ${dmy(st.pubFrom)}` : st.pub ? (PUB_OPTS.find(([v]) => v === st.pub)?.[1] || `últimos ${st.pub} días`).toLowerCase() : '');
 const listTxt = (a, n = 3) => (a.length > n ? `${a.slice(0, n).join(', ')} y ${a.length - n} más` : listY(a));
-const conMayuscula = t => t && t[0].toUpperCase() + t.slice(1);
 
 // ----------------------------------------------------------------------------
 // Uno por uno: { grupo, texto (suelto), corto (adentro de su sección), quitar } y, si es una opción de tres estados, s (2

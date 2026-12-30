@@ -1,222 +1,503 @@
 {
- "fecha": "noviembre de 2026",
+ "fecha": "30 de diciembre de 2026",
  "uva_ref": {
-  "valor": 2218.01,
-  "fecha": "2026-11-30"
+  "valor": 2261.23,
+  "fecha": "2026-12-29"
  },
  "inflacion_ref": {
-  "valor": 33.1,
-  "fecha": "octubre de 2026"
+  "valor": 31.9,
+  "fecha": "noviembre de 2026"
  },
  "bancos": [
   {
    "id": "ciudad-pv",
    "banco": "Ciudad",
    "linea": "Primera vivienda",
-   "tna": 6.5,
    "plazo": 25,
    "ratio": 25,
-   "financia": 70,
    "tope": 150000000,
-   "req": {
-    "unica": true,
-    "caba": true,
-    "max_m2": 80,
-    "max_usd_m2": 2800
-   },
-   "nota": "Primera vivienda en la Ciudad, de hasta 80 m² y hasta USD 2.800 por m².",
-   "url": "https://bancociudad.com.ar/institucional/micrositio/Ciudad_Primera_Vivienda"
+   "ingreso_min": 767600,
+   "donde": "caba",
+   "max_m2": 80,
+   "max_usd_m2": 2800,
+   "hasta": "2026-12-31",
+   "nota": "Para quien no tiene otra propiedad: hasta 80 m² cubiertos y USD 2.800 por m². La tasa incluye una bonificación del Gobierno de la Ciudad.",
+   "url": "https://bancociudad.com.ar/institucional/micrositio/Ciudad_Primera_Vivienda",
+   "casos": [
+    {
+     "unica": true,
+     "tna": 6.5,
+     "financia": 75,
+     "pide": "Si sos empleado, hay que pasar el sueldo al Ciudad (monotributistas y autónomos, no)"
+    }
+   ]
   },
   {
    "id": "ciudad",
    "banco": "Ciudad",
    "linea": "Línea general",
-   "tna": 7.5,
    "plazo": 25,
    "ratio": 25,
-   "financia": 70,
    "tope": 200000000,
-   "nota": "Para departamentos que no entran en la línea de primera vivienda o que están fuera de la Ciudad. La relación cuota/ingreso no está publicada: se supone 25 %.",
+   "ingreso_min": 767600,
+   "nota": "Sirve para vender y comprar otra.",
    "url": "https://www.bancociudad.com.ar/cms/recursos/institucional/carpetarecurso/Condiciones/PrestamosHipotecarios/Hipotecario_UVA.pdf",
-   "abierta": true
+   "casos": [
+    {
+     "unica": true,
+     "tna": 7.5,
+     "cft": 7.79,
+     "financia": 75,
+     "pide": "Si sos empleado, hay que pasar el sueldo al Ciudad (monotributistas y autónomos, no)"
+    },
+    {
+     "tna": 11.5,
+     "cft": 14.87,
+     "financia": 60,
+     "plazo": 20,
+     "tope": 150000000,
+     "pide": "Si sos empleado, hay que pasar el sueldo al Ciudad (monotributistas y autónomos, no)"
+    }
+   ]
   },
   {
    "id": "nacion",
    "banco": "Nación",
    "linea": "+Hogares",
-   "tna": 6.7,
-   "tna_sin_sueldo": 12,
    "plazo": 30,
    "ratio": 25,
-   "financia": 75,
-   "req": {
-    "unica": true,
-    "sueldo": "nacion",
-    "max_valor_uva": 210000
-   },
-   "nota": "6,7 % si cobrás el sueldo en el Nación, es tu vivienda única y vale hasta 210.000 UVA; si no, 12 %.",
-   "url": "https://www.bna.com.ar/personas/creditoshipotecarios"
+   "nota": "Con un recargo en la tasa, se puede elegir que la cuota no suba más que los salarios.",
+   "url": "https://www.bna.com.ar/personas/creditoshipotecarios",
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 6.7,
+     "cft": 8.06,
+     "financia": 75,
+     "max_valor_uva": 210000,
+     "tope_uva": 157500
+    },
+    {
+     "unica": true,
+     "tna": 12,
+     "cft": 14.48,
+     "financia": 75,
+     "max_valor_uva": 350000,
+     "tope_uva": 260000
+    },
+    {
+     "tna": 12,
+     "cft": 17.35,
+     "financia": 75,
+     "max_valor_uva": 350000,
+     "tope_uva": 260000
+    }
+   ]
+  },
+  {
+   "id": "provincia",
+   "banco": "Provincia",
+   "linea": "Casa Propia",
+   "plazo": 20,
+   "ratio": 25,
+   "donde": "pba",
+   "nota": "Para comprar, solo empleados públicos que cobran en el Provincia (los demás pueden pedirlo para construir o refaccionar). La cuota no sube más que los salarios más 2 puntos: la diferencia se bonifica.",
+   "url": "https://www.bancoprovincia.com.ar/mvc/productos/creditos/hipotecario_UVA/sv_hipotecario_adquisicion",
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 9,
+     "cft": 9.47,
+     "financia": 80,
+     "tope_uva": 250000
+    }
+   ]
   },
   {
    "id": "icbc",
    "banco": "ICBC",
-   "tna": 6.9,
    "plazo": 20,
    "ratio": 25,
-   "financia": 75,
    "ingreso_min": 1400000,
+   "tope": 450000000,
+   "otra": "Para otra vivienda presta hasta el 50 %: consultá la tasa",
    "url": "https://www.icbc.com.ar/personas/productos-servicios/prestamos/hipotecarios",
-   "tna_sin_sueldo": 9.9
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 6.9,
+     "cft": 9.82,
+     "financia": 80
+    },
+    {
+     "unica": true,
+     "tna": 9.9,
+     "cft": 12.05,
+     "financia": 80
+    }
+   ]
   },
   {
    "id": "hipotecario",
    "banco": "Hipotecario",
-   "tna": 7.5,
    "plazo": 15,
    "ratio": 20,
-   "financia": 80,
    "ingreso_min": 860640,
-   "nota": "Ingreso mínimo: 2,2 salarios mínimos. Es para quien cobra el sueldo en el banco (también los cotitulares).",
+   "tope": 250000000,
+   "nota": "Ingreso mínimo: 2,2 salarios mínimos. Si dejás de cobrar el sueldo ahí, la tasa sube 4 puntos.",
    "url": "https://www.hipotecario.com.ar/personas/prestamos-a-la-vivienda/tradicional",
-   "solo_sueldo": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 8.01,
+     "financia": 80
+    },
+    {
+     "sueldo": true,
+     "tna": 9.5,
+     "cft": 12.35,
+     "financia": 80
+    }
+   ]
   },
   {
    "id": "supervielle",
    "banco": "Supervielle",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 65,
    "ingreso_min": 3000000,
+   "minimo": 10000000,
    "url": "https://www.supervielle.com.ar/personas",
-   "tasa_con_sueldo": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 9.51,
+     "financia": 75,
+     "tope_uva": 150000
+    },
+    {
+     "sueldo": true,
+     "tna": 15,
+     "cft": 19.74,
+     "financia": 75
+    }
+   ]
   },
   {
    "id": "santander",
    "banco": "Santander",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 70,
    "ingreso_min": 2240000,
+   "minimo": 50000000,
+   "hasta": "2026-12-23",
    "url": "https://www.santander.com.ar/hipotecarios",
-   "solo_sueldo": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 8.06,
+     "financia": 70,
+     "tope_uva": 150000
+    },
+    {
+     "unica": true,
+     "tna": 7.5,
+     "cft": 8.06,
+     "financia": 70,
+     "tope_uva": 150000,
+     "ingreso_min": 3000000,
+     "pide": "Hay que ser cliente desde hace 12 meses y tener un crédito activo"
+    },
+    {
+     "sueldo": true,
+     "tna": 9.5,
+     "cft": 12.52,
+     "financia": 50
+    }
+   ]
   },
   {
    "id": "macro",
    "banco": "Macro",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 70,
+   "hasta": "2026-12-31",
+   "nota": "El 7,5 % es para clientes Selecta que cobran el sueldo ahí; para los demás que lo cobran, 9,5 %.",
    "url": "https://www.macro.com.ar/hipotecarios",
-   "tasa_con_sueldo": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "financia": 70,
+     "tope_uva": 200000
+    },
+    {
+     "unica": true,
+     "tna": 12.5,
+     "cft": 13.42,
+     "financia": 70
+    },
+    {
+     "sueldo": true,
+     "tna": 9.5,
+     "cft": 12.32,
+     "financia": 60
+    }
+   ]
   },
   {
    "id": "bbva",
    "banco": "BBVA",
-   "tna": 7.5,
-   "plazo": 30,
+   "plazo": 20,
    "ratio": 25,
-   "financia": 80,
-   "ingreso_min": 1564800,
+   "ingreso_min": 6000000,
+   "minimo": 20000000,
+   "hasta": "2026-12-31",
+   "nota": "El 7,5 % es contratando un seguro del hogar y otro más (si no, 9,5 %). También es para monotributistas y autónomos, aunque no cobren ahí.",
    "url": "https://www.bbva.com.ar/personas/productos/creditos-hipotecarios/comprar.html",
-   "tna_sin_sueldo": 9.5,
-   "nota": "El 7,5 % es para quien cobra el sueldo en el BBVA (y para monotributistas y autónomos); si no, 9,5 % u 11,5 % según el paquete."
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 7.86,
+     "financia": 80
+    },
+    {
+     "unica": true,
+     "tna": 11.5,
+     "cft": 12.23,
+     "financia": 80
+    },
+    {
+     "sueldo": true,
+     "tna": 15,
+     "cft": 19.85,
+     "financia": 80
+    },
+    {
+     "tna": 17,
+     "cft": 22.73,
+     "financia": 80
+    }
+   ]
   },
   {
    "id": "galicia",
    "banco": "Galicia",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 70,
+   "otra": "Para otra vivienda, consultá la tasa en el banco",
    "url": "https://www.galicia.ar/personas/prestamos/prestamo-hipotecario-uva",
-   "tasa_con_sueldo": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 10,
+     "financia": 70,
+     "tope_uva": 150000
+    }
+   ]
   },
   {
    "id": "patagonia",
    "banco": "Patagonia",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 70,
    "ingreso_min": 1000000,
    "url": "https://www.bancopatagonia.com.ar/personas/prestamos/hipotecarios-uva.php",
-   "tasa_con_sueldo": true
+   "casos": [
+    {
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 9.46,
+     "financia": 70
+    },
+    {
+     "tna": 10.5,
+     "cft": 13.47,
+     "financia": 70
+    }
+   ]
   },
   {
    "id": "credicoop",
    "banco": "Credicoop",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 70,
    "ingreso_min": 3500000,
+   "tope": 500000000,
    "url": "https://www.bancocredicoop.coop/personas/asalariados/creditos-para-la-vivienda",
-   "abierta": true
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 7.89,
+     "financia": 70
+    },
+    {
+     "unica": true,
+     "tna": 9,
+     "cft": 9.5,
+     "financia": 70
+    },
+    {
+     "sueldo": true,
+     "tna": 11.5,
+     "cft": 14.94,
+     "financia": 50
+    },
+    {
+     "tna": 12.5,
+     "cft": 16.32,
+     "financia": 50
+    }
+   ]
   },
   {
    "id": "comafi",
    "banco": "Comafi",
-   "tna": 7.5,
    "plazo": 20,
    "ratio": 25,
-   "financia": 75,
-   "ingreso_min": 5000000,
-   "nota": "Hay que ser cliente del banco. Con el sueldo en Comafi, 7,5 %; si no, alrededor de 9,5 %.",
+   "ingreso_min": 9000000,
+   "tope": 350000000,
    "url": "https://www.comafi.com.ar/prestamohipotecario/",
-   "tna_sin_sueldo": 9.5
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 7.76,
+     "financia": 75
+    },
+    {
+     "sueldo": true,
+     "tna": 7.5,
+     "cft": 9.47,
+     "financia": 75
+    },
+    {
+     "unica": true,
+     "tna": 9,
+     "cft": 9.38,
+     "financia": 75,
+     "pide": "Hay que ser cliente del banco"
+    },
+    {
+     "tna": 9,
+     "cft": 11.46,
+     "financia": 75,
+     "pide": "Hay que ser cliente del banco"
+    }
+   ]
   },
   {
    "id": "sol",
    "banco": "Banco del Sol",
-   "tna": 9,
    "plazo": 20,
    "ratio": 25,
-   "financia": 80,
    "ingreso_min": 1000000,
+   "tope": 250000000,
    "url": "https://www.bancodelsol.com/productos/prestamos/prestamos-hipotecarios",
-   "tna_sin_sueldo": 12.5
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 9,
+     "financia": 80
+    },
+    {
+     "tna": 12.5,
+     "cft": 13.24,
+     "financia": 80
+    }
+   ]
   },
   {
    "id": "brubank",
    "banco": "Brubank",
-   "tna": 12,
    "plazo": 30,
    "ratio": 25,
-   "financia": 70,
-   "url": "https://www.brubank.com/prestamos-hipotecarios-uva",
-   "tna_sin_sueldo": 14,
    "ingreso_min": 850000,
-   "nota": "Hay que ser cliente de Brubank."
+   "tope": 250000000,
+   "url": "https://www.brubank.com/prestamos-hipotecarios-uva",
+   "casos": [
+    {
+     "unica": true,
+     "sueldo": true,
+     "tna": 12,
+     "cft": 12.75,
+     "financia": 70
+    },
+    {
+     "sueldo": true,
+     "tna": 12,
+     "cft": 12.75,
+     "financia": 60
+    },
+    {
+     "unica": true,
+     "tna": 14,
+     "cft": 15,
+     "financia": 70,
+     "pide": "Hay que ser cliente de Brubank"
+    },
+    {
+     "tna": 14,
+     "cft": 15,
+     "financia": 60,
+     "pide": "Hay que ser cliente de Brubank"
+    }
+   ]
   }
  ],
  "fuentes": [
   [
-   "Tasas, plazos, financiación e ingresos mínimos de cada banco",
-   "ComparaTasas, créditos hipotecarios UVA (noviembre de 2026)",
+   "Tasas, CFT, montos, ingresos mínimos y financiación que informa cada banco",
+   "Banco Central, régimen de transparencia (los datos como los publica, consultados el 30/12/2026)",
+   "https://api.bcra.gob.ar/transparencia/v1.0/Prestamos/Hipotecarios"
+  ],
+  [
+   "Tasas y plazos vigentes",
+   "ComparaTasas, créditos hipotecarios UVA (diciembre de 2026)",
    "https://comparatasas.ar/creditos-hipotecarios-uva"
   ],
   [
-   "Tasas sin cobrar el sueldo en el banco: ICBC",
-   "Áreas Globales (2026)",
-   "https://areasglobales.com.ar/actualidad-y-data/comprar-a-estrenar-con-credito-bancario/"
-  ],
-  [
-   "Tasas de Brubank para clientes y no clientes",
-   "Bloomberg Línea (2026)",
-   "https://www.bloomberglinea.com/latinoamerica/argentina/creditos-hipotecarios-uva-que-bancos-bajaron-la-tasa-y-que-requisitos-piden-en-2026/"
-  ],
-  [
-   "Condiciones del Banco Nación (+Hogares)",
+   "Banco Nación, +Hogares: 6,7 % y 12 %, topes en UVA y cuota atada a salarios",
    "Banco Nación",
    "https://www.bna.com.ar/personas/creditoshipotecarios"
   ],
   [
-   "Línea de primera vivienda del Banco Ciudad (6,5 %, hasta $ 150 millones, 25 años)",
-   "iProfesional, 12/9/2026",
-   "https://www.iprofesional.com/realestate/464332-como-es-el-nuevo-credito-hipotecario-del-banco-ciudad"
+   "Banco Ciudad, primera vivienda: 6,5 % hasta el 31/12/2026",
+   "El Cronista, 24/10/2026",
+   "https://www.cronista.com/finanzas-mercados/nuevos-creditos-hipotecarios-uva-tasas-desde-65-plazos-y-requisitos-en-nacion-ciudad-provincia-bbva-galicia-macro-y-santander/"
+  ],
+  [
+   "Banco Ciudad, línea general: 7,5 %, hasta $ 200 millones a 25 años",
+   "Infobae, 23/10/2026",
+   "https://www.infobae.com/economia/2026/10/23/el-banco-ciudad-lanzo-nuevos-creditos-hipotecarios-quienes-pueden-acceder-y-a-que-tasa/"
+  ],
+  [
+   "Banco Provincia, Casa Propia: quién puede comprar y la cuota atada a salarios",
+   "La Nación, 31/8/2026, e Infozona, septiembre de 2026",
+   "https://www.lanacion.com.ar/propiedades/casas-y-departamentos/el-banco-provincia-lanza-sus-primeros-creditos-en-uva-con-una-clausula-que-protege-frente-a-la-nid31082026/"
+  ],
+  [
+   "BBVA, Santander, Macro y Patagonia: tasas, mínimos y vigencia",
+   "la página de cada banco (diciembre de 2026)",
+   "https://www.bbva.com.ar/personas/productos/creditos-hipotecarios/comprar.html"
   ],
   [
    "Cómo funciona un crédito UVA y qué se necesita",
@@ -224,12 +505,12 @@
    "https://www.argentina.gob.ar/como-acceder-un-credito-hipotecario-uva"
   ],
   [
-   "Gastos del crédito (tasación y comisión: 0,5 % a 1 % del préstamo; seguros: 0,1 % a 0,2 % del saldo por año)",
+   "Tasación y comisión del banco: 0,5 % a 1 % del préstamo",
    "El Economista",
    "https://eleconomista.com.ar/economia/hipotecarios-uva-cuanto-hay-ganar-acceder-credito-vuelve-crecer-n85848"
   ],
   [
-   "Valor de la UVA e inflación: se actualizan solos todos los días",
+   "Valor de la UVA: se actualiza solo todos los días",
    "Banco Central (API de estadísticas)",
    "https://www.bcra.gob.ar/PublicacionesEstadisticas/Principales_variables.asp"
   ]

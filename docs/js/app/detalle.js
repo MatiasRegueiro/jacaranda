@@ -183,7 +183,7 @@ function galeriaHTML(fotos) {
   const n = fotos.length;
   if (!n) return '';
   return `<div class="d-gallery n${Math.min(n, 5)}">
-    <div class="d-fotos">${fotos.map((p, i) => `<button type="button" data-lb="${i}" aria-label="Agrandar la foto ${i + 1} de ${n}"><img src="${esc(safeImg(p))}" alt=""${i ? ' loading="lazy"' : ''} referrerpolicy="no-referrer"></button>`).join('')}</div>
+    <div class="d-fotos">${fotos.map((p, i) => `<button type="button" data-lb="${i}" aria-label="Agrandar la foto ${i + 1} de ${n}"><img ${srcGrande(p)} alt=""${i ? ' loading="lazy"' : ''}></button>`).join('')}</div>
     ${n > 1 ? `<span class="d-cuenta" aria-hidden="true">1 de ${n}</span><button type="button" class="ghost d-allph" data-lb="0">Ver las ${n} fotos</button>` : ''}
   </div>`;
 }
@@ -471,7 +471,7 @@ function lightbox(i) {
   const el = document.createElement('dialog');
   el.className = 'lightbox';
   el.setAttribute('aria-label', 'Fotos');
-  el.innerHTML = `<div class="lb-tira">${fotos.map((p, f) => `<div class="lb-foto"><img src="${esc(safeImg(p))}" alt="Foto ${f + 1} de ${n}"${Math.abs(f - i) > 1 ? ' loading="lazy"' : ''} referrerpolicy="no-referrer"></div>`).join('')}</div>
+  el.innerHTML = `<div class="lb-tira">${fotos.map((p, f) => `<div class="lb-foto"><img ${srcGrande(p)} alt="Foto ${f + 1} de ${n}"${Math.abs(f - i) > 1 ? ' loading="lazy"' : ''}></div>`).join('')}</div>
     ${n > 1 ? '<button class="lb-prev" aria-label="Foto anterior">‹</button><button class="lb-next" aria-label="Foto siguiente">›</button><span class="lb-n" role="status"></span>' : ''}
     <button class="lb-close" autofocus>Cerrar</button>`;
   const tira = $('.lb-tira', el), contar = () => { if (n > 1) $('.lb-n', el).textContent = `${k + 1} de ${n}`; };

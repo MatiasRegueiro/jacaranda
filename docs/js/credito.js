@@ -22,9 +22,10 @@ function crAuto() {
   const u = DIA.uva || {}, ref = CR.data || {};
   return {
     dolar: Math.round(DIA.dolar?.venta || GASTOS_DEF.dolar),
-    uva: u.valor || ref.uva_ref?.valor || 2218.01,
+    uva: u.valor || ref.uva_ref?.valor || 2261.23,
     uvaFecha: u.fecha || ref.uva_ref?.fecha,
     inflacion: u.inflacion ?? u.anual ?? ref.inflacion_ref?.valor ?? 30,
+    inflacionDe: u.inflacion != null ? dmy(u.inflacion_fecha) : ref.inflacion_ref?.fecha,
   };
 }
 function crParams() { return Object.assign({}, CR_DEF, crAuto(), crOwn(), { precio: CR.precio, m2: CR.m2, where: LUGAR.where }); }
@@ -41,56 +42,65 @@ const saldo = (monto, cuota, tna, m) => { const i = tna / 100 / 12; return i ? m
 
 const crBankKey = b => b.id.split('-')[0];  // "ciudad-pv" y "ciudad" son el mismo banco
 
-// Un banco con los datos de la persona: tasa que le toca, cuánto presta, cuota y si le dan el crédito.
-// status: "ok" (entrás), "cond" (entrás con una condición), "no" (no entrás) o "falta" (sin ingresos no se sabe).
+// El CFT (efectivo anual, en UVA: la tasa más los seguros, el IVA y las comisiones) como tasa nominal, para calcular la cuota
+const cftNominal = cft => ((1 + cft / 100) ** (1 / 12) - 1) * 1200;
+
+// Por qué no le toca una de las tasas de un banco: [[qué, el motivo]]
+function crMotivos(b, c, P, mine) {
+  const m = [];
+  if (c.sueldo && !mine) m.push(['sueldo', `no cobrás el sueldo en el ${b.banco}`]);
+  if (c.unica && !P.unica) m.push(['unica', 'no es tu vivienda única']);
+  if (c.max_valor_uva && P.precio * P.dolar / P.uva > c.max_valor_uva) m.push(['valor', `vale más de USD ${fmt(c.max_valor_uva * P.uva / P.dolar)} (${fmt(c.max_valor_uva)} UVA)`]);
+  return m;
+}
+
+// Un banco con los datos de la persona: qué tasa le toca, cuánto presta, la cuota y si le dan el crédito. b.casos: sus
+// tasas, de la mejor a la peor, y para quién es cada una (con el sueldo en el banco, para vivienda única, hasta qué valor).
+// status: "ok" (entra), "cond" (entra con una condición), "no" (no entra) o "falta" (sin ingresos no se sabe).
 function crBank(b, P) {
-  const req = b.req || {}, notes = [], blocks = [], conds = [];
-  const mine = P.sueldo === crBankKey(b);
-  let tna = b.tna;
-  // la tasa más baja suele ser para quien cobra el sueldo en el banco
-  if (b.tna_sin_sueldo) {
-    const why = [];
-    if (!mine) why.push(`no cobrás el sueldo en el ${b.banco}`);
-    if (req.unica && !P.unica) why.push('no es tu vivienda única');
-    if (req.max_valor_uva && P.precio * P.dolar / P.uva > req.max_valor_uva) why.push(`vale más de ${fmt(req.max_valor_uva)} UVA ($ ${fmt(req.max_valor_uva * P.uva)})`);
-    if (why.length) {
-      tna = b.tna_sin_sueldo;
-      notes.push(`Tasa de ${dec(tna)} % porque ${listY(why)}; con el sueldo ahí${req.unica ? ' y para vivienda única' : ''}, ${dec(b.tna)} %.`);
-    }
-  } else if (!mine && b.solo_sueldo) {
-    conds.push(`Hay que cobrar el sueldo en el ${b.banco}`);
-  } else if (!mine && b.tasa_con_sueldo) {
-    conds.push(`La tasa de ${dec(b.tna)} % es para quien cobra el sueldo ahí; si no, es más alta`);
-  } else {
-    if (req.unica && !P.unica) blocks.push('Solo para vivienda única');
-  }
-  if (req.caba && P.where === 'pba') blocks.push('Solo para departamentos en la Ciudad');
-  if (req.max_m2 && P.m2 && P.m2 > req.max_m2) blocks.push(`Hasta ${req.max_m2} m² (este tiene ${fmt(P.m2)})`);
-  if (req.max_usd_m2 && P.m2 && P.precio / P.m2 > req.max_usd_m2) blocks.push(`Hasta USD ${fmt(req.max_usd_m2)} por m² (este pide ${fmt(P.precio / P.m2)})`);
-  const plazo = Math.min(P.plazo, b.plazo), n = plazo * 12;
-  if (P.plazo > b.plazo) notes.push(`Plazo máximo: ${b.plazo} años.`);
-  const pct = Math.min(P.pct, b.financia);
-  if (P.pct > b.financia) notes.push(`Financia hasta el ${b.financia} %: el resto lo tenés que poner vos.`);
+  const notes = [], blocks = [], conds = [], mine = P.sueldo === crBankKey(b);
+  const casos = b.casos.map(c => ({ c, m: crMotivos(b, c, P, mine) }));
+  // la primera que cumple; si no, la que solo pide pasar el sueldo
+  const va = casos.find(x => !x.m.length), pasando = casos.find(x => x.m.every(([k]) => k === 'sueldo')), { c, m } = va || pasando || casos[0];
+  if (!va && pasando) conds.push(`Hay que cobrar el sueldo en el ${b.banco}`);
+  if (!va && !pasando) for (const [k, por] of m) if (k !== 'sueldo') blocks.push(k === 'unica' ? b.otra || 'Solo para vivienda única' : conMayuscula(por));
+  if (va && c.tna > casos[0].c.tna) notes.push(`Te toca la tasa de ${dec(c.tna)} % porque ${listY(casos[0].m.map(x => x[1]))}; si no, sería ${dec(casos[0].c.tna)} %.`);
+  if (va && c.pide && !mine) conds.push(c.pide);
+  const tope = c.tope ?? b.tope, ingresoMin = c.ingreso_min ?? b.ingreso_min ?? 0, tna = c.tna;
+  if (b.donde && b.donde !== P.where) blocks.push(b.donde === 'pba' ? 'Solo para departamentos en la Provincia' : 'Solo para departamentos en la Ciudad');
+  if (b.max_m2 && P.m2 && P.m2 > b.max_m2) blocks.push(`Hasta ${b.max_m2} m² cubiertos (este tiene ${fmt(P.m2)})`);
+  if (b.max_usd_m2 && P.m2 && P.precio / P.m2 > b.max_usd_m2) blocks.push(`Hasta USD ${fmt(b.max_usd_m2)} por m² (este pide ${fmt(P.precio / P.m2)})`);
+  const maximo = c.plazo ?? b.plazo, plazo = Math.min(P.plazo, maximo), n = plazo * 12;
+  if (P.plazo > maximo) notes.push(`Plazo máximo: ${maximo} años.`);
+  const pct = Math.min(P.pct, c.financia);
+  if (P.pct > c.financia) notes.push(`Financia hasta el ${c.financia} %: el resto lo tenés que poner vos.`);
   let ars = P.precio * pct / 100 * P.dolar;
-  if (b.tope && ars > b.tope) { ars = b.tope; notes.push(`Presta hasta $ ${fmt(b.tope)}: el resto lo tenés que poner vos.`); }
+  const hasta = Math.min(tope || Infinity, (c.tope_uva || Infinity) * P.uva);
+  if (ars > hasta) {
+    ars = hasta;
+    notes.push(`Presta hasta ${c.tope_uva * P.uva === hasta ? `${fmt(c.tope_uva)} UVA` : pesos(tope)} (USD ${fmt(hasta / P.dolar)}): el resto lo tenés que poner vos.`);
+  }
+  if (b.minimo && ars < b.minimo) blocks.push(`Presta desde ${pesos(b.minimo)} (USD ${fmt(b.minimo / P.dolar)})`);
   const monto = ars / P.uva, cuota = cuotaFrances(monto, tna, n);
   const cuotaArs = cuota * P.uva, ingresoCuota = cuotaArs / (b.ratio / 100);
-  const ingresoNec = Math.max(ingresoCuota, b.ingreso_min || 0);  // lo que pide la cuota o el mínimo del banco
+  const ingresoNec = Math.max(ingresoCuota, ingresoMin);  // lo que pide la cuota o el mínimo del banco
   if (P.ingreso) {
-    if (b.ingreso_min && P.ingreso < b.ingreso_min) blocks.push(`Pide ingresos de al menos ${pesos(b.ingreso_min)}`);
+    if (P.ingreso < ingresoMin) blocks.push(`Pide ingresos de al menos ${pesos(ingresoMin)}`);
     if (cuotaArs > P.ingreso * b.ratio / 100 + 1) {
       const maxUsd = montoPara(P.ingreso * b.ratio / 100 / P.uva, tna, n) * P.uva / P.dolar;
       blocks.push(`La cuota pasa el ${b.ratio} % de tus ingresos: te prestaría hasta USD ${fmt(maxUsd)}`);
     }
   }
   if (b.nota) notes.push(b.nota);
-  if (req.max_m2 && !P.m2) notes.push('Poné la superficie para saber si entra.');
+  if (b.max_m2 && !P.m2) notes.push('Poné la superficie para saber si entra.');
+  if (b.hasta) notes.push(b.hasta < todayISO() ? `Estas condiciones regían hasta el ${dmy(b.hasta)}: confirmá si siguen.` : `Condiciones vigentes hasta el ${dmy(b.hasta)}.`);
   const status = blocks.length ? 'no' : !P.ingreso ? 'falta' : conds.length ? 'cond' : 'ok';
-  return { b, mine, tna, plazo, n, pct: ars / P.dolar / P.precio * 100, ars, usd: ars / P.dolar, monto, cuota, cuotaArs, ingresoCuota, ingresoNec, blocks, conds, notes, status };
+  return { b, mine, tna, cft: c.cft || null, cuotaCargos: c.cft ? cuotaFrances(monto, cftNominal(c.cft), n) * P.uva : null, plazo, n, pct: ars / P.dolar / P.precio * 100, ars, usd: ars / P.dolar, monto, cuota, cuotaArs, ingresoCuota, ingresoNec, blocks, conds, notes, status };
 }
 
 // primero los que no piden nada más, después los que tienen una condición y al final los que no
 const crRank = r => (r.blocks.length ? 2 : r.conds.length ? 1 : 0);
+const CR_GRUPOS = ['Como estás hoy', 'Si cumplís algo más', 'No te lo darían'];
 function crResults(P) {
   const rows = (CR.data.bancos || []).map(b => crBank(b, P));
   // dentro de cada grupo: la tasa más baja, el que presta más y el plazo más largo
@@ -123,13 +133,13 @@ function creditoHTML() {
         <label>Tus ingresos<select data-cr="brecha">${CR_BRECHA.map(([v, l]) => opt(v, P.brecha, l)).join('')}</select></label>
         <label>Tasación y gastos del banco (% del préstamo)<input type="number" min="0" step="0.1" data-cr="gastosCred" value="${P.gastosCred}"></label>
       </div>
-      <p class="hint">UVA: $\u00a0${dec2(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. ${DIA.uva?.inflacion != null ? `Inflación de los últimos 12 meses: ${dec(DIA.uva.inflacion)} %${DIA.uva.inflacion_fecha ? ` (${dmy(DIA.uva.inflacion_fecha)})` : ''}.` : ''} ${DIA.dolar?.venta ? `El dólar es ${esc(DIA.fuente || 'el de la última búsqueda')}.` : 'El dólar es uno de referencia: poné el de hoy.'}</p>
+      <p class="hint">UVA: $\u00a0${dec2(A.uva)}${A.uvaFecha ? ` al ${dmy(A.uvaFecha)}` : ''} según el Banco Central; se actualiza sola todos los días. Inflación de los últimos 12 meses: ${dec(A.inflacion)} %${A.inflacionDe ? ` (${esc(A.inflacionDe)})` : ''}. ${DIA.dolar?.venta ? `El dólar es ${esc(DIA.fuente || 'el de la última búsqueda')}.` : 'El dólar es uno de referencia: poné el de hoy.'}</p>
     </details>
     <p><button class="link" id="crReset">Volver a los valores por defecto</button></p>
     <div id="crOut"></div>
     <h2>De dónde salen los datos</h2>
     <ul class="steps">${(CR.data.fuentes || []).map(([what, who, url]) => `<li>${esc(what).replace(/ %/g, '\u00a0%')}: <a href="${esc(safeUrl(url))}" target="_blank" rel="noopener">${esc(who)}</a>.</li>`).join('')}</ul>
-    <p class="hint">Es una simulación con las condiciones que publicaba cada banco en ${esc(CR.data.fecha || 'noviembre de 2026')}.${staleHTML(CR.data.fecha || 'noviembre de 2026')} No incluye los seguros de vida e incendio (suelen sumar entre 0,1 % y 0,2 % del saldo por año), el IVA ni otros cargos del costo financiero total (CFT), y la aprobación depende de cada banco. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
+    <p class="hint">Es una simulación con las condiciones que informaban los bancos al ${esc(CR.data.fecha || 'fin de 2026')}.${staleHTML(CR.data.fecha || '2026-12-30')} La aprobación depende de cada uno. No es asesoramiento financiero: confirmá las condiciones con el banco antes de decidir.</p>
   </div>`;
 }
 
@@ -150,15 +160,15 @@ function crOutHTML() {
   })[r.status];
   const more = r => [...(r.status === 'no' ? r.blocks.slice(1) : []), ...(r.status === 'no' ? r.conds : r.conds.slice(1))];
   const table = `<div class="cmp-wrap"><table class="ref cr-t">
-      <thead><tr><th>Banco <small>(abre su página)</small></th><th class="num">Tasa<br><small>TNA + UVA</small></th><th class="num">Plazo</th><th class="num">Te presta</th><th class="num">Primera cuota</th><th class="num">Ingreso necesario</th><th>${P.ingreso ? '¿Entrás?' : 'Condiciones'}</th><th><span class="sr">Ver el detalle</span></th></tr></thead>
-      <tbody>${rows.map(r => `<tr class="${r === sel ? 'on' : ''} st-${r.status}" data-crrow="${esc(r.b.id)}">
+      <thead><tr><th>Banco <small>(abre su página)</small></th><th class="num">Tasa<br><small>TNA, más UVA</small></th><th class="num">Plazo</th><th class="num">Te presta</th><th class="num">Primera cuota</th><th class="num">Ingreso necesario</th><th>${P.ingreso ? '¿Entrás?' : 'Condiciones'}</th><th><span class="sr">Ver el detalle</span></th></tr></thead>
+      <tbody>${rows.map((r, k) => `${k && crRank(rows[k - 1]) === crRank(r) ? '' : `<tr class="cr-g"><th colspan="8">${CR_GRUPOS[crRank(r)]}</th></tr>`}<tr class="${r === sel ? 'on' : ''} st-${r.status}" data-crrow="${esc(r.b.id)}">
         <th><a href="${esc(safeUrl(r.b.url || ''))}" target="_blank" rel="noopener" title="Abrir la página del crédito del ${esc(r.b.banco)}">${esc(r.b.banco)}</a>${r.b.linea ? `<small>${esc(r.b.linea)}</small>` : ''}${r.mine ? '<small class="cr-mine">Cobrás el sueldo acá</small>' : ''}</th>
-        <td class="num" data-t="Tasa">${dec(r.tna)} %</td><td class="num" data-t="Plazo">${r.plazo} años</td>
+        <td class="num" data-t="Tasa">${dec(r.tna)} %${r.cft ? `<small>CFT ${dec(r.cft)} %</small>` : ''}</td><td class="num" data-t="Plazo">${r.plazo} años</td>
         <td class="num" data-t="Te presta">USD ${fmt(r.usd)}<small>${fmt(r.pct)} % del precio</small></td>
         <td class="num" data-t="Primera cuota">${pesos(r.cuotaArs)}</td><td class="num" data-t="Ingreso necesario">${pesos(r.ingresoNec)}<small>${r.ingresoNec > r.ingresoCuota + 1 ? 'mínimo del banco' : `cuota ≤ ${r.b.ratio} %`}</small></td>
         <td class="cr-entra">${status(r)}${more(r).length ? `<small>${more(r).map(esc).join('. ')}.</small>` : ''}</td>
         <td class="cr-ver"><button class="cr-pick" data-crbank="${esc(r.b.id)}" aria-pressed="${r === sel}">${r === sel ? 'En el detalle' : 'Ver detalle'}</button></td></tr>`).join('')}</tbody></table></div>
-    <p class="hint">Primero los que te darían el crédito y, entre ellos, la tasa más baja. El nombre del banco abre su página; “Ver detalle” muestra el cálculo abajo.${P.ingreso ? '' : ' <b>Poné tus ingresos</b> para saber en cuáles entrás.'}</p>`;
+    <p class="hint">En cada grupo, primero la tasa más baja. El CFT suma los seguros, el IVA y las comisiones: es el que sirve para comparar. “Ver detalle” muestra el cálculo abajo.${P.ingreso ? '' : ' <b>Poné tus ingresos</b> para saber en cuáles entrás.'}</p>`;
   // detalle del banco elegido
   const ratio0 = sel.cuotaArs / (P.ingreso || sel.ingresoCuota) * 100;
   const inf = P.inflacion / 100, gap = P.brecha / 100;
@@ -166,7 +176,7 @@ function crOutHTML() {
   const proj = CR_YEARS.filter(k => k < sel.plazo).map(k => {
     const u = P.uva * (1 + inf) ** k, debt = saldo(sel.monto, sel.cuota, sel.tna, 12 * k);
     const ing = ing0 * Math.max(0.1, 1 + inf + gap) ** k;
-    return { k, cuota: sel.cuota * u, ing, pct: sel.cuota * u / ing * 100, debt: debt * u, debtUva: debt };
+    return { k, cuota: sel.cuota * u, ing, pct: sel.cuota * u / ing * 100, debtUva: debt };
   });
   const at5 = gap ? null : (() => {  // si los ingresos siguen a la inflación, se muestra qué pasa si quedan 10 puntos atrás
     const k = Math.min(5, sel.plazo - 1);
@@ -181,29 +191,38 @@ function crOutHTML() {
     ${sel.b.url ? `<p><a href="${esc(safeUrl(sel.b.url))}" target="_blank" rel="noopener">Ver las condiciones en la página del ${esc(sel.b.banco)}</a></p>` : ''}
     <div class="facts">
       <div><b>USD ${fmt(sel.usd)}</b><span>te presta: ${pesos(sel.ars)}, que son ${fmt(sel.monto)} UVA</span></div>
-      <div><b>${pesos(sel.cuotaArs)}</b><span>la primera cuota (${dec2(sel.cuota)} UVA por mes, durante ${sel.plazo} años)</span></div>
+      <div><b>${pesos(sel.cuotaArs)}</b><span>la primera cuota (${dec2(sel.cuota)} UVA por mes, durante ${sel.plazo} años)${sel.cuotaCargos ? `. Con seguros y otros cargos, cerca de ${pesos(sel.cuotaCargos)}` : ''}</span></div>
       <div><b>${pesos(sel.ingresoNec)}</b><span>de ingreso neto ${sel.ingresoNec > sel.ingresoCuota + 1 ? 'como mínimo, que es lo que pide el banco' : `para que la cuota no pase el ${sel.b.ratio} %`}${P.ingreso ? `; a vos la cuota te representa el ${fmt(ratio0)} %` : ''}</span></div>
       <div><b>USD ${fmt(ahorro)}</b><span>de ahorro que necesitás</span></div>
     </div>
     <table class="ref calc-t">
       <tbody>
         <tr><th>Lo que no financia el banco</th><td class="num">USD ${fmt(anticipo)}</td></tr>
-        <tr><th>Gastos de compra<small>Escribano, sellos, certificados${gastosParams().inmo ? ' y comisión' : ''} (como en la calculadora de gastos).${P.where === 'pba' ? '' : ' La hipoteca de vivienda única no paga sellos.'}</small></th><td class="num">USD ${fmt(g.total)}</td></tr>
+        <tr><th>Gastos de compra<small>Escribano, sellos, certificados${gastosParams().inmo ? ' y comisión' : ''} (como en la calculadora de gastos).${P.where === 'pba' || !P.unica ? '' : ' La hipoteca de vivienda única no paga sellos.'}</small></th><td class="num">USD ${fmt(g.total)}</td></tr>
         <tr><th>Tasación y gastos del banco<small>${dec(P.gastosCred)} % del préstamo; cambialo en “Dólar, UVA y supuestos”.</small></th><td class="num">USD ${fmt(gCred)}</td></tr>
       </tbody>
       <tfoot><tr class="grand"><th>Ahorro necesario</th><td class="num">USD ${fmt(ahorro)}</td></tr></tfoot>
     </table>
+    <p class="hint">Falta sumar los honorarios del escribano por la hipoteca, que se firma junto con la escritura: pedíselos en el presupuesto.</p>
     <p>En total vas a pagar ${fmt(total)} UVA: <b>${dec((total / sel.monto).toFixed(2))} veces</b> lo que te prestan, más la inflación del período.</p>
     <h2>Cómo cambia la cuota con los años</h2>
-    <p>La cuota está fija en UVA y la UVA sigue a la inflación: en pesos sube todos los meses, pero mide siempre lo mismo en poder de compra. Lo que importa es si tus ingresos acompañan.
-      Suponiendo una inflación del ${dec(P.inflacion)} % por año y que tus ingresos ${CR_BRECHA.find(b => b[0] === Number(P.brecha))?.[1] || 'suben igual que la inflación'}:</p>
+    <p>La cuota está fija en UVA y la UVA sigue a la inflación: en pesos sube todos los meses, pero en plata de hoy es siempre la misma (${pesos(sel.cuotaArs)}). Lo que importa es si tus ingresos acompañan.
+      Suponiendo una inflación del ${dec(P.inflacion)}\u00a0% por año y que tus ingresos ${CR_BRECHA.find(b => b[0] === Number(P.brecha))?.[1] || 'suben igual que la inflación'}:</p>
     <div class="cmp-wrap"><table class="ref cr-p">
-      <thead><tr><th>Dentro de</th><th class="num">Cuota</th><th class="num">${P.ingreso ? 'Tus ingresos' : 'Ingreso justo'}</th><th class="num">Cuota sobre ingresos</th><th class="num">Lo que debés</th></tr></thead>
-      <tbody>${proj.map(p => `<tr><th>${p.k ? `${p.k} ${p.k === 1 ? 'año' : 'años'}` : 'Hoy'}</th><td class="num">${pesos(p.cuota)}</td><td class="num">${pesos(p.ing)}</td>
-        <td class="num${p.pct > sel.b.ratio + 0.5 ? ' cr-hi' : ''}">${fmt(p.pct)} %${p.pct > sel.b.ratio + 0.5 ? ' ▲' : ''}</td><td class="num">${pesos(p.debt)}<small>${fmt(p.debtUva)} UVA</small></td></tr>`).join('')}</tbody>
+      <thead><tr><th>Dentro de</th><th class="num">Cuota</th><th class="num cr-ing">${P.ingreso ? 'Tus ingresos' : 'Ingreso necesario'}</th><th class="num">Cuota sobre ingresos</th><th class="num">Lo que debés<br><small>en plata de hoy</small></th></tr></thead>
+      <tbody>${proj.map(p => `<tr><th>${p.k ? `${p.k} ${p.k === 1 ? 'año' : 'años'}` : 'Hoy'}</th><td class="num">${pesos(p.cuota)}</td><td class="num cr-ing">${pesos(p.ing)}</td>
+        <td class="num${p.pct > sel.b.ratio + 0.5 ? ' cr-hi' : ''}">${fmt(p.pct)} %${p.pct > sel.b.ratio + 0.5 ? ' ▲' : ''}</td><td class="num">${pesos(p.debtUva * P.uva)}<small>${fmt(p.debtUva)} UVA</small></td></tr>`).join('')}</tbody>
     </table></div>
     ${at5 ? `<p class="hint">Si tus ingresos suben 10 puntos menos que la inflación cada año, en ${at5.k} años la cuota pasaría del ${fmt(ratio0)} % al <b>${fmt(at5.pct)} %</b> de lo que ganás. Pasó en 2018 y 2019; por eso conviene no estirarse hasta el máximo que presta el banco.</p>` : ''}
-    <p class="hint">Hasta mayo de 2024, el Banco Central obligaba a los bancos a ofrecer alargar el plazo hasta un 25 % si la cuota pasaba en más de 10 % a la que habría resultado de ajustarla por salarios. Para los créditos nuevos esa obligación ya no existe: preguntale al banco si la ofrece igual.</p>`;
+    <h2>Qué preguntarle al banco</h2>
+    <ul class="steps">
+      <li><b>El CFT:</b> con qué seguros y comisiones se queda la cuota. Si no es tu vivienda única, los intereses pagan IVA y la diferencia es grande.</li>
+      <li><b>Cuánto financia de verdad:</b> es un porcentaje del menor valor entre el precio y la tasación que hace el banco.</li>
+      <li><b>Qué pasa si dejás de cobrar el sueldo ahí:</b> en varios la tasa sube (en el Hipotecario, 4 puntos).</li>
+      <li><b>Si la cuota puede quedar atada a los salarios:</b> el Provincia lo incluye y el Nación lo da con un recargo. Desde mayo de 2024 los demás no están obligados a ofrecer nada si la cuota se aleja de los sueldos.</li>
+      <li><b>Cancelar antes:</b> suelen cobrar hasta un 4 % más IVA de lo que adelantás, salvo que haya pasado un cuarto del plazo o 180 días, lo que sea más largo.</li>
+      <li><b>La edad:</b> hay que terminar de pagarlo antes de cierta edad (65 años en el BBVA, 85 en el Nación).</li>
+    </ul>`;
 }
 
 function updateCredito() {

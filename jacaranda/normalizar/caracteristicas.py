@@ -103,7 +103,7 @@ FEATURES = [
         "Terraza",
         "Ambientes",
         [r"terraza"],
-        [r"terraza (propia|privada|exclusiva)", r"con terraza", r"terraza de uso exclusivo"],
+        [r"terraza (propia|privada|exclusiva)", r"\bcon terraza", r"terraza de uso exclusivo"],
         [],
     ),
     (
@@ -170,7 +170,7 @@ FEATURES = [
         "Horno",
         "Ambientes",
         [r"\bhorno\b"],
-        [r"\bhorno\b(?! (de barro|a lena|pizzero|(a )?microondas))"],
+        [r"\bhorno\b(?! (de barro|a lena|pizzero|((a|de) )?microondas))"],
         [
             r"\bsin horno\b",
             r"\bno (tiene|posee|cuenta con|incluye) horno\b",
@@ -183,7 +183,10 @@ FEATURES = [
         "Ambientes",
         [],
         [
-            r"\A(?![\s\S]*\bhorno\b(?! (de barro|a lena|pizzero|(a )?microondas)))[\s\S]*\banafe",
+            (
+                r"\A(?![\s\S]*\bhorno\b(?! (de barro|a lena|pizzero|((a|de) )?microondas)))"
+                r"[\s\S]*\banafe"
+            ),
             r"\bsin horno\b",
             r"\b(solo|solamente|unicamente) (con )?anafe",
         ],
@@ -417,7 +420,8 @@ _APARTE = re.compile(
 # "posibilidad de toilette", "futuro gimnasio", "ideal para vestidor"
 _QUIZAS = re.compile(
     rf"\b(?:opcional(?:es)?|optativ[oa]s?|(?:posibilidad|opcion)(?:es)? (?:de|a){_GAP}{{0,3}}|"
-    rf"futur[oa]s?{_GAP}{{0,3}}|proximamente{_GAP}{{0,2}}|ideal para{_GAP}{{0,2}}) ?$"
+    rf"futur[oa]s?{_GAP}{{0,3}}|proximamente{_GAP}{{0,2}}|ideal (?:para|como){_GAP}{{0,2}}|"
+    rf"destinarl[oa] a{_GAP}{{0,2}}) ?$"
 )
 _LUGAR_PARA = re.compile(rf"\b(?:espacio|lugar|sector|instalacion)\w* (?:p/|para){_GAP}{{0,3}} ?$")
 # El aire: la preinstalación no alcanza ("preinstalación para split")
@@ -459,6 +463,52 @@ _COMUN = re.compile(
     r"\w{0,2},? (?:\w+ )?(?:(?:de|en) (?:uso )?comun|comun(?:es|itari\w)?\b(?! de uso excl)|"
     r"compartid|(?:del|en el) edificio|en (?:la )?(?:terraza|azotea))"
 )
+# Lo que tiene el SUM, el gimnasio o el laundry no es del departamento:
+# "SUM equipado con heladera, horno eléctrico y toilette". La lista va
+# hasta el final de la frase o hasta que habla de otra cosa.
+_SALON = (
+    r"\b(?:s\.? ?u\.? ?m\b\.?|salon(?:es)? (?:de usos?(?: multiples?)?|multiusos?|"
+    r"de (?:eventos|fiestas|reuniones))|quinchos?|co-? ?work(?:ing)?|laundry|gimnasio|gym|"
+    r"microcine)(?: ?\(?sum\)?)?(?:,? (?:(?:total|completa|integra|plena)mente|super|muy|bien|"
+    r"(?:equipad|amoblad|climatizad)[oa]s?|reservable|cubierto|cerrado|completo|salon|amplio|"
+    r"vidriado))*"
+)
+_OTRA_COSA = (
+    r"(?:,|/|\by\b|\be\b) ?(?:(?:la|el|las|los|una?|su|amplia|moderna|gran) )*"
+    r"(?:cocinas?|kitchenettes?|living|comedor|balcon(?:es)?)\b|\b(?:departamentos?|de?ptos?|"
+    r"unidad(?:es)?|monoambientes?|ambientes?|\d amb|dormitorios?|terminaciones|pileta|piscina|"
+    r"laundry|gimnasio|gym|solarium|cocheras?|bauleras?|seguridad|vigilancia|bicicleter\w+|"
+    r"encargado|ascensor(?:es)?|expensas)\b| [-–—+] "
+)
+_DEL_SALON = re.compile(
+    rf"({_SALON})(?: ?[:,(-])? ?(?:cuentan? )?(?:con|c/)(?= )"
+    rf"(?:(?!{_OTRA_COSA})[^.:;!?\n•*|])*"
+)
+_DEL_DEPARTAMENTO = frozenset(
+    {
+        "horno",
+        "solo_anafe",
+        "toilette",
+        "escritorio",
+        "vestidor",
+        "aire",
+        "calefaccion",
+        "losa_radiante",
+        "termotanque",
+        "calefon",
+        "balcon",
+        "terraza",
+        "patio",
+        "jardin",
+        "lavarropas",
+        "lavadero",
+        "cocina_separada",
+        "living_comedor",
+        "luminoso",
+    }
+)
+# "Piscina, sauna, sanitarios, vestidores": los del gimnasio
+_VESTUARIOS = re.compile(r"\b(?:amenit|sauna|gym|gimnasio|piscina|solarium|parriller)")
 # De quién es: lo del edificio no cuenta como del departamento
 _PROPIOS = frozenset({"terraza", "patio", "jardin", "lavadero"})
 # Lo que vale aunque sea "posible" (financiar, vender con muebles) o
@@ -520,6 +570,8 @@ def _dice(key, rx, text):
             continue
         if key in ("gimnasio", "cancha") and _CERCA_DE.search(antes):
             continue
+        if key == "vestidor" and _VESTUARIOS.search(frase):
+            continue
         if key == "baulera" and (
             _COCHERA_APARTE.search(frase) or _COCHERA_PRECIO.search(_HASTA.split(despues[:45])[0])
         ):
@@ -540,20 +592,22 @@ def detect_features(texts, desc_f, title_f):
         t for t in (fold(x) for x in texts if x) if not re.search(r":\s*(0|no|ninguna?)$", t)
     )
     joined_desc = desc_f + " \n " + title_f
+    propio = _DEL_SALON.sub(r"\1 ", joined_desc)
     for key, lpat, dpat, npat in _COMPILED:
+        texto = propio if key in _DEL_DEPARTAMENTO else joined_desc
         if lpat and lpat.search(labels):
             feats[key] = 1
-        elif npat and npat.search(joined_desc):
+        elif npat and npat.search(texto):
             feats[key] = -1
-        elif dpat and (v := _dice(key, dpat, joined_desc)):
+        elif dpat and (v := _dice(key, dpat, texto)):
             feats[key] = v
-    _set_aire(feats, joined_desc)
+    _set_aire(feats, propio)
     return feats
 
 
 def dice_equipo(text):
     """Si el texto (sin acentos) habla de un aire ya instalado."""
-    return _dice("aire", _TEXTO_AIRE, text) == 2
+    return _dice("aire", _TEXTO_AIRE, _DEL_SALON.sub(r"\1 ", text)) == 2
 
 
 def _set_aire(feats, text):
