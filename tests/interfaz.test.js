@@ -1,6 +1,6 @@
 // Pruebas de la interfaz (los scripts comunes de docs/js/): la lógica que no depende de la pantalla.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { cargar, plano } from "./cargar.mjs";
 
@@ -276,9 +276,14 @@ test("los botones que nombra un texto se ven como botones", () => {
   assert.equal(conBotones("“constructor”"), "“constructor”");
   assert.match(boton("Asistente"), /<i>✦<\/i>&nbsp;Asistente/);
   assert.match(enFiltros("Entorno"), /Filtros<\/span> → <b>Entorno<\/b>$/);
-  // en la ayuda, ninguno quedó en negrita o entre comillas
-  const guias = readFileSync(new URL("../docs/js/guias.js", import.meta.url), "utf8");
-  for (const nombre of ["Buscar novedades", "Mis filtros", "Capas", "Aplicar", "Limpiar filtros", "Acercar"]) {
-    assert.doesNotMatch(guias, new RegExp(`(<b>|“)${nombre}(</b>|”|:)`), nombre);
+  // en ningún texto quedó un botón en negrita, ni entre comillas donde no se cambian solas (un aviso, el recorrido)
+  const js = new URL("../docs/js/", import.meta.url), { BOTONES } = cargar(["BOTONES", "dibujito"]);
+  const nombres = Object.keys(BOTONES).join("|"), suelto = new RegExp(`<b>[^\\p{L}<]*(${nombres})</b>`, "u"), entreComillas = new RegExp(`“[^\\p{L}”]*(${nombres})”`, "u");
+  for (const archivo of readdirSync(js, { recursive: true }).filter(a => a.endsWith(".js") && a !== "botones.js")) {
+    for (const linea of readFileSync(new URL(archivo.replaceAll("\\", "/"), js), "utf8").split("\n")) {
+      const texto = linea.replace(/(^|\s)\/\/ .*/, "");
+      assert.doesNotMatch(texto, suelto, archivo);
+      if (archivo !== "recorrido.js" && !/toast\(|conBotones\(/.test(texto)) assert.doesNotMatch(texto, entreComillas, archivo);
+    }
   }
 });

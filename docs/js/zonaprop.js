@@ -145,7 +145,7 @@ function zpHTML() {
     const why = z.guardada && auto.resultado === 'rechazada'
       ? `La sesión de Zonaprop venció y Zonaprop no aceptó tu contraseña guardada${auto.error ? ` (“${esc(auto.error)}”)` : ''}: ¿la cambiaste? Escribila de nuevo`
       : z.guardada && auto.resultado === 'error'
-        ? `La sesión de Zonaprop venció y la PC no pudo volver a entrar ${zpWhen(auto.fecha)}${auto.error ? ` (${esc(auto.error)})` : ''}; probá con <b>Leer ahora</b> o esperá a la próxima lectura. Si no, conectá de nuevo`
+        ? `La sesión de Zonaprop venció y la PC no pudo volver a entrar ${zpWhen(auto.fecha)}${auto.error ? ` (${esc(auto.error)})` : ''}; probá con ${boton('Leer ahora')} o esperá a la próxima lectura. Si no, conectá de nuevo`
         : `${z.leidos ? 'La sesión de Zonaprop en la PC de casa venció' : 'Todavía no se entró a tu cuenta de Zonaprop en la PC de casa'}: tus favoritos no se están pasando (no se cambió nada). Para conectar, escribí tu email y tu contraseña`;
     state = `<p class="hint zp-warn">${why}.</p>${tried}`;
     form = zpFormHTML(busy);

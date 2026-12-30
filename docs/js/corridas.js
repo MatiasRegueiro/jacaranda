@@ -142,7 +142,7 @@ function filaHTML(e) {
 
 function tablaHTML(lista, { filtro = 'todo', mas = false } = {}) {
   const filas = lista.filter(e => pasaFiltro(e, filtro)).map(filaHTML).join('');
-  const vacio = !lista.length ? 'Todavía no hay ninguno.' : mas ? 'Ninguno entre los últimos: probá con “Ver más viejos”.' : 'Ninguno.';
+  const vacio = !lista.length ? 'Todavía no hay ninguno.' : mas ? `Ninguno entre los últimos: probá con ${boton('Ver más viejos')}.` : 'Ninguno.';
   return `${filas ? `<table class="ref estado-t"><thead><tr><th>Empezó</th><th>Qué</th><th>Tardó</th><th>Resultado</th><th><span class="sr">Detalle</span></th></tr></thead><tbody>${filas}</tbody></table>` : `<p class="hint">${vacio}</p>`}
     ${mas ? '<button type="button" class="ghost small" id="evMas">Ver más viejos</button>' : ''}`;
 }

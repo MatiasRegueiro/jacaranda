@@ -168,7 +168,7 @@ function crOutHTML() {
         <td class="num" data-t="Primera cuota">${pesos(r.cuotaArs)}</td><td class="num" data-t="Ingreso necesario">${pesos(r.ingresoNec)}<small>${r.ingresoNec > r.ingresoCuota + 1 ? 'mínimo del banco' : `cuota ≤ ${r.b.ratio} %`}</small></td>
         <td class="cr-entra">${status(r)}${more(r).length ? `<small>${more(r).map(esc).join('. ')}.</small>` : ''}</td>
         <td class="cr-ver"><button class="cr-pick" data-crbank="${esc(r.b.id)}" aria-pressed="${r === sel}">${r === sel ? 'En el detalle' : 'Ver detalle'}</button></td></tr>`).join('')}</tbody></table></div>
-    <p class="hint">En cada grupo, primero la tasa más baja. El CFT suma los seguros, el IVA y las comisiones: es el que sirve para comparar. “Ver detalle” muestra el cálculo abajo.${P.ingreso ? '' : ' <b>Poné tus ingresos</b> para saber en cuáles entrás.'}</p>`;
+    <p class="hint">En cada grupo, primero la tasa más baja. El CFT suma los seguros, el IVA y las comisiones: es el que sirve para comparar. ${boton('Ver detalle')} muestra el cálculo abajo.${P.ingreso ? '' : ' <b>Poné tus ingresos</b> para saber en cuáles entrás.'}</p>`;
   // detalle del banco elegido
   const ratio0 = sel.cuotaArs / (P.ingreso || sel.ingresoCuota) * 100;
   const inf = P.inflacion / 100, gap = P.brecha / 100;
@@ -199,7 +199,7 @@ function crOutHTML() {
       <tbody>
         <tr><th>Lo que no financia el banco</th><td class="num">USD ${fmt(anticipo)}</td></tr>
         <tr><th>Gastos de compra<small>Escribano, sellos, certificados${gastosParams().inmo ? ' y comisión' : ''} (como en la calculadora de gastos).${P.where === 'pba' || !P.unica ? '' : ' La hipoteca de vivienda única no paga sellos.'}</small></th><td class="num">USD ${fmt(g.total)}</td></tr>
-        <tr><th>Tasación y gastos del banco<small>${dec(P.gastosCred)} % del préstamo; cambialo en “Dólar, UVA y supuestos”.</small></th><td class="num">USD ${fmt(gCred)}</td></tr>
+        <tr><th>Tasación y gastos del banco<small>${dec(P.gastosCred)} % del préstamo; cambialo en ${boton('Dólar, UVA y supuestos')}.</small></th><td class="num">USD ${fmt(gCred)}</td></tr>
       </tbody>
       <tfoot><tr class="grand"><th>Ahorro necesario</th><td class="num">USD ${fmt(ahorro)}</td></tr></tfoot>
     </table>

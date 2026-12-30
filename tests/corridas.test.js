@@ -8,7 +8,7 @@ const esc = (s) => String(s ?? "").replace(/</g, "&lt;");
 const S = { meta: { sources: { zonaprop: "Zonaprop", argenprop: "Argenprop", mercadolibre: "Mercado Libre" } } };
 const E = cargar(
   ["TIPO", "RESULTADO", "EN_CURSO", "PIDIO", "FASE", "NO_ENTERO", "DE_GITHUB", "ms", "MINUTO", "DEL_DIA", "unirEventos", "incompletos", "resultadoDe", "conProblemas", "pasaFiltro", "duracion", "tiempos",
-    "tardoHTML", "queHTML", "pasosHTML", "detalleHTML", "EVENTOS", "filaHTML", "tablaHTML", "portalesHTML", "nombreDelPortal", "novedadesHTML", "loQueTrajo"],
+    "tardoHTML", "queHTML", "pasosHTML", "detalleHTML", "EVENTOS", "filaHTML", "tablaHTML", "portalesHTML", "nombreDelPortal", "novedadesHTML", "loQueTrajo", "BOTONES", "dibujito", "boton"],
   { S, esc, safeUrl: (u) => u, fmt: String, dec: (v) => String(v).replace(".", ","), whenText: (x) => `[${x}]`, listY: (l) => l.join(" y ") },
 );
 

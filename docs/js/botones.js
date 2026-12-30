@@ -44,8 +44,15 @@ const BOTONES = {
   Excel: ['borde'],
   PDF: ['borde'],
   // las herramientas y el recorrido
-  'Ver detalle': ['enlace'],
+  'Ver detalle': ['pastilla fina'],
   Saltar: ['enlace'],
+  'Leer ahora': ['borde'],
+  'Ver más viejos': ['borde'],
+  'Ver los jacarandás en el mapa': ['enlace'],
+  // lo que se despliega
+  'Más características': ['abre', '›'],
+  'Dólar, UVA y supuestos': ['abre', '<i>▸</i>'],
+  'Más datos del aviso': ['abre tinta', '<i>▸</i>'],
 };
 
 function boton(nombre) {

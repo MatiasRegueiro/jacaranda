@@ -330,7 +330,7 @@ async function toggleJacarandas(id) {
   try { pts = await J().jacarandas(); } catch (e) { toast(`No se pudieron cargar los jacarandás: ${e.message}`, 5000); return; }
   mapa.poner({ jacarandas: geojson([{ type: 'Feature', properties: {}, geometry: { type: 'MultiPoint', coordinates: pts } }]) },
     [{ id: 'jacarandas', source: 'jacarandas', type: 'circle', paint: { 'circle-color': '#8e5bd6', 'circle-opacity': 0.8, 'circle-radius': segunZoom(11, 1.2, 15, 3.5, 18, 6) } }]);
-  toast(`${fmt(pts.length)} jacarandás en las veredas y plazas de la Ciudad (censo de arbolado 2017-2018). Para sacarlos, tocá de nuevo “Ver los jacarandás”.`, 7000);
+  toast(`${fmt(pts.length)} jacarandás en las veredas y plazas de la Ciudad (censo de arbolado 2017-2018). Para sacarlos, tocá de nuevo “Ver los jacarandás en el mapa”.`, 7000);
   showOnMap(id);
 }
 

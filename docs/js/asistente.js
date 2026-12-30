@@ -25,9 +25,9 @@ const WIZ_STEPS = [
     body: () => {
       const rows = FILTER_GROUPS.map(([g, l]) => `<tr><th>${esc(l)}</th><td>${esc(groupSummary(g) || 'Sin filtro')}</td></tr>`).join('');
       return `<table class="wiz-sum"><tbody>${rows}</tbody></table>
-        <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.presets.length ? '' : ' checked'}> <span>Guardarlos en <b>Mis filtros</b>, para volver a ellos con un clic</span></label>
+        <label class="toggle big"><input type="checkbox" id="wizSave"${S.state.presets.length ? '' : ' checked'}> <span>Guardarlos en ${boton('Mis filtros')}, para volver a ellos con un clic</span></label>
         <label class="wiz-name">Con el nombre <input type="text" id="wizSaveName" maxlength="80" value="${esc(suggestPresetName())}" autocomplete="off"></label>
-        <p class="hint">Todo se puede ajustar después con el botón <b>Filtros</b>. Ahí también está <b>✦ Asistente</b>, para volver a empezar.</p>`;
+        <p class="hint">Todo se puede ajustar después con ${boton('Filtros')}. Ahí también está ${boton('Asistente')}, para volver a empezar.</p>`;
     },
   },
 ];
@@ -123,7 +123,7 @@ function closeWizard(keep) {
   renderNear(false);
   dibujarZona(false);
   refresh();
-  if (keep) toast('Listo. Podés ajustar todo con el botón “Filtros”.');
+  if (keep) toast('Listo. Podés ajustar todo con “Filtros”.');
   maybeStartTour();
 }
 

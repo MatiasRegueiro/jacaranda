@@ -88,7 +88,7 @@ const helpFicha = () => `
     <p>En la ficha podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo con ${boton('Descartar')}. Al hacerlo podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir).</p>
     <p>Los descartados dejan de aparecer. Para volver a verlos, andá a ${enFiltros('Mis marcas y otras opciones')} y elegí ${opcion('Los descartados', 2)}: cada uno dice el motivo, que se cambia en su ficha.</p>
     <h3>Ya lo viste</h3>
-    <p>Los que abrís quedan marcados. Para sacar la marca, tocá la × de ${boton('Ya lo viste')} en la foto, o ${boton('Marcar como no visto')} en “Más datos del aviso”, al final de la ficha. Para sacarlas todas, en ${helpLink('/ajustes/#vistos', 'Ajustes')}.</p>`;
+    <p>Los que abrís quedan marcados. Para sacar la marca, tocá la × de ${boton('Ya lo viste')} en la foto, o ${boton('Marcar como no visto')} en ${boton('Más datos del aviso')}, al final de la ficha. Para sacarlas todas, en ${helpLink('/ajustes/#vistos', 'Ajustes')}.</p>`;
 
 const helpMarcas = () => `
     <h3>Favoritos y Me encanta</h3>
@@ -248,7 +248,7 @@ const helpComunas = () => `
       <li><b>Barrio Norte</b> no es un barrio oficial: es una zona conocida, casi toda dentro de Recoleta. Lo mismo pasa con Palermo Soho, Palermo Hollywood, Las Cañitas o Almagro Norte, que figuran en “Zona según el aviso”.</li>
       <li>Jacarandá ubica cada departamento en su barrio oficial según el punto del mapa, aunque el aviso diga otra cosa. Por eso un aviso que dice “Palermo” puede figurar en Colegiales o Villa Crespo.</li>
       <li>Si el aviso escribe el barrio de otra forma (“Boca”, “Pompeya”, “San Cristobal” sin tilde), cuenta como el barrio oficial.</li>
-      <li>Jacarandá también busca en Vicente López y San Isidro, partidos de la Provincia de Buenos Aires (en Filtros, “Gran Buenos Aires”). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura al lado del partido y, en Filtros, en “Zona según el aviso”.</li>
+      <li>Jacarandá también busca en Vicente López y San Isidro, partidos de la Provincia de Buenos Aires (en ${enFiltros('Gran Buenos Aires')}). Ahí no hay comunas: cada departamento va en su partido, y la localidad (Olivos, Florida, Martínez, Béccar…) figura al lado del partido y en ${enFiltros('Zona según el aviso')}.</li>
     </ul>
     <p class="src">Fuente: <a href="https://buenosaires.gob.ar/gcaba_historico/gobierno/gestion-comunal/comunas" target="_blank" rel="noopener">Gobierno de la Ciudad, comunas</a>.</p>`;
 
