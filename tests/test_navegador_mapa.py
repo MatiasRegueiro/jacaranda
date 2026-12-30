@@ -275,6 +275,16 @@ class MapaTest(ConPagina):
         self.assertFalse(barra)
         textos = pg.locator("#mapRefs .lista span").all_inner_texts()
         self.assertEqual([t.split(":")[0] for t in textos[1:]], cuantos)
+        # abiertas usan el ancho del mapa, sin pisar Mapa y Satélite
+        ancho, libre = ev(
+            pg,
+            """(() => {
+  const r = s => $(s).getBoundingClientRect(), refs = r('.map-legend'), base = r('.map-base');
+  return [refs.width, refs.right <= base.left || refs.bottom <= base.top];
+})()""",
+        )
+        self.assertGreater(ancho, 300)
+        self.assertTrue(libre)
         self.assertIn("Denunciados en 2025", textos[0])
         self.assertEqual(errores, [])
 

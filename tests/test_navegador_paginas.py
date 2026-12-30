@@ -93,6 +93,28 @@ class PaginasTest(ConPagina):
             self.assertIn("instalar.ps1", z.namelist())
         self.assertEqual(errores, [])
 
+    def test_barra_y_textos(self):
+        """El buscador en la barra, y los textos justificados."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        pg.goto(self.url + "ajustes/")
+        pg.wait_for_selector("#busqueda .hint")
+        barra = "$$('.pub-nav a').filter(a => a.offsetWidth).map(a => a.textContent)"
+        self.assertEqual(ev(pg, barra)[:2], ["Buscador", "¿Dónde me alcanza?"])
+        self.assertFalse(pg.is_visible(".hdr-entrar"))
+        textos = "$$('.settings :is(p.hint, .steps li, dd)')"
+        self.assertEqual(
+            ev(pg, f"[...new Set({textos}.map(p => getComputedStyle(p).textAlign))]"), ["justify"]
+        )
+        pg.goto(self.url + "ayuda/#uso")
+        pg.wait_for_selector("#helpBody .bt")
+        self.assertEqual(errores, [])
+        # sin haber entrado, en vez del buscador está Entrar
+        pg = self.contexto(viewport={"width": 1400, "height": 860}).new_page()
+        pg.goto(self.url + "ayuda/")
+        pg.wait_for_selector("#helpBody .bt")
+        self.assertEqual(ev(pg, barra)[0], "¿Dónde me alcanza?")
+        self.assertTrue(pg.is_visible(".hdr-entrar"))
+
     def test_ajustes_y_cuenta(self):
         """El rango, el horario, las personas y la contraseña."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})

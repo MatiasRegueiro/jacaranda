@@ -126,7 +126,7 @@ function zpHTML() {
   const head = '<h2>Favoritos de Zonaprop</h2>';
   const tried = zpTried(z) ? `<p class="hint zp-warn">${zpTried(z)}</p>` : '';
   if (st === 'off') {
-    return `${head}<p class="hint">Pasá a Jacarandá los departamentos que guardás en Zonaprop: se marcan con ♥ en tus favoritos y, si sacás uno allá, se saca acá. Cada perfil conecta su propia cuenta; después se leen solos al empezar cada búsqueda y al abrir Jacarandá.</p>
+    return `${head}<p class="hint">Los departamentos que guardás en Zonaprop pueden pasar solos a tus favoritos de Jacarandá; si sacás uno allá, se saca también acá. Cada persona conecta su propia cuenta, una sola vez. Después se leen al empezar cada búsqueda y al abrir Jacarandá.</p>
       ${tried}${zpFormHTML(busy)}${zpRunHTML()}`;
   }
   const favs = z.favoritos || [], missing = S.byUid ? favs.filter(f => !S.byUid.has(f.uid)) : [];

@@ -146,6 +146,90 @@ class TextosTest(unittest.TestCase):
         f = leer(description="Cocina con anafe eléctrico. SUM con heladera y horno.")["features"]
         self.assertEqual((f.get("solo_anafe"), f.get("horno")), (2, None))
 
+    def test_terraza_patio_y_jardin(self):
+        """Cuentan los del departamento, no los de todo el edificio."""
+        propia = {
+            "terraza": (
+                "2 ambientes con terraza propia y parrilla.",
+                "Bajas expensas. Terraza común. Terraza de uso exclusivo de 13 m².",
+                "Living comedor, dos baños y terraza.",
+            ),
+            "patio": (
+                "Hermoso monoambiente con patio.",
+                "Dormitorio, baño completo, patio y lavadero.",
+                "Cocina con salida a un patio.",
+                "Planta baja: 30 m² cubiertos y 8 m² de patio.",
+            ),
+            "jardin": ("Departamento en planta baja con jardín.",),
+        }
+        ajena = {
+            "terraza": (
+                "Edificio con terraza y encargado.",
+                "El edificio tiene 7 pisos y cuenta con terraza equipada.",
+                "Amenities: solárium, terraza, laundry.",
+                "Amplio balcón terraza al frente.",
+                "SUM en el piso 12, con terraza al aire libre.",
+                "La unidad no posee balcón ni terraza propia.",
+                "Parrilla en la terraza.",
+                "Terraza verde con jacuzzi.",
+            ),
+            "patio": (
+                "Edificio con patio de juegos.",
+                "Dormitorio con vista a un patio interno.",
+                "A una cuadra del patio de comidas.",
+                "Patio en común con los vecinos.",
+            ),
+            "jardin": (
+                "Balcón con vista al jardín.",
+                "Dormitorios, jardín de invierno y lavadero.",
+                "A pasos del Jardín Botánico.",
+                "Ideal para armar un jardín.",
+            ),
+        }
+        for clave, textos in propia.items():
+            for texto in textos:
+                self.assertEqual(leer(description=texto)["features"].get(clave), 2, texto)
+        for clave, textos in ajena.items():
+            rotulo = {"terraza": "Terraza", "patio": "Patio", "jardin": "Jardín"}[clave]
+            for texto in textos:
+                self.assertNotIn(clave, leer(description=texto)["features"], texto)
+                # el casillero del portal era por eso
+                n = leer(description=texto, features=[f"Ambientes » {rotulo}"])
+                if "vista a un patio" not in texto:  # (puede ser el suyo)
+                    self.assertNotIn(clave, n["features"], texto)
+        # si el texto no la nombra (o no se sabe), vale el casillero
+        for texto in ("Luminoso 2 ambientes.", "Algunas unidades con terraza privada."):
+            n = leer(description=texto, features=["Ambientes » Terraza"])
+            self.assertEqual(n["features"]["terraza"], 1, texto)
+
+    def test_otras_unidades_del_edificio(self):
+        """Lo que solo tienen las unidades más grandes no es de este."""
+        texto = "Anafe en todas. Hornos eléctricos en unidades de 2 y 3 ambientes."
+        uno, dos = (leer(ambientes=n, description=texto)["features"] for n in (1, 2))
+        self.assertEqual((uno.get("horno"), uno.get("solo_anafe")), (None, 2))
+        self.assertEqual((dos.get("horno"), dos.get("solo_anafe")), (2, None))
+        texto = "Las unidades de 1 a 3 ambientes tienen toilette."
+        self.assertEqual(leer(ambientes=2, description=texto)["features"].get("toilette"), 2)
+
+    def test_reciclado(self):
+        """El departamento entero, no la cocina ni la piscina."""
+        for texto, v in (
+            ("Departamento reciclado a nuevo.", 2),
+            ("2 ambientes con cocina separada, reciclado a nuevo.", 2),
+            ("Totalmente refaccionado, listo para entrar.", 2),
+            ("Cocina y baño a nuevo.", 2),
+            ("Se remodeló hace cinco años.", 2),
+            ("La cocina fue renovada.", None),
+            ("Baño completo reciclado.", None),
+            ("Piscina con deck renovado.", None),
+            ("Alquilado, con contrato recientemente renovado.", None),
+            ("Cerca del renovado Patio de los Lecheros.", None),
+            ("Instalación eléctrica a nuevo.", None),
+            ("3 ambientes a reciclar.", -1),
+            ("Ideal para refaccionar a tu gusto.", -1),
+        ):
+            self.assertEqual(leer(description=texto)["features"].get("reciclado"), v, texto)
+
     def test_aire_o_preinstalacion(self):
         """El casillero del portal dice aire; la descripción aclara."""
         aire = ["Servicios » Aire acondicionado"]
@@ -171,6 +255,10 @@ class TextosTest(unittest.TestCase):
                     "Por ser antiguo, el edificio puede no contar con rampa para personas con "
                     "movilidad reducida, y no ser accesible para personas con discapacidad."
                 ): None,
+                "Es accesible para personas con discapacidades físicas.": 2,
+                "No accesible para discapacitados.": -1,
+                "Consulte las condiciones de accesibilidad para movilidad reducida.": None,
+                "Grupo electrógeno: no. Acceso para personas con movilidad reducida.": 2,
             },
             "aire": {
                 "Dos aires acondicionados frío/calor.": 2,
@@ -184,23 +272,101 @@ class TextosTest(unittest.TestCase):
                 "No se encuentran incluidos en el precio los equipos de aire acondicionado.": None,
                 "No tiene aire acondicionado.": -1,
                 "No se incluyen en el precio: muebles, aires acondicionados ni estufas.": None,
+                "Circuito especial para aire acondicionado.": None,
+                "Aire acondicionado: instalación prevista para equipo split.": None,
             },
             "encargado": {
                 "Encargado permanente con vivienda.": 2,
                 "Portero eléctrico con visor.": None,
                 "Edificio sin encargado, bajas expensas.": -1,
                 "No cuenta con servicio de encargado.": -1,
+                "Sin encargado: el departamento que era del portero se alquila.": -1,
+                "El edificio cuenta con portería y dos ascensores.": 2,
+                "Portería inteligente.": None,
             },
             "apto_credito": {
                 "Es apta para crédito.": 2,
                 "Sin deudas, apto crédito.": 2,
                 "La unidad no es apta crédito hipotecario.": -1,
                 "Apto crédito: no.": -1,
+                "Apto crédito particular, no bancario.": -1,
             },
             "apto_profesional": {
                 "Ideal para inversión, apto profesional.": 2,
                 "No cuenta con cochera ni apto profesional.": -1,
                 "Apto profesional: no confirmado.": None,
+                "Es apta para uso profesional.": 2,
+                "Admite mascotas y es apto crédito y profesional.": 2,
+                "Atención de profesionales matriculados.": None,
+            },
+            "mascotas": {"Mascotas: sí.": 2, "Con pet spa.": None, "Acepta mascota.": 2},
+            "ascensor": {
+                "Segundo piso x escalera.": -1,
+                "Ideal para quien quiere evitar escaleras y ascensores.": None,
+            },
+            "seguridad": {
+                "Edificio con vigilancia las 24 horas.": 2,
+                "La zona cuenta con comercios y seguridad 24 hs.": None,
+            },
+            "vista_abierta": {
+                "Balcón con vistas abiertas.": 2,
+                "Vista totalmente abierta.": 2,
+                "Terraza de uso común con vista panorámica.": None,
+            },
+            "amoblado": {
+                "Monoambiente amoblado.": 2,
+                "Posibilidad de venderlo amueblado.": 2,
+                "Cocina amoblada con alacenas.": None,
+                "Amoblado digitalmente como sugerencia.": None,
+                "Se entrega sin muebles.": -1,
+                "Fotos con y sin muebles.": None,
+            },
+            "cocina_separada": {
+                "La cocina es independiente.": 2,
+                "Cocina completa separada.": 2,
+                "Cocina y lavadero independientes.": 2,
+                "Cocina integrada y lavadero independiente.": None,
+            },
+            "toilette": {
+                "Baño completo y toilette.": 2,
+                "2 baños (1 completo, 1 toillete).": 2,
+                "Terraza equipada con parrilla y toilette.": None,
+                "Revestimiento en baños, toilettes y exteriores.": None,
+            },
+            "dependencia": {
+                "3 ambientes con dependencia.": 2,
+                "A metros de Av. Independencia.": None,
+            },
+            "escritorio": {
+                "Dos dormitorios y escritorio.": 2,
+                "Ambiente ideal como dormitorio, escritorio o vestidor.": None,
+                "Con cama, escritorio y mesa con dos sillas.": None,
+            },
+            "parrilla": {
+                "Balcón con parrilla propia.": 2,
+                "SUM con parrillero.": 2,
+                "Patio apto parrilla.": None,
+                "A metros de la parrilla Don Julio.": None,
+                "Cocina con cuatro hornallas, horno y parrilla.": None,
+            },
+            "bicicletero": {
+                "Espacio para guardado de bicicletas.": 2,
+                "Guarda bicis.": 2,
+                "Estaciones de bicis de la ciudad.": None,
+            },
+            "agua_caliente_central": {
+                "El agua caliente es central.": 2,
+                "Agua caliente por caldera central.": 2,
+                "Agua caliente por termotanque. Zona central.": None,
+            },
+            "termotanque": {
+                "Termotanque eléctrico.": 2,
+                "Agua caliente central por termotanque de alta recuperación.": None,
+            },
+            "calefaccion": {
+                "Living con estufa a gas.": 2,
+                "Las expensas incluyen la calefacción del agua.": None,
+                "Cochera fija: no calefacción: aire caliente.": 2,
             },
             "gimnasio": {
                 "Amenities: gimnasio y pileta.": 2,
@@ -217,6 +383,8 @@ class TextosTest(unittest.TestCase):
                 "Baulera opcional.": None,
                 "Bauleras disponibles por USD 2.000.": None,
                 "Cochera: no. Baulera: no.": -1,
+                "Dormitorio con placard y baulera superior.": None,
+                "Edificio con cocheras, bauleras y local comercial.": None,
             },
             "sum": {
                 "El edificio no cuenta con amenities, laundry, SUM ni pileta.": -1,
@@ -226,8 +394,18 @@ class TextosTest(unittest.TestCase):
                 "Terraza propia de 20 m².": 2,
                 "El edificio cuenta con terraza de uso común.": None,
             },
-            "gas": {"Dueño directo, sin gastos de escribanía.": None, "Edificio sin gas.": -1},
-            "financiacion": {"Dueño financia el 50%.": 2, "No se financia.": -1},
+            "gas": {
+                "Dueño directo, sin gastos de escribanía.": None,
+                "Edificio sin gas.": -1,
+                "Cocina a gas de 4 hornallas.": 2,
+                "Edificio totalmente eléctrico.": -1,
+            },
+            "financiacion": {
+                "Dueño financia el 50%.": 2,
+                "No se financia.": -1,
+                "Apto crédito, lo que facilita su financiación.": None,
+                "Financiación hipotecaria a través de Lendar.": None,
+            },
             "luminoso": {"Se divide sin perder luminosidad.": 2, "No es luminoso.": -1},
             "vestidor": {"Dormitorio con vestidor.": 2, "Ideal para vestidor.": None},
             "lavarropas": {
@@ -261,6 +439,7 @@ class TextosTest(unittest.TestCase):
             "Las piletas serán de acero inoxidable, con grifería monocomando.",
             "Pileta en acero inoxidable marca Mi Pileta o similar.",
             "Lavadero con pileta y conexión para lavarropas.",
+            "Balcón con pileta y descarga para lavarropas.",
             "Patio con piletas de lavado y espacio para tender.",
             "Anafe, pileta Johnson y horno.",
         ):
@@ -294,6 +473,8 @@ class TextosTest(unittest.TestCase):
             ("No posee cochera, pero la zona ofrece opciones.", -1),
             ("Cámaras en palieres y cocheras.", None),
             ("El edificio cuenta con cochera de cortesía.", None),
+            ("Cochera fija: no. Balcón terraza: sí.", -1),
+            ("Opcional:\n- Cochera cubierta.", 0),
         ):
             self.assertEqual(dice_cochera(common.fold(texto)), v, texto)
 

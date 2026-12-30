@@ -18,7 +18,7 @@ const UVA = ["https://api.bcra.gob.ar", "https://api.argentinadatos.com"];
 const MAPA = ["https://tiles.openfreemap.org", "https://server.arcgisonline.com", "blob:"];
 const DIRECCIONES = ["https://servicios.usig.buenosaires.gob.ar", "https://apis.datos.gob.ar", "https://nominatim.openstreetmap.org"];
 
-const COMUNES = ["comun", "movimiento", "encabezado"];
+const COMUNES = ["comun", "botones", "movimiento", "encabezado"];
 // Los scripts comunes de una página, en orden: armar.mjs los junta en docs/juntos/<pagina>.js
 export const scriptsDe = (p) => [...COMUNES, ...p.scripts];
 
@@ -155,10 +155,10 @@ ${[buscar, cuenta, ...resto].join("\n")}
 // ----------------------------------------------------------------------------
 // El encabezado
 // ----------------------------------------------------------------------------
-const BARRA = [...HERRAMIENTAS.filter(([, , o]) => o?.barra).map(([url, , o]) => [url, o.barra]), ["/ayuda/", "Ayuda"]];
+const BARRA = [["/buscar/", "Buscador", { sesion: true }], ...HERRAMIENTAS.filter(([, , o]) => o?.barra).map(([url, , o]) => [url, o.barra]), ["/ayuda/", "Ayuda"]];
 
 const navVisible = (actual) => `<nav class="pub-nav" aria-label="Herramientas">
-    ${BARRA.map(([url, t]) => `<a href="${url}"${url === actual ? ' aria-current="page"' : ""}>${t}</a>`).join("\n    ")}
+    ${BARRA.map(([url, t, o = {}]) => `<a href="${url}"${claseDe(o)}${url === actual ? ' aria-current="page"' : ""}>${t}</a>`).join("\n    ")}
   </nav>`;
 
 const CORAZON = '<span aria-hidden="true">♥</span> <span class="fav-t">Favoritos</span> <span class="fav-n"></span>';
@@ -174,7 +174,7 @@ const EN_EL_BUSCADOR = `<div class="search">
 
 const EN_LAS_DEMAS = (actual) => `${navVisible(actual)}
   <a class="hdr-btn fav-btn con-sesion" href="/favoritos/">${CORAZON}</a>
-  <a class="hdr-btn hdr-buscador" href="/buscar/"><span class="con-sesion">Buscador</span><span class="sin-sesion">Entrar</span></a>`;
+  <a class="hdr-btn hdr-entrar sin-sesion" href="/buscar/">Entrar</a>`;
 
 function encabezado(p, actual) {
   const buscador = p.pagina === "buscador";

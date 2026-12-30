@@ -64,7 +64,12 @@ _AL_CONTRA = re.compile(r"\bcontra ?-?frente\b|\bc/ ?(?:frente|fte)\b")
 _AL_FRENTE = re.compile(
     r"(?:\b(?:al|a la|(?:departamento|depto|unidad|amb\w*|piso|es) de|disposicion:?|externo|"
     r"piso(?: \d+)?(?: ?[°º])?(?: \"?[a-z]\"?)?)[ ,–-]*)\bfrente\b"
-    r"(?! (?:a|al|de la|del|integral|vidriad\w+)\b(?! edif))|\bfrente a la calle\b"
+    r"(?! (?:a(?! (?:reciclar|refaccionar|estrenar|nuevo))|al|de la|del|integral|vidriad\w+)\b"
+    r"(?! edif))|\bfrente a la calle\b"
+)
+_LATERAL = re.compile(
+    r"\b(?:al|(?:disposicion|orientacion|ubicacion)(?: es)?:?|departamento|depto|dpto|unidad|"
+    r"\d ?amb\w*|ambientes?|ambiente unico|monoamb\w*|piso) lateral\b"
 )
 _INTERNO = re.compile(
     r"(?<!patio )(?<!patio propio )(?<!balcon )(?<!jardin )(?<!pulmon )(?<!parque )(?<!verde )"
@@ -79,6 +84,9 @@ _ORIENTADO = re.compile(
     r"(?! ?[/-] ?(?:n|s|e|o))"
 )
 _DE_UN_CUARTO = re.compile(r"\b(?:dormitorio|habitacion|cuarto|cocina|living|patio)\b[^.;\n]*$")
+# (la del living, si es la única que dice, vale: es el ambiente
+# principal, donde está el balcón)
+_DEL_LIVING = re.compile(r"\bliving\b(?!.*\b(?:dormitorio|habitacion|cocina)\b)[^.;\n]*$")
 
 
 def _hacia_donde(text):
@@ -104,6 +112,8 @@ def set_layout(r, title_f, desc_f):
     if not r.get("disposicion"):
         if not dice and not (dice := _hacia_donde(text)) and _INTERNO.search(text):
             dice = None if _AL_CONTRA.search(text) or _AL_FRENTE.search(text) else "Interno"
+        if not dice and _LATERAL.search(text) and not _AL_CONTRA.search(text):
+            dice = None if _AL_FRENTE.search(text) else "Lateral"
         r["disposicion"], r["disposicion_desc"] = dice, bool(dice)
     elif (
         dice
@@ -111,11 +121,13 @@ def set_layout(r, title_f, desc_f):
         and _hacia_donde(title_f + " \n " + desc_f[:600])
     ):
         r["disposicion"], r["disposicion_desc"] = dice, True
-    dichas = [
-        norm_orientacion(m.group(1))
+    antes = [
+        (norm_orientacion(m.group(1)), text[max(0, m.start() - 60) : m.start()])
         for m in _ORIENTADO.finditer(text)
-        if not _DE_UN_CUARTO.search(text[max(0, m.start() - 60) : m.start()])
     ]
+    dichas = [o for o, a in antes if not _DE_UN_CUARTO.search(a)]
+    if not dichas and not r.get("orientacion"):
+        dichas = [o for o, a in antes if _DEL_LIVING.search(a)]
     if dichas and (len(set(dichas)) == 1 or not r.get("orientacion")):
         r["orientacion"] = dichas[0]
 

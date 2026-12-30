@@ -224,6 +224,7 @@ def detect_estado_venta(title_f, desc_f, reserved=False):
         m.group(1)
         for m in _ESTADO_VENTA.finditer(title_f)
         if not re.search(r"(%|\b(el|del|al|la)) ?$", title_f[max(0, m.start() - 5) : m.start()])
+        and not title_f.startswith(" por ", m.end())  # "vendido por nosotros"
     ]
     m = re.match(r"\W*(reservad[oa]|vendid[oa]|senad[oa])\b", desc_f) or re.search(
         r"\b(?:propiedad|unidad|departamento|depto|oferta|operacion|inmueble)"
@@ -272,9 +273,12 @@ def set_price(r, title_f, desc_f, dolar):
             r["price_usd"], r["total_estimado"] = total, est
 
 
+# La fecha puede ir antes: "Expensas (julio 2026): $ 100.000"
+_FECHA_EXP = r"(?:\d{1,2}/)?\d{1,2}/(?:20)?\d\d\b|(?:20)?\d\d\b(?=[): ])"
 _EXPENSAS = re.compile(
     r"\bexpensas?\b(?! (?:de (?:la )?)?(?:cochera|extra))[^\n.;$\d]{0,30}"
-    r"\$ ?(\d{2,3}[.,]\d{3}|\d{5,6})\b(?![.,]\d|(?:,-?)? ?(?:/|x|por) ?m(?!es))"
+    rf"(?P<fecha>(?:{_FECHA_EXP})[^\n.;$\d]{{0,25}})?"
+    r"\$ ?(?P<monto>\d{2,3}[.,]\d{3}|\d{5,6})\b(?![.,]\d|(?:,-?)? ?(?:/|x|por) ?m(?!es))"
     r"(?=(?P<cola>.{0,45}))"
 )
 
@@ -286,8 +290,8 @@ def expensas_dichas(desc_f):
     """
     desde = (now_local() - timedelta(days=150)).year
     vistas = {
-        int(re.sub(r"\D", "", m[1]))
+        int(re.sub(r"\D", "", m["monto"]))
         for m in _EXPENSAS.finditer(desc_f)
-        if not any(int(a) < desde for a in re.findall(r"\b20\d\d\b", m["cola"]))
+        if not any(int(a) < desde for a in re.findall(r"\b20\d\d\b", f"{m['fecha']} {m['cola']}"))
     }
     return vistas.pop() if len(vistas) == 1 and min(vistas) >= 10_000 else None

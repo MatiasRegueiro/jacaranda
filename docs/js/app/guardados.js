@@ -112,7 +112,7 @@ function renderPresetMenu(force = false) {
       <label for="presetName">${cur ? 'Guardar una copia como' : 'Guardar los filtros de ahora como'}</label>
       <div><input type="text" id="presetName" maxlength="80" value="${esc(suggestPresetName())}" autocomplete="off"><button class="primary small" type="submit" data-keep>Guardar</button></div>
     </form>
-    <p class="hint">Cada perfil guarda los suyos. “Limpiar filtros” no los borra.</p>`;
+    <p class="hint">Cada perfil guarda los suyos. ${boton('Limpiar filtros')} no los borra.</p>`;
 }
 
 // Cambiar el nombre en el lugar: el botón se vuelve un casillero (Enter o salir de él guarda; Escape, no)

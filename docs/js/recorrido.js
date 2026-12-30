@@ -65,7 +65,7 @@ function tourGo(i) {
   T.i = i;
   const pop = $('.tour-pop', T.el), hole = $('.tour-hole', T.el);
   const last = i === T.pasos.length - 1;
-  pop.innerHTML = `<h3>${esc(step.title)}</h3><p>${esc(step.text)}</p>
+  pop.innerHTML = `<h3>${esc(step.title)}</h3><p>${conBotones(esc(step.text))}</p>
     <div class="tour-foot">
       <button class="link" data-tend>${last ? 'Cerrar' : 'Saltar'}</button>
       <span class="tour-step">${i + 1} de ${T.pasos.length}</span>

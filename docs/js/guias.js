@@ -8,15 +8,15 @@ const checklist = items => `<ul class="check">${items.map(t => `<li><label><inpu
 
 const helpUso = () => `
     <h3>Buscar con una frase</h3>
-    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió; con <b>Aplicar</b> (o Enter) pasa a los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (“con”, “sin”, “si se puede”) y lo que querés tener cerca.</p>
+    <p>En la caja de arriba escribí lo que buscás, como lo dirías: <b>“3 ambientes en Palermo hasta 120 mil con balcón”</b>. Abajo aparece lo que se entendió; con ${boton('Aplicar')} (o Enter) pasa a los filtros. Entiende precios, ambientes, metros, barrios y zonas, características (“con”, “sin”, “si se puede”) y lo que querés tener cerca.</p>
     <p>También busca palabras y direcciones en los avisos, como “parquet” o “Gurruchaga 1500”. Alcanza con el principio: “balc” encuentra “balcón”.</p>
     <h3>Obligatorio, deseable o excluido</h3>
     <p>Cada opción de los filtros cambia cada vez que la tocás:</p>
     <ul class="steps">
-      <li><span class="chip s2 demo">obligatoria</span> 1 toque: solo aparecen los que la tienen.</li>
-      <li><span class="chip s1 demo">deseable</span> 2 toques: no saca a ninguno, pero los que la tienen suben en la lista.</li>
-      <li><span class="chip s-1 demo">excluida</span> 3 toques: saca a los que la tienen.</li>
-      <li>4 toques (o clic derecho): vuelve a como estaba.</li>
+      <li>${opcion('obligatoria', 2)} 1 toque: solo aparecen los que la tienen.</li>
+      <li>${opcion('deseable', 1)} 2 toques: no saca a ninguno, pero los que la tienen suben en la lista.</li>
+      <li>${opcion('excluida', -1)} 3 toques: saca a los que la tienen.</li>
+      <li>${opcion('sin marcar')} 4 toques (o clic derecho): vuelve a como estaba.</li>
     </ul>
     <p>Las obligatorias del mismo tipo se suman: con Palermo y Colegiales ves los de cualquiera de los dos. Las de tipos distintos se combinan: Palermo y Balcón muestra los de Palermo que tienen balcón. En <b>Ubicación</b> también se suman las deseables: con Palermo obligatorio y Barrio Norte deseable ves los de los dos, y los de Barrio Norte van más arriba.</p>
     <h3>La ventana de filtros</h3>
@@ -24,19 +24,19 @@ const helpUso = () => `
       <li>Cada cambio se aplica en el momento, y el botón de abajo dice cuántos departamentos quedan.</li>
       <li><b>Tamaño:</b> se pueden marcar varios seguidos. Tocar el 2 y el 4 es de 2 a 4 ambientes.</li>
       <li><b>Antigüedad:</b> los terminados y los que están en obra van por separado y se suman. La fecha de entrega es de los que están en obra: al elegirla quedan solo los que dicen para cuándo son.</li>
-      <li>Lo que elegiste queda en un renglón, arriba de la lista: tocalo para cambiarlo, o la × para sacarlo. <b>Limpiar filtros</b> saca todo, menos tu precio máximo y lo guardado en Mis filtros.</li>
+      <li>Lo que elegiste queda en un renglón, arriba de la lista: tocalo para cambiarlo, o la × para sacarlo. ${boton('Limpiar filtros')} saca todo, menos tu precio máximo y lo guardado en ${boton('Mis filtros')}.</li>
     </ul>
     <h3>Los atajos de arriba de la lista</h3>
     <ul class="steps">
-      <li><b>Nuevos:</b> aparecieron en los últimos 3 días y todavía no los abriste.</li>
-      <li><b>Bajaron:</b> bajaron de precio desde que Jacarandá los sigue.</li>
-      <li><b>Buen precio:</b> piden al menos un 15 % menos por m² que otros parecidos del mismo barrio.</li>
+      <li>${boton('Nuevos')}: los que aparecieron en los últimos 3 días y todavía no los abriste.</li>
+      <li>${boton('Bajaron')}: los que bajaron de precio desde que Jacarandá los sigue.</li>
+      <li>${boton('Buen precio')}: los que piden al menos un 15 % menos por m² que otros parecidos del mismo barrio.</li>
     </ul>
     <h3>Asistente y Mis filtros</h3>
-    <p><b>✦ Asistente</b>, arriba en la ventana de filtros, arma la búsqueda paso a paso. Arranca con los filtros que tenés puestos, podés saltear lo que no te importe y, si salís sin terminar, no cambia nada.</p>
-    <p><b>Mis filtros</b>, al lado, guarda los filtros de ahora con un nombre, para volver a ellos con un clic. Podés tener varios (por ejemplo, uno por zona) y desde ahí mismo cambiarles el nombre, actualizarlos o borrarlos.</p>
+    <p>${boton('Asistente')}, arriba en la ventana de filtros, arma la búsqueda paso a paso. Arranca con los filtros que tenés puestos, podés saltear lo que no te importe y, si salís sin terminar, no cambia nada.</p>
+    <p>${boton('Mis filtros')}, al lado, guarda los filtros de ahora con un nombre, para volver a ellos con un clic. Podés tener varios (por ejemplo, uno por zona) y desde ahí mismo cambiarles el nombre, actualizarlos o borrarlos.</p>
     <h3>Si un aviso no dice algo</h3>
-    <p>Si marcás algo como obligatorio y el aviso no lo informa, <b>no aparece</b>: no se sabe si cumple. Para verlos igual, activalo en <b>Filtros → Mis marcas y otras opciones</b>.</p>
+    <p>Si marcás algo como obligatorio y el aviso no lo informa, <b>no aparece</b>: no se sabe si cumple. Para verlos igual, activalo en ${enFiltros('Mis marcas y otras opciones')}.</p>
     <p><a class="ghost small" href="/buscar/?recorrido">Ver el recorrido de bienvenida</a></p>`;
 
 const helpLista = () => `
@@ -51,54 +51,54 @@ const helpLista = () => `
       <li><i class="dot d-hot"></i><b>El que estás mirando,</b> en la lista o en el mapa.</li>
       <li><i class="dot d-stack"></i><b>Varios en el mismo lugar</b> (un punto con un aro): un edificio con varias unidades publicadas. Al tocarlo se listan todas, de la más barata a la más cara.</li>
       <li><i class="d-grupo">9</i> <b>Un círculo con un número:</b> cuántos hay en esa parte del mapa. Tocalo para acercarlo hasta que se separan. Tus favoritos se ven siempre, cada uno con su punto.</li>
-      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica sale solo de la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni lo que es del SUM, el gimnasio o el laundry.</li>
+      <li><span class="fl"><span class="desc">Borde punteado</span></span> la característica sale solo de la descripción, así que puede no ser exacta. No cuentan las que se niegan (“sin encargado”), las que se pagan aparte (“cochera opcional”) ni lo que es de todo el edificio, como el horno del SUM o la terraza común.</li>
     </ul>
     <h3>Avisos para mirar con cuidado</h3>
     <ul class="steps">
       <li><span class="flag odd demo">Revisar datos</span> algo no cierra: un precio por m² muy lejos del de otros parecidos, más dormitorios que ambientes, expensas imposibles. La ficha dice qué es.</li>
       <li><b>Reservado o vendido:</b> lo dice el título o la descripción, pero sigue publicado. Conviene preguntar antes de ir.</li>
       <li><b>“Es solo el anticipo”:</b> algunos avisos de pozo publican el anticipo como si fuera el precio. Si la descripción dice el total, Jacarandá muestra ese; si dice el porcentaje o las cuotas, lo calcula (con “≈” adelante). Si no dice nada, cuenta como “precio a consultar”.</li>
-      <li><b>“¿En pozo?”:</b> dice “a estrenar”, pero la descripción habla de preventa, de una entrega futura o de cuotas que se ajustan por el costo de la construcción. Para sacarlos, en <b>Filtros → Antigüedad</b> marcá “A estrenar, pero parece pozo” como excluida.</li>
+      <li><b>“¿En pozo?”:</b> dice “a estrenar”, pero la descripción habla de preventa, de una entrega futura o de cuotas que se ajustan por el costo de la construcción. Para sacarlos, en ${enFiltros('Antigüedad')} marcá ${opcion('A estrenar, pero parece pozo', -1)} (excluida).</li>
       <li><b>Precios en pesos:</b> se pasan a dólares con el MEP del día de la búsqueda.</li>
     </ul>
-    <p>Los que tienen datos para revisar se pueden ocultar en <b>Filtros → Mis marcas y otras opciones</b>; los reservados y vendidos, en <b>Filtros → Publicación y portales</b>.</p>
+    <p>Los que tienen datos para revisar se pueden ocultar en ${enFiltros('Mis marcas y otras opciones')}; los reservados y vendidos, en ${enFiltros('Publicación y portales')}.</p>
     <h3>El mapa</h3>
     <p>Cada punto es un departamento; de cerca, con su precio. Al tocarlo, la lista baja hasta su tarjeta.</p>
     <ul class="steps">
-      <li><b>Capas:</b> lo que hay en la zona, como transporte, escuelas, espacios verdes, comercios, ruido u obras. En <b>Referencias</b> está qué es cada color. Qué mide cada una se explica en ${helpLink('#entorno', 'El entorno')}.</li>
-      <li><b>Dibujar una zona:</b> marcá el contorno con el mouse o el dedo y quedan solo los de adentro.</li>
-      <li><b>Solo lo que se ve:</b> deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
+      <li>${boton('Capas')}: lo que hay en la zona, como transporte, escuelas, espacios verdes, comercios, ruido u obras. En ${boton('Referencias')} está qué es cada color. Qué mide cada una se explica en ${helpLink('#entorno', 'El entorno')}.</li>
+      <li>${boton('Dibujar una zona')}: marcá el contorno con el mouse o el dedo y quedan solo los de adentro.</li>
+      <li>${boton('Solo lo que se ve')}: deja en la lista lo que entra en la parte del mapa que estás mirando.</li>
       <li><b>Ver la calle:</b> tocá el muñequito, arriba del + y el −, y después un lugar del mapa. Se abre Street View en otra pestaña.</li>
     </ul>
     <p>Cada departamento va donde lo ubica el portal. Si el portal no trae el punto, o cae lejos del barrio que dice el aviso, Jacarandá lo ubica por la dirección y lo aclara: “ubicación aproximada”.</p>
     <h3>La lista y el mapa en la computadora</h3>
-    <p>Arrastrá el borde entre los dos para cambiar cuánto ocupa cada uno; con doble clic vuelve a como estaba. Los tres botones de al lado del orden muestran solo la lista, las dos cosas o solo el mapa.</p>`;
+    <p>Arrastrá el borde entre los dos para cambiar cuánto ocupa cada uno; con doble clic vuelve a como estaba. Los tres botones de al lado del orden muestran ${boton('solo la lista')} ${boton('las dos cosas')} o ${boton('solo el mapa')}.</p>`;
 
 const helpFicha = () => `
     <p>Tocá una tarjeta para abrirla. Tiene las fotos, lo principal de un vistazo, lo que conviene revisar, la descripción, cómo se compara el precio y cómo es la zona. Al costado (en el celular, debajo de los datos) quedan los links a cada portal, tus marcas y tu nota.</p>
     <h3>Pasar de una a otra</h3>
     <ul class="steps">
-      <li><b>Volver a la lista</b> (o Atrás, o Escape) te deja donde estabas.</li>
-      <li><b>Anterior</b> y <b>Siguiente</b>, o las flechas del teclado, siguen el orden de la lista. En el medio dice por cuál vas: “15 de 30”.</li>
+      <li>${boton('Volver a la lista')} (o Atrás, o Escape) te deja donde estabas.</li>
+      <li>${boton('Anterior')} y ${boton('Siguiente')}, o las flechas del teclado, siguen el orden de la lista. En el medio dice por cuál vas: “15 de 30”.</li>
       <li>Para abrirla en otra pestaña, Ctrl + clic en la tarjeta (⌘ en Mac). Lo que marcás en una pestaña se ve en las demás.</li>
     </ul>
     <h3>Hace cuánto está publicado</h3>
     <p>Es lo que dice Zonaprop. Si no está ahí, se usa otro portal: Mercado Libre da algo aproximado (“hace 4 meses”) y Argenprop no lo dice. Si en otro portal está desde bastante antes, también se avisa: a veces un aviso viejo se vuelve a cargar y parece nuevo.</p>
     <h3>Notas, visitas y descartados</h3>
-    <p>En la ficha podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo. Al descartar uno podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir).</p>
-    <p>Los descartados dejan de aparecer. Para volver a verlos, andá a <b>Filtros → Mis marcas y otras opciones</b> y elegí “Los descartados”: cada uno dice el motivo, que se cambia en su ficha.</p>
+    <p>En la ficha podés anotar cosas, marcar si ya lo contactaste o lo visitaste y descartarlo con ${boton('Descartar')}. Al hacerlo podés decir <b>por qué</b> (caro, poca luz, lo que quieras escribir).</p>
+    <p>Los descartados dejan de aparecer. Para volver a verlos, andá a ${enFiltros('Mis marcas y otras opciones')} y elegí ${opcion('Los descartados', 2)}: cada uno dice el motivo, que se cambia en su ficha.</p>
     <h3>Ya lo viste</h3>
-    <p>Los que abrís quedan marcados. Para sacar la marca, tocá la × de “Ya lo viste” en la foto o “Marcar como no visto” en “Más datos del aviso”. Para sacarlas todas, en ${helpLink('/ajustes/#vistos', 'Ajustes')}.</p>`;
+    <p>Los que abrís quedan marcados. Para sacar la marca, tocá la × de ${boton('Ya lo viste')} en la foto, o ${boton('Marcar como no visto')} en “Más datos del aviso”, al final de la ficha. Para sacarlas todas, en ${helpLink('/ajustes/#vistos', 'Ajustes')}.</p>`;
 
 const helpMarcas = () => `
     <h3>Favoritos y Me encanta</h3>
-    <p>El corazón de la foto guarda el departamento en <b>Favoritos</b>. Tocalo <b>otra vez</b> y pasa a <b>Me encanta</b>: queda dorado, con un borde dorado, y va primero. Con un toque más, lo sacás de favoritos.</p>
-    <p><b>♥ Favoritos</b>, arriba, muestra los tuyos sin aplicar los filtros; los que no los cumplen lo aclaran. Los que dejan de publicarse siguen ahí, marcados como “Ya no está publicado”.</p>
+    <p>El corazón de la foto guarda el departamento en favoritos <span class="cz" aria-hidden="true">♥</span>. Tocalo <b>otra vez</b> y pasa a <b>Me encanta</b> <span class="cz oro" aria-hidden="true">♥</span>: queda dorado, con un borde dorado, y va primero. Con un toque más, lo sacás de favoritos.</p>
+    <p>${boton('Favoritos')}, arriba, muestra los tuyos sin aplicar los filtros; los que no los cumplen lo aclaran. Los que dejan de publicarse siguen ahí, marcados: <span class="flag gone demo">Ya no está publicado</span>.</p>
     <h3>Compararlos</h3>
     <ul class="steps">
-      <li><b>Comparar</b>, en cada tarjeta, junta hasta 4 departamentos en una tabla.</li>
-      <li><b>Excel:</b> una planilla con todos los datos de cada favorito, tus notas y el enlace al aviso. Los que te encantan van con fondo y borde dorados; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.</li>
-      <li><b>PDF:</b> una hoja por departamento, con sus fotos, los datos, los enlaces a cada portal, el mapa de la cuadra y un recuadro para escribir. Lo que escribas queda en ese archivo y no pasa a Jacarandá: guardalo para no perderlo.</li>
+      <li>${boton('Comparar')}, en cada tarjeta, junta hasta 4 departamentos en una tabla.</li>
+      <li>${boton('Excel')}: una planilla con todos los datos de cada favorito, tus notas y el enlace al aviso. Los que te encantan van con fondo y borde dorados; si en la columna “Me encanta” escribís “Sí” en otro, también se destaca.</li>
+      <li>${boton('PDF')}: una hoja por departamento, con sus fotos, los datos, los enlaces a cada portal, el mapa de la cuadra y un recuadro para escribir. Lo que escribas queda en ese archivo y no pasa a Jacarandá: guardalo para no perderlo.</li>
     </ul>
     <p>En los dos, el <b>verde</b> es a favor y el <b>rojo</b>, en contra. El precio por m² se compara con los parecidos (mismo barrio, ambientes y antigüedad). En “Aire acondicionado”, “Sí” es un equipo instalado y “Preinstalación”, solo los caños y la conexión. Un renglón que ninguno informa no aparece.</p>
     <p>Las fotos del PDF las baja la PC de casa. Si recién marcaste uno, puede salir con menos: descargalo de nuevo en unos minutos.</p>
@@ -115,7 +115,7 @@ const helpMarcas = () => `
 const helpPerfil = () => `
     <h3>Cada persona, con lo suyo</h3>
     <p>Cada una entra con su nombre y su contraseña y tiene sus propios filtros, favoritos, notas y marcas. Los cambios se guardan solos en unos segundos y se ven en cualquier compu o celular donde entres.</p>
-    <p>La contraseña se cambia en ${helpLink('/ajustes/#cuenta', 'Ajustes')}, donde quien administra Jacarandá también suma o borra personas. Al salir, desde el menú, se borra de ese navegador todo lo tuyo; tus filtros y favoritos quedan en tu cuenta.</p>
+    <p>La contraseña se cambia en ${helpLink('/ajustes/#cuenta', 'Ajustes')}, donde quien administra Jacarandá también suma o borra personas. Al salir, desde el ${boton('Menú')}, se borra de ese navegador todo lo tuyo; tus filtros y favoritos quedan en tu cuenta.</p>
     <h3>Instalarla como una aplicación</h3>
     <p>Queda con su ícono y se abre en su propia ventana:</p>
     <ul class="steps">
@@ -127,7 +127,7 @@ const helpPerfil = () => `
 
 const helpNovedades = () => `
     <h3>Cuándo y dónde busca</h3>
-    <p>Busca sola la primera vez que alguien abre Jacarandá en el día (se puede apagar en Ajustes) y cada vez que tocás <b>Buscar novedades</b>. Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop, solo en la Ciudad), dentro del rango de precios que elegiste en ${helpLink('/ajustes/#busqueda', 'Ajustes')}.</p>
+    <p>Busca sola la primera vez que alguien abre Jacarandá en el día (se puede apagar en Ajustes) y cada vez que tocás ${boton('Buscar novedades')}. Revisa Zonaprop, Argenprop, Cabaprop y Mercado Libre en los 48 barrios de la Ciudad, en Vicente López y en San Isidro (Cabaprop, solo en la Ciudad), dentro del rango de precios que elegiste en ${helpLink('/ajustes/#busqueda', 'Ajustes')}.</p>
     <p>Lo hace la PC de casa, porque los portales no dejan buscar desde los servidores de GitHub. Si está apagada, la búsqueda espera hasta 24 horas y arranca cuando se prende. Mientras tanto podés seguir usando la página o cerrarla.</p>
     <h3>Qué lee</h3>
     <ul class="steps">
@@ -148,7 +148,7 @@ const helpNovedades = () => `
 
 const helpOrden = () => `
     <h3>“Más deseables primero”</h3>
-    <p>Las opciones <b>obligatorias</b> y <b>excluidas</b> deciden qué departamentos aparecen. Las <b>deseables</b> no sacan a ninguno: deciden el orden.</p>
+    <p>Las opciones ${opcion('obligatorias', 2)} y ${opcion('excluidas', -1)} deciden qué departamentos aparecen. Las ${opcion('deseables', 1)} no sacan a ninguno: deciden el orden.</p>
     <ol class="steps">
       <li>Primero van los que cumplen más de tus deseables. Cada tarjeta dice cuántas tiene (“Tiene 4 de 5 deseables”) y, de las que faltan, cuáles no tiene y cuáles el aviso no dice.</li>
       <li>Si empatan, el publicado más recientemente, o lo que elijas en “Si empatan, por”.</li>
@@ -271,7 +271,7 @@ const ENV_SOURCES = [
 
 const helpEntorno = () => `
     <p>Jacarandá cruza la ubicación de cada departamento con datos oficiales, que se descargan solos y se renuevan cada tanto.
-      Los ves en la ficha de cada departamento (<b>La zona</b>), en <b>Filtros → Entorno</b> y en las <b>Capas</b> del mapa. En la
+      Los ves en la ficha de cada departamento (<b>La zona</b>), en ${enFiltros('Entorno')} y en las ${boton('Capas')} del mapa. En la
       lista, la tarjeta solo avisa lo que conviene mirar con cuidado: zona inundable, calle muy ruidosa o un boliche cerca. El tren, las escuelas y los comercios cubren también Vicente López y San Isidro; lo demás son mapas de la Ciudad:
       los departamentos de esos partidos no tienen esos datos y esos filtros no los sacan.</p>
     <p class="hint">Son una ayuda para preguntar mejor, no un veredicto: la ubicación de algunos avisos es aproximada y los mapas tienen límites.
@@ -279,7 +279,7 @@ const helpEntorno = () => `
 
     <h3>Cerca: transporte, escuelas y plazas</h3>
     <ul class="steps">
-      <li>En <b>Filtros → Entorno → Que tenga cerca</b> elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (obligatoria, deseable, excluida).
+      <li>En ${enFiltros('Entorno')}, “Que tenga cerca”, elegís la distancia (300, 500 u 800 m: unas 3, 5 u 8 cuadras) y marcás lo que querés tener cerca, con los toques de siempre (${opcion('obligatoria', 2)}, ${opcion('deseable', 1)} o ${opcion('excluida', -1)}).
         Subte y tren se suman entre sí (cualquiera de los dos); el transporte, la escuela y la plaza se combinan.</li>
       <li><span class="env tr demo"><i class="ln" style="background:#008067"></i>Subte D · 300 m</span> la estación de subte, premetro o tren más cercana, si está a menos de 500 m (si no hay, la del Metrobús). Se ve en la tarjeta si pedís algún transporte en los filtros. Las distancias son en línea recta: caminando es un poco más.
         En la ficha está la más cercana de cada línea, hasta 1 km.</li>
@@ -292,12 +292,12 @@ const helpEntorno = () => `
     <h3>Compras, comida y salud</h3>
     <ul class="steps">
       <li>Supermercados, panaderías, cafés, farmacias, hospitales y demás salen de <b>OpenStreetMap</b>, un mapa que cargan voluntarios: puede faltar un comercio o figurar uno que cerró.</li>
-      <li>Se ven con el mapa de cerca: si está lejos, aparece un aviso con el botón <b>Acercar</b>. Por ahora sirven para mirar, no para filtrar.</li>
+      <li>Se ven con el mapa de cerca: si está lejos, aparece un aviso con el botón ${boton('Acercar')}. Por ahora sirven para mirar, no para filtrar.</li>
     </ul>
 
     <h3>Sol y sombra</h3>
     <ul class="steps">
-      <li>En la ficha de los departamentos de la Ciudad, <b>Sol y sombra</b> (en “Capas del mapa”) dibuja la sombra que hacen los edificios a la hora que elijas, hoy, en invierno o en verano. Sirve para ver si uno de enfrente tapa el sol.</li>
+      <li>En la ficha de los departamentos de la Ciudad, ${boton('Sol y sombra')}, en las capas del mapa, dibuja la sombra que hacen los edificios a la hora que elijas, hoy, en invierno o en verano. Sirve para ver si uno de enfrente tapa el sol.</li>
       <li>Es la sombra <b>en el piso</b>, no en tu ventana: en un piso alto da más sol. Las alturas son las que midió la Ciudad hasta 2021, así que los edificios más nuevos no están.</li>
     </ul>
 
@@ -306,12 +306,12 @@ const helpEntorno = () => `
       <li>Salen del <b>Mapa del Delito</b> de la Ciudad: los robos (con violencia) y los hurtos (sin violencia) denunciados en el último año publicado, con el lugar donde pasaron.
         Jacarandá cuenta los que ocurrieron a menos de 300 m de cada departamento y los compara con el resto de la Ciudad: “más que en el 80 %” quiere decir que 8 de cada 10 lugares tienen menos.</li>
       <li>Son solo los denunciados, y se juntan donde circula más gente: avenidas, estaciones y zonas comerciales tienen más aunque a dos cuadras se viva tranquilo. Sirve para comparar zonas, no cuadras.</li>
-      <li>En el mapa, la capa <b>Robos y hurtos</b> pinta cada lugar según cómo se compara con el resto de la Ciudad: de azul, los que tienen menos que la mitad; de amarillo a rojo, los que tienen más. Tocá un lugar y te lo dice.</li>
+      <li>En el mapa, la capa ${boton('Robos y hurtos')} pinta cada lugar según cómo se compara con el resto de la Ciudad: de azul, los que tienen menos que la mitad; de amarillo a rojo, los que tienen más. Tocá un lugar y te lo dice.</li>
     </ul>
 
     <h3>Obras en construcción</h3>
     <ul class="steps">
-      <li>La capa <b>Obras</b> marca los edificios nuevos que se están haciendo, las demoliciones y los terrenos donde ya se demolió. En la ficha, “Qué hay cerca” dice si hay alguna a menos de 150 m: sirve para saber si vas a tener ruido o si te pueden tapar la vista o el sol.</li>
+      <li>La capa ${boton('Obras')} marca los edificios nuevos que se están haciendo, las demoliciones y los terrenos donde ya se demolió. En la ficha, “Qué hay cerca” dice si hay alguna a menos de 150 m: sirve para saber si vas a tener ruido o si te pueden tapar la vista o el sol.</li>
       <li>Sale del registro de <b>obras iniciadas</b> de la Ciudad, que se actualiza todos los meses. Por dónde va cada una se sabe por las inspecciones obligatorias: la losa sobre la planta baja, la última losa, las paredes y los caños. No están las refacciones ni las ampliaciones.</li>
       <li>Muchas terminan y nunca piden la última inspección: si no hubo novedades en dos años (uno, si ya estaba en las terminaciones), no se muestra. Y un terreno demolido puede quedar vacío un buen tiempo.</li>
     </ul>
@@ -392,7 +392,7 @@ const GLOSARIO = [
   ['Expensas', 'Lo que se paga por mes para los gastos del edificio (limpieza, encargado, ascensor, luz de los espacios comunes). Las extraordinarias son pagos aparte para obras o arreglos.'],
   ['Final de obra', 'Certificado de la Ciudad (o del municipio, en la Provincia) de que el edificio se terminó según los planos. Sin él no se puede escriturar ni pedir un crédito.'],
   ['Frente / contrafrente / interno / lateral', 'Hacia dónde dan las ventanas: a la calle, al pulmón de manzana, a un patio interno o a un costado del edificio. Ver <a href="#luz">Luz, orientación y ruido</a>.'],
-  ['Horno / Solo anafe', 'Muchos departamentos nuevos traen solo anafe (las hornallas, sin horno). Ningún portal lo carga como dato: Jacarandá lo saca de la descripción, sin contar el del SUM. “Horno” es que la descripción lo nombra; “Solo anafe” es que nombra el anafe y no el horno. Para sacar los de solo anafe sin perder los que no dicen nada, marcá “Solo anafe” como excluida.'],
+  ['Horno / Solo anafe', 'Muchos departamentos nuevos traen solo anafe (las hornallas, sin horno). Ningún portal lo carga como dato: Jacarandá lo saca de la descripción, sin contar el del SUM. “Horno” es que la descripción lo nombra; “Solo anafe” es que nombra el anafe y no el horno. Para sacar los de solo anafe sin perder los que no dicen nada, marcá ' + opcion('Solo anafe', -1) + ' (excluida).'],
   ['Laundry', 'Lavadero común del edificio, con lavarropas y secarropas para todos.'],
   ['Lavadero', 'Espacio para lavar y tender la ropa dentro del departamento. Puede ser independiente o estar integrado a la cocina.'],
   ['Living comedor', 'Un solo ambiente que es living y comedor a la vez.'],
@@ -404,7 +404,7 @@ const GLOSARIO = [
   ['Posesión', 'Cuándo te entregan las llaves (inmediata, a convenir o en una fecha).'],
   ['Pulmón de manzana', 'El espacio libre en el centro de la manzana. Los contrafrentes dan a él: son más silenciosos.'],
   ['Quincho', 'Espacio común con parrilla, cerrado o semicubierto, para reuniones.'],
-  ['Reciclado / a reciclar', 'Reciclado: renovado (cocina, baños, instalaciones). A reciclar: necesita obra.'],
+  ['Reciclado / a reciclar', 'Reciclado: renovado (cocina, baños, instalaciones). A reciclar: necesita obra. Jacarandá lo marca cuando el aviso lo dice del departamento entero, no si solo renovaron la cocina o el baño.'],
   ['Reglamento de copropiedad', 'Las reglas del edificio: si permite mascotas, uso profesional o alquiler temporario, y cómo se reparten las expensas.'],
   ['Reserva / seña / boleto', 'Pasos de la compra: la reserva bloquea la propiedad unos días; con el boleto, el contrato previo a la escritura, se paga una parte del precio.'],
   ['Retasado', 'Bajó de precio. Jacarandá además marca solo los que bajaron desde que los vio por primera vez.'],

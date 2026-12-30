@@ -1,5 +1,6 @@
 // Pruebas de la interfaz (los scripts comunes de docs/js/): la lógica que no depende de la pantalla.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { cargar, plano } from "./cargar.mjs";
 
@@ -265,4 +266,19 @@ test("la zona: lo que la Ciudad no publicó se dice, en vez de callarlo", () => 
   assert.match(dice({ rn: 60 }), /Boliches\|Ninguno a menos de 500 m/);
   assert.match(dice({ rn: 60, bo: [1, 120, "Uno"] }), /Uno a menos de 300 m; el más cercano, Uno, a 120 m/);
   assert.match(dice({ b: "Vicente López" }), /no cubren Vicente López/);
+});
+
+test("los botones que nombra un texto se ven como botones", () => {
+  const { conBotones, boton, enFiltros } = cargar(["BOTONES", "dibujito", "boton", "conBotones", "enFiltros"]);
+  const texto = "Tocá “Buscar novedades” o “otra cosa”.";
+  assert.equal(conBotones(texto), "Tocá <span class=\"bt lleno\">Buscar novedades</span> o “otra cosa”.");
+  // (un filtro guardado con ese nombre no rompe nada)
+  assert.equal(conBotones("“constructor”"), "“constructor”");
+  assert.match(boton("Asistente"), /<i>✦<\/i>&nbsp;Asistente/);
+  assert.match(enFiltros("Entorno"), /Filtros<\/span> → <b>Entorno<\/b>$/);
+  // en la ayuda, ninguno quedó en negrita o entre comillas
+  const guias = readFileSync(new URL("../docs/js/guias.js", import.meta.url), "utf8");
+  for (const nombre of ["Buscar novedades", "Mis filtros", "Capas", "Aplicar", "Limpiar filtros", "Acercar"]) {
+    assert.doesNotMatch(guias, new RegExp(`(<b>|“)${nombre}(</b>|”|:)`), nombre);
+  }
 });

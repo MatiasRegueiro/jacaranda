@@ -454,7 +454,7 @@ function renderCompareBar() {
       ${x.ph?.[0] ? `<img src="${esc(safeImg(x.ph[0]))}" data-de="${esc(x.id)}" alt="" referrerpolicy="no-referrer">` : '<span class="cmp-noimg"></span>'}
       <span><b>${priceHTML(x)}</b><br>${esc(x.b || '')}</span>
       <button data-uncmp="${esc(x.id)}" aria-label="Sacar de la comparación">×</button></div>`).join('')}
-      ${xs.length === 1 ? '<span class="cmp-hint">Agregá otro con “Comparar”</span>' : ''}</div>
+      ${xs.length === 1 ? `<span class="cmp-hint">Agregá otro con ${boton('Comparar')}</span>` : ''}</div>
     <div class="cmp-btns"><button class="link" id="cmpClear">Vaciar</button><button class="primary small" id="cmpOpen"${xs.length < 2 ? ' disabled' : ''}>Comparar (${xs.length})</button></div>`;
 }
 

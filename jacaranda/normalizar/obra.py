@@ -242,6 +242,13 @@ _ANIOS = re.compile(
     r"\bantiguedad(?: aprox\w*\.?| estimada| del edificio)?:? ?(?:de )?(?:unos |aprox\w*\.? )?"
     r"(\d{1,3}) anos\b|\bconstruid[oa] en (?:el ano )?((?:19|20)\d\d)\b"
 )
+# Los años del edificio, si el portal no los trae
+_ANTIGUEDAD = re.compile(
+    r"\b(\d{1,3}) ?anos de antig|"
+    r"\bantig(?:uedad)?\b(?: aprox\w*\.?| original| estimada| del edificio)?[.: ]+"
+    r"(?:de )?(?:unos |aprox\w*\.? )?(\d{1,3})(?: ?anos\b|(?= ?(?:[\n.;,|]|$)))|"
+    r"\b(?:construid[oa]|construccion) (?:en|del?) (?:el )?(?:ano )?((?:19|20)\d\d)\b"
+)
 # "a estrenar", o en obra: de verdad es nuevo
 _NUEVO = re.compile(
     r"\bestren|\bsin uso\b|\bpozo\b|\bpre ?-?venta|\bentrega|\bposesion|\bemprendimiento|"
@@ -288,11 +295,12 @@ def set_age(r, title_f, desc_f):
             antig = 0
             r["antiguedad_desc"] = True
         else:
-            m = re.search(r"\b(\d{1,3})\s*anos de antig", desc_f) or re.search(
-                r"antiguedad[:\s]+(?:de\s+)?(\d{1,3})\s*anos", desc_f
-            )
-            if m and int(m.group(1)) <= 150:
-                antig = int(m.group(1))
+            m = _ANTIGUEDAD.search(desc_f)
+            n = int(next((g for g in m.groups() if g), 0)) if m else None
+            if n and n > 1850:  # "construido en 1989"
+                n = max(0, now_local().year - n)
+            if n is not None and n <= 150:
+                antig = n
                 r["antiguedad_desc"] = True
     if antig == 0:
         antig, r["antiguedad_desc"] = _no_es_nuevo(title_f + " \n " + desc_f, r)

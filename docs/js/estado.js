@@ -26,7 +26,7 @@ function controlHTML(control) {
 function dibujarAhora() {
   const ultima = S.meta.last_ok, stats = JSON.parse(ultima?.stats || '{}'), n = stats.resumen?.unicos;
   $('#estControl').innerHTML = controlHTML(stats.control);
-  const sola = S.sched?.supported ? (S.sched.enabled ? 'Busca sola la primera vez que se abre Jacarandá en el día.' : 'Solo busca cuando tocás “Buscar novedades”.') : '';
+  const sola = S.sched?.supported ? (S.sched.enabled ? 'Busca sola la primera vez que se abre Jacarandá en el día.' : conBotones('Solo busca cuando tocás “Buscar novedades”.')) : '';
   $('#estTexto').innerHTML = `${n ? `${fmt(n)} departamentos, actualizados ` : 'Actualizado '}<b>${whenText(ultima?.finished || ultima?.started)}</b>. ${sola} <a href="/ajustes/#busqueda">Cambiar</a>`;
   const caja = $('#estAhora'), p = S.progress;
   const { clase, html } = S.running ? avanceHTML(p, '<button class="ghost small" id="estDetener">Detener</button>') : p?.state === 'terminado' ? resumenHTML(p) : { clase: '', html: '' };

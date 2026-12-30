@@ -8,7 +8,7 @@ const AJ = { lista: false, registro: null };
 const SECCIONES = [['busqueda', 'Búsqueda'], ['zonaprop', 'Favoritos de Zonaprop'], ['vistos', 'Ya los viste'], ['cuenta', 'Tu cuenta'], ['apariencia', 'Apariencia'], ['pc', 'La PC que busca'], ['diag', 'Si algo no anda']];
 
 const solaHTML = p => (p.supported ? `<label class="toggle big"><input type="checkbox" id="schOn"${p.enabled ? ' checked' : ''}> Buscar sola la primera vez que se abre Jacarandá en el día</label>
-    <p class="hint">Las demás veces, busca cuando tocás “Buscar novedades”. Busca la PC de casa: si está apagada, empieza apenas se prende. Podés cerrar la página mientras tanto.</p>` : '<p class="hint">No se pudo leer si busca sola.</p>');
+    <p class="hint">Las demás veces busca cuando tocás ${boton('Buscar novedades')}. Lo hace la PC de casa: si está apagada, la búsqueda espera hasta 24 horas y empieza apenas se prende. Mientras tanto podés cerrar la página.</p>` : '<p class="hint">No se pudo leer si busca sola.</p>');
 
 function busquedaHTML() {
   const ultima = S.meta.completa?.ultima;
@@ -18,10 +18,10 @@ function busquedaHTML() {
       <label>Hasta (USD)${enteroHTML('id="capVal"', S.meta.precio_max || 115000)}</label>
       <button class="primary" type="submit">Guardar</button>
     </form>
-    <p class="hint">Es lo que busca en los portales, para todos los perfiles: los 48 barrios de la Ciudad${S.meta.partidos?.length ? `, ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista, usá el filtro de precio del buscador.</p>
+    <p class="hint">Los precios que se buscan en los portales, para todos los perfiles, en los 48 barrios de la Ciudad${S.meta.partidos?.length ? ` y en ${esc(listY(S.meta.partidos))}` : ''}. Un rango más amplio trae más departamentos y tarda más. Para ver menos en la lista no hace falta cambiarlo: alcanza con el precio de ${boton('Filtros')}.</p>
     <div id="schBox">${solaHTML(S.sched)}</div>
     <div class="row-btns"><button class="ghost" id="fullSearch">Hacer una búsqueda completa ahora</button></div>
-    <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así saca los avisos que ya no están y ve los cambios de precio, y al final renueva fichas viejas. Las demás leen solo lo nuevo y tardan mucho menos. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
+    <p class="hint">La primera búsqueda de cada día es completa: lee los listados enteros, así ve los cambios de precio y saca los avisos que ya no están; al final, renueva las fichas más viejas. Las demás leen solo lo nuevo y tardan mucho menos. ${ultima ? `La última completa fue ${daysText(ultima)}.` : 'La próxima va a ser completa.'}</p>
     <details class="more-b">
       <summary>Volver a bajar los datos</summary>
       <dl class="aj-borrar">
@@ -36,21 +36,21 @@ function busquedaHTML() {
 function vistosHTML() {
   const n = AJ.lista ? S.items.filter(isSeen).length : null;
   return `<h2>Ya los viste</h2>
-    <p class="hint">Los departamentos que abrís quedan marcados como “Ya lo viste”. Se recuerda en este navegador${n == null ? '.' : n ? `: ${n === 1 ? 'hay 1' : `hay ${fmt(n)}`}.` : '; todavía no abriste ninguno.'}</p>
+    <p class="hint">Los departamentos que abrís quedan marcados como ${boton('Ya lo viste')}. Se recuerda en este navegador${n == null ? '.' : n ? `: ${n === 1 ? 'hay 1' : `hay ${fmt(n)}`}.` : '; todavía no abriste ninguno.'}</p>
     <div class="row-btns"><button class="ghost" id="clearSeen"${S.seen.size ? '' : ' disabled'}>Marcar todos como no vistos</button></div>`;
 }
 
 const aparienciaHTML = () => `<h2>Apariencia</h2>
     <h3>Colores</h3>
     <div class="radios" role="radiogroup" aria-label="Modo claro u oscuro">${THEMES.map(([v, l]) => `<label><input type="radio" name="tema" value="${v}"${themePref() === v ? ' checked' : ''}><span class="chip">${l}</span></label>`).join('')}</div>
-    <p class="hint">También se cambia desde el menú.</p>
+    <p class="hint">También se cambia desde el ${boton('Menú')}.</p>
     <h3>Horas</h3>
     <div class="radios" role="radiogroup" aria-label="Formato de las horas">${[['24', 'De 24 horas'], ['12', 'Con a. m. y p. m.']].map(([v, l]) => `<label><input type="radio" name="horas" value="${v}"${(store('horas') || '24') === v ? ' checked' : ''}><span class="chip">${l} (${horaCorta(new Date(2000, 0, 1, 15, 30), v === '12')})</span></label>`).join('')}</div>
     <p class="hint">Las dos cosas se recuerdan en este navegador.</p>`;
 
 // Para una PC nueva o recién formateada: el instalador (herramientas/armar.mjs lo arma con lo de instalar/) y los pasos
 const pcHTML = () => `<h2>La PC que busca</h2>
-    <p class="hint">Las búsquedas las hace la PC de casa. Si la formateás o la cambiás, se vuelve a instalar con esto; nada de lo que hay en su disco hace falta guardarlo aparte.</p>
+    <p class="hint">Las búsquedas las hace la PC de casa. Si la formateás o la cambiás, se vuelve a instalar con esto; no hace falta guardar nada de su disco.</p>
     <div class="row-btns"><a class="ghost" href="/descargas/instalar-jacaranda.zip" download>Descargar el instalador</a></div>
     <p class="hint" id="pcCopia"></p>
     <details class="more-b">
@@ -60,7 +60,7 @@ const pcHTML = () => `<h2>La PC que busca</h2>
         <li>En la carpeta que se crea, abrí <b>Instalar en esta PC</b> con doble clic. Si Windows dice que protegió tu PC, tocá <b>Más información</b> y <b>Ejecutar de todas formas</b>.</li>
         <li>Se abre una página de GitHub (hay que entrar con la cuenta dueña de los datos). En la línea que empieza con <b>./config.cmd</b>, copiá lo que sigue a <b>--token</b> y pegalo en la ventana negra.</li>
         <li>Opcional: <b>Agregar un segundo runner</b>, para que lo que pedís desde la página no espere a que termine una búsqueda. Pide otro código igual.</li>
-        <li>Volvé acá y tocá “Buscar novedades”: la primera búsqueda trae la última copia de los datos y sigue desde ahí.</li>
+        <li>En el buscador, tocá ${boton('Buscar novedades')}: la primera búsqueda trae la última copia de los datos y sigue desde ahí.</li>
         <li>Conectá de nuevo <a href="#zonaprop">cada cuenta de Zonaprop</a>: la contraseña estaba guardada solo en la otra PC.</li>
       </ol>
       <p class="hint">Favoritos, notas, filtros y personas no se pierden: están en GitHub.</p>
@@ -81,7 +81,7 @@ async function pedirCopia(btn) {
 }
 
 const diagHTML = () => `<h2>Si algo no anda</h2>
-    <p class="hint">Copiá este resumen y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo, los últimos errores, cómo salieron las últimas corridas y el diagnóstico de la PC que busca. No tiene contraseñas ni el token. Cada búsqueda, con su resultado, está en <a href="/estado/#eventos">Estado de la búsqueda</a>.</p>
+    <p class="hint">Copiá el diagnóstico y mandáselo a quien te ayuda con Jacarandá: dice qué versión de la página y de los datos estás viendo, los últimos errores, cómo salieron las últimas búsquedas y cómo está la PC. No lleva contraseñas ni el token. Cada búsqueda, con su resultado, está en <a href="/estado/#eventos">Estado de la búsqueda</a>.</p>
     <div class="row-btns"><button class="ghost" id="diagCopy">Copiar el diagnóstico</button></div>
     ${erroresHTML(leerErrores())}`;
 

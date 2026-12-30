@@ -90,13 +90,16 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   mirando: así se llega a cualquiera de los 30.000 (desde el mapa, por ejemplo)
   sin dibujar los de antes.
 - **Los íconos** de cada dato y cada característica están en
-  `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons)): una
-  característica nueva en `jacaranda/normalizar/caracteristicas.py` necesita el
-  suyo.
+  `docs/js/app/iconos.js` (son de [Tabler Icons](https://tabler.io/icons),
+  salvo los marcados como propios): una característica nueva en
+  `jacaranda/normalizar/caracteristicas.py` necesita el suyo.
+- **Los botones que nombra un texto** se dibujan como son
+  (`docs/js/botones.js`): `boton('Capas')`, o entre comillas en un aviso.
 - **Los avisos se leen igual** (`jacaranda/normalizar/`): lo que manda cada
   portal pasa a una misma ficha, con cada cosa en su archivo (los portales, las
-  características, el precio, la obra, las medidas y la disposición). Después
-  se juntan los del mismo departamento (`jacaranda/dedup.py`).
+  características, el precio, la obra, las medidas y la disposición). Cuándo
+  vale que la descripción nombre algo está en `menciones.py` y, de quién es la
+  terraza, el patio o el jardín, en `exterior.py`. Después se juntan los del mismo departamento (`jacaranda/dedup.py`).
 - **Se publica por partes**: la lista y las palabras para buscar se suben
   enteras una vez por día, y las fichas (64 archivos) cuando cambió más de la
   quinta parte; si no, solo lo que cambió desde entonces

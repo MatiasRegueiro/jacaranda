@@ -150,5 +150,5 @@ test("la portada: entrar y las herramientas, sin los scripts del buscador", () =
   assert.match(html, /data-pagina="portada" data-sesion="portada"/);
   assert.match(html, /id="formAcceso"/);
   assert.match(html, /id="formConfigurar"/);
-  assert.deepEqual(scripts, ["js/tema.js", "js/comun.js", "js/movimiento.js", "js/encabezado.js"]);
+  assert.deepEqual(scripts, ["js/tema.js", "js/comun.js", "js/botones.js", "js/movimiento.js", "js/encabezado.js"]);
 });

@@ -87,7 +87,7 @@ function toast(msg, ms = 3200, boton = null) {
     t.setAttribute('role', 'status');
     document.body.append(t);
   }
-  t.textContent = msg;
+  t.innerHTML = conBotones(esc(msg));
   const cerrar = () => { t.classList.remove('show'); $('button', t)?.remove(); };  // (escondido, que no se llegue con el teclado)
   if (boton) {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: boton.texto });
