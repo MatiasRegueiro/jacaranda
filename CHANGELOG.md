@@ -22,6 +22,10 @@ Revisión completa, función por función, también en el motor de Safari.
 - Un toque que empezaba mientras la pantalla estaba cambiando y se soltaba
   después se perdía.
 - **Firefox**: en los filtros, una columna quedaba pegada al pie.
+- Después de publicar, Ajustes, Crédito y las demás se veían viejas la primera
+  vez que se abrían, sin avisar. Ahora se ponen al día solas cuando se abre
+  cualquiera de ellas y, si no llegaron a tiempo, lo avisan (antes, solo el
+  buscador, y otro aviso lo podía tapar).
 - La cantidad de departamentos podía quedar vieja si la ventana estaba tapada.
 - Un fundido entre páginas que se corta ya no figura como error en el
   diagnóstico.

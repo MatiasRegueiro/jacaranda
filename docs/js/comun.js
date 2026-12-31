@@ -10,8 +10,26 @@ const SITIO = (() => {
 // abrirlas (js/dia.js). Si no hay, las calculadoras usan sus valores de referencia.
 const DIA = { dolar: null, uva: null, fuente: '' };
 
-// La página queda guardada en el aparato y abre sin esperar a la red (sw.js)
+// La página queda guardada en el aparato y abre sin esperar a la red (sw.js). Si ya había una más nueva, se avisa
 addEventListener('load', () => { navigator.serviceWorker?.register(`${SITIO}sw.js`).catch(() => {}); });
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'version-nueva') ofrecerVersionNueva(); });
+
+function ofrecerVersionNueva() {
+  if ($('.version-nueva')) return;
+  $('.update-bar')?.remove();  // (otro aviso, en el mismo lugar: vuelve a salir después de recargar)
+  const bar = document.createElement('div');
+  bar.className = 'update-bar version-nueva';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = 'Hay una versión nueva de Jacarandá. <button class="primary small">Recargar</button><button class="link" aria-label="Más tarde">Más tarde</button>';
+  $('.primary', bar).addEventListener('click', async () => {
+    // (si no, se usaría la guardada: la de sw.js o la del navegador)
+    await caches.open('jacaranda-pagina-1').then(c => c.delete(location.pathname)).catch(() => {});
+    await fetch(location.href, { cache: 'reload' }).catch(() => {});
+    location.reload();
+  });
+  $('.link', bar).addEventListener('click', () => bar.remove());
+  document.body.appendChild(bar);
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];

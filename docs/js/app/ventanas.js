@@ -58,6 +58,7 @@ function avisosDeLaCuenta() {
 }
 
 function avisoDeCuenta(texto, boton, despues) {
+  if ($('.version-nueva')) return;
   const bar = document.createElement('div');
   bar.className = 'update-bar';
   bar.setAttribute('role', 'alert');

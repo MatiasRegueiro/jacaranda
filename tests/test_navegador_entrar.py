@@ -227,6 +227,7 @@ class EntrarTest(ConPagina):
         pg.reload()
         self.assertIsNone(ev(pg, "window.cual ?? null"))
         esperar(pg, guardada.format("/ayuda/") + f".then(t => t.includes('{huella}'))", 10)
+        self.assertIn("versión nueva", pg.inner_text(".version-nueva"))
         pg.reload()
         self.assertEqual(ev(pg, "window.cual"), "Nueva")
         # si el servidor todavía da el código viejo, sigue la de antes
@@ -239,11 +240,32 @@ class EntrarTest(ConPagina):
         pg.goto(self.url + "buscar/")
         self.listo(pg)
         esperar(pg, guardada.format("/buscar/"), 10)
+        huella = publicar_otra("ayuda", '"Nueva"', '"Tercera"')
         publicar_otra("buscador", "Todavía no hay avisos", "Todavía no hay nada")
         pg.reload()
         self.listo(pg)
-        pg.click(".update-bar .primary")
+        # (aunque haya otro aviso)
+        ev(pg, "avisoDeCuenta('Tu token vence', '', () => {})")
+        pg.click(".version-nueva .primary")
         esperar(pg, "typeof renderList === 'function' && `${renderList}`.includes('hay nada')", 10)
+        self.listo(pg)
+        # y las otras ya quedaron al día: se ven nuevas de entrada
+        al_dia = guardada.format("/ayuda/") + ".then(t => t.includes('{}'))"
+        esperar(pg, al_dia.format(huella), 10)
+        pg.goto(self.url + "ayuda/")
+        self.assertEqual(ev(pg, "window.cual"), "Tercera")
+        servidor.quieto(pg)
+        self.assertFalse(pg.locator(".version-nueva").count())
+        # si la que se abre no cambió, se revisan cada una hora
+        huella = publicar_otra("ayuda", '"Tercera"', '"Cuarta"')
+        pg.goto(self.url + "buscar/")
+        self.listo(pg)
+        servidor.quieto(pg)
+        self.assertFalse(ev(pg, al_dia.format(huella)))
+        hace_rato = "caches.open('jacaranda-pagina-1').then(c => c.put('/revisadas', {}))"
+        ev(pg, hace_rato.format("new Response('1')"))
+        pg.reload()
+        esperar(pg, al_dia.format(huella), 10)
         self.listo(pg)
         # sin red, abre igual
         pg.wait_for_load_state("networkidle")

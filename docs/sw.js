@@ -6,8 +6,11 @@
 // - Lo que lleva la huella en la dirección (juntos/buscador.js?v=…) no cambia nunca: se baja una sola vez.
 // - Cada página se muestra como quedó guardada y enseguida se fija si hay una nueva. Si hay, primero baja todo lo que usa y
 //   recién entonces la cambia (así nunca queda a medias) y le avisa a la página abierta, que ofrece recargar.
+// - Con eso, además, pone al día las otras páginas guardadas: si no, cada una se vería vieja la próxima vez que se abra.
 
-const GUARDADO = 'jacaranda-pagina-1';  // (lo nombran también js/app/inicio.js y js/principal.js)
+const GUARDADO = 'jacaranda-pagina-1';  // (lo nombran también js/comun.js y js/principal.js)
+const REVISADAS = '/revisadas';  // cuándo se revisaron todas (se guarda con las páginas)
+const CADA = 60 * 60 * 1000;
 const FIJO = /^\/(juntos|js|fuentes|vendor)\//;
 // Lo que nombra una página: su código, sus estilos y sus letras
 const usa = html => [...html.matchAll(/(?:src|href)="(\/(?:juntos|js|fuentes)\/[^"]+)"/g)].map(m => new URL(m[1], location.origin).href);
@@ -55,10 +58,28 @@ async function pagina(e, ruta) {
 }
 
 async function revisar(cache, ruta, hay, cliente) {
+  const cambio = await ponerAlDia(cache, ruta, hay);
+  if (cambio) (await self.clients.get(cliente))?.postMessage('version-nueva');
+  await revisarLasDemas(cache, ruta, cambio);
+}
+
+// Si hay una nueva, la guarda
+async function ponerAlDia(cache, ruta, hay) {
   const res = await fetch(ruta, { cache: 'no-cache' });
-  if (!res.ok || res.redirected || await res.clone().text() === await hay.text()) return;
+  if (!res.ok || res.redirected || await res.clone().text() === await hay.text()) return false;
   await guardar(cache, ruta, res);
-  (await self.clients.get(cliente))?.postMessage('version-nueva');
+  return true;
+}
+
+// Las otras que se abrieron alguna vez: si esta cambió y, si no, cada una hora
+async function revisarLasDemas(cache, ruta, cambio) {
+  const ultima = Number(await (await cache.match(REVISADAS))?.text()) || 0;
+  if (!cambio && Date.now() - ultima < CADA) return;
+  await cache.put(REVISADAS, new Response(String(Date.now())));
+  for (const k of await cache.keys()) {
+    const otra = new URL(k.url).pathname, hay = otra.endsWith('/') && otra !== ruta && await cache.match(k);
+    if (hay) await ponerAlDia(cache, otra, hay).catch(() => {});
+  }
 }
 
 async function guardar(cache, ruta, res) {

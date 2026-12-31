@@ -36,7 +36,7 @@ function diaDeLaBusqueda() {
 }
 
 // ----------------------------------------------------------------------------
-// Versión nueva de la página. Al abrir, sw.js muestra la que quedó guardada y avisa si ya hay otra. Como suele quedar abierta
+// Versión nueva de la página. Al abrir, sw.js muestra la que quedó guardada y avisa si ya hay otra (comun.js). Como suele quedar abierta
 // días enteros, además se fija cada tanto. Cada archivo lleva la huella de su contenido en la dirección
 // (herramientas/armar.mjs): hay una nueva si la página publicada pide alguno que esta no cargó.
 // ----------------------------------------------------------------------------
@@ -44,27 +44,10 @@ const codigoDe = doc => [...doc.querySelectorAll('script[src], link[rel=styleshe
 const codigoPublicado = () => fetch(location.pathname, { cache: 'no-cache' }).then(async r => (r.ok ? codigoDe(new DOMParser().parseFromString(await r.text(), 'text/html')) : [])).catch(() => []);
 
 async function checkCode() {
-  if (document.hidden || $('.update-bar') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;
+  if (document.hidden || $('.version-nueva') || Date.now() - (checkCode.at || 0) < 10 * 60000) return;
   checkCode.at = Date.now();
   const cargado = new Set(codigoDe(document));
   if (!(await codigoPublicado()).every(u => cargado.has(u))) ofrecerVersionNueva();
-}
-navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'version-nueva') ofrecerVersionNueva(); });
-
-function ofrecerVersionNueva() {
-  if ($('.update-bar')) return;
-  const bar = document.createElement('div');
-  bar.className = 'update-bar';
-  bar.setAttribute('role', 'status');
-  bar.innerHTML = 'Hay una versión nueva de Jacarandá. <button class="primary small">Recargar</button><button class="link" aria-label="Más tarde">Más tarde</button>';
-  bar.querySelector('.primary').addEventListener('click', async () => {
-    // (si no, se usaría la guardada: la de sw.js o la del navegador)
-    await caches.open('jacaranda-pagina-1').then(c => c.delete(location.pathname)).catch(() => {});
-    await fetch(location.href, { cache: 'reload' }).catch(() => {});
-    location.reload();
-  });
-  bar.querySelector('.link').addEventListener('click', () => bar.remove());
-  document.body.appendChild(bar);
 }
 
 // ----------------------------------------------------------------------------

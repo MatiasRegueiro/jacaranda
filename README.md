@@ -83,7 +83,7 @@ jacaranda.dev.ar ──(CNAME)──► GitHub Pages: la página (este repositor
   empezar.
 - **Abre rápido** (`docs/sw.js`): la página queda guardada en el aparato y abre
   sin esperar a la red; mientras, se fija si hay una versión nueva, la baja
-  entera y ofrece recargar. Los datos se piden a la vez que el código
+  entera, ofrece recargar y pone al día las otras páginas guardadas. Los datos se piden a la vez que el código
   (`docs/js/principal.js`). También se puede instalar como una aplicación
   (`docs/manifest.webmanifest`).
 - **La lista** (`docs/js/app/lista.js`) dibuja solo un tramo, el que se está

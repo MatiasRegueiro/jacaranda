@@ -17,10 +17,6 @@ body:has(> #app > .filters:not([hidden])) .toast { bottom: 92px; }  /* (sin tapa
 .de-cerrar:hover { background: var(--soft); color: var(--ink); }
 .descarte small { color: var(--ink-2); font-size: 13px; }
 body:has(.descarte.show) .toast { bottom: auto; top: 76px; }  /* (sin taparlo) */
-.update-bar { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); width: max-content; z-index: var(--z-version-nueva); display: flex; align-items: center; gap: 12px; background: var(--toast-bg); color: var(--toast-ink); padding: 8px 10px 8px 16px; border-radius: 10px; font-size: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); max-width: calc(100vw - 24px); }
-.update-bar .link { color: inherit; opacity: .8; }
-.update-bar .link, .update-bar .boton { flex: none; white-space: nowrap; }
-.update-bar .boton { display: inline-flex; align-items: center; }
 
 /* ---------- Encabezado ---------- */
 .status-txt { margin-left: auto; line-height: 24px; font-size: 13px; color: #c3cec8; white-space: nowrap; text-decoration: underline dotted rgba(255, 255, 255, .4); text-underline-offset: 3px; }

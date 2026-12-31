@@ -123,7 +123,7 @@ const helpPerfil = () => `
       <li><b>iPhone</b>, en Safari: Compartir y <b>Agregar a inicio</b>.</li>
       <li><b>Computadora</b>, en Chrome o Edge: el ícono de instalar, a la derecha de la dirección.</li>
     </ul>
-    <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece abajo un aviso para recargar.</p>`;
+    <p>La página queda guardada en cada aparato para abrir más rápido. Cuando hay una versión nueva, aparece arriba un aviso para recargar.</p>`;
 
 const helpNovedades = () => `
     <h3>Cuándo y dónde busca</h3>
