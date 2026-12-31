@@ -365,8 +365,8 @@ coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 | | Cómo se prueba |
 |---|---|
 | La página en Chrome y Edge (compu y pantalla de celular) | en cada cambio, con Chromium, su motor |
-| La página en Safari | en cada cambio, con WebKit, su motor, en Linux (si falla avisa, todavía no frena) |
-| La página en Firefox | en cada cambio, con su motor (si falla avisa, todavía no frena) |
+| La página en Safari | en cada cambio, con WebKit, su motor, en Linux (si falla avisa, no frena) |
+| La página en Firefox | en cada cambio, con su motor (si falla avisa, no frena) |
 | La búsqueda, los repetidos y lo que se lee de cada aviso | en cada cambio, en Linux y en Windows, con portales de mentira |
 | El instalador de la PC | en cada cambio, en Windows, sin instalar nada |
 

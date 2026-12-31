@@ -104,7 +104,8 @@ jobs:
       fail-fast: false
       matrix:
         motor: [chromium, webkit, firefox]
-    # Los dos nuevos avisan pero no frenan, hasta que pasen una vez acá
+    # Safari y Firefox avisan pero no frenan: a veces fallan por el equipo
+    # de GitHub (tarda en bajarlos), no por la página
     continue-on-error: ${{ matrix.motor != 'chromium' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -179,6 +179,15 @@ class ListaTest(ConPagina):
         # si cambió la lista y el mapa todavía no, no abre otro
         ev(pg, "tocarPunto({ properties: { i: 7, id } })")
         self.assertTrue(ev(pg, "S.selected === id"))
+        ev(
+            pg,
+            """(async () => {  // (hasta que la lista se quede quieta)
+  for (let antes = -1; antes !== $('.results').scrollTop;) {
+    antes = $('.results').scrollTop;
+    await new Promise(r => setTimeout(r, 300));
+  }
+})()""",
+        )
         # donde hay varios, primero se elige cuál: la lista no se mueve
         antes = ev(pg, "$('.results').scrollTop")
         ev(
