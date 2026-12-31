@@ -138,7 +138,9 @@ function acomodarFicha(caja) {
     if (desc.scrollHeight > desc.clientHeight + 4) $('[data-leer]', caja).hidden = false;
     else desc.classList.remove('corta');
   }
-  if (cuenta) fotos.onscroll = () => { cuenta.textContent = `${Math.round(fotos.scrollLeft / fotos.clientWidth) + 1} de ${fotos.children.length}`; };
+  if (!cuenta) return;
+  fotos.onscroll = () => { cuenta.textContent = `${Math.round(fotos.scrollLeft / fotos.clientWidth) + 1} de ${fotos.children.length}`; };
+  if (fotos.scrollLeft) fotos.onscroll();  // (se pasaron antes de que la ficha se completara)
 }
 
 // La nota se guarda al dejar de escribir, al salir del casillero, al cerrar la ficha o al irse a otra página

@@ -87,6 +87,21 @@ class FichaTest(ConPagina):
         self.assertFalse(ev(pg, "fichaAbierta()"))
         self.assertEqual(errores, [])
 
+    def test_pasar_fotos_mientras_carga(self):
+        """En el celular, el contador sigue en la foto que se ve."""
+        pg, errores = self.abrir(viewport={"width": 390, "height": 800}, has_touch=True)
+        llega = "new Promise(r => { window.llegar = r })"
+        ev(pg, f"void (J().ficha = () => {llega}.then(() => []))")
+        ev(pg, "void openDetail(S.items.find(x => x.ph?.length > 2 && x.p).id)")
+        pg.wait_for_selector(".d-precio")
+        ev(pg, "$('.d-fotos').scrollTo(390, 0)")
+        esperar(pg, "$('.d-cuenta').textContent.startsWith('2 de')", 5)
+        ev(pg, "window.llegar()")
+        esperar(pg, "!$('.d-main').textContent.includes('Cargando lo que dice')", 5)
+        self.assertEqual(ev(pg, "Math.round($('.d-fotos').scrollLeft / 390)"), 1)
+        self.assertRegex(pg.inner_text(".d-cuenta"), "^2 de")
+        self.assertEqual(errores, [])
+
     def test_fotos_en_grande(self):
         """Se abren, se pasan, se deslizan y se cierran."""
         pg, errores = self.abrir(viewport={"width": 1400, "height": 860})

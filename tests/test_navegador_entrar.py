@@ -222,7 +222,7 @@ class EntrarTest(ConPagina):
         pg.reload()
         esperar(pg, guardada.format("/ayuda/"), 10)
         # una nueva: se ve la guardada, y la próxima vez, la nueva
-        pg.wait_for_timeout(500)  # (que termine de fijarse si había otra)
+        servidor.quieto(pg)  # (que termine de fijarse si había otra)
         huella = publicar_otra("ayuda", '"use strict";', '"use strict";window.cual="Nueva";')
         pg.reload()
         self.assertIsNone(ev(pg, "window.cual ?? null"))

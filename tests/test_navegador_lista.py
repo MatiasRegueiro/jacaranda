@@ -453,6 +453,7 @@ new MutationObserver(cambios => {
         # si se descarta otro sin terminar, cada uno queda con el suyo
         pg.click(f".card[data-id='{ids[1]}'] [data-mark=discard]")
         self.assertEqual(caja.locator("[aria-pressed=true]").count(), 0)
+        esperar(pg, "$('#descarte').classList.contains('show')", 5)
         campo.press_sequentially("Sin sol")
         pg.click(f".card[data-id='{ids[2]}'] [data-mark=discard]")
         esperar(pg, f"markFor(S.byId.get({json.dumps(ids[1])})).motivo === 'Sin sol'", 5)

@@ -27,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
@@ -489,6 +490,7 @@ class Servidor(http.server.ThreadingHTTPServer):
         carpeta = carpeta or docs()
         manejador = functools.partial(Silencioso, directory=str(carpeta))
         super().__init__(("127.0.0.1", 0), manejador)
+        self.ultimo = time.monotonic()
         threading.Thread(target=self.serve_forever, daemon=True).start()
 
     def handle_error(self, request, client_address):
@@ -496,12 +498,18 @@ class Servidor(http.server.ThreadingHTTPServer):
         if not isinstance(sys.exc_info()[1], ConnectionError):
             super().handle_error(request, client_address)
 
+    def quieto(self, pg, segundos=1):
+        """Espera a que pase un rato sin que se le pida nada."""
+        while time.monotonic() - self.ultimo < segundos:
+            pg.wait_for_timeout(100)
+
 
 class Silencioso(http.server.SimpleHTTPRequestHandler):
     """Sin anotar cada pedido; si no existe, 404.html (como Pages)."""
 
-    def log_message(self, *args):
-        """Nada."""
+    def log_message(self, *_args):
+        """Nada, salvo cuándo fue el último."""
+        self.server.ultimo = time.monotonic()
 
     def send_error(self, code, message=None, explain=None):
         """Para 404, la página propia."""

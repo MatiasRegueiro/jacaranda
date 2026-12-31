@@ -41,10 +41,12 @@ class PaginasTest(ConPagina):
         ev(pg, "history.back()")
         pg.wait_for_url("**/buscar/**", wait_until="commit")
         self.listo(pg)
-        donde = """(() => { const r = $('.results');
-return [r.scrollTop, r.scrollHeight, r.clientHeight, S.desde, S.shown,
-  sessionStorage.lugar]; })()"""
-        esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10, donde)
+        # (la misma tarjeta, a la misma altura)
+        corrida = """(({ id, y }) =>
+$(`.card[data-id="${id}"]`).getBoundingClientRect().top - y)(JSON.parse(sessionStorage.lugar))"""
+        esperar(pg, f"Math.abs({corrida}) < 5", 10, corrida)
+        lugar = ev(pg, "$('.results').scrollTop")
+        self.assertGreater(lugar, 1000)
         # Safari, al volver, tiene la página entera pero con la lista
         # arriba de todo
         ev(

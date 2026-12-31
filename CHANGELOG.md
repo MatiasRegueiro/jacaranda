@@ -17,6 +17,8 @@ Revisión completa, función por función, también en el motor de Safari.
 - **Sin conexión al abrir**: decía que no se pudo leer y no había cómo seguir
   (instalada como aplicación no hay botón de recargar). Ahora está «Probar de
   nuevo» y, si vuelve internet, prueba sola.
+- En el celular, si se pasaba una foto antes de que la ficha terminara de
+  cargar, el contador volvía a «1 de…».
 - La cantidad de departamentos podía quedar vieja si la ventana estaba tapada.
 - Un fundido entre páginas que se corta ya no figura como error en el
   diagnóstico.

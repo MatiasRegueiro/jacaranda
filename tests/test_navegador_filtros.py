@@ -235,7 +235,11 @@ class FiltrosTest(ConPagina):
                 ev(pg, "$('#filterBody').scrollTop = 99999")
                 fines = ev(pg, "$$('.fcol').map(c => c.getBoundingClientRect().bottom)")
                 if fines:  # (en el celular no hay columnas)
-                    self.assertLessEqual(max(fines) - min(fines), 1, fines)
+                    medidas = """(() => { const c = $('#filterBody');
+return [c.scrollTop, c.scrollHeight, c.clientHeight, c.getBoundingClientRect().bottom,
+  getComputedStyle(c).gridTemplateRows, $$('.fcol').map(f => f.getBoundingClientRect().height)];
+})()"""
+                    self.assertLessEqual(max(fines) - min(fines), 1, (fines, ev(pg, medidas)))
                 self.assertEqual(errores, [])
                 pg.context.close()
 
