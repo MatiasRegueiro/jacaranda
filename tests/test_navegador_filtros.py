@@ -240,6 +240,9 @@ return [c.scrollTop, c.scrollHeight, c.clientHeight, c.getBoundingClientRect().b
   getComputedStyle(c).gridTemplateRows, $$('.fcol').map(f => f.getBoundingClientRect().height)];
 })()"""
                     self.assertLessEqual(max(fines) - min(fines), 1, (fines, ev(pg, medidas)))
+                    # (y no pegadas al pie)
+                    margen = ev(pg, medidas)[3] - max(fines)
+                    self.assertAlmostEqual(margen, 16, delta=1.5)
                 self.assertEqual(errores, [])
                 pg.context.close()
 

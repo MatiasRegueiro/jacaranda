@@ -19,6 +19,9 @@ Revisión completa, función por función, también en el motor de Safari.
   nuevo» y, si vuelve internet, prueba sola.
 - En el celular, si se pasaba una foto antes de que la ficha terminara de
   cargar, el contador volvía a «1 de…».
+- Un toque que empezaba mientras la pantalla estaba cambiando y se soltaba
+  después se perdía.
+- **Firefox**: en los filtros, una columna quedaba pegada al pie.
 - La cantidad de departamentos podía quedar vieja si la ventana estaba tapada.
 - Un fundido entre páginas que se corta ya no figura como error en el
   diagnóstico.

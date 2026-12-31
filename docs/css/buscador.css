@@ -53,7 +53,7 @@ body.resizing #map { pointer-events: none; }
 .filters { position: fixed; inset: 0; z-index: var(--z-filtros); display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; padding: 24px; background: rgba(20, 30, 25, .45); }
 .filters-caja { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(1240px, 100%); max-height: 100%; overflow: hidden; border-radius: 18px; background: var(--paper); color: var(--ink); box-shadow: 0 24px 60px rgba(20, 30, 25, .3); outline: none; }
 .filters-head { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px 22px; padding: 14px 16px 14px 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
-.filters-cuerpo { overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; }
+.filters-cuerpo { overflow-y: auto; overscroll-behavior: contain; padding: 16px 16px 0; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; }
 .filters-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px; background: var(--surface); border-top: 1px solid var(--line); }
 .filters-foot .primary { min-width: 240px; padding: 12px 26px; border-radius: 12px; font-size: 16px; font-variant-numeric: lining-nums tabular-nums; }
 .filters-foot .link { font-size: 15px; }
@@ -68,7 +68,9 @@ body.resizing #map { pointer-events: none; }
 /* en la compu, un recuadro por sección, en dos columnas: a la izquierda los números, a la derecha las listas */
 .fcol { display: flex; flex-direction: column; gap: 14px; align-self: start; }
 /* la columna más corta, al llegar a su final, espera a la otra: así nunca queda media ventana vacía */
-@media (max-height: 1600px) { .fcol { align-self: end; position: sticky; bottom: 0; } }
+@media (max-height: 1600px) { .fcol { align-self: end; position: sticky; bottom: 16px; } }
+/* el margen de abajo (con padding, Firefox no lo cuenta y las columnas no llegan juntas) */
+.filters-cuerpo:has(> .fcol)::after { content: ""; grid-column: 1 / -1; height: 2px; }
 section.fgroup { padding: 16px 20px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
 section.fgroup > header { display: flex; align-items: center; gap: 8px; min-height: 26px; }
 section.fgroup h3 { margin: 0; font-size: 16px; font-weight: 650; }

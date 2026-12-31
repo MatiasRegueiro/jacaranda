@@ -50,15 +50,20 @@ function transicion(cambiar) {
 
 // Mientras dura el fundido, un clic no le llega a nada de la página: se termina ahí y se le pasa a lo que quedó en ese lugar
 // (salvo que sea el segundo de un doble clic)
+let apretado = false;  // se apretó durante el fundido (y quizá se suelte cuando ya terminó)
+addEventListener('pointerdown', e => { apretado = !!transicion.actual && e.target === document.documentElement; }, { capture: true });
 addEventListener('click', e => {
-  const t = transicion.actual;
-  if (!t || e.target !== document.documentElement || e.detail > 1) return;
-  t.skipTransition();
-  t.finished.catch(() => {}).then(() => {
+  const t = transicion.actual, durante = t || apretado;
+  apretado = false;
+  if (!durante || e.target !== document.documentElement || e.detail > 1) return;
+  const pasar = () => {
     const el = document.elementFromPoint(e.clientX, e.clientY);
     el?.closest('input, select, textarea')?.focus();
     el?.click();
-  });
+  };
+  if (!t) { pasar(); return; }
+  t.skipTransition();
+  t.finished.catch(() => {}).then(pasar);
 });
 
 // ----------------------------------------------------------------------------

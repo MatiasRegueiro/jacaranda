@@ -135,6 +135,14 @@ class FichaTest(ConPagina):
         esperar(pg, "document.getAnimations().length", 5)
         pg.mouse.click(5, 400)
         pg.wait_for_selector(".lightbox", state="detached")
+        # y si se aprieta mientras se abre y se suelta cuando terminó
+        esperar(pg, "!transicion.actual", 5)
+        pg.click(".d-allph")
+        esperar(pg, "!!transicion.actual && !!$('.lightbox')", 5)
+        pg.mouse.down()
+        esperar(pg, "!transicion.actual", 5)
+        pg.mouse.up()
+        pg.wait_for_selector(".lightbox", state="detached")
         self.assertEqual(errores, [])
 
     def test_ficha_que_hay_cerca(self):

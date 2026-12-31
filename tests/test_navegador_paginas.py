@@ -41,10 +41,11 @@ class PaginasTest(ConPagina):
         ev(pg, "history.back()")
         pg.wait_for_url("**/buscar/**", wait_until="commit")
         self.listo(pg)
-        # (la misma tarjeta, a la misma altura)
+        # (la misma tarjeta, a la misma altura; se corre un renglón
+        # cuando terminan de llegar las letras)
         corrida = """(({ id, y }) =>
 $(`.card[data-id="${id}"]`).getBoundingClientRect().top - y)(JSON.parse(sessionStorage.lugar))"""
-        esperar(pg, f"Math.abs({corrida}) < 5", 10, corrida)
+        esperar(pg, f"Math.abs({corrida}) < 25", 10, corrida)
         lugar = ev(pg, "$('.results').scrollTop")
         self.assertGreater(lugar, 1000)
         # Safari, al volver, tiene la página entera pero con la lista
