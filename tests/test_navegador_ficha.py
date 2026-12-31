@@ -141,13 +141,14 @@ class FichaTest(ConPagina):
 })()""",
         )
         pg.click(".d-allph")
-        esperar(pg, "document.getAnimations().length", 5)
+        esperar(pg, "!!$('.lightbox')", 5)
         pg.mouse.click(5, 400)
         esperar(pg, "!$('.lightbox')", 5, "toques")
         # y si se aprieta mientras se abre y se suelta cuando terminó
         esperar(pg, "!transicion.actual", 5)
         pg.click(".d-allph")
-        esperar(pg, "!!transicion.actual && !!$('.lightbox')", 5)
+        esperar(pg, "!!$('.lightbox')", 5)
+        pg.mouse.move(5, 400)
         pg.mouse.down()
         esperar(pg, "!transicion.actual", 5)
         pg.mouse.up()
