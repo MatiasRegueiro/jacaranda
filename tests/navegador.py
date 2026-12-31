@@ -420,23 +420,28 @@ def anotar_errores(pg, errores=None):
     """Lo que falla en esa pestaña, en una lista.
 
     (Menos un fundido entre páginas que se cortó: no es un error. La
-    página tampoco lo anota, ver comun.js.)
+    página tampoco lo anota, ver comun.js. Y WebKit cuenta como error
+    lo que se estaba pidiendo al pasar a otra página.)
     """
     errores = [] if errores is None else errores
+    no_es = r"\btransition\b"
+    if MOTOR == "webkit":
+        no_es += r"|due to access control checks|Context is stopped"
 
     def anotar(e):
-        if not re.search(r"\btransition\b", str(e), re.IGNORECASE):
+        if not re.search(no_es, str(e), re.IGNORECASE):
             errores.append(str(e))
 
     pg.on("pageerror", anotar)
     return errores
 
 
-def esperar(pg, expresion, segundos=30):
+def esperar(pg, expresion, segundos=30, ver="null"):
     """Espera a que la expresión dé verdadero en la página.
 
     (wait_for_function no sirve: evalúa texto y la página no lo deja,
-    por su Content-Security-Policy.)
+    por su Content-Security-Policy.) ver: qué mostrar si no pasa,
+    además de lo último que anotó la página.
     """
     for _ in range(int(segundos * 5)):
         try:
@@ -445,7 +450,11 @@ def esperar(pg, expresion, segundos=30):
         except Exception:  # la página está cambiando de dirección
             pg.wait_for_timeout(100)
         pg.wait_for_timeout(200)
-    raise AssertionError(f"no pasó: {expresion} (en {pg.url})")
+    try:
+        hay = ev(pg, f"[{ver}, localStorage.getItem('jacaranda:errores')?.slice(-600)]")
+    except Exception as e:
+        hay = e
+    raise AssertionError(f"no pasó: {expresion} (en {pg.url}): {hay}")
 
 
 def sin_https(carpeta):
@@ -525,8 +534,15 @@ class ConNavegador(unittest.TestCase):
             raise unittest.SkipTest("falta JACARANDA_NAVEGADOR=1")
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)
-        otro = os.environ.get("JACARANDA_CHROMIUM") if MOTOR == "chromium" else None
-        cls.browser = getattr(cls.pw, MOTOR).launch(executable_path=otro or None)
+        opciones = {}
+        if MOTOR == "chromium":
+            opciones["executable_path"] = os.environ.get("JACARANDA_CHROMIUM") or None
+        elif MOTOR == "firefox":
+            # sin pantalla no tiene gráficos, y sin gráficos no hay mapa
+            # (en GitHub, con una virtual: xvfb-run)
+            opciones["headless"] = not os.environ.get("DISPLAY")
+            opciones["firefox_user_prefs"] = {"webgl.force-enabled": True}
+        cls.browser = getattr(cls.pw, MOTOR).launch(**opciones)
         cls.addClassCleanup(cls.browser.close)
 
 

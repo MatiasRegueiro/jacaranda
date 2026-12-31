@@ -41,7 +41,10 @@ class PaginasTest(ConPagina):
         ev(pg, "history.back()")
         pg.wait_for_url("**/buscar/**", wait_until="commit")
         self.listo(pg)
-        esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10)
+        donde = """(() => { const r = $('.results');
+return [r.scrollTop, r.scrollHeight, r.clientHeight, S.desde, S.shown,
+  sessionStorage.lugar]; })()"""
+        esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10, donde)
         # Safari, al volver, tiene la página entera pero con la lista
         # arriba de todo
         ev(

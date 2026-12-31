@@ -233,8 +233,9 @@ class FiltrosTest(ConPagina):
 }).filter(h => h > 40)"""
                 self.assertEqual(ev(pg, huecos), [])
                 ev(pg, "$('#filterBody').scrollTop = 99999")
-                fines = "$$('.fcol').map(c => Math.round(c.getBoundingClientRect().bottom))"
-                self.assertLessEqual(len(set(ev(pg, fines))), 1)
+                fines = ev(pg, "$$('.fcol').map(c => c.getBoundingClientRect().bottom)")
+                if fines:  # (en el celular no hay columnas)
+                    self.assertLessEqual(max(fines) - min(fines), 1, fines)
                 self.assertEqual(errores, [])
                 pg.context.close()
 

@@ -128,7 +128,10 @@ jobs:
           fi
           # si falla, el final de la salida queda como aviso de la corrida
           # (se ve sin entrar a GitHub: los registros piden entrar)
-          python -m unittest discover -s tests -p "test_navegador_*.py" -v 2>&1 | tee salida.txt
+          # (Firefox, sin pantalla, no tiene gráficos: va con una virtual)
+          pantalla=()
+          if [ "$JACARANDA_MOTOR" = firefox ]; then pantalla=(xvfb-run -a -s "-screen 0 1600x1200x24"); fi
+          "${pantalla[@]}" python -m unittest discover -s tests -p "test_navegador_*.py" -v 2>&1 | tee salida.txt
           estado=${PIPESTATUS[0]}
           if [ "$estado" -ne 0 ]; then
             echo "::error title=Página en el navegador::$(tail -c 3000 salida.txt | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"

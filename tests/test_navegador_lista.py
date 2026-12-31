@@ -25,7 +25,9 @@ class ListaTest(ConPagina):
         ev(pg, "$('.results').scrollTop = 1500")
         mal = """$$('.card[data-id]').filter(c => {
   const x = S.byId.get(c.dataset.id), foto = c.querySelector('.ph img');
-  return x.ph.length && (foto.getAttribute('src') !== safeImg(x.ph[0]) || !foto.complete);
+  const { top, bottom } = c.getBoundingClientRect(), aLaVista = bottom > 0 && top < innerHeight;
+  return x.ph.length && (foto.getAttribute('src') !== safeImg(x.ph[0])
+    || aLaVista && !foto.complete);  // (las de más abajo, cada navegador las baja a su tiempo)
 }).length"""
         esperar(pg, f"$$('.card[data-id]').length > 8 && {mal} === 0", 5)
         ev(pg, "$('.results').scrollTop = 0")
@@ -318,7 +320,9 @@ class ListaTest(ConPagina):
         self.assertEqual(ev(pg, CORTADO), [])
         with pg.expect_download() as baja:
             pg.click("[data-export=xlsx]")
-        self.assertRegex(baja.value.suggested_filename, r"^Me encantan de Matías .*\.xlsx$")
+        self.assertRegex(
+            baja.value.suggested_filename, r"^Me[ _]encantan[ _]de[ _]Matías[ _].*\.xlsx$"
+        )
         # cuando no queda ninguno, se vuelve a ver a los demás
         corazon(0).click()
         corazon(1).click()
@@ -382,7 +386,7 @@ class ListaTest(ConPagina):
         esperar(pg, "S.favView && S.filtered?.length === 3")
         with pg.expect_download() as baja:
             pg.click("[data-export=pdf]")
-        self.assertRegex(baja.value.suggested_filename, r"^Favoritos de Matías .*\.pdf$")
+        self.assertRegex(baja.value.suggested_filename, r"^Favoritos[ _]de[ _]Matías[ _].*\.pdf$")
         pdf = baja.value.path().read_bytes()
         self.assertTrue(pdf.startswith(b"%PDF-1.7") and pdf.endswith(b"%%EOF\n"))
         self.assertEqual(len(re.findall(rb"/Type /Page ", pdf)), 3)
@@ -451,7 +455,8 @@ new MutationObserver(cambios => {
         self.assertEqual(caja.locator("[aria-pressed=true]").count(), 0)
         campo.press_sequentially("Sin sol")
         pg.click(f".card[data-id='{ids[2]}'] [data-mark=discard]")
-        self.assertEqual([motivo(1), motivo(2), campo.input_value()], ["Sin sol", None, ""])
+        esperar(pg, f"markFor(S.byId.get({json.dumps(ids[1])})).motivo === 'Sin sol'", 5)
+        self.assertEqual([motivo(2), campo.input_value()], [None, ""])
         self.assertEqual(ev(pg, CORTADO), [])
         pg.click("#descarte [data-cerrar]")
         pg.wait_for_selector("#descarte", state="hidden")

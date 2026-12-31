@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from apoyo import RAIZ
-from navegador import CLAVE, REPO, ConPagina, Servidor, anotar_errores, esperar, ev
+from navegador import CLAVE, MOTOR, REPO, ConPagina, Servidor, anotar_errores, esperar, ev
 
 
 class EntrarTest(ConPagina):
@@ -189,6 +189,7 @@ class EntrarTest(ConPagina):
         self.assertEqual(self.gh.pedidos.count(pedido), 1)
         self.assertEqual(errores, [])
 
+    @unittest.skipIf(MOTOR == "webkit", "ahí lo guardado se saltea al GitHub de mentira")
     def test_guardada_en_el_aparato(self):
         """Abre sin red, y una versión nueva entra entera o no entra."""
         docs = Path(self.enterContext(tempfile.TemporaryDirectory())) / "docs"
