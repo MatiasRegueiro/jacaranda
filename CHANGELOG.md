@@ -11,6 +11,9 @@ Revisión completa, función por función, también en el motor de Safari.
 
 - **Mapa**: después de tocar «Mapa» cuando ya estaba elegido, o de volver con
   Atrás, las capas quedaban marcadas pero no aparecían hasta recargar.
+- **Mapa**: a veces, al cargar, no se dibujaban los límites de los barrios
+  elegidos. Pasaba si llegaba una lista más nueva mientras el mapa se estaba
+  preparando. Y si los límites no se pueden leer, ahora se piden de nuevo.
 - **Safari**: al descartar un departamento, la lista saltaba.
 - **Safari**: al volver con Atrás, la lista empezaba arriba de todo en lugar
   de donde estaba.

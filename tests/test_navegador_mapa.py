@@ -3,6 +3,7 @@
 En un Chromium de verdad, con datos inventados (ver navegador.py).
 """
 
+import json
 import unittest
 
 from navegador import ConPagina, esperar, ev
@@ -220,6 +221,52 @@ class MapaTest(ConPagina):
         self.assertEqual(ev(pg, fondo)[0], 13.5)
         ev(pg, "void (S.state.tri = {}, renderContornos())")
         esperar(pg, "S.mapa.map.getLayer('barrio').minzoom === 11", 5)
+        self.assertEqual(errores, [])
+
+    def test_limites_al_cargar(self):
+        """Los barrios elegidos se dibujan, llegue lo que llegue."""
+        cuadro = [[-58.43, -34.59], [-58.41, -34.59], [-58.41, -34.57], [-58.43, -34.59]]
+        barrio = {
+            "type": "Feature",
+            "properties": {"nombre": "Balvanera"},
+            "geometry": {"type": "Polygon", "coordinates": [cuadro]},
+        }
+        self.publicar({"geo/barrios.json": {"type": "FeatureCollection", "features": [barrio]}})
+        perfil = json.loads(self.gh.guardado["datos/perfiles/matias.json"])
+        perfil["estado"]["tri"] = {"b:Balvanera": 2}
+        self.gh.guardado["datos/perfiles/matias.json"] = json.dumps(perfil)
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        dibujados = "S.mapa?.map.getSource('contorno')?.serialize().data.features?.length"
+        esperar(pg, f"{dibujados} === 1", 10)
+        # la lista se arma (o se borra una zona) mientras se prepara
+        de_nuevo = """S.mapa.map.remove();
+  S.mapa = S.capas = abrirMapa.pedido = null;
+  $('#map').innerHTML = '';"""
+        ev(
+            pg,
+            f"""(async () => {{
+  {de_nuevo}
+  const mapa = abrirMapa();
+  while (!S.mapa) await null;
+  refresh();
+  dibujarZona();
+  await mapa;
+}})()""",
+        )
+        esperar(pg, f"{dibujados} === 1", 5)
+        # los límites no llegan: se piden de nuevo
+        ev(
+            pg,
+            f"""(async () => {{
+  {de_nuevo}
+  const geo = J().geo.bind(J());
+  let veces = 0;
+  geoDe.pedidos = {{}};
+  J().geo = async que => {{ if (veces++ < 3) throw new Error('sin red'); return geo(que); }};
+  await abrirMapa();
+}})()""",
+        )
+        esperar(pg, f"{dibujados} === 1", 10)
         self.assertEqual(errores, [])
 
     def test_robos_y_referencias(self):

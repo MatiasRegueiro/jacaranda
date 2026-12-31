@@ -122,6 +122,7 @@ const grupoTxt = ({ cuantos, desde }) => `${fmt(cuantos)} departamentos${desde <
 // El mapa: se crea la primera vez que se ve (en el celular, recién al pasar a la vista de mapa)
 // ----------------------------------------------------------------------------
 const mapVisible = () => { const el = $('#map'); return el.offsetWidth > 0 && el.offsetHeight > 0; };
+const mapaArmado = () => !!S.mapa?.map.getSource('contorno');  // (mientras se prepara no se le puede agregar nada: al terminar, abrirMapa dibuja lo que haya)
 const mapShown = () => !!S.mapa && S.state.view !== 'list' && mapVisible();
 
 function abrirMapa() {
@@ -230,19 +231,28 @@ function renderNear(encuadrar = true) {
   if (n && encuadrar) S.mapa?.encuadrar(cajaDe(circulo(n.lng, n.lat, n.r).geometry.coordinates));
 }
 
-const geoDe = kind => ((geoDe.pedidos ||= {})[kind] ||= J().geo(kind).then(g => g?.features || []).catch(() => { delete geoDe.pedidos[kind]; return []; }));
+const geoDe = kind => ((geoDe.pedidos ||= {})[kind] ||= J().geo(kind).then(g => g?.features || []).catch(e => { delete geoDe.pedidos[kind]; throw e; }));
 
 // El contorno de los barrios, partidos y comunas obligatorios (y el mapa va hacia ellos cuando se eligen)
 async function renderContornos() {
-  if (!S.mapa) return;
+  if (!mapaArmado()) return;
+  const mapa = S.mapa;
   const elegidos = Object.entries(S.state.tri).filter(([k, s]) => s === 2 && /^(b|cm):/.test(k)).map(([k]) => k).sort();
   const clave = elegidos.join('|');
-  if (clave === renderContornos.clave) return;
-  renderContornos.clave = clave;
+  if (clave === mapa.contornoDe) return;
+  mapa.contornoDe = clave;
   const rasgos = [], conNombre = [];
   if (elegidos.length) {
-    const [barrios, partidos, comunas] = await Promise.all(['barrios', 'partidos', 'comunas'].map(geoDe));
-    if (renderContornos.clave !== clave) return;
+    const limites = await Promise.all(['barrios', 'partidos', 'comunas'].map(geoDe)).catch(() => null);
+    if (S.mapa !== mapa || mapa.contornoDe !== clave) return;
+    if (!limites) {  // no llegaron: se piden de nuevo a los 5 segundos y, si siguen sin llegar, cada vez más espaciado
+      mapa.contornoDe = null;
+      clearTimeout(renderContornos.t);
+      renderContornos.t = setTimeout(renderContornos, renderContornos.espera = Math.min((renderContornos.espera || 2500) * 2, 60000));
+      return;
+    }
+    renderContornos.espera = 0;
+    const [barrios, partidos, comunas] = limites;
     for (const f of [...barrios, ...partidos]) {
       const { nombre } = f.properties, si = elegidos.includes(`b:${nombre}`);
       if (si) rasgos.push(f);

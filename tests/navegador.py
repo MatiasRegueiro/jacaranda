@@ -640,7 +640,9 @@ class ConPagina(ConNavegador):
     def publicar(self, archivos):
         """Suma archivos a lo publicado (y los saca al terminar)."""
         for ruta, datos in archivos.items():
-            cuerpo = gzip.compress(json.dumps(datos).encode())
+            cuerpo = json.dumps(datos).encode()
+            if ruta.endswith(".gz"):
+                cuerpo = gzip.compress(cuerpo)
             sha = blob_sha(cuerpo)
             self.gh.blobs[sha] = cuerpo
             entrada = {"path": ruta, "type": "blob", "sha": sha}

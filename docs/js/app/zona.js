@@ -38,7 +38,7 @@ function zonaDeTexto(t) {
 function dibujarZona(encuadrar = !!S.state.zona) {
   const z = S.state.zona, b = $('#zonaBtn');
   b.innerHTML = z ? `${icono('lapiz')}Borrar la zona` : `${icono('lapiz')}Dibujar una zona`;
-  if (!S.mapa) return;
+  if (!mapaArmado()) return;
   const rasgo = z && { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[...z, z[0]]] } };
   if (!S.mapa.map.getSource('zona')) {
     S.mapa.poner({ zona: geojson([]) }, [
