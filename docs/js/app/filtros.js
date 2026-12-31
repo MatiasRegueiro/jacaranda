@@ -41,7 +41,7 @@ function group(id, title, body) {
       <div class="fbody">${body}</div></section>`;
   }
   return `<details class="fgroup" data-g="${id}"${isOpen(id) ? ' open' : ''}>
-    <summary><span class="fg-t">${esc(title)}<small data-sum="${id}">${esc(GROUP_HINT[id] || '')}</small></span><span class="badge" data-badge="${id}" hidden></span></summary>
+    <summary><span class="fg-t"><span role="heading" aria-level="3">${esc(title)}</span><small data-sum="${id}">${esc(GROUP_HINT[id] || '')}</small></span><span class="badge" data-badge="${id}" hidden></span></summary>
     <div class="fbody">${body}</div></details>`;
 }
 

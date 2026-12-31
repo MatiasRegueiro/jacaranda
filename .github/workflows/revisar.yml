@@ -93,11 +93,19 @@ jobs:
         run: '& "$env:RUNNER_TOOL_CACHE\jacaranda\Scripts\python.exe" -m unittest discover -s tests -p test_ventana.py'
 
   navegador:
-    # La página de punta a punta en Chromium, con datos inventados
+    # La página de punta a punta, con datos inventados
     # (tests/test_navegador_*.py): entrar, la lista, la ficha, los filtros,
     # el mapa, los ajustes, el celular y las páginas que se abren sin entrar.
+    # En el motor de Chrome y Edge, en el de Safari y en el de Firefox.
+    name: navegador (${{ matrix.motor }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        motor: [chromium, webkit, firefox]
+    # Los dos nuevos avisan pero no frenan, hasta que pasen una vez acá
+    continue-on-error: ${{ matrix.motor != 'chromium' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,9 +118,14 @@ jobs:
       - name: Página en el navegador
         env:
           JACARANDA_NAVEGADOR: "1"
+          JACARANDA_MOTOR: ${{ matrix.motor }}
         run: |
           uv pip sync --require-hashes requirements.txt requirements-dev.txt
-          python -m patchright install --with-deps chromium
+          if [ "$JACARANDA_MOTOR" = chromium ]; then
+            python -m patchright install --with-deps chromium
+          else
+            python -m playwright install --with-deps "$JACARANDA_MOTOR"
+          fi
           # si falla, el final de la salida queda como aviso de la corrida
           # (se ve sin entrar a GitHub: los registros piden entrar)
           python -m unittest discover -s tests -p "test_navegador_*.py" -v 2>&1 | tee salida.txt

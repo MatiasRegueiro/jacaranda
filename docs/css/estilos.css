@@ -235,7 +235,7 @@ html:not([data-con-sesion]) .con-sesion, html[data-con-sesion] .sin-sesion { dis
   .menu-grupos a, .menu-grupos button { padding: 11px 10px; font-size: 16px; }
 }
 @media (max-width: 480px) {
-  .fav-t { display: none; }
+  .fav-t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }  /* (la siguen leyendo los lectores de pantalla) */
 }
 
 /* ---------- Progreso de la búsqueda ---------- */

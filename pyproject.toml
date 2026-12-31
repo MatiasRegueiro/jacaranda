@@ -17,7 +17,8 @@ classifiers = ["Private :: Do Not Upload"]
 dependencies = ["patchright==1.64.4"]
 
 [dependency-groups]
-dev = ["ruff==0.17.8", "bandit==1.9.4", "pip-audit==2.10.1", "zizmor==1.33.1"]
+# (playwright: la página en los motores de Safari y de Firefox; la búsqueda usa patchright)
+dev = ["ruff==0.17.8", "bandit==1.9.4", "pip-audit==2.10.1", "zizmor==1.33.1", "playwright==1.64.0"]
 
 # Largo de línea: 99 para el código (PEP 8 lo permite si se acuerda) y 72 para comentarios y docstrings.
 [tool.ruff]

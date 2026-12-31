@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from unittest import mock
 
-from navegador import ConNavegador, ev
+from navegador import MOTOR, ConNavegador, ev
 from patchright.async_api import async_playwright
 
 from jacaranda import db as dbm
@@ -43,6 +43,7 @@ def ficha_argenprop(fotos):
     )
 
 
+@unittest.skipIf(MOTOR != "chromium", "los portales se leen con Chrome")
 class PortalesTest(ConNavegador):
     """extractors.js adentro de los portales (de mentira)."""
 

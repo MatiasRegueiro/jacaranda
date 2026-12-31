@@ -23,9 +23,11 @@ function applyView() {
 function initGutter() {
   const layout = $('#layout'), borde = $('.gutter');
   const elegido = () => parseInt(layout.style.getPropertyValue('--mw'), 10) || null;
-  const poner = px => layout.style.setProperty('--mw', `${Math.round(Math.min(Math.max(px, 280), Math.max(280, layout.clientWidth - 7 - 340)))}px`);
+  const decir = () => borde.setAttribute('aria-valuenow', Math.round(100 * $('.mapwrap').offsetWidth / layout.clientWidth) || 0);  // (qué parte del ancho es el mapa)
+  const poner = px => { layout.style.setProperty('--mw', `${Math.round(Math.min(Math.max(px, 280), Math.max(280, layout.clientWidth - 7 - 340)))}px`); decir(); };
   const guardar = () => store('anchoMapa', String(elegido() || ''));
   if (Number(store('anchoMapa'))) poner(Number(store('anchoMapa')));
+  decir();
 
   borde.addEventListener('pointerdown', e => {
     e.preventDefault();
@@ -45,14 +47,14 @@ function initGutter() {
     borde.addEventListener('pointerup', soltar);
     borde.addEventListener('pointercancel', soltar);
   });
-  borde.addEventListener('dblclick', () => { layout.style.removeProperty('--mw'); guardar(); });
+  borde.addEventListener('dblclick', () => { layout.style.removeProperty('--mw'); decir(); guardar(); });
   borde.addEventListener('keydown', e => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
     poner($('.mapwrap').offsetWidth + (e.key === 'ArrowLeft' ? 20 : -20));  // (el mapa crece hacia la izquierda)
     guardar();
   });
-  window.addEventListener('resize', debounce(() => { if (elegido()) poner(elegido()); abrirMapa().catch(() => {}); }, 200));
+  window.addEventListener('resize', debounce(() => { if (elegido()) poner(elegido()); decir(); abrirMapa().catch(() => {}); }, 200));
 }
 
 // ----------------------------------------------------------------------------

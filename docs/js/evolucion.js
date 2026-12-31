@@ -91,7 +91,7 @@ function evInner() {
   const legend = `<div class="ev-legend" role="list">
       <span class="ev-key" role="listitem"><i class="sw s0"></i>Toda la Ciudad</span>
       ${sel.map(([b, s]) => `<span class="ev-key" role="listitem"><i class="sw s${s + 1}"></i>${esc(b)}<button class="ev-x" data-evdel="${esc(b)}" aria-label="Sacar ${esc(b)} del gráfico">×</button></span>`).join('')}
-      ${sel.length < EV_MAX ? `<select id="evAdd" aria-label="Agregar un barrio al gráfico"><option value="">+ Agregar barrio</option>${avail.map(b => `<option>${esc(b)}</option>`).join('')}</select>` : '<span class="hint">Hasta 4 barrios a la vez.</span>'}
+      ${sel.length < EV_MAX ? `<span role="listitem"><select id="evAdd" aria-label="Agregar un barrio al gráfico"><option value="">+ Agregar barrio</option>${avail.map(b => `<option>${esc(b)}</option>`).join('')}</select></span>` : '<span class="hint" role="listitem">Hasta 4 barrios a la vez.</span>'}
     </div>
     <div class="ev-marks hint"><span><i class="mk line"></i>Promedio del trimestre (instituto)</span>${ownAny ? '<span><i class="mk dot"></i>Avisos de Jacarandá (uno por día de búsqueda)</span>' : ''}</div>`;
   const facts = city ? `<div class="facts">
@@ -136,7 +136,7 @@ function evTable() {
       <td class="num">${st ? evPctTxt(st.y1) : ''}</td><td class="num">${st ? evPctTxt(st.y5) : ''}</td><td class="num">${st ? evPctTxt(st.y10) : ''}</td>
       <td class="num">${own ? `USD ${fmt(own[1])} <small class="dim">${fmt(own[2])} avisos</small>` : '<span class="dim">—</span>'}</td></tr>`;
   }).join('');
-  return `<div class="cmp-wrap"><table class="ref ev-t">
+  return `<div class="cmp-wrap" tabindex="0" role="group" aria-label="Tabla de la evolución"><table class="ref ev-t">
       <thead><tr><th>Barrio</th><th class="num">m²${lastQ ? `<br><small>${qShort(lastQ)}</small>` : ''}</th><th class="num">En 1 año</th><th class="num">En 5 años</th><th class="num">En 10 años</th><th class="num">Jacarandá hoy<br><small>tu búsqueda</small></th></tr></thead>
       <tbody>${rows}</tbody></table></div>
     <p><button class="link" data-evall>${EV.all ? 'Mostrar solo los barrios del gráfico' : 'Ver todos los barrios'}</button></p>`;

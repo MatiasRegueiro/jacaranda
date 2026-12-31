@@ -8,7 +8,8 @@ un usuario inventado y fallan si la página da algún error.
 
 Necesita Chromium para Playwright: corren solo con
 JACARANDA_NAVEGADOR=1 (en GitHub, en el paso «Página en el navegador»;
-antes, python -m patchright install chromium).
+antes, python -m patchright install chromium). JACARANDA_MOTOR=webkit
+(el de Safari) o firefox: en ese (python -m playwright install webkit).
 """
 
 import atexit
@@ -32,10 +33,15 @@ from pathlib import Path
 from unittest import mock
 
 from apoyo import RAIZ, base_con_avisos
-from patchright.sync_api import sync_playwright
 
 from jacaranda import alturas, capas, geo, palabras, publicar
 from jacaranda import db as dbm
+
+MOTOR = os.environ.get("JACARANDA_MOTOR") or "chromium"
+if MOTOR == "chromium":  # el mismo que usa la búsqueda
+    from patchright.sync_api import sync_playwright
+else:
+    from playwright.sync_api import sync_playwright
 
 
 def ev(pg, expresion):
@@ -44,7 +50,9 @@ def ev(pg, expresion):
     Patchright corre lo evaluado en un contexto aislado (para que los
     portales no lo noten): así no vería S, WZ ni las funciones.
     """
-    return pg.evaluate(expresion, isolated_context=False)
+    if MOTOR == "chromium":
+        return pg.evaluate(expresion, isolated_context=False)
+    return pg.evaluate(expresion)
 
 
 ACA = timezone(timedelta(hours=-3))  # (Windows no trae los nombres de los husos)
@@ -69,7 +77,8 @@ REVISAR_PAGINA = """(() => {
       .map(id => id && document.getElementById(id)?.textContent),
   ].some(t => t?.trim());
   for (const e of document.querySelectorAll('button, a[href], input, select, textarea, summary'))
-    if (e.type !== 'hidden' && !e.closest('[role=img]') && seVe(e) && !nombre(e))
+    if (e.type !== 'hidden' && !e.closest('[role=img], [aria-hidden=true]') && seVe(e)
+      && !nombre(e))
       mal.push('sin nombre: ' + que(e));
   for (const e of document.querySelectorAll('img:not([alt])')) mal.push('sin alt: ' + que(e));
   const ids = [...document.querySelectorAll('[id]')].map(e => e.id);
@@ -264,6 +273,8 @@ class GitHubFalso:
         self.guardado = {}
         self.pedidos = []
         self.corridas, self.pasos, self.cambios = [], [], []
+        self.lanzados = []  # lo que se le pidió a la PC
+        self.falla = ""  # lo que no contesta (parte de su dirección)
         self.version = "c" * 40  # el commit de lo publicado
 
     def responder(self, route):
@@ -271,6 +282,8 @@ class GitHubFalso:
         req = route.request
         path = req.url.split("api.github.com", 1)[1].partition("?")[0]
         self.pedidos.append(f"{req.method} {path}")
+        if self.falla and self.falla in path:
+            return route.abort()
         cors = {"Access-Control-Allow-Origin": "*"}
 
         def js(data, status=200):
@@ -319,6 +332,7 @@ class GitHubFalso:
         if path.endswith("/commits"):
             return js(self.cambios if "ajustes" in req.url else [])
         if path.endswith("/dispatches"):
+            self.lanzados.append(json.loads(req.post_data)["inputs"])
             return route.fulfill(status=204, headers=cors)
         return js({"message": f"sin respuesta de prueba para {path}"}, 404)
 
@@ -402,6 +416,22 @@ def mapa_de_prueba(route):
     return route.fulfill(status=200, body=TESELA if "/t/" in url else b"", headers=cors)
 
 
+def anotar_errores(pg, errores=None):
+    """Lo que falla en esa pestaña, en una lista.
+
+    (Menos un fundido entre páginas que se cortó: no es un error. La
+    página tampoco lo anota, ver comun.js.)
+    """
+    errores = [] if errores is None else errores
+
+    def anotar(e):
+        if not re.search(r"\btransition\b", str(e), re.IGNORECASE):
+            errores.append(str(e))
+
+    pg.on("pageerror", anotar)
+    return errores
+
+
 def esperar(pg, expresion, segundos=30):
     """Espera a que la expresión dé verdadero en la página.
 
@@ -418,11 +448,36 @@ def esperar(pg, expresion, segundos=30):
     raise AssertionError(f"no pasó: {expresion} (en {pg.url})")
 
 
+def sin_https(carpeta):
+    """Deja la página lista para verse en este equipo, por http.
+
+    Pide que todo vaya por https: Chromium exceptúa a este equipo; los
+    otros motores, no.
+    """
+    for html in carpeta.rglob("*.html"):
+        texto = html.read_text(encoding="utf-8")
+        html.write_text(texto.replace("; upgrade-insecure-requests", ""), encoding="utf-8")
+    return carpeta
+
+
+@functools.cache
+def docs():
+    """La página que se prueba."""
+    if MOTOR == "chromium":
+        return RAIZ / "docs"
+    carpeta = Path(tempfile.mkdtemp())
+    atexit.register(shutil.rmtree, carpeta, ignore_errors=True)
+    return sin_https(Path(shutil.copytree(RAIZ / "docs", carpeta / "docs")))
+
+
 class Servidor(http.server.ThreadingHTTPServer):
     """docs/ en un puerto libre de este equipo."""
 
-    def __init__(self, carpeta=RAIZ / "docs"):
+    def __init__(self, carpeta=None):
         """Arranca en un hilo."""
+        if carpeta and MOTOR != "chromium":
+            sin_https(carpeta)
+        carpeta = carpeta or docs()
         manejador = functools.partial(Silencioso, directory=str(carpeta))
         super().__init__(("127.0.0.1", 0), manejador)
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -443,7 +498,7 @@ class Silencioso(http.server.SimpleHTTPRequestHandler):
         """Para 404, la página propia."""
         if code != 404:
             return super().send_error(code, message, explain)
-        cuerpo = (RAIZ / "docs" / "404.html").read_bytes()
+        cuerpo = (docs() / "404.html").read_bytes()
         self.send_response(404)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(cuerpo)))
@@ -461,7 +516,7 @@ def datos():
 
 
 class ConNavegador(unittest.TestCase):
-    """Con un Chromium (JACARANDA_CHROMIUM: otro, si no está)."""
+    """Con un Chromium (JACARANDA_CHROMIUM: otro) o el del motor."""
 
     @classmethod
     def setUpClass(cls):
@@ -470,9 +525,8 @@ class ConNavegador(unittest.TestCase):
             raise unittest.SkipTest("falta JACARANDA_NAVEGADOR=1")
         cls.pw = sync_playwright().start()
         cls.addClassCleanup(cls.pw.stop)
-        cls.browser = cls.pw.chromium.launch(
-            executable_path=os.environ.get("JACARANDA_CHROMIUM") or None
-        )
+        otro = os.environ.get("JACARANDA_CHROMIUM") if MOTOR == "chromium" else None
+        cls.browser = getattr(cls.pw, MOTOR).launch(executable_path=otro or None)
         cls.addClassCleanup(cls.browser.close)
 
 
@@ -499,6 +553,7 @@ class ConPagina(ConNavegador):
         self.gh.guardado = {"datos/perfiles/matias.json": perfil}
         self.gh.pedidos, self.gh.acceso = [], self.acceso
         self.gh.corridas, self.gh.pasos, self.gh.cambios = [], [], []
+        self.gh.lanzados, self.gh.falla = [], ""
         self.gh.version = "c" * 40
 
     def contexto(self, **opciones):
@@ -507,6 +562,8 @@ class ConPagina(ConNavegador):
         opciones.setdefault("timezone_id", "America/Argentina/Buenos_Aires")
         # (lo que guarda la página en el aparato tiene su propia prueba)
         opciones.setdefault("service_workers", "block")
+        if MOTOR == "firefox":  # (no lo tiene)
+            opciones.pop("is_mobile", None)
         ctx = self.browser.new_context(**opciones)
         self.addCleanup(ctx.close)
         ctx.route("https://api.github.com/**", self.gh.responder)
@@ -546,8 +603,7 @@ class ConPagina(ConNavegador):
         }
         ctx = self.contexto(storage_state={"cookies": [], "origins": [sitio]}, **opciones)
         pg = ctx.new_page()
-        errores = []
-        pg.on("pageerror", lambda e: errores.append(str(e)))
+        errores = anotar_errores(pg)
         pg.goto(self.url + "buscar/")
         self.listo(pg)
         pg.wait_for_selector(".card:not(.sk)")

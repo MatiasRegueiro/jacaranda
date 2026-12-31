@@ -196,6 +196,7 @@ class ListaTest(ConPagina):
         esperar(pg, f"!fichaAbierta() && {tarjeta} && seVe({tarjeta})", 5)
         # para arriba se van sumando, y lo que se mira no salta
         ev(pg, "irALaTarjeta(S.filtered[1200].id)")
+        esperar(pg, "S.desde < 1200", 5)  # (y se sumaron las de arriba)
         desde = ev(pg, "S.desde")
         self.assertGreater(desde, 1000)
         subir = """(async () => {
@@ -211,7 +212,8 @@ class ListaTest(ConPagina):
   }
   return saltos;
 })()"""
-        self.assertEqual(set(ev(pg, subir)), {500})
+        # (Safari redondea: un píxel no se ve)
+        self.assertTrue(all(abs(n - 500) <= 1 for n in ev(pg, subir)))
         self.assertLess(ev(pg, "S.desde"), desde)
         ids = "$$('#list .card').map(c => c.dataset.id).join()"
         tramo = "S.filtered.slice(S.desde, S.shown).map(x => x.id).join()"
@@ -403,8 +405,17 @@ class ListaTest(ConPagina):
         self.assertGreater(antes, 0)
         # las que siguen son las mismas tarjetas, no unas nuevas
         ev(pg, f"$(\".card[data-id='{ids[21]}']\").marca = 1")
+        # (ni se mueven: en Safari, moverlas hace saltar la lista)
+        ev(
+            pg,
+            """void (window.movidas = 0, $$('.card').forEach(e => { e.estaba = 1; }),
+new MutationObserver(cambios => {
+  for (const c of cambios) for (const e of c.addedNodes) if (e.estaba && e.dataset.id) movidas++;
+}).observe($('#list'), { childList: true }))""",
+        )
         pg.click(f"{elegida} [data-mark=discard]")
         esperar(pg, f"!$(\"{elegida}\") && !$('.se-va')", 5)
+        self.assertEqual(ev(pg, "movidas"), 0)
         self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), antes, delta=2)
         self.assertEqual(ev(pg, f"$(\".card[data-id='{ids[21]}']\").marca"), 1)
         self.assertEqual(ev(pg, orden)[:39], [*ids[:20], *ids[21:]])

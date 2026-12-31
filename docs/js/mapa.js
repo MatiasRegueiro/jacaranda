@@ -198,7 +198,8 @@ class Mapa {
   // pinturas: { id de una capa propia: sus colores nuevos }
   base(base = this.#base, pinturas = {}) {
     this.#base = base;
-    this.listo = new Promise(r => { this.map.once('styledata', r); });
+    // (si queda igual que antes, el mapa no avisa que cambió: alcanza con que termine de dibujar)
+    this.listo = new Promise(r => { for (const aviso of ['styledata', 'idle']) this.map.once(aviso, r); });
     this.map.setStyle(estiloMapa(base), {
       transformStyle: (antes, despues) => {
         const propias = (antes?.layers || []).filter(l => l.metadata?.propia).map(l => ({ ...l, paint: { ...l.paint, ...pinturas[l.id] } })), usa = new Set(propias.map(l => l.source));
@@ -209,6 +210,7 @@ class Mapa {
         return { ...despues, sources, layers: [...fondo.slice(0, i), ...debajo, ...fondo.slice(i), ...encima] };
       },
     });
+    this.map.triggerRepaint();
   }
 
   // Los nombres de los barrios que trae el mapa de fondo: sin estos (los escribe la página) y, los demás, recién desde ese

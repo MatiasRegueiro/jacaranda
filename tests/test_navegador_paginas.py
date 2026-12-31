@@ -10,7 +10,7 @@ import zipfile
 from datetime import datetime, timedelta
 
 from apoyo import RAIZ
-from navegador import ACA, CHICOS, CLAVE, REVISAR_PAGINA, ConPagina, esperar, ev
+from navegador import ACA, CHICOS, CLAVE, REVISAR_PAGINA, ConPagina, anotar_errores, esperar, ev
 
 
 class PaginasTest(ConPagina):
@@ -42,6 +42,17 @@ class PaginasTest(ConPagina):
         pg.wait_for_url("**/buscar/**", wait_until="commit")
         self.listo(pg)
         esperar(pg, f"Math.abs($('.results').scrollTop - {lugar}) < 5", 10)
+        # Safari, al volver, tiene la página entera pero con la lista
+        # arriba de todo
+        ev(
+            pg,
+            """void (() => {
+  dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+  $('.results').scrollTop = 0;
+  dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+})()""",
+        )
+        self.assertAlmostEqual(ev(pg, "$('.results').scrollTop"), lugar, delta=5)
         # Estado
         pg.goto(f"{base}/estado/")
         esperar(pg, "$('#evTabla').textContent.includes('Todavía no hay ninguno')")
@@ -403,8 +414,7 @@ class PaginasTest(ConPagina):
 
         ctx.route(re.compile(r"https://.*"), afuera)
         pg = ctx.new_page()
-        errores = []
-        pg.on("pageerror", lambda e: errores.append(str(e)))
+        errores = anotar_errores(pg)
         # crédito: con el precio del link, el dólar y la UVA de hoy
         pg.goto(self.url + "creditos-hipotecarios/?precio=150000&donde=caba")
         pg.wait_for_selector("#crOut table")

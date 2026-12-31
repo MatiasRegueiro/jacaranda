@@ -112,8 +112,12 @@ function acomodarLista() {
   const cuantas = S.shown - S.desde;
   if (S.desde) S.desde = enRenglon(Math.max(0, S.filtered.findIndex(x => hay.has(x.id))));  // (el tramo puede haber cambiado de puesto)
   S.shown = Math.min(S.filtered.length, S.desde + Math.max(cuantas, PAGE));
+  const van = S.filtered.slice(S.desde, S.shown), quedan = new Set(van.map(x => x.id));
+  // primero se van las que sobran: así las demás ya están en su lugar y no hay que moverlas (en Safari, si se mueven, la
+  // lista salta: por un instante queda más corta)
+  for (const [id, el] of hay) if (!quedan.has(id)) el.remove();
   let sigue = list.firstElementChild;  // hasta acá ya está en orden
-  for (const x of S.filtered.slice(S.desde, S.shown)) {
+  for (const x of van) {
     const suya = hay.get(x.id);
     if (!suya) { if (sigue) sigue.insertAdjacentHTML('beforebegin', card(x)); else list.insertAdjacentHTML('beforeend', card(x)); continue; }
     if (suya === sigue) sigue = sigue.nextElementSibling; else list.insertBefore(suya, sigue);

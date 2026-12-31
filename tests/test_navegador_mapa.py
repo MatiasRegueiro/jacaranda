@@ -50,6 +50,12 @@ class MapaTest(ConPagina):
         pg.mouse.move(caja["x"] + caja["width"] / 2, caja["y"] + caja["height"] / 2, steps=3)
         pg.wait_for_selector(".mapa-tip")
         self.assertIn("USD", pg.inner_text(".mapa-tip"))
+        # tocar el mapa que ya está elegido no traba las capas
+        pg.click("#mapBase [data-base=Calles]")
+        self.alternar_capa(pg, "verde")
+        esperar(pg, f"({capa})('e-verde')", 10)
+        self.alternar_capa(pg, "verde")
+        esperar(pg, f"!({capa})('e-verde')", 10)
         # con la foto satelital y el modo oscuro, siguen las capas
         pg.click("#mapBase [data-base='Satélite']")
         # uno solo queda marcado, y la vista sigue como estaba
@@ -286,6 +292,58 @@ class MapaTest(ConPagina):
         self.assertGreater(ancho, 300)
         self.assertTrue(libre)
         self.assertIn("Denunciados en 2025", textos[0])
+        self.assertEqual(errores, [])
+
+    def test_cada_capa(self):
+        """Todas dibujan, dicen qué es cada color y se apagan."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        esperar(pg, "S.capas && S.mapa.map.loaded()")
+        ev(
+            pg,
+            """void (() => {
+  const { lo, la } = S.items.find(hasSpot), d = 0.004;
+  const zona = [[[lo - d, la - d], [lo + d, la - d], [lo + d, la + d], [lo - d, la - d]]];
+  const c = Object.assign(document.createElement('canvas'), { width: 40, height: 40 });
+  c.getContext('2d').fillRect(0, 0, 40, 40);
+  J().capaImagen = () => new Promise(r => c.toBlob(b => r(URL.createObjectURL(b))));
+  J().geo = async que => que === 'partidos' ? null : ({ type: 'FeatureCollection', features: [
+    { type: 'Feature', properties: { nombre: 'Uno', comuna: 1 },
+      geometry: { type: 'Polygon', coordinates: zona } }] });
+  Object.assign(S.ent, {
+    estaciones: [['sH', '', 'Hospitales', lo, la], ['m1', '', 'Una parada', lo + d, la]]
+      .map(([k, l, n, x, y]) => [k, l, n, y, x]),
+    escuelas: [['Escuela 1', 'IP', 'E', la, lo], ['Colegio 2', 'S', 'P', la + d, lo]],
+  });
+  const colores = { 55: [0, 200, 0], 80: [200, 0, 0], 85: [150, 0, 0] };
+  S.envData = Promise.resolve({
+    riesgo: [[zona]], anegamiento: [{ c: 'c', p: [zona] }, { c: 'm', p: [zona] }],
+    arroyos: [{ n: 'Arroyo Vega', l: [zona[0]] }],
+    boliches: [{ n: 'Un boliche', d: 'Acá 100', lo, la, cap: 900 }],
+    ruido: { ruido_diurno: true, ruido_nocturno: true },
+    ruido_colores: { ruido_diurno: colores, ruido_nocturno: colores },
+    delitos: { png: true, anio: '2025', clases: [[0, [0, 0, 0]]] },
+    grilla: { lon0: lo - 0.1, lon1: lo + 0.1, lat0: la - 0.1, lat1: la + 0.1 },
+  });
+  S.mapa.map.jumpTo({ center: [lo, la], zoom: 15 });
+})()""",
+        )
+        suyas = "S.mapa.map.getStyle().layers.map(l => l.id).filter(id => id.startsWith('e-'))"
+        capas = ev(pg, "Object.keys(CAPAS)")
+        self.assertEqual(len(capas), 10)
+        for tema in ("light", "dark"):
+            ev(pg, f"setTheme('{tema}')")
+            for capa in capas:
+                with self.subTest(f"{capa} {tema}"):
+                    self.alternar_capa(pg, capa)
+                    esperar(pg, f"{suyas}.length > 0", 10)
+                    boton = pg.locator(f"#mapBar [data-capa={capa}]")
+                    self.assertEqual(boton.get_attribute("aria-pressed"), "true")
+                    if capa != "limites":
+                        refs = pg.text_content("#mapRefs")
+                        self.assertGreater(len(refs), 20)
+                        self.assertNotRegex(refs, "undefined|NaN|null")
+                    self.alternar_capa(pg, capa)
+                    esperar(pg, f"{suyas}.length === 0", 10)
         self.assertEqual(errores, [])
 
     def test_obras_y_street_view(self):

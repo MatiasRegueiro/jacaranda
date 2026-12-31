@@ -12,10 +12,10 @@ const themePref = () => store('tema') || 'auto';
 const isDark = () => document.documentElement.dataset.theme === 'dark';
 
 function applyTheme(pref = themePref()) {
-  const dark = pref === 'dark' || (pref === 'auto' && darkMQ.matches);
+  const dark = pref === 'dark' || (pref === 'auto' && darkMQ.matches), cambia = dark !== isDark();
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   $('#temaBtn').textContent = dark ? 'Modo claro' : 'Modo oscuro';
-  dispatchEvent(new CustomEvent('jacaranda:tema'));  // (el mapa toma los colores nuevos)
+  if (cambia) dispatchEvent(new CustomEvent('jacaranda:tema'));  // (el mapa toma los colores nuevos)
 }
 function setTheme(pref) { store('tema', pref); applyTheme(pref); }
 

@@ -26,8 +26,8 @@ function mapaBarriosHTML(de, { titulo, elegido = '' }) {
     return `<text class="${nombre === elegido ? 'q4' : de(nombre).clase}${t >= 27 ? ' grande' : ''}" y="${y}" font-size="${Math.min(t, 22)}">${lineas.join('')}</text>`;
   });
   const uno = BARRIOS.lista.find(b => b.nombre === elegido);
-  return `<div class="mb"><svg viewBox="-6 -6 ${BARRIOS.ancho + 12} ${BARRIOS.alto + 12}" role="img" aria-label="${esc(titulo)}. Los valores están en la tabla.">
-      <g>${formas.join('')}${uno ? `<path class="borde" d="${uno.d}"/>` : ''}</g><g class="mb-n" aria-hidden="true">${nombres.join('')}</g></svg><div class="mb-tip" hidden></div></div>`;
+  return `<div class="mb"><span class="sr">${esc(titulo)}. Los valores están en la tabla.</span><svg viewBox="-6 -6 ${BARRIOS.ancho + 12} ${BARRIOS.alto + 12}" aria-hidden="true">
+      <g>${formas.join('')}${uno ? `<path class="borde" d="${uno.d}"/>` : ''}</g><g class="mb-n">${nombres.join('')}</g></svg><div class="mb-tip" hidden></div></div>`;
 }
 
 // Referencias: [[clase, texto], …]

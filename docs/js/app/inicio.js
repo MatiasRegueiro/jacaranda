@@ -160,9 +160,13 @@ const fmtDist = m => (m >= 1000 ? `${String(+(m / 1000).toFixed(1)).replace('.',
 // ----------------------------------------------------------------------------
 let listingsAhead = null;  // la lista pedida de antemano, mientras se prepara el resto
 
-function sinLista(html) {
+// Sin internet, o si GitHub no contesta: se prueba de nuevo con un toque o, si vuelve internet, sola
+function sinLista(titulo, detalle) {
+  const probar = () => { if (!S.items.length) location.reload(); };
   $('#countLabel').textContent = '';
-  $('#list').innerHTML = `<div class="empty">${html}</div>`;
+  $('#list').innerHTML = `<div class="empty"><h2>${titulo}</h2><p>${esc(detalle)}</p><button class="primary">Probar de nuevo</button></div>`;
+  $('#list button').addEventListener('click', probar);
+  addEventListener('online', probar, { once: true });
 }
 
 async function boot() {
@@ -173,7 +177,7 @@ async function boot() {
     S.meta = await adelantado.meta;
     diaDeLaBusqueda();
   } catch (e) {
-    sinLista(`<h2>No se pudieron leer los datos</h2><p>${esc(e.message)}</p>`);
+    sinLista('No se pudieron leer los datos', e.message);
     return;
   }
   // Cada persona tiene su perfil: sus filtros, favoritos y notas
@@ -194,7 +198,7 @@ async function boot() {
     // cuánto tardó en este aparato, desde que se tocó el link (va en Ajustes → Si algo no anda)
     if (document.visibilityState === 'visible') requestAnimationFrame(() => guardar('apertura', { fecha: new Date().toISOString(), segundos: Number((performance.now() / 1000).toFixed(1)), conexion: navigator.connection?.effectiveType || null }));
   } catch (e) {
-    sinLista('<h2>No se pudo cargar la lista</h2><p>Se reintenta sola en unos segundos.</p>');
+    sinLista('No se pudo cargar la lista', 'Se reintenta sola en unos segundos.');
   }
   updateStatus();
   pollStatus();
@@ -217,7 +221,7 @@ async function loadProfile(clave, nombre, ahead = null) {
   try {
     perfil = await (ahead || J().cargarPerfil(clave, nombre));
   } catch (e) {
-    sinLista(`<h2>No se pudo leer tu perfil</h2><p>${esc(e.message)}</p>`);
+    sinLista('No se pudo leer tu perfil', e.message);
     return false;
   }
   S.profile = perfil.nombre;

@@ -92,6 +92,7 @@ async function rutaInicial() {
   actualizarDireccion();
   volverAlLugar();
   addEventListener('pagehide', anotarLugar);
+  addEventListener('pageshow', e => { if (e.persisted) volverAlLugar(); });  // (Safari guarda la página entera, pero no por dónde iba la lista)
 }
 
 // ----------------------------------------------------------------------------

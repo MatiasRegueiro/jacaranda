@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 from apoyo import RAIZ
-from navegador import CLAVE, REPO, ConPagina, Servidor, esperar, ev
+from navegador import CLAVE, REPO, ConPagina, Servidor, anotar_errores, esperar, ev
 
 
 class EntrarTest(ConPagina):
@@ -22,8 +22,7 @@ class EntrarTest(ConPagina):
         """La contraseña, el asistente y la recorrida."""
         del self.gh.guardado["datos/perfiles/matias.json"]
         pg = self.contexto(viewport={"width": 1400, "height": 860}).new_page()
-        errores = []
-        pg.on("pageerror", lambda e: errores.append(str(e)))
+        errores = anotar_errores(pg)
         self.entrar(pg)
         self.listo(pg)
         esperar(pg, "!!WZ.el")
@@ -91,7 +90,7 @@ class EntrarTest(ConPagina):
         with pg.context.expect_page() as nueva:
             pg.locator(".card:not(.sk) .specs").first.click(modifiers=["Control"])
         otra = nueva.value
-        otra.on("pageerror", lambda e: errores.append(str(e)))
+        anotar_errores(otra, errores)
         self.listo(otra)
         self.assertEqual(ev(otra, "S.selected"), cid)
         self.assertFalse(ev(pg, "fichaAbierta()"))

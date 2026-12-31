@@ -132,4 +132,4 @@ function keepError(msg, where = '') {
 // (el código va junto y achicado: qué archivo y renglón es, lo dice «node herramientas/armar.mjs --donde»)
 addEventListener('error', e => { if (e.message) keepError(e.message, `${(e.filename || '').split('/').pop().split('?')[0]}:${e.lineno || ''}:${e.colno || ''}`); });
 // (si el fundido entre dos páginas no llega a hacerse, Chrome lo avisa como error: no lo es)
-addEventListener('unhandledrejection', e => { const msg = e.reason?.message || e.reason || 'promesa rechazada'; if (!/^Transition was /.test(msg)) keepError(msg); });
+addEventListener('unhandledrejection', e => { const msg = e.reason?.message || e.reason || 'promesa rechazada'; if (!/\btransition\b/i.test(msg)) keepError(msg); });

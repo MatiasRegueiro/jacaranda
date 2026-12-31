@@ -242,7 +242,7 @@ export class Cuenta {
     });
     this.#caja.querySelector("#ctaFormClave").hidden = true;
     guardarPreferencia("claveCorta", undefined);
-    return "Listo: la próxima vez entrá con la contraseña nueva.";
+    return "Listo: la próxima vez entrá con la contraseña nueva. Si alguien sabía la anterior, hay que cambiar también el token de GitHub.";
   }
 
   async #sumarPersona() {

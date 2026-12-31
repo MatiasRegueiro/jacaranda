@@ -4,6 +4,7 @@ En un Chromium de verdad, con datos inventados (ver navegador.py).
 """
 
 import json
+import re
 import unittest
 from datetime import datetime
 
@@ -348,6 +349,91 @@ class FiltrosTest(ConPagina):
         pg.click(".wiz-x")
         despues = ev(pg, "JSON.stringify([S.state.tri, S.state.entrega, S.state.zona])")
         self.assertEqual(despues, antes)
+        self.assertEqual(errores, [])
+
+    def test_cada_orden(self):
+        """La lista queda ordenada por lo que se elige."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ev(
+            pg,
+            """void (() => {
+  S.items.forEach((x, i) => { x.dr = i % 7; x.fs = `2026-12-${10 + i % 20}`; x.pu = null; });
+  S.state.near = { label: 'Acá', lat: S.items[3].la, lng: S.items[3].lo, r: 90000 };
+})()""",
+        )
+        claves = {
+            "new": ("x.fs", -1),
+            "price_asc": ("x.p ?? 1e12", 1),
+            "price_desc": ("x.p ?? -1", -1),
+            "m2_asc": ("x.m2 ?? 1e12", 1),
+            "supt_desc": ("x.st || x.sc || -1", -1),
+            "supc_desc": ("x.sc || x.st || -1", -1),
+            "drop": ("x.dr", -1),
+            "deal": ("x._c?.d ?? 1e6", 1),
+            "near": ("x._d ?? 1e12", 1),
+        }
+        opciones = ev(pg, "[...$('#sort').options].map(o => o.value)")
+        self.assertEqual(set(opciones), {"score", *claves})
+        pg.click("#ordenMenu summary")
+        for orden, (clave, signo) in claves.items():
+            pg.select_option("#sort", orden)
+            valores = ev(pg, f"S.filtered.map(x => {clave})")
+            self.assertGreater(len(set(valores)), 1, orden)
+            self.assertEqual(valores, sorted(valores, reverse=signo < 0), orden)
+        self.assertEqual(errores, [])
+
+    def test_cada_filtro_se_saca_y_se_explica(self):
+        """Todos puestos: por qué no pasa un favorito, y la ×."""
+        pg, errores = self.abrir(viewport={"width": 1400, "height": 860})
+        ev(
+            pg,
+            """(async () => {
+  const x = S.filtered.find(hasSpot);
+  await setMark(x, 'fav', true);
+  const vacio = JSON.stringify(S.state);
+  Object.assign(S.state, {
+    price: { min: 1, max: 2 }, m2max: 1, expmax: 1, noPrice: 'hide',
+    near: { label: 'Lejos', lat: x.la + 1, lng: x.lo, r: 300 },
+    zona: [[x.lo + 1, x.la], [x.lo + 1.1, x.la], [x.lo + 1.1, x.la + 0.1]],
+    supc: { min: 900, max: 901 }, supt: { min: 900, max: 901 }, antig: { min: 98, max: 99 },
+    entrega: { min: 203001, max: 203002 }, maxNoise: 55, noBoliche: true, maxCrime: 25,
+    avoidFlood: true, pub: 3, sold: 'only', marks: 'visited', hideDiscarded: false,
+    hideOdd: true, unknown: true, useDesc: false, q: 'nadadice',
+  });
+  for (const k of Object.keys(RANGES)) S.state.rng[k] = { min: 8, max: 9 };
+  for (const q of QUICK) q.set(S.state, true);
+  for (const d of Object.keys(DIMS)) {
+    const b = $(`#filterBody [data-tri^="${d}:"]`);
+    if (b) S.state.tri[b.dataset.tri] = 2;
+  }
+  Object.assign(S.state.tri, { 'f:balcon': 2, 'f:cochera': -1, 'f:pileta': 1 });
+  S.searchIds = new Set();
+  window.vacio = vacio;
+  renderFilters();
+  refresh();
+})()""",
+        )
+        cuantos = ev(pg, "filtrosPuestos().length")
+        self.assertGreater(cuantos, 35)
+        self.assertEqual(ev(pg, "S.filtered.length"), 0)
+        mudos = "filtrosPuestos().filter(p => !p.texto || !p.corto).map(p => JSON.stringify(p))"
+        self.assertEqual(ev(pg, mudos), [])
+        self.assertEqual(ev(pg, "document.body.innerText.match(/undefined|NaN|null/g)"), None)
+        # en Favoritos aparece igual, y dice todo lo que no cumple
+        ev(pg, "setFavView(true)")
+        self.assertEqual(ev(pg, "S.filtered.length"), 1)
+        motivos = ev(pg, "S.evals.get(S.filtered[0].id).why")
+        self.assertGreater(len(motivos), 15)
+        self.assertFalse([m for m in motivos if re.search("undefined|NaN|null", m)])
+        ev(pg, "setFavView(false)")
+        # sacar uno saca ese y ningún otro
+        for quedan in range(cuantos - 1, -1, -1):
+            ev(pg, "void (filtrosPuestos()[0].quitar(), refresh())")
+            self.assertEqual(ev(pg, "filtrosPuestos().length"), quedan)
+        distinto = """(() => { const a = JSON.parse(vacio);
+return Object.keys(a).filter(k => JSON.stringify(a[k]) !== JSON.stringify(S.state[k])); })()"""
+        self.assertEqual(ev(pg, distinto), [])
+        self.assertEqual(ev(pg, "S.filtered.length"), self.n)
         self.assertEqual(errores, [])
 
     def test_que_es_cada_atajo(self):

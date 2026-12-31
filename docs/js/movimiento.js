@@ -24,6 +24,7 @@ function contar(el, n, texto = fmt) {
     if (t < 1) el._paso = requestAnimationFrame(paso);
   };
   el._paso = requestAnimationFrame(paso);
+  setTimeout(() => { if (el._n === n) el.textContent = texto(n); }, 2 * dura);  // (con la ventana tapada, los cuadros no llegan)
 }
 
 // Se apaga y se saca

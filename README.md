@@ -248,7 +248,8 @@ demás solo pueden cambiar su contraseña.
   el paso 5.
 - **Borrar a alguien** también le corta el acceso la próxima vez que abra la
   página; como todos usan el mismo token, para cortarlo del todo cambiá también
-  el token.
+  el token. Lo mismo si alguien supo tu contraseña: en la historia de este
+  repositorio quedan los `acceso.json` anteriores, que se abren con ella.
 
 ## Seguridad
 
@@ -312,12 +313,15 @@ página en `docs/juntos/`, y pone la huella de cada uno en su dirección
 con uno viejo que tenía guardado (`npm test` falla si quedó alguno sin
 actualizar).
 
-La página de punta a punta, en Chromium y con datos inventados
-(`tests/test_navegador_*.py`; lo que comparten, en `tests/navegador.py`):
+La página de punta a punta, con datos inventados (`tests/test_navegador_*.py`;
+lo que comparten, en `tests/navegador.py`):
 
 ```sh
 python -m patchright install chromium
 JACARANDA_NAVEGADOR=1 python -m unittest discover -s tests -p "test_navegador_*.py"
+# en el motor de Safari (o firefox)
+python -m playwright install webkit
+JACARANDA_MOTOR=webkit JACARANDA_NAVEGADOR=1 python -m unittest discover -s tests -p "test_navegador_*.py"
 ```
 
 Los paquetes de Python se eligen en `pyproject.toml` (PEP 621 y PEP 735). Las
@@ -355,6 +359,47 @@ python -m jacaranda comparar zo:60147074 https://departamento.mercadolibre.com.a
 muestra los datos de cada uno, con quién está agrupado y, para cada par, qué
 coincide, qué no y la decisión («NO pueden ser el mismo: otra superficie»,
 «portales distintos: pueden ser el mismo (puntaje 4.7)»…).
+
+### Qué está probado
+
+| | Cómo se prueba |
+|---|---|
+| La página en Chrome y Edge (compu y pantalla de celular) | en cada cambio, con Chromium, su motor |
+| La página en Safari | en cada cambio, con WebKit, su motor, en Linux (si falla avisa, todavía no frena) |
+| La página en Firefox | en cada cambio, con su motor (si falla avisa, todavía no frena) |
+| La búsqueda, los repetidos y lo que se lee de cada aviso | en cada cambio, en Linux y en Windows, con portales de mentira |
+| El instalador de la PC | en cada cambio, en Windows, sin instalar nada |
+
+**Lo que no se prueba solo:**
+
+- Los portales de verdad: si uno cambia su página, se nota en la búsqueda
+  siguiente (lo avisan **Estado** y el registro), no antes.
+- Un iPhone, un iPad o un Android de verdad: se prueba el motor con el tamaño
+  de la pantalla, no el aparato ni la aplicación instalada.
+- Los mapas, las direcciones, el dólar y la UVA salen de servicios ajenos y
+  gratuitos, que pueden no responder; en las pruebas son de mentira.
+
+**Límites conocidos:**
+
+- Sin la PC de casa prendida no hay búsqueda ni favoritos de Zonaprop.
+- Unos pocos cientos de departamentos pueden aparecer dos veces, cuando dos
+  inmobiliarias los publican con datos distintos: ante la duda, no se juntan.
+- Todas las personas usan el mismo token de GitHub, y `acceso.json` es
+  público: lo protege una contraseña larga.
+
+### De terceros
+
+| Qué | De quién | Licencia |
+|---|---|---|
+| MapLibre GL JS (`docs/vendor/maplibre-*`) | MapLibre contributors | BSD de 3 cláusulas |
+| Los íconos (`docs/js/app/iconos.js`) | Tabler Icons | MIT (`docs/vendor/tabler-icons-*`) |
+| Instrument Sans y Young Serif (`docs/fuentes/`) | sus autores | SIL OFL 1.1 (`docs/fuentes/OFL.txt`) |
+| El mapa y los comercios | OpenStreetMap, OpenMapTiles y OpenFreeMap | ODbL; se nombran en el mapa |
+| La foto satelital | Esri | se nombra en el mapa |
+| Barrios, comunas, transporte, escuelas, ruido, delitos, obras… | Buenos Aires Data | CC-BY 2.5 AR; se nombran en la Ayuda |
+
+El código de Jacarandá no tiene una licencia elegida: se puede leer, pero no
+usarlo en otro lado sin permiso.
 
 ### Para encontrar un error
 
