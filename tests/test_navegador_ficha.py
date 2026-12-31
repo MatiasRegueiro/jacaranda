@@ -131,10 +131,19 @@ class FichaTest(ConPagina):
         self.assertEqual(ev(pg, "document.activeElement.dataset.lb"), "1")
         esperar(pg, "!$('[style*=view-transition]')", 5)
         # afuera de la foto, también (aunque se esté abriendo)
+        ev(
+            pg,
+            """void (() => {
+  window.toques = [];
+  for (const t of ['pointerdown', 'pointerup', 'click'])
+    addEventListener(t, e => toques.push([t, Math.round(e.timeStamp), e.detail, e.clientX,
+      e.target.outerHTML.slice(0, 60), !!transicion.actual, $('.lightbox')?.open]), true);
+})()""",
+        )
         pg.click(".d-allph")
         esperar(pg, "document.getAnimations().length", 5)
         pg.mouse.click(5, 400)
-        pg.wait_for_selector(".lightbox", state="detached")
+        esperar(pg, "!$('.lightbox')", 5, "toques")
         # y si se aprieta mientras se abre y se suelta cuando terminó
         esperar(pg, "!transicion.actual", 5)
         pg.click(".d-allph")
