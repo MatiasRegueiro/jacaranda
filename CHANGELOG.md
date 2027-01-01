@@ -3,6 +3,18 @@
 Lo que cambió en Jacarandá, lo más nuevo primero. Qué está probado y qué no,
 en [README → Qué está probado](README.md#qué-está-probado).
 
+## 1 de enero de 2027
+
+### Corregido
+
+- Si salía una versión nueva justo al abrir una página, podía mezclarse el
+  código nuevo con la página vieja. El de antes ahora queda guardado hasta la
+  próxima vez que se abre.
+
+### Agregado
+
+- `CLAUDE.md`: la guía para trabajar en el proyecto.
+
 ## 31 de diciembre de 2026
 
 Revisión completa, función por función, también en el motor de Safari.

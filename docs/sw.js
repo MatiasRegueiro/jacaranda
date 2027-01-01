@@ -58,6 +58,7 @@ async function pagina(e, ruta) {
 }
 
 async function revisar(cache, ruta, hay, cliente) {
+  await sacarViejos(cache);
   const cambio = await ponerAlDia(cache, ruta, hay);
   if (cambio) (await self.clients.get(cliente))?.postMessage('version-nueva');
   await revisarLasDemas(cache, ruta, cambio);
@@ -90,8 +91,13 @@ async function guardar(cache, ruta, res) {
     await cache.put(u, archivo);
   }
   await cache.put(ruta, res);
-  // lo que ya no usa ninguna de las páginas guardadas
-  const guardados = await cache.keys(), usados = new Set();
-  for (const k of guardados) if (k.url.endsWith('/')) for (const u of usa(await (await cache.match(k)).text())) usados.add(u);
-  for (const k of guardados) if (k.url.includes('?v=') && !usados.has(k.url)) await cache.delete(k);
+}
+
+// Lo que ya no usa ninguna de las páginas guardadas. Se saca al abrir otra y no apenas cambia: la que se está abriendo puede
+// no haber pedido todavía su código y, sin el guardado, recibiría el nuevo
+async function sacarViejos(cache) {
+  const guardados = await cache.keys(), codigo = guardados.filter(k => k.url.includes('?v=')), usados = new Set();
+  if (new Set(codigo.map(k => new URL(k.url).pathname)).size === codigo.length) return;  // (uno de cada uno: no hay viejos)
+  for (const k of guardados) if (k.url.endsWith('/')) for (const u of usa(await (await cache.match(k))?.text() ?? '')) usados.add(u);
+  for (const k of codigo) if (!usados.has(k.url)) await cache.delete(k);
 }

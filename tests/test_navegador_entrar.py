@@ -224,12 +224,17 @@ class EntrarTest(ConPagina):
         # una nueva: se ve la guardada, y la próxima vez, la nueva
         servidor.quieto(pg)  # (que termine de fijarse si había otra)
         huella = publicar_otra("ayuda", '"use strict";', '"use strict";window.cual="Nueva";')
+        de_antes = f"caches.match('{ev(pg, '$(`script[src*="/ayuda.js"]`).src')}')"
         pg.reload()
         self.assertIsNone(ev(pg, "window.cual ?? null"))
         esperar(pg, guardada.format("/ayuda/") + f".then(t => t.includes('{huella}'))", 10)
         self.assertIn("versión nueva", pg.inner_text(".version-nueva"))
+        # el código de la que se ve queda hasta la próxima: si tarda en
+        # pedirlo, no recibe el nuevo
+        self.assertTrue(ev(pg, f"{de_antes}.then(r => !!r)"))
         pg.reload()
         self.assertEqual(ev(pg, "window.cual"), "Nueva")
+        esperar(pg, f"{de_antes}.then(r => !r)", 10)
         # si el servidor todavía da el código viejo, sigue la de antes
         huella = publicar_otra("ayuda", '"Nueva"', '"Otra"', llega=False)
         pg.reload()
